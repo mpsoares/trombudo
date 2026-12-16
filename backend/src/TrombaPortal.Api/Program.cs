@@ -20,6 +20,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 });
 
 builder.Services.AddProblemDetails();
+builder.Services.AddRequestDecompression();
 builder.Services.AddOpenApi("v1");
 
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
@@ -77,6 +78,7 @@ if (!string.IsNullOrWhiteSpace(bootstrapApiKey))
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseRequestDecompression();
 app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
