@@ -39,8 +39,8 @@ builder.Services.AddTrombaAuth(builder.Configuration, builder.Environment);
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddIngestionModule();
 builder.Services.AddGovernanceModule();
-builder.Services.AddScanningModule();
-builder.Services.AddIntegrationsModule();
+builder.Services.AddScanningModule(builder.Configuration);
+builder.Services.AddIntegrationsModule(builder.Configuration);
 
 var app = builder.Build();
 

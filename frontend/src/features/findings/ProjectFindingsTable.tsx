@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
-import { Flame, Search, ShieldOff } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Flame, Search, ShieldOff, Ticket } from 'lucide-react'
 import type { components } from '@/api/schema'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -26,6 +26,7 @@ type FindingType = components['schemas']['FindingType']
 const PAGE_SIZE = 25
 
 export function ProjectFindingsTable({ projectId }: { projectId: string }) {
+  const queryClient = useQueryClient()
   const [severity, setSeverity] = useState<FindingSeverity | ''>('')
   const [status, setStatus] = useState<FindingStatus | ''>('Open')
   const [type, setType] = useState<FindingType | ''>('')
@@ -35,6 +36,33 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
   const [page, setPage] = useState(1)
   const [requestingFinding, setRequestingFinding] = useState<FindingListItem | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+
+  const createWorkItemMutation = useMutation({
+    mutationFn: async (findingId: string) => {
+      const { data, error } = await apiClient.POST('/api/v1/findings/{findingId}/work-item', {
+        params: { path: { findingId } },
+      })
+      if (error || !data) {
+        throw new Error(extractErrorMessage(error, 'Failed to create Azure DevOps work item'))
+      }
+      return data
+    },
+    onSuccess: (res) => {
+      setActionError(null)
+      setNotice(
+        res.alreadyExisted
+          ? `Work item #${res.workItemId} is already linked to this finding.`
+          : `Created Azure DevOps work item #${res.workItemId}.`,
+      )
+      void queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'findings'] })
+    },
+    onError: (err) => {
+      setActionError(
+        err instanceof Error ? err.message : 'Failed to create Azure DevOps work item',
+      )
+    },
+  })
 
   const findingsQuery = useQuery({
     queryKey: [
@@ -170,6 +198,15 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
             </Button>
           </div>
         )}
+
+        {actionError && (
+          <div className="flex items-center justify-between rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-destructive">
+            <span>{actionError}</span>
+            <Button variant="ghost" size="sm" onClick={() => setActionError(null)}>
+              Dismiss
+            </Button>
+          </div>
+        )}
       </CardHeader>
 
       <CardContent>
@@ -249,9 +286,19 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
                     </TableCell>
 
                     <TableCell>
-                      <Badge variant="outline" className={findingStatusBadgeClass(f.status)}>
-                        {f.status}
-                      </Badge>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge variant="outline" className={findingStatusBadgeClass(f.status)}>
+                          {f.status}
+                        </Badge>
+                        {f.workItemId && (
+                          <Badge
+                            variant="outline"
+                            className="gap-1 border-blue-200 bg-blue-50 font-mono text-blue-700"
+                          >
+                            <Ticket className="h-3 w-3" />#{f.workItemId}
+                          </Badge>
+                        )}
+                      </div>
                     </TableCell>
 
                     <TableCell className="text-xs text-muted-foreground">
@@ -261,14 +308,27 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
 
                     <TableCell className="text-right">
                       {f.status === 'Open' ? (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setRequestingFinding(f)}
-                        >
-                          <ShieldOff className="h-3.5 w-3.5" />
-                          Request Suppression
-                        </Button>
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                          {!f.workItemId && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={createWorkItemMutation.isPending}
+                              onClick={() => createWorkItemMutation.mutate(f.id)}
+                            >
+                              <Ticket className="h-3.5 w-3.5" />
+                              Create Work Item
+                            </Button>
+                          )}
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setRequestingFinding(f)}
+                          >
+                            <ShieldOff className="h-3.5 w-3.5" />
+                            Request Suppression
+                          </Button>
+                        </div>
                       ) : (
                         <span className="text-xs text-muted-foreground">—</span>
                       )}

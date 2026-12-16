@@ -1,0 +1,76 @@
+using TrombaPortal.Infrastructure.Entities;
+
+namespace TrombaPortal.Modules.Integrations.Contracts;
+
+public sealed record TeamsIntegrationResponse(
+    Guid Id,
+    Guid? ProjectId,
+    string? ProjectSlug,
+    bool Enabled,
+    string WebhookUrl,
+    FindingSeverity MinimumSeverity,
+    decimal EpssThreshold,
+    bool NotifyOnSuppressionRequested,
+    bool NotifyOnSuppressionExpiringSoon,
+    string UpdatedBy,
+    DateTimeOffset UpdatedAt);
+
+public sealed record UpsertTeamsIntegrationRequest(
+    Guid? ProjectId,
+    bool Enabled,
+    string WebhookUrl,
+    FindingSeverity MinimumSeverity = FindingSeverity.High,
+    decimal EpssThreshold = 0.5m,
+    bool NotifyOnSuppressionRequested = true,
+    bool NotifyOnSuppressionExpiringSoon = true);
+
+public sealed record TestTeamsWebhookRequest(
+    Guid? ProjectId,
+    string? WebhookUrl = null);
+
+public sealed record TestTeamsWebhookResponse(
+    bool Delivered,
+    string Message);
+
+public sealed record AzureDevOpsIntegrationResponse(
+    Guid Id,
+    Guid? ProjectId,
+    string? ProjectSlug,
+    bool Enabled,
+    string OrganizationUrl,
+    string AzureProject,
+    string WorkItemType,
+    string? AreaPath,
+    string? IterationPath,
+    bool HasPersonalAccessToken,
+    bool AutoCreateEnabled,
+    FindingSeverity AutoCreateMinSeverity,
+    bool AutoCreateOnKev,
+    decimal AutoCreateEpssThreshold,
+    string UpdatedBy,
+    DateTimeOffset UpdatedAt);
+
+public sealed record UpsertAzureDevOpsIntegrationRequest(
+    Guid? ProjectId,
+    bool Enabled,
+    string OrganizationUrl,
+    string AzureProject,
+    string WorkItemType = "Bug",
+    string? AreaPath = null,
+    string? IterationPath = null,
+    string? PersonalAccessToken = null,
+    bool AutoCreateEnabled = false,
+    FindingSeverity AutoCreateMinSeverity = FindingSeverity.Critical,
+    bool AutoCreateOnKev = true,
+    decimal AutoCreateEpssThreshold = 0.7m);
+
+public sealed record CreateWorkItemResponse(
+    Guid FindingId,
+    string WorkItemId,
+    string? WorkItemUrl,
+    bool AlreadyExisted);
+
+public sealed record OutboxDispatchResponse(
+    int Claimed,
+    int Dispatched,
+    int Failed);

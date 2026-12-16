@@ -485,6 +485,29 @@ internal static class SuppressionEndpoints
         };
 
         db.Suppressions.Add(entity);
+        db.OutboxMessages.Add(new OutboxMessage
+        {
+            Id = Guid.NewGuid(),
+            EventType = DomainEventTypes.SuppressionRequested,
+            ProjectId = entity.ProjectId,
+            PayloadJson = System.Text.Json.JsonSerializer.Serialize(new
+            {
+                SuppressionId = entity.Id,
+                entity.ProjectId,
+                ProjectSlug = projectSlug,
+                entity.TargetType,
+                entity.TargetValue,
+                entity.ReasonType,
+                entity.Justification,
+                entity.ExpiresAt,
+                entity.RequestedBy
+            }, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)
+            {
+                Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
+            }),
+            CreatedAt = now,
+            NextAttemptAt = now
+        });
         AuditLogger.AddEntry(
             db,
             user,

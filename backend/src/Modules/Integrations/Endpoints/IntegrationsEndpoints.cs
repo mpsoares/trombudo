@@ -1,0 +1,515 @@
+using System.Security.Claims;
+using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Persistence;
+using TrombaPortal.Infrastructure.Security;
+using TrombaPortal.Modules.Integrations.Contracts;
+using TrombaPortal.Modules.Integrations.Services;
+
+namespace TrombaPortal.Modules.Integrations.Endpoints;
+
+internal static class IntegrationsEndpoints
+{
+    public static IEndpointRouteBuilder MapIntegrationsApiEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        // Teams Webhook Settings
+        endpoints.MapGet("/api/v1/integrations/teams", GetTeamsConfigsAsync)
+            .RequireAuthorization(AuthPolicies.RequireAdmin)
+            .WithName("GetTeamsIntegrations")
+            .WithTags("Integrations")
+            .Produces<IReadOnlyList<TeamsIntegrationResponse>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        endpoints.MapPut("/api/v1/integrations/teams", UpsertTeamsConfigAsync)
+            .RequireAuthorization(AuthPolicies.RequireAdmin)
+            .WithName("UpsertTeamsIntegration")
+            .WithTags("Integrations")
+            .Produces<TeamsIntegrationResponse>(StatusCodes.Status200OK)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        endpoints.MapDelete("/api/v1/integrations/teams/{id:guid}", DeleteTeamsConfigAsync)
+            .RequireAuthorization(AuthPolicies.RequireAdmin)
+            .WithName("DeleteTeamsIntegration")
+            .WithTags("Integrations")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        endpoints.MapPost("/api/v1/integrations/teams/test", TestTeamsWebhookAsync)
+            .RequireAuthorization(AuthPolicies.RequireAdmin)
+            .WithName("TestTeamsWebhook")
+            .WithTags("Integrations")
+            .Produces<TestTeamsWebhookResponse>(StatusCodes.Status200OK)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status502BadGateway);
+
+        // Azure DevOps Settings
+        endpoints.MapGet("/api/v1/integrations/azure-devops", GetAzureDevOpsConfigsAsync)
+            .RequireAuthorization(AuthPolicies.RequireAdmin)
+            .WithName("GetAzureDevOpsIntegrations")
+            .WithTags("Integrations")
+            .Produces<IReadOnlyList<AzureDevOpsIntegrationResponse>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        endpoints.MapPut("/api/v1/integrations/azure-devops", UpsertAzureDevOpsConfigAsync)
+            .RequireAuthorization(AuthPolicies.RequireAdmin)
+            .WithName("UpsertAzureDevOpsIntegration")
+            .WithTags("Integrations")
+            .Produces<AzureDevOpsIntegrationResponse>(StatusCodes.Status200OK)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        endpoints.MapDelete("/api/v1/integrations/azure-devops/{id:guid}", DeleteAzureDevOpsConfigAsync)
+            .RequireAuthorization(AuthPolicies.RequireAdmin)
+            .WithName("DeleteAzureDevOpsIntegration")
+            .WithTags("Integrations")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        // Manual Work Item Creation for a Finding
+        endpoints.MapPost("/api/v1/findings/{findingId:guid}/work-item", CreateWorkItemAsync)
+            .RequireAuthorization(AuthPolicies.RequireDev)
+            .WithName("CreateFindingWorkItem")
+            .WithTags("Integrations")
+            .Produces<CreateWorkItemResponse>(StatusCodes.Status201Created)
+            .Produces<CreateWorkItemResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status502BadGateway);
+
+        // Manual Outbox Flush (Admin)
+        endpoints.MapPost("/api/v1/integrations/outbox/dispatch", async (
+            OutboxDispatcherService dispatcher,
+            CancellationToken ct) =>
+        {
+            var result = await dispatcher.DispatchBatchAsync(ct);
+            return Results.Ok(result);
+        })
+        .RequireAuthorization(AuthPolicies.RequireAdmin)
+        .WithName("DispatchOutbox")
+        .WithTags("Integrations")
+        .Produces<OutboxDispatchResponse>(StatusCodes.Status200OK);
+
+        return endpoints;
+    }
+
+    private static async Task<IResult> GetTeamsConfigsAsync(
+        TrombaDbContext db,
+        Guid? projectId = null,
+        CancellationToken ct = default)
+    {
+        var query = db.ProjectTeamsIntegrations.AsNoTracking();
+        if (projectId is not null)
+        {
+            query = query.Where(c => c.ProjectId == projectId.Value);
+        }
+
+        var items = await query
+            .OrderBy(c => c.ProjectId.HasValue)
+            .ThenBy(c => c.UpdatedAt)
+            .Select(c => new TeamsIntegrationResponse(
+                c.Id,
+                c.ProjectId,
+                c.Project != null ? c.Project.Slug : null,
+                c.Enabled,
+                c.WebhookUrl,
+                c.MinimumSeverity,
+                c.EpssThreshold,
+                c.NotifyOnSuppressionRequested,
+                c.NotifyOnSuppressionExpiringSoon,
+                c.UpdatedBy,
+                c.UpdatedAt))
+            .ToListAsync(ct);
+
+        return Results.Ok(items);
+    }
+
+    private static async Task<IResult> UpsertTeamsConfigAsync(
+        UpsertTeamsIntegrationRequest request,
+        ClaimsPrincipal user,
+        TrombaDbContext db,
+        CancellationToken ct = default)
+    {
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(request.WebhookUrl) || !IsValidHttpUrl(request.WebhookUrl))
+        {
+            errors[nameof(request.WebhookUrl)] = ["WebhookUrl must be a valid http:// or https:// URL."];
+        }
+        else if (request.WebhookUrl.Trim().Length > 1000)
+        {
+            errors[nameof(request.WebhookUrl)] = ["WebhookUrl must be 1000 characters or fewer."];
+        }
+
+        if (request.EpssThreshold is < 0m or > 1m)
+        {
+            errors[nameof(request.EpssThreshold)] = ["EpssThreshold must be between 0 and 1."];
+        }
+
+        string? projectSlug = null;
+        if (request.ProjectId is not null)
+        {
+            var project = await db.Projects.AsNoTracking()
+                .Where(p => p.Id == request.ProjectId.Value)
+                .Select(p => new { p.Id, p.Slug })
+                .FirstOrDefaultAsync(ct);
+
+            if (project is null)
+            {
+                errors[nameof(request.ProjectId)] = [$"Project '{request.ProjectId}' does not exist."];
+            }
+            else
+            {
+                projectSlug = project.Slug;
+            }
+        }
+
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var actor = GetActor(user);
+
+        var entity = await db.ProjectTeamsIntegrations
+            .FirstOrDefaultAsync(c => c.ProjectId == request.ProjectId, ct);
+
+        if (entity is null)
+        {
+            entity = new ProjectTeamsIntegration
+            {
+                Id = Guid.NewGuid(),
+                ProjectId = request.ProjectId
+            };
+            db.ProjectTeamsIntegrations.Add(entity);
+        }
+
+        entity.Enabled = request.Enabled;
+        entity.WebhookUrl = request.WebhookUrl.Trim();
+        entity.MinimumSeverity = request.MinimumSeverity;
+        entity.EpssThreshold = request.EpssThreshold;
+        entity.NotifyOnSuppressionRequested = request.NotifyOnSuppressionRequested;
+        entity.NotifyOnSuppressionExpiringSoon = request.NotifyOnSuppressionExpiringSoon;
+        entity.UpdatedBy = actor;
+        entity.UpdatedAt = now;
+
+        db.AuditLogs.Add(new AuditLog
+        {
+            Id = Guid.NewGuid(),
+            Actor = actor,
+            Action = "Integration.Teams.Updated",
+            EntityType = "TeamsIntegration",
+            EntityId = entity.Id.ToString(),
+            DetailsJson = JsonSerializer.Serialize(new
+            {
+                entity.ProjectId,
+                ProjectSlug = projectSlug,
+                entity.Enabled,
+                entity.MinimumSeverity,
+                entity.EpssThreshold
+            }),
+            Timestamp = now
+        });
+
+        await db.SaveChangesAsync(ct);
+
+        return Results.Ok(new TeamsIntegrationResponse(
+            entity.Id,
+            entity.ProjectId,
+            projectSlug,
+            entity.Enabled,
+            entity.WebhookUrl,
+            entity.MinimumSeverity,
+            entity.EpssThreshold,
+            entity.NotifyOnSuppressionRequested,
+            entity.NotifyOnSuppressionExpiringSoon,
+            entity.UpdatedBy,
+            entity.UpdatedAt));
+    }
+
+    private static async Task<IResult> DeleteTeamsConfigAsync(
+        Guid id,
+        TrombaDbContext db,
+        CancellationToken ct = default)
+    {
+        var entity = await db.ProjectTeamsIntegrations.FirstOrDefaultAsync(c => c.Id == id, ct);
+        if (entity is null)
+        {
+            return Results.Problem(title: "Not found", detail: $"Teams integration '{id}' was not found.", statusCode: StatusCodes.Status404NotFound);
+        }
+
+        db.ProjectTeamsIntegrations.Remove(entity);
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> TestTeamsWebhookAsync(
+        TestTeamsWebhookRequest request,
+        TrombaDbContext db,
+        TeamsWebhookConnector connector,
+        CancellationToken ct = default)
+    {
+        var url = string.IsNullOrWhiteSpace(request.WebhookUrl) ? null : request.WebhookUrl.Trim();
+        var scopeLabel = "Global";
+
+        if (url is null)
+        {
+            var config = await db.ProjectTeamsIntegrations
+                .AsNoTracking()
+                .Include(c => c.Project)
+                .FirstOrDefaultAsync(c => c.ProjectId == request.ProjectId, ct);
+
+            if (config is null)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["webhookUrl"] = ["No saved Teams webhook found for this scope; supply webhookUrl."]
+                });
+            }
+
+            url = config.WebhookUrl;
+            scopeLabel = config.Project?.Slug ?? "Global";
+        }
+        else if (!IsValidHttpUrl(url))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["webhookUrl"] = ["WebhookUrl must be a valid http:// or https:// URL."]
+            });
+        }
+
+        try
+        {
+            await connector.SendTestAsync(url, scopeLabel, ct);
+            return Results.Ok(new TestTeamsWebhookResponse(true, "Test message delivered to Microsoft Teams."));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return Results.Problem(
+                title: "Teams webhook delivery failed",
+                detail: ex.Message,
+                statusCode: StatusCodes.Status502BadGateway);
+        }
+    }
+
+    private static async Task<IResult> GetAzureDevOpsConfigsAsync(
+        TrombaDbContext db,
+        Guid? projectId = null,
+        CancellationToken ct = default)
+    {
+        var query = db.ProjectAzureDevOpsIntegrations.AsNoTracking();
+        if (projectId is not null)
+        {
+            query = query.Where(c => c.ProjectId == projectId.Value);
+        }
+
+        var items = await query
+            .OrderBy(c => c.ProjectId.HasValue)
+            .ThenBy(c => c.UpdatedAt)
+            .Select(c => new AzureDevOpsIntegrationResponse(
+                c.Id,
+                c.ProjectId,
+                c.Project != null ? c.Project.Slug : null,
+                c.Enabled,
+                c.OrganizationUrl,
+                c.AzureProject,
+                c.WorkItemType,
+                c.AreaPath,
+                c.IterationPath,
+                !string.IsNullOrEmpty(c.PersonalAccessToken),
+                c.AutoCreateEnabled,
+                c.AutoCreateMinSeverity,
+                c.AutoCreateOnKev,
+                c.AutoCreateEpssThreshold,
+                c.UpdatedBy,
+                c.UpdatedAt))
+            .ToListAsync(ct);
+
+        return Results.Ok(items);
+    }
+
+    private static async Task<IResult> UpsertAzureDevOpsConfigAsync(
+        UpsertAzureDevOpsIntegrationRequest request,
+        ClaimsPrincipal user,
+        TrombaDbContext db,
+        CancellationToken ct = default)
+    {
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(request.OrganizationUrl) || !IsValidHttpUrl(request.OrganizationUrl))
+        {
+            errors[nameof(request.OrganizationUrl)] = ["OrganizationUrl must be a valid http:// or https:// URL."];
+        }
+        if (string.IsNullOrWhiteSpace(request.AzureProject))
+        {
+            errors[nameof(request.AzureProject)] = ["AzureProject is required."];
+        }
+        if (string.IsNullOrWhiteSpace(request.WorkItemType))
+        {
+            errors[nameof(request.WorkItemType)] = ["WorkItemType is required."];
+        }
+        if (request.AutoCreateEpssThreshold is < 0m or > 1m)
+        {
+            errors[nameof(request.AutoCreateEpssThreshold)] = ["AutoCreateEpssThreshold must be between 0 and 1."];
+        }
+
+        string? projectSlug = null;
+        if (request.ProjectId is not null)
+        {
+            var project = await db.Projects.AsNoTracking()
+                .Where(p => p.Id == request.ProjectId.Value)
+                .Select(p => new { p.Id, p.Slug })
+                .FirstOrDefaultAsync(ct);
+
+            if (project is null)
+            {
+                errors[nameof(request.ProjectId)] = [$"Project '{request.ProjectId}' does not exist."];
+            }
+            else
+            {
+                projectSlug = project.Slug;
+            }
+        }
+
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var actor = GetActor(user);
+
+        var entity = await db.ProjectAzureDevOpsIntegrations
+            .FirstOrDefaultAsync(c => c.ProjectId == request.ProjectId, ct);
+
+        if (entity is null)
+        {
+            entity = new ProjectAzureDevOpsIntegration
+            {
+                Id = Guid.NewGuid(),
+                ProjectId = request.ProjectId
+            };
+            db.ProjectAzureDevOpsIntegrations.Add(entity);
+        }
+
+        entity.Enabled = request.Enabled;
+        entity.OrganizationUrl = request.OrganizationUrl.Trim();
+        entity.AzureProject = request.AzureProject.Trim();
+        entity.WorkItemType = request.WorkItemType.Trim();
+        entity.AreaPath = string.IsNullOrWhiteSpace(request.AreaPath) ? null : request.AreaPath.Trim();
+        entity.IterationPath = string.IsNullOrWhiteSpace(request.IterationPath) ? null : request.IterationPath.Trim();
+        if (!string.IsNullOrWhiteSpace(request.PersonalAccessToken))
+        {
+            entity.PersonalAccessToken = request.PersonalAccessToken.Trim();
+        }
+        entity.AutoCreateEnabled = request.AutoCreateEnabled;
+        entity.AutoCreateMinSeverity = request.AutoCreateMinSeverity;
+        entity.AutoCreateOnKev = request.AutoCreateOnKev;
+        entity.AutoCreateEpssThreshold = request.AutoCreateEpssThreshold;
+        entity.UpdatedBy = actor;
+        entity.UpdatedAt = now;
+
+        db.AuditLogs.Add(new AuditLog
+        {
+            Id = Guid.NewGuid(),
+            Actor = actor,
+            Action = "Integration.AzureDevOps.Updated",
+            EntityType = "AzureDevOpsIntegration",
+            EntityId = entity.Id.ToString(),
+            DetailsJson = JsonSerializer.Serialize(new
+            {
+                entity.ProjectId,
+                ProjectSlug = projectSlug,
+                entity.Enabled,
+                entity.OrganizationUrl,
+                entity.AzureProject,
+                entity.WorkItemType,
+                entity.AutoCreateEnabled
+            }),
+            Timestamp = now
+        });
+
+        await db.SaveChangesAsync(ct);
+
+        return Results.Ok(new AzureDevOpsIntegrationResponse(
+            entity.Id,
+            entity.ProjectId,
+            projectSlug,
+            entity.Enabled,
+            entity.OrganizationUrl,
+            entity.AzureProject,
+            entity.WorkItemType,
+            entity.AreaPath,
+            entity.IterationPath,
+            !string.IsNullOrEmpty(entity.PersonalAccessToken),
+            entity.AutoCreateEnabled,
+            entity.AutoCreateMinSeverity,
+            entity.AutoCreateOnKev,
+            entity.AutoCreateEpssThreshold,
+            entity.UpdatedBy,
+            entity.UpdatedAt));
+    }
+
+    private static async Task<IResult> DeleteAzureDevOpsConfigAsync(
+        Guid id,
+        TrombaDbContext db,
+        CancellationToken ct = default)
+    {
+        var entity = await db.ProjectAzureDevOpsIntegrations.FirstOrDefaultAsync(c => c.Id == id, ct);
+        if (entity is null)
+        {
+            return Results.Problem(title: "Not found", detail: $"Azure DevOps integration '{id}' was not found.", statusCode: StatusCodes.Status404NotFound);
+        }
+
+        db.ProjectAzureDevOpsIntegrations.Remove(entity);
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
+    }
+
+    private static async Task<IResult> CreateWorkItemAsync(
+        Guid findingId,
+        ClaimsPrincipal user,
+        AzureDevOpsConnector connector,
+        CancellationToken ct = default)
+    {
+        try
+        {
+            var result = await connector.CreateWorkItemForFindingAsync(findingId, GetActor(user), ct);
+            if (result.NotFoundDetail is not null)
+            {
+                return Results.Problem(title: "Finding not found", detail: result.NotFoundDetail, statusCode: StatusCodes.Status404NotFound);
+            }
+
+            if (result.NotConfiguredDetail is not null)
+            {
+                return Results.Problem(title: "Azure DevOps not configured", detail: result.NotConfiguredDetail, statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            var response = result.Response!;
+            return response.AlreadyExisted
+                ? Results.Ok(response)
+                : Results.Created($"/api/v1/findings/{findingId}/work-item", response);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return Results.Problem(
+                title: "Azure DevOps work item creation failed",
+                detail: ex.Message,
+                statusCode: StatusCodes.Status502BadGateway);
+        }
+    }
+
+    private static bool IsValidHttpUrl(string url) =>
+        Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri)
+        && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+
+    private static string GetActor(ClaimsPrincipal user) =>
+        user.Identity?.Name ?? user.FindFirstValue(ClaimTypes.NameIdentifier) ?? "unknown";
+}

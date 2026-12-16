@@ -14,6 +14,9 @@ public sealed class TrombaDbContext(DbContextOptions<TrombaDbContext> options) :
     public DbSet<Suppression> Suppressions => Set<Suppression>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
+    public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
+    public DbSet<ProjectTeamsIntegration> ProjectTeamsIntegrations => Set<ProjectTeamsIntegration>();
+    public DbSet<ProjectAzureDevOpsIntegration> ProjectAzureDevOpsIntegrations => Set<ProjectAzureDevOpsIntegration>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

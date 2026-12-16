@@ -7,6 +7,7 @@ export type AppRoute =
   | { page: 'licenses' }
   | { page: 'suppressions' }
   | { page: 'audit' }
+  | { page: 'integrations' }
 
 export function parseRoute(pathname: string): AppRoute {
   const clean = pathname.replace(/\/+$/, '') || '/'
@@ -28,6 +29,9 @@ export function parseRoute(pathname: string): AppRoute {
   }
   if (clean === '/audit') {
     return { page: 'audit' }
+  }
+  if (clean === '/integrations') {
+    return { page: 'integrations' }
   }
   return { page: 'projects' }
 }

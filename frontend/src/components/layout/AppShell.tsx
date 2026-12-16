@@ -6,6 +6,7 @@ import {
   FolderGit2,
   History,
   PackageSearch,
+  Plug,
   ShieldAlert,
   UserCheck,
 } from 'lucide-react'
@@ -23,6 +24,7 @@ interface NavItem {
   match: (route: AppRoute) => boolean
   icon: typeof FolderGit2
   auditorOnly?: boolean
+  adminOnly?: boolean
 }
 
 const INVENTORY_NAV: NavItem[] = [
@@ -60,6 +62,13 @@ const GOVERNANCE_NAV: NavItem[] = [
     icon: History,
     auditorOnly: true,
   },
+  {
+    label: 'Integrations',
+    to: '/integrations',
+    match: (r) => r.page === 'integrations',
+    icon: Plug,
+    adminOnly: true,
+  },
 ]
 
 const PAGE_TITLES: Record<AppRoute['page'], string> = {
@@ -69,6 +78,7 @@ const PAGE_TITLES: Record<AppRoute['page'], string> = {
   licenses: 'License Policies',
   suppressions: 'Suppressions',
   audit: 'Audit Logs',
+  integrations: 'Integrations & Active Scanning',
 }
 
 const DEV_ROLES: DevRole[] = ['Dev', 'Auditor', 'Admin']
@@ -90,7 +100,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   })
 
   const renderNavSection = (title: string, items: NavItem[]) => {
-    const visibleItems = items.filter((item) => !item.auditorOnly || auth.isAuditor)
+    const visibleItems = items.filter(
+      (item) => (!item.auditorOnly || auth.isAuditor) && (!item.adminOnly || auth.isAdmin),
+    )
     return (
       <div className="space-y-1">
         <p className="px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -113,7 +125,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               >
                 <Icon className="h-4 w-4 shrink-0" />
                 <span>{item.label}</span>
-                {item.auditorOnly && (
+                {(item.auditorOnly || item.adminOnly) && (
                   <span
                     className={cn(
                       'ml-auto rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase',
@@ -122,7 +134,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         : 'bg-secondary text-secondary-foreground',
                     )}
                   >
-                    Auditor
+                    {item.adminOnly ? 'Admin' : 'Auditor'}
                   </span>
                 )}
               </Link>
@@ -226,7 +238,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Mobile navigation strip */}
         <nav className="flex gap-1 overflow-x-auto border-b bg-card px-3 py-2 md:hidden" aria-label="Mobile navigation">
           {[...INVENTORY_NAV, ...GOVERNANCE_NAV]
-            .filter((item) => !item.auditorOnly || auth.isAuditor)
+            .filter(
+              (item) => (!item.auditorOnly || auth.isAuditor) && (!item.adminOnly || auth.isAdmin),
+            )
             .map((item) => {
               const active = item.match(route)
               return (

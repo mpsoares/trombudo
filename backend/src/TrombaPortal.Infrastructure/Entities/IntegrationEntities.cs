@@ -1,0 +1,62 @@
+namespace TrombaPortal.Infrastructure.Entities;
+
+public static class DomainEventTypes
+{
+    public const string NewCriticalFinding = "NewCriticalFinding";
+    public const string EpssSpike = "EpssSpike";
+    public const string SuppressionRequested = "SuppressionRequested";
+    public const string SuppressionExpiringSoon = "SuppressionExpiringSoon";
+}
+
+public sealed class OutboxMessage
+{
+    public Guid Id { get; set; }
+    public string EventType { get; set; } = string.Empty;
+    public Guid? ProjectId { get; set; }
+    public string? DeduplicationKey { get; set; }
+    public string PayloadJson { get; set; } = "{}";
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? ProcessedAt { get; set; }
+    public int AttemptCount { get; set; }
+    public DateTimeOffset NextAttemptAt { get; set; }
+    public string? LastError { get; set; }
+
+    public Project? Project { get; set; }
+}
+
+public sealed class ProjectTeamsIntegration
+{
+    public Guid Id { get; set; }
+    public Guid? ProjectId { get; set; }
+    public bool Enabled { get; set; }
+    public string WebhookUrl { get; set; } = string.Empty;
+    public FindingSeverity MinimumSeverity { get; set; } = FindingSeverity.High;
+    public decimal EpssThreshold { get; set; } = 0.5m;
+    public bool NotifyOnSuppressionRequested { get; set; } = true;
+    public bool NotifyOnSuppressionExpiringSoon { get; set; } = true;
+    public string UpdatedBy { get; set; } = string.Empty;
+    public DateTimeOffset UpdatedAt { get; set; }
+
+    public Project? Project { get; set; }
+}
+
+public sealed class ProjectAzureDevOpsIntegration
+{
+    public Guid Id { get; set; }
+    public Guid? ProjectId { get; set; }
+    public bool Enabled { get; set; }
+    public string OrganizationUrl { get; set; } = string.Empty;
+    public string AzureProject { get; set; } = string.Empty;
+    public string WorkItemType { get; set; } = "Bug";
+    public string? AreaPath { get; set; }
+    public string? IterationPath { get; set; }
+    public string? PersonalAccessToken { get; set; }
+    public bool AutoCreateEnabled { get; set; }
+    public FindingSeverity AutoCreateMinSeverity { get; set; } = FindingSeverity.Critical;
+    public bool AutoCreateOnKev { get; set; } = true;
+    public decimal AutoCreateEpssThreshold { get; set; } = 0.7m;
+    public string UpdatedBy { get; set; } = string.Empty;
+    public DateTimeOffset UpdatedAt { get; set; }
+
+    public Project? Project { get; set; }
+}

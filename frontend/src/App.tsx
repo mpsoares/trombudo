@@ -1,5 +1,6 @@
 import { AppShell } from '@/components/layout/AppShell'
 import { AuditLogsPage } from '@/features/audit/AuditLogsPage'
+import { IntegrationsSettingsPage } from '@/features/integrations/IntegrationsSettingsPage'
 import { LicensePoliciesPage } from '@/features/licenses/LicensePoliciesPage'
 import { PackageSearchPage } from '@/features/packages/PackageSearchPage'
 import { ProjectDetailPage } from '@/features/projects/ProjectDetailPage'
@@ -24,6 +25,8 @@ function ActivePage() {
       return <SuppressionsPage />
     case 'audit':
       return <AuditLogsPage />
+    case 'integrations':
+      return <IntegrationsSettingsPage />
   }
 }
 
