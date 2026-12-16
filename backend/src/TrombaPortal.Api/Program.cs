@@ -1,8 +1,10 @@
 using System.Security.Claims;
 using System.Text.Json.Serialization;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using TrombaPortal.Api.Auth;
 using TrombaPortal.Infrastructure;
+using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Governance;
@@ -43,6 +45,35 @@ builder.Services.AddScanningModule(builder.Configuration);
 builder.Services.AddIntegrationsModule(builder.Configuration);
 
 var app = builder.Build();
+
+if (builder.Configuration.GetValue<bool>("Database:AutoMigrate"))
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+    await db.Database.MigrateAsync();
+}
+
+var bootstrapApiKey = builder.Configuration["Auth:BootstrapApiKey"]?.Trim();
+if (!string.IsNullOrWhiteSpace(bootstrapApiKey))
+{
+    using var scope = app.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+    var hash = ApiKeyHasher.Hash(bootstrapApiKey);
+    var exists = await db.ApiKeys.AnyAsync(k => k.KeyHash == hash);
+    if (!exists)
+    {
+        db.ApiKeys.Add(new ApiKey
+        {
+            Id = Guid.NewGuid(),
+            Name = "bootstrap-uat-key",
+            KeyPrefix = bootstrapApiKey[..Math.Min(12, bootstrapApiKey.Length)],
+            KeyHash = hash,
+            CreatedBy = "system:bootstrap",
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        await db.SaveChangesAsync();
+    }
+}
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();

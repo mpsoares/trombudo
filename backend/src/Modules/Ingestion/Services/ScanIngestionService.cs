@@ -50,6 +50,7 @@ public sealed class ScanIngestionService(TrombaDbContext db)
             }
         }
 
+        var isNewProject = project is null;
         if (project is null)
         {
             project = new Project
@@ -88,6 +89,10 @@ public sealed class ScanIngestionService(TrombaDbContext db)
         }
 
         var isDefaultBranch = string.Equals(branch, project.DefaultBranch, StringComparison.Ordinal);
+        var hasPriorDefaultBranchScan = !isNewProject && await db.Scans
+            .AsNoTracking()
+            .AnyAsync(s => s.ProjectId == project.Id && s.Branch == project.DefaultBranch, ct);
+        var shouldUpdateBaseline = isDefaultBranch || !hasPriorDefaultBranchScan;
 
         var scan = new Scan
         {
@@ -105,27 +110,31 @@ public sealed class ScanIngestionService(TrombaDbContext db)
         await db.SaveChangesAsync(ct);
 
         // Collect every distinct package referenced by SBOM packages or findings and upsert into catalog.
-        var allPackageKeys = new HashSet<PackageKey>(dedupedPackages.Keys);
+        var packageLicenses = new Dictionary<PackageKey, string?>();
+        foreach (var (pkgKey, pkgInfo) in dedupedPackages)
+        {
+            packageLicenses[pkgKey] = pkgInfo.License;
+        }
         foreach (var finding in dedupedFindings.Values)
         {
-            allPackageKeys.Add(finding.PackageKey);
+            packageLicenses.TryAdd(finding.PackageKey, null);
         }
 
-        var packageIdMap = await UpsertPackagesAsync(allPackageKeys, ct);
+        var packageIdMap = await UpsertPackagesAsync(packageLicenses, ct);
 
-        if (isDefaultBranch)
+        if (shouldUpdateBaseline)
         {
             await db.ProjectDependencies
                 .Where(d => d.ProjectId == project.Id)
                 .ExecuteDeleteAsync(ct);
 
-            foreach (var (pkgKey, isTransitive) in dedupedPackages)
+            foreach (var (pkgKey, pkgInfo) in dedupedPackages)
             {
                 db.ProjectDependencies.Add(new ProjectDependency
                 {
                     ProjectId = project.Id,
                     PackageId = packageIdMap[pkgKey],
-                    IsTransitive = isTransitive,
+                    IsTransitive = pkgInfo.IsTransitive,
                     LastSeenScanId = scan.Id
                 });
             }
@@ -134,7 +143,7 @@ public sealed class ScanIngestionService(TrombaDbContext db)
         var newFindingsCount = 0;
         var resolvedFindingsCount = 0;
 
-        if (isDefaultBranch)
+        if (shouldUpdateBaseline)
         {
             var existingFindings = await db.Findings
                 .Where(f => f.ProjectId == project.Id)
@@ -158,7 +167,11 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                     existing.IsKev = incoming.IsKev;
                     existing.LastSeenAt = scannedAt;
 
-                    if (existing.Status == FindingStatus.Resolved)
+                    if (incoming.IsSuppressed)
+                    {
+                        existing.Status = FindingStatus.Suppressed;
+                    }
+                    else if (existing.Status == FindingStatus.Resolved)
                     {
                         existing.Status = FindingStatus.Open;
                     }
@@ -176,7 +189,7 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                         FixedVersion = incoming.FixedVersion,
                         EpssScore = incoming.EpssScore,
                         IsKev = incoming.IsKev,
-                        Status = FindingStatus.Open,
+                        Status = incoming.IsSuppressed ? FindingStatus.Suppressed : FindingStatus.Open,
                         FirstSeenAt = scannedAt,
                         LastSeenAt = scannedAt
                     });
@@ -192,6 +205,13 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                     existing.Status = FindingStatus.Resolved;
                     resolvedFindingsCount++;
                 }
+            }
+
+            // Surface local .tromba/suppressions.yaml rules as Pending suppression requests for Auditor review
+            // (deduplicated against existing Pending/Approved suppressions; never auto-approved).
+            if (request.LocalSuppressions is { Count: > 0 })
+            {
+                await ImportLocalSuppressionsAsPendingAsync(project, request.LocalSuppressions, now, ct);
             }
         }
 
@@ -209,26 +229,129 @@ public sealed class ScanIngestionService(TrombaDbContext db)
             CommitSha: scan.CommitSha,
             Source: scan.Source,
             ScannedAt: scan.ScannedAt,
-            DefaultBranchUpdated: isDefaultBranch,
+            DefaultBranchUpdated: shouldUpdateBaseline,
             Summary: summary);
 
         return ScanIngestionResult.Succeeded(response);
     }
 
-    private async Task<Dictionary<PackageKey, Guid>> UpsertPackagesAsync(
-        HashSet<PackageKey> keys,
+    private async Task ImportLocalSuppressionsAsPendingAsync(
+        Project project,
+        IReadOnlyList<ScanLocalSuppressionInput> localSuppressions,
+        DateTimeOffset now,
         CancellationToken ct)
     {
-        if (keys.Count == 0)
+        var existing = await db.Suppressions
+            .AsNoTracking()
+            .Where(s =>
+                (s.ProjectId == project.Id || s.ProjectId == null)
+                && (s.Status == SuppressionStatus.Pending || s.Status == SuppressionStatus.Approved)
+                && s.ExpiresAt > now)
+            .Select(s => new { s.TargetType, s.TargetValue })
+            .ToListAsync(ct);
+
+        var existingKeys = existing
+            .Select(s => (s.TargetType, s.TargetValue.Trim().ToUpperInvariant()))
+            .ToHashSet();
+
+        foreach (var local in localSuppressions)
+        {
+            var target = local.TargetValue?.Trim();
+            var justification = local.Justification?.Trim();
+            if (string.IsNullOrWhiteSpace(target)
+                || string.IsNullOrWhiteSpace(justification)
+                || local.ExpiresAt is null
+                || local.ExpiresAt.Value <= now)
+            {
+                continue;
+            }
+
+            if (target.Length > 300) target = target[..300];
+            if (justification.Length > 2000) justification = justification[..2000];
+
+            var dedupKey = (local.TargetType, target.ToUpperInvariant());
+            if (!existingKeys.Add(dedupKey))
+            {
+                continue;
+            }
+
+            var requestedBy = string.IsNullOrWhiteSpace(local.Author)
+                ? "tromba-cli:local-config"
+                : local.Author.Trim();
+            if (requestedBy.Length > 200) requestedBy = requestedBy[..200];
+
+            var sup = new Suppression
+            {
+                Id = Guid.NewGuid(),
+                ProjectId = project.Id,
+                TargetType = local.TargetType,
+                TargetValue = target,
+                ReasonType = local.ReasonType,
+                Justification = justification,
+                Status = SuppressionStatus.Pending,
+                ExpiresAt = local.ExpiresAt.Value,
+                RequestedBy = requestedBy
+            };
+
+            db.Suppressions.Add(sup);
+            db.AuditLogs.Add(new AuditLog
+            {
+                Id = Guid.NewGuid(),
+                Actor = requestedBy,
+                Action = "Suppression.ImportedFromCli",
+                EntityType = "Suppression",
+                EntityId = sup.Id.ToString(),
+                DetailsJson = JsonSerializer.Serialize(new
+                {
+                    sup.ProjectId,
+                    ProjectSlug = project.Slug,
+                    sup.TargetType,
+                    sup.TargetValue,
+                    sup.ReasonType,
+                    sup.Justification,
+                    sup.Status,
+                    sup.ExpiresAt
+                }, SummaryJsonOptions),
+                Timestamp = now
+            });
+            db.OutboxMessages.Add(new OutboxMessage
+            {
+                Id = Guid.NewGuid(),
+                EventType = DomainEventTypes.SuppressionRequested,
+                ProjectId = project.Id,
+                PayloadJson = JsonSerializer.Serialize(new
+                {
+                    SuppressionId = sup.Id,
+                    sup.ProjectId,
+                    ProjectSlug = project.Slug,
+                    sup.TargetType,
+                    sup.TargetValue,
+                    sup.ReasonType,
+                    sup.Justification,
+                    sup.ExpiresAt,
+                    sup.RequestedBy
+                }, SummaryJsonOptions),
+                CreatedAt = now,
+                NextAttemptAt = now
+            });
+        }
+    }
+
+    private async Task<Dictionary<PackageKey, Guid>> UpsertPackagesAsync(
+        Dictionary<PackageKey, string?> packageLicenses,
+        CancellationToken ct)
+    {
+        if (packageLicenses.Count == 0)
         {
             return [];
         }
 
-        var keyList = keys.ToList();
+        var keyList = packageLicenses.Keys.ToList();
         var ids = new Guid[keyList.Count];
         var ecosystems = new string[keyList.Count];
         var names = new string[keyList.Count];
         var versions = new string[keyList.Count];
+        var licenses = new string?[keyList.Count];
 
         for (var i = 0; i < keyList.Count; i++)
         {
@@ -236,13 +359,15 @@ public sealed class ScanIngestionService(TrombaDbContext db)
             ecosystems[i] = keyList[i].Ecosystem;
             names[i] = keyList[i].Name;
             versions[i] = keyList[i].Version;
+            licenses[i] = packageLicenses[keyList[i]];
         }
 
         await db.Database.ExecuteSqlInterpolatedAsync($"""
-            INSERT INTO packages ("Id", "Ecosystem", "Name", "Version")
-            SELECT id, eco, nm, ver
-            FROM unnest({ids}, {ecosystems}, {names}, {versions}) AS t(id, eco, nm, ver)
-            ON CONFLICT ("Ecosystem", "Name", "Version") DO NOTHING
+            INSERT INTO packages ("Id", "Ecosystem", "Name", "Version", "License")
+            SELECT id, eco, nm, ver, lic
+            FROM unnest({ids}, {ecosystems}, {names}, {versions}, {licenses}) AS t(id, eco, nm, ver, lic)
+            ON CONFLICT ("Ecosystem", "Name", "Version") DO UPDATE
+            SET "License" = COALESCE(EXCLUDED."License", packages."License")
             """, ct);
 
         var distinctEcosystems = keyList.Select(k => k.Ecosystem).Distinct().ToArray();
@@ -254,11 +379,11 @@ public sealed class ScanIngestionService(TrombaDbContext db)
             .Select(p => new { p.Id, p.Ecosystem, p.Name, p.Version })
             .ToListAsync(ct);
 
-        var map = new Dictionary<PackageKey, Guid>(keys.Count);
+        var map = new Dictionary<PackageKey, Guid>(packageLicenses.Count);
         foreach (var pkg in existing)
         {
             var key = new PackageKey(pkg.Ecosystem, pkg.Name, pkg.Version);
-            if (keys.Contains(key))
+            if (packageLicenses.ContainsKey(key))
             {
                 map[key] = pkg.Id;
             }
@@ -267,9 +392,9 @@ public sealed class ScanIngestionService(TrombaDbContext db)
         return map;
     }
 
-    private static Dictionary<PackageKey, bool> DeduplicatePackages(IReadOnlyList<ScanPackageInput>? packages)
+    private static Dictionary<PackageKey, NormalizedPackageInfo> DeduplicatePackages(IReadOnlyList<ScanPackageInput>? packages)
     {
-        var result = new Dictionary<PackageKey, bool>();
+        var result = new Dictionary<PackageKey, NormalizedPackageInfo>();
         if (packages is null)
         {
             return result;
@@ -281,15 +406,22 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                 pkg.Ecosystem.Trim().ToLowerInvariant(),
                 pkg.Name.Trim(),
                 pkg.Version.Trim());
+            var license = string.IsNullOrWhiteSpace(pkg.License) ? null : pkg.License.Trim();
+            if (license is not null && license.Length > 200)
+            {
+                license = license[..200];
+            }
 
-            if (result.TryGetValue(key, out var existingTransitive))
+            if (result.TryGetValue(key, out var existing))
             {
                 // If a package appears as both direct and transitive, treat it as direct.
-                result[key] = existingTransitive && pkg.IsTransitive;
+                result[key] = new NormalizedPackageInfo(
+                    IsTransitive: existing.IsTransitive && pkg.IsTransitive,
+                    License: existing.License ?? license);
             }
             else
             {
-                result[key] = pkg.IsTransitive;
+                result[key] = new NormalizedPackageInfo(pkg.IsTransitive, license);
             }
         }
 
@@ -326,7 +458,8 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                         : finding.EpssScore is null
                             ? existing.EpssScore
                             : Math.Max(existing.EpssScore.Value, finding.EpssScore.Value),
-                    IsKev = existing.IsKev || finding.IsKev
+                    IsKev = existing.IsKev || finding.IsKev,
+                    IsSuppressed = existing.IsSuppressed || finding.IsSuppressed
                 };
             }
             else
@@ -338,7 +471,8 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                     finding.Severity,
                     fixedVersion,
                     finding.EpssScore,
-                    finding.IsKev);
+                    finding.IsKev,
+                    finding.IsSuppressed);
             }
         }
 
@@ -346,13 +480,13 @@ public sealed class ScanIngestionService(TrombaDbContext db)
     }
 
     private static ScanSummary BuildSummary(
-        Dictionary<PackageKey, bool> packages,
+        Dictionary<PackageKey, NormalizedPackageInfo> packages,
         IEnumerable<NormalizedFinding> findings,
         int newFindings,
         int resolvedFindings)
     {
         var totalPackages = packages.Count;
-        var transitivePackages = packages.Values.Count(isTransitive => isTransitive);
+        var transitivePackages = packages.Values.Count(p => p.IsTransitive);
         var directPackages = totalPackages - transitivePackages;
 
         int total = 0, critical = 0, high = 0, medium = 0, low = 0, unknown = 0, vuln = 0, license = 0;
@@ -507,6 +641,8 @@ public sealed class ScanIngestionService(TrombaDbContext db)
 
     private readonly record struct PackageKey(string Ecosystem, string Name, string Version);
 
+    private readonly record struct NormalizedPackageInfo(bool IsTransitive, string? License);
+
     private sealed record NormalizedFinding(
         PackageKey PackageKey,
         FindingType Type,
@@ -514,7 +650,8 @@ public sealed class ScanIngestionService(TrombaDbContext db)
         FindingSeverity Severity,
         string? FixedVersion,
         decimal? EpssScore,
-        bool IsKev);
+        bool IsKev,
+        bool IsSuppressed);
 }
 
 public sealed class ScanIngestionResult

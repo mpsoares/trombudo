@@ -182,20 +182,50 @@ internal static class IngestionReadEndpoints
             .OrderByDescending(s => s.ScannedAt)
             .FirstOrDefaultAsync(ct);
 
-        var licenseRows = await db.Findings
+        var sbomLicenseRows = await db.ProjectDependencies
+            .AsNoTracking()
+            .Where(d => d.ProjectId == id && d.Package.License != null && d.Package.License != "")
+            .GroupBy(d => d.Package.License!)
+            .Select(g => new { SpdxId = g.Key, PackageCount = g.Count() })
+            .ToListAsync(ct);
+
+        var licenseFindingRows = await db.Findings
             .AsNoTracking()
             .Where(f => f.ProjectId == id && f.Type == FindingType.License && f.Status != FindingStatus.Resolved)
             .GroupBy(f => new { f.ExternalId, f.Status })
             .Select(g => new { g.Key.ExternalId, g.Key.Status, Count = g.Count() })
             .ToListAsync(ct);
 
-        var licenseBreakdown = licenseRows
-            .GroupBy(r => r.ExternalId)
-            .Select(g =>
+        var mergedLicenses = new Dictionary<string, (int PackageCount, int OpenCount, int SuppressedCount)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in sbomLicenseRows)
+        {
+            mergedLicenses[row.SpdxId] = (row.PackageCount, 0, 0);
+        }
+        foreach (var row in licenseFindingRows)
+        {
+            mergedLicenses.TryGetValue(row.ExternalId, out var cur);
+            if (row.Status == FindingStatus.Open)
             {
-                var open = g.Where(x => x.Status == FindingStatus.Open).Sum(x => x.Count);
-                var suppressed = g.Where(x => x.Status == FindingStatus.Suppressed).Sum(x => x.Count);
-                return new LicenseBreakdownItem(g.Key, open, suppressed, open + suppressed);
+                cur.OpenCount += row.Count;
+            }
+            else if (row.Status == FindingStatus.Suppressed)
+            {
+                cur.SuppressedCount += row.Count;
+            }
+            mergedLicenses[row.ExternalId] = cur;
+        }
+
+        var licenseBreakdown = mergedLicenses
+            .Select(kvp =>
+            {
+                var findingsTotal = kvp.Value.OpenCount + kvp.Value.SuppressedCount;
+                var total = Math.Max(kvp.Value.PackageCount, findingsTotal);
+                return new LicenseBreakdownItem(
+                    SpdxId: kvp.Key,
+                    PackageCount: kvp.Value.PackageCount,
+                    OpenCount: kvp.Value.OpenCount,
+                    SuppressedCount: kvp.Value.SuppressedCount,
+                    TotalCount: total);
             })
             .OrderByDescending(x => x.TotalCount)
             .ThenBy(x => x.SpdxId, StringComparer.OrdinalIgnoreCase)

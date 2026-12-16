@@ -2,6 +2,10 @@ export type DevRole = 'Dev' | 'Auditor' | 'Admin'
 
 const DEV_ROLE_STORAGE_KEY = 'tromba.devRole'
 
+export function isClientDevAuthEnabled(): boolean {
+  return import.meta.env.DEV || import.meta.env.VITE_ENABLE_DEV_AUTH === 'true'
+}
+
 export function getDevRole(): DevRole {
   if (typeof window === 'undefined') {
     return 'Dev'
@@ -24,7 +28,7 @@ export function setDevRole(role: DevRole): void {
 }
 
 export function getAuthHeaders(): Record<string, string> {
-  if (import.meta.env.DEV) {
+  if (isClientDevAuthEnabled()) {
     return {
       'X-Dev-Role': getDevRole(),
     }

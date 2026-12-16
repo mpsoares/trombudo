@@ -12,13 +12,15 @@ public sealed record CreateScanRequest(
     ScanSource Source = ScanSource.CI,
     DateTimeOffset? ScannedAt = null,
     IReadOnlyList<ScanPackageInput>? Packages = null,
-    IReadOnlyList<ScanFindingInput>? Findings = null);
+    IReadOnlyList<ScanFindingInput>? Findings = null,
+    IReadOnlyList<ScanLocalSuppressionInput>? LocalSuppressions = null);
 
 public sealed record ScanPackageInput(
     string Ecosystem,
     string Name,
     string Version,
-    bool IsTransitive = false);
+    bool IsTransitive = false,
+    string? License = null);
 
 public sealed record ScanFindingInput(
     string Ecosystem,
@@ -29,7 +31,16 @@ public sealed record ScanFindingInput(
     FindingSeverity Severity,
     string? FixedVersion = null,
     decimal? EpssScore = null,
-    bool IsKev = false);
+    bool IsKev = false,
+    bool IsSuppressed = false);
+
+public sealed record ScanLocalSuppressionInput(
+    SuppressionTargetType TargetType,
+    string TargetValue,
+    SuppressionReasonType ReasonType,
+    string Justification,
+    DateTimeOffset? ExpiresAt,
+    string? Author = null);
 
 public sealed record ScanSummary(
     int TotalPackages,
@@ -100,6 +111,7 @@ public sealed record ProjectListItem(
 
 public sealed record LicenseBreakdownItem(
     string SpdxId,
+    int PackageCount,
     int OpenCount,
     int SuppressedCount,
     int TotalCount);

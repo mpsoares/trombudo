@@ -34,6 +34,7 @@ public sealed class Package
     public string Ecosystem { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string Version { get; set; } = string.Empty;
+    public string? License { get; set; }
 
     public ICollection<ProjectDependency> ProjectDependencies { get; set; } = [];
     public ICollection<Finding> Findings { get; set; } = [];

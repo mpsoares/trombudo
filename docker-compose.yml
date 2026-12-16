@@ -18,5 +18,60 @@ services:
       retries: 10
       start_period: 5s
 
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: tromba-portal-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-tromba_portal};Username=${POSTGRES_USER:-tromba};Password=${POSTGRES_PASSWORD:-tromba_dev_password}
+      Database__AutoMigrate: "true"
+      Auth__EnableDevAuth: ${AUTH_ENABLE_DEV_AUTH:-true}
+      Auth__BootstrapApiKey: ${TROMBA_UAT_API_KEY:-trmb_uat_local_dev_key}
+      Cors__AllowedOrigins__0: http://localhost:${FRONTEND_PORT:-5173}
+      Cors__AllowedOrigins__1: http://127.0.0.1:${FRONTEND_PORT:-5173}
+      Scanning__EnableBackgroundWorker: ${SCANNING_ENABLE_WORKER:-false}
+      Integrations__EnableOutboxWorker: ${INTEGRATIONS_ENABLE_OUTBOX_WORKER:-true}
+    ports:
+      - "${BACKEND_PORT:-5080}:8080"
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"200 OK\" <&3'",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ""
+        VITE_ENABLE_DEV_AUTH: ${VITE_ENABLE_DEV_AUTH:-true}
+        VITE_DEV_AUTH_ROLE: ${VITE_DEV_AUTH_ROLE:-Admin}
+    container_name: tromba-portal-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
 volumes:
   tromba_pgdata:

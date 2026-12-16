@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
-import { getDevRole, setDevRole as persistDevRole, type DevRole } from '@/lib/auth'
+import { getDevRole, isClientDevAuthEnabled, setDevRole as persistDevRole, type DevRole } from '@/lib/auth'
 
 interface AuthContextValue {
   user: string | null
@@ -45,11 +45,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const value = useMemo<AuthContextValue>(() => {
-    const roles = meQuery.data?.roles ?? (import.meta.env.DEV ? [devRole] : [])
+    const roles = meQuery.data?.roles ?? (isClientDevAuthEnabled() ? [devRole] : [])
     const hasRole = (role: DevRole) => roles.some((r) => r.toLowerCase() === role.toLowerCase())
     const isAdmin = hasRole('Admin')
     const isAuditor = isAdmin || hasRole('Auditor')
-    const devAuthEnabled = meQuery.data?.devAuthEnabled ?? import.meta.env.DEV
+    const devAuthEnabled = meQuery.data?.devAuthEnabled ?? isClientDevAuthEnabled()
 
     return {
       user: meQuery.data?.user ?? null,

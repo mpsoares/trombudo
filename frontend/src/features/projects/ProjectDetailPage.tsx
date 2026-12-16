@@ -177,18 +177,19 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
               License Breakdown
             </CardTitle>
             <CardDescription>
-              Active (open & suppressed) license findings grouped by SPDX identifier.
+              SPDX licenses across this project&apos;s SBOM and any active license policy findings.
             </CardDescription>
           </CardHeader>
           <CardContent>
             {project.licenseBreakdown.length === 0 ? (
               <p className="py-6 text-center text-xs text-muted-foreground">
-                No active license policy findings for this project.
+                No license metadata or policy findings recorded for this project yet.
               </p>
             ) : (
               <div className="space-y-3">
                 {project.licenseBreakdown.map((item) => {
                   const total = toNumber(item.totalCount)
+                  const pkgCount = toNumber(item.packageCount)
                   const open = toNumber(item.openCount)
                   const suppressed = toNumber(item.suppressedCount)
                   const pct = Math.round((total / maxLicenseCount) * 100)
@@ -197,12 +198,20 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
                       <div className="flex items-center justify-between text-xs">
                         <span className="font-mono font-semibold">{item.spdxId}</span>
                         <span className="text-muted-foreground">
-                          {open} open{suppressed > 0 ? ` • ${suppressed} suppressed` : ''}
+                          {pkgCount > 0 ? `${pkgCount} pkg${pkgCount === 1 ? '' : 's'}` : ''}
+                          {pkgCount > 0 && (open > 0 || suppressed > 0) ? ' • ' : ''}
+                          {open > 0 ? `${open} open` : ''}
+                          {open > 0 && suppressed > 0 ? ' • ' : ''}
+                          {suppressed > 0 ? `${suppressed} suppressed` : ''}
                         </span>
                       </div>
                       <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
                         <div
-                          className="h-full rounded-full bg-primary transition-all"
+                          className={
+                            open > 0
+                              ? 'h-full rounded-full bg-destructive transition-all'
+                              : 'h-full rounded-full bg-primary transition-all'
+                          }
                           style={{ width: `${pct}%` }}
                         />
                       </div>

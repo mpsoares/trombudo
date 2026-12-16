@@ -53,6 +53,7 @@ public sealed class PackageConfiguration : IEntityTypeConfiguration<Package>
         builder.Property(x => x.Ecosystem).HasMaxLength(50).IsRequired();
         builder.Property(x => x.Name).HasMaxLength(300).IsRequired();
         builder.Property(x => x.Version).HasMaxLength(150).IsRequired();
+        builder.Property(x => x.License).HasMaxLength(200);
 
         builder.HasIndex(x => new { x.Ecosystem, x.Name, x.Version }).IsUnique();
         builder.HasIndex(x => x.Name);

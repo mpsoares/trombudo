@@ -5,6 +5,7 @@ public sealed class AuthOptions
     public const string SectionName = "Auth";
 
     public bool EnableDevAuth { get; set; }
+    public string? BootstrapApiKey { get; set; }
     public EntraIdOptions EntraId { get; set; } = new();
 }
 

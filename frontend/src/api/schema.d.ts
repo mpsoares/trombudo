@@ -459,6 +459,7 @@ export interface components {
             scannedAt?: null | string;
             packages?: null | components["schemas"]["ScanPackageInput"][];
             findings?: null | components["schemas"]["ScanFindingInput"][];
+            localSuppressions?: null | components["schemas"]["ScanLocalSuppressionInput"][];
         };
         CreateScanResponse: {
             /** Format: uuid */
@@ -611,6 +612,8 @@ export interface components {
         LicenseBreakdownItem: {
             spdxId: string;
             /** Format: int32 */
+            packageCount: number | string;
+            /** Format: int32 */
             openCount: number | string;
             /** Format: int32 */
             suppressedCount: number | string;
@@ -762,6 +765,8 @@ export interface components {
             epssScore?: null | number | string;
             /** @default false */
             isKev: boolean;
+            /** @default false */
+            isSuppressed: boolean;
         };
         ScanListItem: {
             /** Format: uuid */
@@ -775,12 +780,22 @@ export interface components {
             scannedAt: string;
             summary: components["schemas"]["ScanSummary"];
         };
+        ScanLocalSuppressionInput: {
+            targetType: components["schemas"]["SuppressionTargetType"];
+            targetValue: string;
+            reasonType: components["schemas"]["SuppressionReasonType"];
+            justification: string;
+            /** Format: date-time */
+            expiresAt: null | string;
+            author?: null | string;
+        };
         ScanPackageInput: {
             ecosystem: string;
             name: string;
             version: string;
             /** @default false */
             isTransitive: boolean;
+            license?: null | string;
         };
         /** @enum {unknown} */
         ScanSource: "CI" | "ActiveScan";
