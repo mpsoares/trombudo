@@ -1,0 +1,764 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Persistence;
+using TrombaPortal.Modules.Ingestion.Contracts;
+using TrombaPortal.Modules.Ingestion.Services;
+
+namespace TrombaPortal.Modules.Ingestion.Endpoints;
+
+public static class DashboardAndTriageEndpoints
+{
+    public static IEndpointRouteBuilder MapDashboardAndTriageEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        var group = endpoints.MapGroup("/api/v1")
+            .WithTags("Dashboard & Triage")
+            .RequireAuthorization("RequireDev");
+
+        group.MapGet("/dashboard/overview", GetDashboardOverviewAsync)
+            .WithName("GetDashboardOverview")
+            .WithSummary("Get organization-wide security posture, health grades, burn-down trend, SLA/MTTR, quick wins, and stale projects.");
+
+        group.MapGet("/findings", GetGlobalFindingsAsync)
+            .WithName("GetGlobalFindings")
+            .WithSummary("Query the cross-project findings triage inbox with SLA, KEV, EPSS, ticket, and ownership filters.");
+
+        return endpoints;
+    }
+
+    private static async Task<Ok<DashboardOverviewResponse>> GetDashboardOverviewAsync(
+        [FromQuery] int? days,
+        [FromQuery] int? staleDays,
+        [FromQuery] Guid? groupId,
+        [FromQuery] string? team,
+        [FromQuery] ProjectCriticalityTier? tier,
+        TrombaDbContext db,
+        CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var windowDays = days is 30 or 90 or 180 ? days.Value : 30;
+        var staleThreshold = Math.Clamp(staleDays ?? 14, 1, 365);
+
+        // 1. Load active (non-archived) projects matching optional scope filters
+        var projectsQuery = db.Projects
+            .AsNoTracking()
+            .Include(p => p.Group)
+            .Where(p => !p.IsArchived);
+
+        if (groupId.HasValue)
+        {
+            projectsQuery = projectsQuery.Where(p => p.GroupId == groupId.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(team))
+        {
+            var teamPattern = $"%{team.Trim()}%";
+            projectsQuery = projectsQuery.Where(p => p.OwnerTeam != null && EF.Functions.ILike(p.OwnerTeam, teamPattern));
+        }
+
+        if (tier.HasValue)
+        {
+            projectsQuery = projectsQuery.Where(p => p.CriticalityTier == tier.Value);
+        }
+
+        var projects = await projectsQuery.ToListAsync(ct);
+        var projectIds = projects.Select(p => p.Id).ToList();
+        var projectById = projects.ToDictionary(p => p.Id);
+
+        if (projectIds.Count == 0)
+        {
+            var emptyCounts = new FindingSeverityCounts(0, 0, 0, 0, 0, 0);
+            var emptySla = new SlaMetricsSummary(0, 0, 0, 0, 0, 0, null, null, null, null, null);
+            return TypedResults.Ok(new DashboardOverviewResponse(
+                GeneratedAt: now,
+                WindowDays: windowDays,
+                StaleDaysThreshold: staleThreshold,
+                HealthScore: 100,
+                HealthGrade: "A",
+                ActiveProjectsCount: 0,
+                TotalDependenciesCount: 0,
+                OpenFindings: emptyCounts,
+                KevOpenCount: 0,
+                FixableOpenCount: 0,
+                OverdueSlaCount: 0,
+                PendingSuppressionsCount: 0,
+                ExpiringSuppressionsCount: 0,
+                SlaMetrics: emptySla,
+                Trend: BuildTrendPoints([], windowDays, now),
+                QuickWins: [],
+                BlastRadiusHotspots: [],
+                StaleProjects: [],
+                ByGroup: [],
+                ByTeam: [],
+                AtRiskProjects: [],
+                TopLicenses: []));
+        }
+
+        // 2. Load findings for scoped projects (projected leanly)
+        var findings = await db.Findings
+            .AsNoTracking()
+            .Where(f => projectIds.Contains(f.ProjectId))
+            .Select(f => new FindingSnapshot(
+                f.Id,
+                f.ProjectId,
+                f.PackageId,
+                f.Package.Ecosystem,
+                f.Package.Name,
+                f.Package.Version,
+                f.Type,
+                f.ExternalId,
+                f.Severity,
+                f.FixedVersion,
+                f.EpssScore,
+                f.IsKev,
+                f.Status,
+                f.FirstSeenAt,
+                f.LastSeenAt))
+            .ToListAsync(ct);
+
+        // 3. Load dependency count & license summary across scoped projects
+        var depRows = await db.ProjectDependencies
+            .AsNoTracking()
+            .Where(d => projectIds.Contains(d.ProjectId))
+            .Select(d => new { d.ProjectId, d.Package.License })
+            .ToListAsync(ct);
+
+        var totalDependencies = depRows.Count;
+
+        // Global license policies for decision annotation
+        var globalPolicies = await db.LicensePolicies
+            .AsNoTracking()
+            .Where(lp => lp.ProjectId == null)
+            .ToDictionaryAsync(lp => lp.SpdxId, lp => lp.Decision, StringComparer.OrdinalIgnoreCase, ct);
+
+        // Pending & expiring suppressions in scope
+        var expiringCutoff = now.AddDays(14);
+        var suppressionStats = await db.Suppressions
+            .AsNoTracking()
+            .Where(s => s.ProjectId == null || projectIds.Contains(s.ProjectId.Value))
+            .Select(s => new { s.Status, s.ExpiresAt })
+            .ToListAsync(ct);
+
+        var pendingSuppressionsCount = suppressionStats.Count(s => s.Status == SuppressionStatus.Pending);
+        var expiringSuppressionsCount = suppressionStats.Count(s =>
+            s.Status == SuppressionStatus.Approved && s.ExpiresAt > now && s.ExpiresAt <= expiringCutoff);
+
+        // 4. Compute open findings aggregates & per-project health scores
+        var openFindings = findings.Where(f => f.Status == FindingStatus.Open).ToList();
+        var openByProject = openFindings.GroupBy(f => f.ProjectId).ToDictionary(g => g.Key, g => g.ToList());
+
+        var projectMetrics = new List<(Project Project, int Score, string Grade, FindingSeverityCounts Counts, int KevCount, int OverdueCount)>(projects.Count);
+
+        foreach (var project in projects)
+        {
+            var projOpen = openByProject.TryGetValue(project.Id, out var list) ? list : [];
+            var counts = CountSeverities(projOpen);
+            var kevCount = projOpen.Count(f => f.IsKev);
+            var nonKevCrit = projOpen.Count(f => !f.IsKev && f.Severity == FindingSeverity.Critical);
+            var nonKevHigh = projOpen.Count(f => !f.IsKev && f.Severity == FindingSeverity.High);
+            var licenseOpen = projOpen.Count(f => f.Type == FindingType.License);
+            var overdueCount = projOpen.Count(f => PostureCalculator.IsOverdueSla(f.Status, f.Severity, f.IsKev, f.FirstSeenAt, now));
+
+            var score = PostureCalculator.ComputeProjectHealthScore(
+                openKev: kevCount,
+                openNonKevCritical: nonKevCrit,
+                openNonKevHigh: nonKevHigh,
+                openMedium: counts.Medium,
+                openLow: counts.Low,
+                openLicenseViolations: licenseOpen);
+
+            projectMetrics.Add((project, score, PostureCalculator.ScoreToGrade(score), counts, kevCount, overdueCount));
+        }
+
+        var orgScore = PostureCalculator.ComputeWeightedScore(
+            projectMetrics.Select(pm => (pm.Score, pm.Project.CriticalityTier)));
+        var orgGrade = PostureCalculator.ScoreToGrade(orgScore);
+        var orgCounts = CountSeverities(openFindings);
+        var kevOpenCount = openFindings.Count(f => f.IsKev);
+        var fixableOpenCount = openFindings.Count(f => !string.IsNullOrWhiteSpace(f.FixedVersion));
+
+        // 5. SLA & MTTR metrics
+        var overdueFindings = openFindings
+            .Where(f => PostureCalculator.IsOverdueSla(f.Status, f.Severity, f.IsKev, f.FirstSeenAt, now))
+            .ToList();
+
+        var windowStart = now.AddDays(-windowDays);
+        var resolvedInWindow = findings
+            .Where(f => f.Status == FindingStatus.Resolved && f.LastSeenAt >= windowStart)
+            .ToList();
+
+        var slaMetrics = new SlaMetricsSummary(
+            OverdueTotal: overdueFindings.Count,
+            OverdueKev: overdueFindings.Count(f => f.IsKev),
+            OverdueCritical: overdueFindings.Count(f => !f.IsKev && f.Severity == FindingSeverity.Critical),
+            OverdueHigh: overdueFindings.Count(f => !f.IsKev && f.Severity == FindingSeverity.High),
+            OverdueMedium: overdueFindings.Count(f => !f.IsKev && f.Severity == FindingSeverity.Medium),
+            ResolvedInWindowCount: resolvedInWindow.Count,
+            OverallMttrHours: AverageMttrHours(resolvedInWindow),
+            CriticalMttrHours: AverageMttrHours(resolvedInWindow.Where(f => f.Severity == FindingSeverity.Critical)),
+            HighMttrHours: AverageMttrHours(resolvedInWindow.Where(f => f.Severity == FindingSeverity.High)),
+            MediumMttrHours: AverageMttrHours(resolvedInWindow.Where(f => f.Severity == FindingSeverity.Medium)),
+            LowMttrHours: AverageMttrHours(resolvedInWindow.Where(f => f.Severity == FindingSeverity.Low)));
+
+        // 6. Time-series burn-down trend
+        var trend = BuildTrendPoints(findings, windowDays, now);
+
+        // 7. Quick-Win Remediation Leaderboard (top 10 fixable packages)
+        var quickWins = openFindings
+            .Where(f => f.Type == FindingType.Vulnerability && !string.IsNullOrWhiteSpace(f.FixedVersion))
+            .GroupBy(f => (Ecosystem: f.Ecosystem, PackageName: f.PackageName), new TupleIgnoreCaseComparer())
+            .Select(g =>
+            {
+                var items = g.ToList();
+                var recommendedVersion = items
+                    .Select(x => x.FixedVersion!)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderByDescending(v => v, StringComparer.OrdinalIgnoreCase)
+                    .First();
+                var affectedProjects = items
+                    .Select(x => projectById[x.ProjectId].Slug)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                return new QuickWinRemediationItem(
+                    Ecosystem: items[0].Ecosystem,
+                    PackageName: items[0].PackageName,
+                    RecommendedVersion: recommendedVersion,
+                    AffectedProjectsCount: affectedProjects.Count,
+                    TotalFindingsResolved: items.Count,
+                    CriticalResolved: items.Count(x => x.Severity == FindingSeverity.Critical),
+                    HighResolved: items.Count(x => x.Severity == FindingSeverity.High),
+                    KevResolved: items.Count(x => x.IsKev),
+                    SampleProjectSlugs: affectedProjects.Take(5).ToList());
+            })
+            .OrderByDescending(q => q.KevResolved)
+            .ThenByDescending(q => q.CriticalResolved * 10 + q.HighResolved * 3 + q.TotalFindingsResolved)
+            .ThenByDescending(q => q.AffectedProjectsCount)
+            .Take(10)
+            .ToList();
+
+        // 8. Blast-Radius Hotspots (top 10 CVEs / findings affecting the most projects)
+        var blastRadius = openFindings
+            .GroupBy(f => f.ExternalId, StringComparer.OrdinalIgnoreCase)
+            .Select(g =>
+            {
+                var items = g.ToList();
+                var maxSeverity = items.OrderByDescending(x => PostureCalculator.SeverityRank(x.Severity)).First().Severity;
+                var affectedProjects = items
+                    .Select(x => projectById[x.ProjectId].Slug)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                var packageNames = items
+                    .Select(x => $"{x.Ecosystem}:{x.PackageName}")
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+                    .Take(4)
+                    .ToList();
+
+                return new BlastRadiusHotspotItem(
+                    ExternalId: items[0].ExternalId,
+                    Type: items[0].Type,
+                    Severity: maxSeverity,
+                    IsKev: items.Any(x => x.IsKev),
+                    MaxEpssScore: items.Max(x => x.EpssScore),
+                    AffectedProjectsCount: affectedProjects.Count,
+                    OpenFindingCount: items.Count,
+                    PackageNames: packageNames,
+                    SampleProjectSlugs: affectedProjects.Take(5).ToList());
+            })
+            .OrderByDescending(b => b.IsKev)
+            .ThenByDescending(b => b.AffectedProjectsCount)
+            .ThenByDescending(b => PostureCalculator.SeverityRank(b.Severity))
+            .ThenByDescending(b => b.OpenFindingCount)
+            .Take(10)
+            .ToList();
+
+        // 9. Stale / Unscanned Projects Radar
+        var staleCutoff = now.AddDays(-staleThreshold);
+        var staleProjects = projects
+            .Where(p => p.LastScanAt == null || p.LastScanAt.Value < staleCutoff)
+            .OrderBy(p => p.LastScanAt ?? DateTimeOffset.MinValue)
+            .ThenBy(p => p.CriticalityTier)
+            .Take(15)
+            .Select(p => new StaleProjectItem(
+                ProjectId: p.Id,
+                Slug: p.Slug,
+                Name: p.Name,
+                CriticalityTier: p.CriticalityTier,
+                GroupName: p.Group?.Name,
+                OwnerTeam: p.OwnerTeam,
+                LastScanAt: p.LastScanAt,
+                DaysSinceLastScan: p.LastScanAt.HasValue
+                    ? (int)Math.Floor((now - p.LastScanAt.Value).TotalDays)
+                    : null))
+            .ToList();
+
+        // 10. Posture breakdown by Product Group & Owner Team
+        var byGroup = projectMetrics
+            .GroupBy(pm => new { pm.Project.GroupId, Name = pm.Project.Group?.Name ?? "Ungrouped" })
+            .Select(g =>
+            {
+                var score = PostureCalculator.ComputeWeightedScore(g.Select(x => (x.Score, x.Project.CriticalityTier)));
+                return new PostureBreakdownItem(
+                    Id: g.Key.GroupId,
+                    Name: g.Key.Name,
+                    ProjectCount: g.Count(),
+                    HealthScore: score,
+                    HealthGrade: PostureCalculator.ScoreToGrade(score),
+                    OpenFindings: SumCounts(g.Select(x => x.Counts)),
+                    OverdueSlaCount: g.Sum(x => x.OverdueCount));
+            })
+            .OrderBy(x => x.HealthScore)
+            .ThenByDescending(x => x.OpenFindings.Total)
+            .ToList();
+
+        var byTeam = projectMetrics
+            .GroupBy(pm => string.IsNullOrWhiteSpace(pm.Project.OwnerTeam) ? "Unassigned" : pm.Project.OwnerTeam.Trim(),
+                StringComparer.OrdinalIgnoreCase)
+            .Select(g =>
+            {
+                var score = PostureCalculator.ComputeWeightedScore(g.Select(x => (x.Score, x.Project.CriticalityTier)));
+                return new PostureBreakdownItem(
+                    Id: null,
+                    Name: g.Key,
+                    ProjectCount: g.Count(),
+                    HealthScore: score,
+                    HealthGrade: PostureCalculator.ScoreToGrade(score),
+                    OpenFindings: SumCounts(g.Select(x => x.Counts)),
+                    OverdueSlaCount: g.Sum(x => x.OverdueCount));
+            })
+            .OrderBy(x => x.HealthScore)
+            .ThenByDescending(x => x.OpenFindings.Total)
+            .ToList();
+
+        // 11. At-risk projects (lowest scores first)
+        var atRiskProjects = projectMetrics
+            .OrderBy(pm => pm.Score)
+            .ThenByDescending(pm => pm.KevCount)
+            .ThenByDescending(pm => pm.Counts.Critical)
+            .ThenByDescending(pm => pm.Counts.High)
+            .Take(10)
+            .Select(pm => new AtRiskProjectItem(
+                ProjectId: pm.Project.Id,
+                Slug: pm.Project.Slug,
+                Name: pm.Project.Name,
+                CriticalityTier: pm.Project.CriticalityTier,
+                GroupName: pm.Project.Group?.Name,
+                OwnerTeam: pm.Project.OwnerTeam,
+                HealthScore: pm.Score,
+                HealthGrade: pm.Grade,
+                OpenFindings: pm.Counts,
+                KevCount: pm.KevCount,
+                OverdueSlaCount: pm.OverdueCount,
+                LastScanAt: pm.Project.LastScanAt))
+            .ToList();
+
+        // 12. Top Licenses across org SBOM + open license violations
+        var openLicenseViolationsBySpdx = openFindings
+            .Where(f => f.Type == FindingType.License)
+            .GroupBy(f => f.ExternalId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+
+        var licenseMap = depRows
+            .Where(r => !string.IsNullOrWhiteSpace(r.License))
+            .GroupBy(r => r.License!.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(
+                g => g.Key,
+                g => (PackageCount: g.Count(), ProjectCount: g.Select(x => x.ProjectId).Distinct().Count()),
+                StringComparer.OrdinalIgnoreCase);
+
+        var allSpdx = licenseMap.Keys
+            .Union(openLicenseViolationsBySpdx.Keys, StringComparer.OrdinalIgnoreCase)
+            .Select(spdx =>
+            {
+                licenseMap.TryGetValue(spdx, out var stats);
+                openLicenseViolationsBySpdx.TryGetValue(spdx, out var violations);
+                LicenseDecision? decision = globalPolicies.TryGetValue(spdx, out var d) ? d : null;
+                return new OrgLicenseSummaryItem(
+                    SpdxId: spdx,
+                    PackageCount: stats.PackageCount,
+                    ProjectCount: stats.ProjectCount,
+                    OpenViolations: violations,
+                    GlobalPolicyDecision: decision);
+            })
+            .OrderByDescending(l => l.OpenViolations)
+            .ThenByDescending(l => l.PackageCount)
+            .Take(12)
+            .ToList();
+
+        return TypedResults.Ok(new DashboardOverviewResponse(
+            GeneratedAt: now,
+            WindowDays: windowDays,
+            StaleDaysThreshold: staleThreshold,
+            HealthScore: orgScore,
+            HealthGrade: orgGrade,
+            ActiveProjectsCount: projects.Count,
+            TotalDependenciesCount: totalDependencies,
+            OpenFindings: orgCounts,
+            KevOpenCount: kevOpenCount,
+            FixableOpenCount: fixableOpenCount,
+            OverdueSlaCount: overdueFindings.Count,
+            PendingSuppressionsCount: pendingSuppressionsCount,
+            ExpiringSuppressionsCount: expiringSuppressionsCount,
+            SlaMetrics: slaMetrics,
+            Trend: trend,
+            QuickWins: quickWins,
+            BlastRadiusHotspots: blastRadius,
+            StaleProjects: staleProjects,
+            ByGroup: byGroup,
+            ByTeam: byTeam,
+            AtRiskProjects: atRiskProjects,
+            TopLicenses: allSpdx));
+    }
+
+    private static async Task<Ok<PagedResponse<GlobalFindingListItem>>> GetGlobalFindingsAsync(
+        [FromQuery] FindingStatus? status,
+        [FromQuery] FindingSeverity? severity,
+        [FromQuery] FindingType? type,
+        [FromQuery] bool? isKev,
+        [FromQuery] decimal? minEpss,
+        [FromQuery] bool? fixableOnly,
+        [FromQuery] bool? hasWorkItem,
+        [FromQuery] bool? overdueSlaOnly,
+        [FromQuery] Guid? groupId,
+        [FromQuery] string? team,
+        [FromQuery] ProjectCriticalityTier? tier,
+        [FromQuery] Guid? projectId,
+        [FromQuery] string? search,
+        [FromQuery] int? page,
+        [FromQuery] int? pageSize,
+        TrombaDbContext db,
+        CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var currentPage = (page ?? 1) <= 0 ? 1 : (page ?? 1);
+        var currentPageSize = (pageSize ?? 25) <= 0 ? 25 : Math.Min(pageSize ?? 25, 100);
+
+        var query = db.Findings
+            .AsNoTracking()
+            .Where(f => !f.Project.IsArchived);
+
+        if (status.HasValue)
+        {
+            query = query.Where(f => f.Status == status.Value);
+        }
+
+        if (severity.HasValue)
+        {
+            query = query.Where(f => f.Severity == severity.Value);
+        }
+
+        if (type.HasValue)
+        {
+            query = query.Where(f => f.Type == type.Value);
+        }
+
+        if (isKev.HasValue)
+        {
+            query = query.Where(f => f.IsKev == isKev.Value);
+        }
+
+        if (minEpss.HasValue)
+        {
+            query = query.Where(f => f.EpssScore != null && f.EpssScore >= minEpss.Value);
+        }
+
+        if (fixableOnly == true)
+        {
+            query = query.Where(f => f.FixedVersion != null && f.FixedVersion != "");
+        }
+
+        if (hasWorkItem == true)
+        {
+            query = query.Where(f => f.WorkItemId != null && f.WorkItemId != "");
+        }
+        else if (hasWorkItem == false)
+        {
+            query = query.Where(f => f.WorkItemId == null || f.WorkItemId == "");
+        }
+
+        if (overdueSlaOnly == true)
+        {
+            var kevCutoff = now.AddHours(-48);
+            var critCutoff = now.AddDays(-7);
+            var highCutoff = now.AddDays(-30);
+            var medCutoff = now.AddDays(-90);
+
+            query = query.Where(f =>
+                f.Status == FindingStatus.Open &&
+                ((f.IsKev && f.FirstSeenAt < kevCutoff) ||
+                 (!f.IsKev && f.Severity == FindingSeverity.Critical && f.FirstSeenAt < critCutoff) ||
+                 (!f.IsKev && f.Severity == FindingSeverity.High && f.FirstSeenAt < highCutoff) ||
+                 (!f.IsKev && f.Severity == FindingSeverity.Medium && f.FirstSeenAt < medCutoff)));
+        }
+
+        if (groupId.HasValue)
+        {
+            query = query.Where(f => f.Project.GroupId == groupId.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(team))
+        {
+            var teamPattern = $"%{team.Trim()}%";
+            query = query.Where(f => f.Project.OwnerTeam != null && EF.Functions.ILike(f.Project.OwnerTeam, teamPattern));
+        }
+
+        if (tier.HasValue)
+        {
+            query = query.Where(f => f.Project.CriticalityTier == tier.Value);
+        }
+
+        if (projectId.HasValue)
+        {
+            query = query.Where(f => f.ProjectId == projectId.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var pattern = $"%{search.Trim()}%";
+            query = query.Where(f =>
+                EF.Functions.ILike(f.ExternalId, pattern) ||
+                EF.Functions.ILike(f.Package.Name, pattern) ||
+                EF.Functions.ILike(f.Project.Name, pattern) ||
+                EF.Functions.ILike(f.Project.Slug, pattern));
+        }
+
+        var totalCount = await query.CountAsync(ct);
+
+        var rows = await query
+            .OrderByDescending(f => f.IsKev)
+            .ThenByDescending(f =>
+                f.Severity == FindingSeverity.Critical ? 5 :
+                f.Severity == FindingSeverity.High ? 4 :
+                f.Severity == FindingSeverity.Medium ? 3 :
+                f.Severity == FindingSeverity.Low ? 2 : 1)
+            .ThenByDescending(f => f.EpssScore ?? -1m)
+            .ThenBy(f => f.FirstSeenAt)
+            .Skip((currentPage - 1) * currentPageSize)
+            .Take(currentPageSize)
+            .Select(f => new
+            {
+                f.Id,
+                f.ProjectId,
+                ProjectSlug = f.Project.Slug,
+                ProjectName = f.Project.Name,
+                ProjectCriticalityTier = f.Project.CriticalityTier,
+                ProjectGroupName = f.Project.Group != null ? f.Project.Group.Name : null,
+                ProjectOwnerTeam = f.Project.OwnerTeam,
+                f.PackageId,
+                f.Package.Ecosystem,
+                PackageName = f.Package.Name,
+                PackageVersion = f.Package.Version,
+                PackageLicense = f.Package.License,
+                f.Type,
+                f.ExternalId,
+                f.Severity,
+                f.FixedVersion,
+                f.EpssScore,
+                f.IsKev,
+                f.Status,
+                f.FirstSeenAt,
+                f.LastSeenAt,
+                f.WorkItemId,
+            })
+            .ToListAsync(ct);
+
+        var items = rows.Select(r =>
+        {
+            var slaDueAt = PostureCalculator.GetSlaDueAt(r.Severity, r.IsKev, r.FirstSeenAt);
+            var isOverdue = PostureCalculator.IsOverdueSla(r.Status, r.Severity, r.IsKev, r.FirstSeenAt, now);
+            var ageDays = Math.Max(0, (int)Math.Floor((now - r.FirstSeenAt).TotalDays));
+
+            return new GlobalFindingListItem(
+                Id: r.Id,
+                ProjectId: r.ProjectId,
+                ProjectSlug: r.ProjectSlug,
+                ProjectName: r.ProjectName,
+                ProjectCriticalityTier: r.ProjectCriticalityTier,
+                ProjectGroupName: r.ProjectGroupName,
+                ProjectOwnerTeam: r.ProjectOwnerTeam,
+                PackageId: r.PackageId,
+                Ecosystem: r.Ecosystem,
+                PackageName: r.PackageName,
+                PackageVersion: r.PackageVersion,
+                PackageLicense: r.PackageLicense,
+                Type: r.Type,
+                ExternalId: r.ExternalId,
+                Severity: r.Severity,
+                FixedVersion: r.FixedVersion,
+                EpssScore: r.EpssScore,
+                IsKev: r.IsKev,
+                Status: r.Status,
+                FirstSeenAt: r.FirstSeenAt,
+                LastSeenAt: r.LastSeenAt,
+                WorkItemId: r.WorkItemId,
+                SlaDueAt: slaDueAt,
+                IsOverdueSla: isOverdue,
+                AgeDays: ageDays);
+        }).ToList();
+
+        return TypedResults.Ok(new PagedResponse<GlobalFindingListItem>(items, totalCount, currentPage, currentPageSize));
+    }
+
+    private static FindingSeverityCounts CountSeverities(IEnumerable<FindingSnapshot> findings)
+    {
+        int crit = 0, high = 0, med = 0, low = 0, unk = 0;
+        foreach (var f in findings)
+        {
+            switch (f.Severity)
+            {
+                case FindingSeverity.Critical: crit++; break;
+                case FindingSeverity.High: high++; break;
+                case FindingSeverity.Medium: med++; break;
+                case FindingSeverity.Low: low++; break;
+                default: unk++; break;
+            }
+        }
+
+        return new FindingSeverityCounts(
+            Total: crit + high + med + low + unk,
+            Critical: crit,
+            High: high,
+            Medium: med,
+            Low: low,
+            Unknown: unk);
+    }
+
+    private static FindingSeverityCounts SumCounts(IEnumerable<FindingSeverityCounts> list)
+    {
+        int crit = 0, high = 0, med = 0, low = 0, unk = 0;
+        foreach (var c in list)
+        {
+            crit += c.Critical;
+            high += c.High;
+            med += c.Medium;
+            low += c.Low;
+            unk += c.Unknown;
+        }
+
+        return new FindingSeverityCounts(
+            Total: crit + high + med + low + unk,
+            Critical: crit,
+            High: high,
+            Medium: med,
+            Low: low,
+            Unknown: unk);
+    }
+
+    private static double? AverageMttrHours(IEnumerable<FindingSnapshot> resolved)
+    {
+        var durations = resolved
+            .Select(f => Math.Max(0.0, (f.LastSeenAt - f.FirstSeenAt).TotalHours))
+            .ToList();
+
+        return durations.Count == 0 ? null : Math.Round(durations.Average(), 1);
+    }
+
+    private static IReadOnlyList<BurnDownTrendPoint> BuildTrendPoints(
+        IReadOnlyList<FindingSnapshot> findings,
+        int windowDays,
+        DateTimeOffset now)
+    {
+        var stepDays = windowDays switch
+        {
+            <= 30 => 1,
+            <= 90 => 3,
+            _ => 6,
+        };
+
+        var todayStart = new DateTimeOffset(now.Year, now.Month, now.Day, 0, 0, 0, TimeSpan.Zero);
+        var startDay = todayStart.AddDays(-(windowDays - 1));
+        var points = new List<BurnDownTrendPoint>();
+
+        for (var cursor = startDay; cursor <= todayStart; cursor = cursor.AddDays(stepDays))
+        {
+            var bucketEnd = cursor.AddDays(stepDays);
+            if (bucketEnd > todayStart.AddDays(1))
+            {
+                bucketEnd = todayStart.AddDays(1);
+            }
+
+            int crit = 0, high = 0, med = 0, low = 0, unk = 0;
+            int newCount = 0, resolvedCount = 0;
+
+            foreach (var f in findings)
+            {
+                if (f.FirstSeenAt >= cursor && f.FirstSeenAt < bucketEnd)
+                {
+                    newCount++;
+                }
+
+                if (f.Status == FindingStatus.Resolved && f.LastSeenAt >= cursor && f.LastSeenAt < bucketEnd)
+                {
+                    resolvedCount++;
+                }
+
+                var wasActiveAtEnd = f.FirstSeenAt < bucketEnd &&
+                    (f.Status == FindingStatus.Open ||
+                     (f.Status == FindingStatus.Resolved && f.LastSeenAt >= bucketEnd));
+
+                if (!wasActiveAtEnd)
+                {
+                    continue;
+                }
+
+                switch (f.Severity)
+                {
+                    case FindingSeverity.Critical: crit++; break;
+                    case FindingSeverity.High: high++; break;
+                    case FindingSeverity.Medium: med++; break;
+                    case FindingSeverity.Low: low++; break;
+                    default: unk++; break;
+                }
+            }
+
+            var labelDate = bucketEnd.AddDays(-1).ToString("yyyy-MM-dd");
+            points.Add(new BurnDownTrendPoint(
+                Date: labelDate,
+                OpenTotal: crit + high + med + low + unk,
+                OpenCritical: crit,
+                OpenHigh: high,
+                OpenMedium: med,
+                OpenLow: low,
+                NewFindings: newCount,
+                ResolvedFindings: resolvedCount));
+        }
+
+        return points;
+    }
+
+    private sealed record FindingSnapshot(
+        Guid Id,
+        Guid ProjectId,
+        Guid PackageId,
+        string Ecosystem,
+        string PackageName,
+        string PackageVersion,
+        FindingType Type,
+        string ExternalId,
+        FindingSeverity Severity,
+        string? FixedVersion,
+        decimal? EpssScore,
+        bool IsKev,
+        FindingStatus Status,
+        DateTimeOffset FirstSeenAt,
+        DateTimeOffset LastSeenAt);
+
+    private sealed class TupleIgnoreCaseComparer : IEqualityComparer<(string Ecosystem, string PackageName)>
+    {
+        public bool Equals((string Ecosystem, string PackageName) x, (string Ecosystem, string PackageName) y) =>
+            string.Equals(x.Ecosystem, y.Ecosystem, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(x.PackageName, y.PackageName, StringComparison.OrdinalIgnoreCase);
+
+        public int GetHashCode((string Ecosystem, string PackageName) obj) =>
+            HashCode.Combine(
+                StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Ecosystem),
+                StringComparer.OrdinalIgnoreCase.GetHashCode(obj.PackageName));
+    }
+}

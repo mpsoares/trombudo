@@ -517,6 +517,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dashboard/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get organization-wide security posture, health grades, burn-down trend, SLA/MTTR, quick wins, and stale projects. */
+        get: operations["GetDashboardOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Query the cross-project findings triage inbox with SLA, KEV, EPSS, ticket, and ownership filters. */
+        get: operations["GetGlobalFindings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -558,6 +592,25 @@ export interface components {
         ArchiveProjectRequest: {
             archived: boolean;
         };
+        AtRiskProjectItem: {
+            /** Format: uuid */
+            projectId: string;
+            slug: string;
+            name: string;
+            criticalityTier: components["schemas"]["ProjectCriticalityTier"];
+            groupName: null | string;
+            ownerTeam: null | string;
+            /** Format: int32 */
+            healthScore: number | string;
+            healthGrade: string;
+            openFindings: components["schemas"]["FindingSeverityCounts"];
+            /** Format: int32 */
+            kevCount: number | string;
+            /** Format: int32 */
+            overdueSlaCount: number | string;
+            /** Format: date-time */
+            lastScanAt: null | string;
+        };
         AuditLogResponse: {
             /** Format: uuid */
             id: string;
@@ -590,6 +643,37 @@ export interface components {
             updatedBy: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        BlastRadiusHotspotItem: {
+            externalId: string;
+            type: components["schemas"]["FindingType"];
+            severity: components["schemas"]["FindingSeverity"];
+            isKev: boolean;
+            /** Format: double */
+            maxEpssScore: null | number | string;
+            /** Format: int32 */
+            affectedProjectsCount: number | string;
+            /** Format: int32 */
+            openFindingCount: number | string;
+            packageNames: string[];
+            sampleProjectSlugs: string[];
+        };
+        BurnDownTrendPoint: {
+            date: string;
+            /** Format: int32 */
+            openTotal: number | string;
+            /** Format: int32 */
+            openCritical: number | string;
+            /** Format: int32 */
+            openHigh: number | string;
+            /** Format: int32 */
+            openMedium: number | string;
+            /** Format: int32 */
+            openLow: number | string;
+            /** Format: int32 */
+            newFindings: number | string;
+            /** Format: int32 */
+            resolvedFindings: number | string;
         };
         CreateApiKeyRequest: {
             name: string;
@@ -687,6 +771,41 @@ export interface components {
             authScheme: string;
             devAuthEnabled: boolean;
         };
+        DashboardOverviewResponse: {
+            /** Format: date-time */
+            generatedAt: string;
+            /** Format: int32 */
+            windowDays: number | string;
+            /** Format: int32 */
+            staleDaysThreshold: number | string;
+            /** Format: int32 */
+            healthScore: number | string;
+            healthGrade: string;
+            /** Format: int32 */
+            activeProjectsCount: number | string;
+            /** Format: int32 */
+            totalDependenciesCount: number | string;
+            openFindings: components["schemas"]["FindingSeverityCounts"];
+            /** Format: int32 */
+            kevOpenCount: number | string;
+            /** Format: int32 */
+            fixableOpenCount: number | string;
+            /** Format: int32 */
+            overdueSlaCount: number | string;
+            /** Format: int32 */
+            pendingSuppressionsCount: number | string;
+            /** Format: int32 */
+            expiringSuppressionsCount: number | string;
+            slaMetrics: components["schemas"]["SlaMetricsSummary"];
+            trend: components["schemas"]["BurnDownTrendPoint"][];
+            quickWins: components["schemas"]["QuickWinRemediationItem"][];
+            blastRadiusHotspots: components["schemas"]["BlastRadiusHotspotItem"][];
+            staleProjects: components["schemas"]["StaleProjectItem"][];
+            byGroup: components["schemas"]["PostureBreakdownItem"][];
+            byTeam: components["schemas"]["PostureBreakdownItem"][];
+            atRiskProjects: components["schemas"]["AtRiskProjectItem"][];
+            topLicenses: components["schemas"]["OrgLicenseSummaryItem"][];
+        };
         EffectiveLicenseRule: {
             spdxId: string;
             decision: components["schemas"]["LicenseDecision"];
@@ -756,6 +875,41 @@ export interface components {
         FindingStatus: "Open" | "Suppressed" | "Resolved";
         /** @enum {unknown} */
         FindingType: "Vulnerability" | "License";
+        GlobalFindingListItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string;
+            projectSlug: string;
+            projectName: string;
+            projectCriticalityTier: components["schemas"]["ProjectCriticalityTier"];
+            projectGroupName: null | string;
+            projectOwnerTeam: null | string;
+            /** Format: uuid */
+            packageId: string;
+            ecosystem: string;
+            packageName: string;
+            packageVersion: string;
+            packageLicense: null | string;
+            type: components["schemas"]["FindingType"];
+            externalId: string;
+            severity: components["schemas"]["FindingSeverity"];
+            fixedVersion: null | string;
+            /** Format: double */
+            epssScore: null | number | string;
+            isKev: boolean;
+            status: components["schemas"]["FindingStatus"];
+            /** Format: date-time */
+            firstSeenAt: string;
+            /** Format: date-time */
+            lastSeenAt: string;
+            workItemId: null | string;
+            /** Format: date-time */
+            slaDueAt: null | string;
+            isOverdueSla: boolean;
+            /** Format: int32 */
+            ageDays: number | string;
+        };
         GovernancePagedResponseOfAuditLogResponse: {
             items: components["schemas"]["AuditLogResponse"][];
             /** Format: int32 */
@@ -823,6 +977,16 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        OrgLicenseSummaryItem: {
+            spdxId: string;
+            /** Format: int32 */
+            packageCount: number | string;
+            /** Format: int32 */
+            projectCount: number | string;
+            /** Format: int32 */
+            openViolations: number | string;
+            globalPolicyDecision: null | components["schemas"]["LicenseDecision"];
+        };
         OutboxDispatchResponse: {
             /** Format: int32 */
             claimed: number | string;
@@ -851,6 +1015,15 @@ export interface components {
         };
         PagedResponseOfFindingListItem: {
             items: components["schemas"]["FindingListItem"][];
+            /** Format: int32 */
+            totalCount: number | string;
+            /** Format: int32 */
+            page: number | string;
+            /** Format: int32 */
+            pageSize: number | string;
+        };
+        PagedResponseOfGlobalFindingListItem: {
+            items: components["schemas"]["GlobalFindingListItem"][];
             /** Format: int32 */
             totalCount: number | string;
             /** Format: int32 */
@@ -893,6 +1066,19 @@ export interface components {
             page: number | string;
             /** Format: int32 */
             pageSize: number | string;
+        };
+        PostureBreakdownItem: {
+            /** Format: uuid */
+            id: null | string;
+            name: string;
+            /** Format: int32 */
+            projectCount: number | string;
+            /** Format: int32 */
+            healthScore: number | string;
+            healthGrade: string;
+            openFindings: components["schemas"]["FindingSeverityCounts"];
+            /** Format: int32 */
+            overdueSlaCount: number | string;
         };
         ProblemDetails: {
             type?: null | string;
@@ -991,6 +1177,22 @@ export interface components {
             cliCommand: string;
             azurePipelinesYaml: string;
             gitHubActionsYaml: string;
+        };
+        QuickWinRemediationItem: {
+            ecosystem: string;
+            packageName: string;
+            recommendedVersion: string;
+            /** Format: int32 */
+            affectedProjectsCount: number | string;
+            /** Format: int32 */
+            totalFindingsResolved: number | string;
+            /** Format: int32 */
+            criticalResolved: number | string;
+            /** Format: int32 */
+            highResolved: number | string;
+            /** Format: int32 */
+            kevResolved: number | string;
+            sampleProjectSlugs: string[];
         };
         RequestSuppressionRequest: {
             /** Format: uuid */
@@ -1105,6 +1307,43 @@ export interface components {
             newFindings: number | string;
             /** Format: int32 */
             resolvedFindings: number | string;
+        };
+        SlaMetricsSummary: {
+            /** Format: int32 */
+            overdueTotal: number | string;
+            /** Format: int32 */
+            overdueKev: number | string;
+            /** Format: int32 */
+            overdueCritical: number | string;
+            /** Format: int32 */
+            overdueHigh: number | string;
+            /** Format: int32 */
+            overdueMedium: number | string;
+            /** Format: int32 */
+            resolvedInWindowCount: number | string;
+            /** Format: double */
+            overallMttrHours: null | number | string;
+            /** Format: double */
+            criticalMttrHours: null | number | string;
+            /** Format: double */
+            highMttrHours: null | number | string;
+            /** Format: double */
+            mediumMttrHours: null | number | string;
+            /** Format: double */
+            lowMttrHours: null | number | string;
+        };
+        StaleProjectItem: {
+            /** Format: uuid */
+            projectId: string;
+            slug: string;
+            name: string;
+            criticalityTier: components["schemas"]["ProjectCriticalityTier"];
+            groupName: null | string;
+            ownerTeam: null | string;
+            /** Format: date-time */
+            lastScanAt: null | string;
+            /** Format: int32 */
+            daysSinceLastScan: null | number | string;
         };
         /** @enum {unknown} */
         SuppressionReasonType: "FalsePositive" | "NotExploitable" | "Mitigated" | "Temporary";
@@ -3269,6 +3508,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OutboxDispatchResponse"];
+                };
+            };
+        };
+    };
+    GetDashboardOverview: {
+        parameters: {
+            query?: {
+                days?: number | string;
+                staleDays?: number | string;
+                groupId?: string;
+                team?: string;
+                tier?: components["schemas"]["ProjectCriticalityTier"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DashboardOverviewResponse"];
+                };
+            };
+        };
+    };
+    GetGlobalFindings: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["FindingStatus"];
+                severity?: components["schemas"]["FindingSeverity"];
+                type?: components["schemas"]["FindingType"];
+                isKev?: boolean;
+                minEpss?: number | string;
+                fixableOnly?: boolean;
+                hasWorkItem?: boolean;
+                overdueSlaOnly?: boolean;
+                groupId?: string;
+                team?: string;
+                tier?: components["schemas"]["ProjectCriticalityTier"];
+                projectId?: string;
+                search?: string;
+                page?: number | string;
+                pageSize?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedResponseOfGlobalFindingListItem"];
                 };
             };
         };

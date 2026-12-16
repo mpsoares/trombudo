@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type AnchorHTMLAttributes, type ReactNode } from 'react'
 
 export type AppRoute =
+  | { page: 'dashboard' }
+  | { page: 'findings' }
   | { page: 'projects' }
   | { page: 'project-detail'; projectId: string }
   | { page: 'packages' }
@@ -11,7 +13,13 @@ export type AppRoute =
 
 export function parseRoute(pathname: string): AppRoute {
   const clean = pathname.replace(/\/+$/, '') || '/'
-  if (clean === '/' || clean === '/projects') {
+  if (clean === '/' || clean === '/dashboard') {
+    return { page: 'dashboard' }
+  }
+  if (clean === '/findings') {
+    return { page: 'findings' }
+  }
+  if (clean === '/projects') {
     return { page: 'projects' }
   }
   const projectMatch = /^\/projects\/([^/]+)$/.exec(clean)
@@ -33,11 +41,12 @@ export function parseRoute(pathname: string): AppRoute {
   if (clean === '/integrations') {
     return { page: 'integrations' }
   }
-  return { page: 'projects' }
+  return { page: 'dashboard' }
 }
 
 interface RouterContextValue {
   pathname: string
+  search: string
   route: AppRoute
   navigate: (to: string) => void
 }
@@ -45,32 +54,39 @@ interface RouterContextValue {
 const RouterContext = createContext<RouterContextValue | null>(null)
 
 export function RouterProvider({ children }: { children: ReactNode }) {
-  const [pathname, setPathname] = useState<string>(() =>
-    typeof window !== 'undefined' ? window.location.pathname : '/projects',
+  const [locationState, setLocationState] = useState<{ pathname: string; search: string }>(() =>
+    typeof window !== 'undefined'
+      ? { pathname: window.location.pathname, search: window.location.search }
+      : { pathname: '/dashboard', search: '' },
   )
 
   useEffect(() => {
-    const onPopState = () => setPathname(window.location.pathname)
+    const onPopState = () =>
+      setLocationState({ pathname: window.location.pathname, search: window.location.search })
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
   }, [])
 
   const navigate = useCallback((to: string) => {
     if (typeof window === 'undefined') return
-    if (window.location.pathname !== to) {
-      window.history.pushState(null, '', to)
+    const url = new URL(to, window.location.origin)
+    const nextUrl = `${url.pathname}${url.search}`
+    const currentUrl = `${window.location.pathname}${window.location.search}`
+    if (currentUrl !== nextUrl) {
+      window.history.pushState(null, '', nextUrl)
     }
-    setPathname(to)
+    setLocationState({ pathname: url.pathname, search: url.search })
     window.scrollTo({ top: 0, behavior: 'instant' })
   }, [])
 
   const value = useMemo<RouterContextValue>(
     () => ({
-      pathname,
-      route: parseRoute(pathname),
+      pathname: locationState.pathname,
+      search: locationState.search,
+      route: parseRoute(locationState.pathname),
       navigate,
     }),
-    [pathname, navigate],
+    [locationState, navigate],
   )
 
   return <RouterContext.Provider value={value}>{children}</RouterContext.Provider>

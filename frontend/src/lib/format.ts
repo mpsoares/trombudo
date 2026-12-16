@@ -121,6 +121,29 @@ export function tierLabel(tier: ProjectCriticalityTier): string {
   }
 }
 
+export function gradeBadgeClass(grade: string): string {
+  switch (grade.toUpperCase()) {
+    case 'A':
+      return 'border-emerald-300 bg-emerald-100 text-emerald-800'
+    case 'B':
+      return 'border-teal-300 bg-teal-100 text-teal-800'
+    case 'C':
+      return 'border-amber-300 bg-amber-100 text-amber-800'
+    case 'D':
+      return 'border-orange-300 bg-orange-100 text-orange-800'
+    default:
+      return 'border-red-300 bg-red-100 text-red-800'
+  }
+}
+
+export function formatDurationHours(hours: number | string | null | undefined): string {
+  if (hours === null || hours === undefined) return '—'
+  const h = toNumber(hours)
+  if (h < 24) return `${h.toFixed(h < 10 ? 1 : 0)}h`
+  const days = h / 24
+  return `${days.toFixed(days < 10 ? 1 : 0)}d`
+}
+
 export function toLocalDateTimeInputValue(isoDate: string): string {
   const date = new Date(isoDate)
   if (Number.isNaN(date.getTime())) return ''

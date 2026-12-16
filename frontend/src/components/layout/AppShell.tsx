@@ -5,6 +5,8 @@ import {
   FileCheck2,
   FolderGit2,
   History,
+  Inbox,
+  LayoutDashboard,
   PackageSearch,
   Plug,
   ShieldAlert,
@@ -26,6 +28,21 @@ interface NavItem {
   auditorOnly?: boolean
   adminOnly?: boolean
 }
+
+const POSTURE_NAV: NavItem[] = [
+  {
+    label: 'Executive Dashboard',
+    to: '/dashboard',
+    match: (r) => r.page === 'dashboard',
+    icon: LayoutDashboard,
+  },
+  {
+    label: 'Findings Inbox',
+    to: '/findings',
+    match: (r) => r.page === 'findings',
+    icon: Inbox,
+  },
+]
 
 const INVENTORY_NAV: NavItem[] = [
   {
@@ -72,8 +89,10 @@ const GOVERNANCE_NAV: NavItem[] = [
 ]
 
 const PAGE_TITLES: Record<AppRoute['page'], string> = {
-  projects: 'Projects Dashboard',
-  'project-detail': 'Project Detail',
+  dashboard: 'Executive Security Posture',
+  findings: 'Findings Triage Inbox',
+  projects: 'Projects',
+  'project-detail': 'Project Workspace',
   packages: 'Global Package Search',
   licenses: 'License Policies',
   suppressions: 'Suppressions',
@@ -150,7 +169,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Sidebar */}
       <aside className="hidden w-64 shrink-0 flex-col border-r bg-card md:flex">
         <div className="flex h-16 items-center justify-between gap-2 border-b px-5">
-          <Link to="/projects" className="flex items-center gap-2 focus-visible:outline-none">
+          <Link to="/dashboard" className="flex items-center gap-2 focus-visible:outline-none">
             <img src="/brand/tromba-logo.svg" alt="Tromba" className="h-8 w-auto" />
           </Link>
           <Badge variant="secondary" className="text-[10px] uppercase tracking-wider">
@@ -159,6 +178,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
 
         <div className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
+          {renderNavSection('Posture', POSTURE_NAV)}
           {renderNavSection('Inventory', INVENTORY_NAV)}
           {renderNavSection('Governance', GOVERNANCE_NAV)}
         </div>
@@ -186,7 +206,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-20 flex min-h-16 flex-wrap items-center justify-between gap-3 border-b bg-card/95 px-4 py-2 backdrop-blur-xs md:px-6">
           <div className="flex items-center gap-3">
-            <Link to="/projects" className="flex items-center gap-2 md:hidden">
+            <Link to="/dashboard" className="flex items-center gap-2 md:hidden">
               <img src="/brand/tromba-icon.svg" alt="Tromba" className="h-6 w-6 rounded-sm" />
               <span className="text-sm font-bold">Tromba</span>
               <span className="text-muted-foreground">/</span>
@@ -237,7 +257,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         {/* Mobile navigation strip */}
         <nav className="flex gap-1 overflow-x-auto border-b bg-card px-3 py-2 md:hidden" aria-label="Mobile navigation">
-          {[...INVENTORY_NAV, ...GOVERNANCE_NAV]
+          {[...POSTURE_NAV, ...INVENTORY_NAV, ...GOVERNANCE_NAV]
             .filter(
               (item) => (!item.auditorOnly || auth.isAuditor) && (!item.adminOnly || auth.isAdmin),
             )

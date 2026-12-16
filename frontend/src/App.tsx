@@ -1,5 +1,7 @@
 import { AppShell } from '@/components/layout/AppShell'
 import { AuditLogsPage } from '@/features/audit/AuditLogsPage'
+import { ExecutiveDashboardPage } from '@/features/dashboard/ExecutiveDashboardPage'
+import { GlobalFindingsPage } from '@/features/findings/GlobalFindingsPage'
 import { IntegrationsSettingsPage } from '@/features/integrations/IntegrationsSettingsPage'
 import { LicensePoliciesPage } from '@/features/licenses/LicensePoliciesPage'
 import { PackageSearchPage } from '@/features/packages/PackageSearchPage'
@@ -13,6 +15,10 @@ function ActivePage() {
   const { route } = useRouter()
 
   switch (route.page) {
+    case 'dashboard':
+      return <ExecutiveDashboardPage />
+    case 'findings':
+      return <GlobalFindingsPage />
     case 'projects':
       return <ProjectsDashboardPage />
     case 'project-detail':
