@@ -1,0 +1,107 @@
+import type { components } from '@/api/schema'
+
+type FindingSeverity = components['schemas']['FindingSeverity']
+type FindingStatus = components['schemas']['FindingStatus']
+type LicenseDecision = components['schemas']['LicenseDecision']
+type SuppressionStatus = components['schemas']['SuppressionStatus']
+
+export function toNumber(value: number | string | null | undefined): number {
+  if (value === null || value === undefined) return 0
+  const parsed = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+export function formatDateTime(value: string | null | undefined): string {
+  if (!value) return 'Never'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return new Intl.DateTimeFormat(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date)
+}
+
+export function formatDateShort(value: string | null | undefined): string {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return new Intl.DateTimeFormat(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+  }).format(date)
+}
+
+export function formatEpss(value: number | string | null | undefined): string {
+  if (value === null || value === undefined) return '—'
+  const n = toNumber(value)
+  return `${(n * 100).toFixed(2)}%`
+}
+
+export function severityBadgeClass(severity: FindingSeverity): string {
+  switch (severity) {
+    case 'Critical':
+      return 'border-red-200 bg-red-100 text-red-800'
+    case 'High':
+      return 'border-orange-200 bg-orange-100 text-orange-800'
+    case 'Medium':
+      return 'border-amber-200 bg-amber-100 text-amber-800'
+    case 'Low':
+      return 'border-sky-200 bg-sky-100 text-sky-800'
+    default:
+      return 'border-border bg-secondary text-secondary-foreground'
+  }
+}
+
+export function findingStatusBadgeClass(status: FindingStatus): string {
+  switch (status) {
+    case 'Open':
+      return 'border-rose-200 bg-rose-50 text-rose-700'
+    case 'Suppressed':
+      return 'border-indigo-200 bg-indigo-50 text-indigo-700'
+    case 'Resolved':
+      return 'border-emerald-200 bg-emerald-50 text-emerald-700'
+  }
+}
+
+export function licenseDecisionBadgeClass(decision: LicenseDecision): string {
+  switch (decision) {
+    case 'Approved':
+      return 'border-emerald-200 bg-emerald-50 text-emerald-700'
+    case 'ReviewRequired':
+      return 'border-amber-200 bg-amber-50 text-amber-700'
+    case 'Denied':
+      return 'border-red-200 bg-red-50 text-red-700'
+  }
+}
+
+export function suppressionStatusBadgeClass(status: SuppressionStatus, expired: boolean): string {
+  if (expired || status === 'Expired') {
+    return 'border-border bg-muted text-muted-foreground'
+  }
+  switch (status) {
+    case 'Approved':
+      return 'border-emerald-200 bg-emerald-50 text-emerald-700'
+    case 'Pending':
+      return 'border-amber-200 bg-amber-50 text-amber-700'
+    case 'Rejected':
+      return 'border-red-200 bg-red-50 text-red-700'
+    default:
+      return 'border-border bg-secondary text-secondary-foreground'
+  }
+}
+
+export function toLocalDateTimeInputValue(isoDate: string): string {
+  const date = new Date(isoDate)
+  if (Number.isNaN(date.getTime())) return ''
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+export function defaultFutureExpiryInputValue(daysAhead = 30): string {
+  const date = new Date(Date.now() + daysAhead * 24 * 60 * 60 * 1000)
+  return toLocalDateTimeInputValue(date.toISOString())
+}

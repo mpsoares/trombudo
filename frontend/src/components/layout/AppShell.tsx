@@ -1,0 +1,251 @@
+import type { ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import {
+  Activity,
+  FileCheck2,
+  FolderGit2,
+  History,
+  PackageSearch,
+  ShieldAlert,
+  UserCheck,
+} from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Select } from '@/components/ui/select'
+import { apiClient } from '@/lib/api-client'
+import type { DevRole } from '@/lib/auth'
+import { useAuth } from '@/lib/auth-context'
+import { Link, useRouter, type AppRoute } from '@/lib/router'
+import { cn } from '@/lib/utils'
+
+interface NavItem {
+  label: string
+  to: string
+  match: (route: AppRoute) => boolean
+  icon: typeof FolderGit2
+  auditorOnly?: boolean
+}
+
+const INVENTORY_NAV: NavItem[] = [
+  {
+    label: 'Projects',
+    to: '/projects',
+    match: (r) => r.page === 'projects' || r.page === 'project-detail',
+    icon: FolderGit2,
+  },
+  {
+    label: 'Package Search',
+    to: '/packages',
+    match: (r) => r.page === 'packages',
+    icon: PackageSearch,
+  },
+]
+
+const GOVERNANCE_NAV: NavItem[] = [
+  {
+    label: 'License Policies',
+    to: '/licenses',
+    match: (r) => r.page === 'licenses',
+    icon: FileCheck2,
+  },
+  {
+    label: 'Suppressions',
+    to: '/suppressions',
+    match: (r) => r.page === 'suppressions',
+    icon: ShieldAlert,
+  },
+  {
+    label: 'Audit Logs',
+    to: '/audit',
+    match: (r) => r.page === 'audit',
+    icon: History,
+    auditorOnly: true,
+  },
+]
+
+const PAGE_TITLES: Record<AppRoute['page'], string> = {
+  projects: 'Projects Dashboard',
+  'project-detail': 'Project Detail',
+  packages: 'Global Package Search',
+  licenses: 'License Policies',
+  suppressions: 'Suppressions',
+  audit: 'Audit Logs',
+}
+
+const DEV_ROLES: DevRole[] = ['Dev', 'Auditor', 'Admin']
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const { route } = useRouter()
+  const auth = useAuth()
+
+  const healthQuery = useQuery({
+    queryKey: ['health'],
+    queryFn: async () => {
+      const { data, error } = await apiClient.GET('/health')
+      if (error || !data) {
+        throw new Error('Unavailable')
+      }
+      return data
+    },
+    refetchInterval: 60_000,
+  })
+
+  const renderNavSection = (title: string, items: NavItem[]) => {
+    const visibleItems = items.filter((item) => !item.auditorOnly || auth.isAuditor)
+    return (
+      <div className="space-y-1">
+        <p className="px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          {title}
+        </p>
+        <nav className="space-y-0.5" aria-label={title}>
+          {visibleItems.map((item) => {
+            const Icon = item.icon
+            const active = item.match(route)
+            return (
+              <Link
+                key={item.to}
+                to={item.to}
+                className={cn(
+                  'flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                  active
+                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
+                )}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{item.label}</span>
+                {item.auditorOnly && (
+                  <span
+                    className={cn(
+                      'ml-auto rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase',
+                      active
+                        ? 'bg-primary-foreground/15 text-primary-foreground'
+                        : 'bg-secondary text-secondary-foreground',
+                    )}
+                  >
+                    Auditor
+                  </span>
+                )}
+              </Link>
+            )
+          })}
+        </nav>
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex min-h-screen bg-muted/20">
+      {/* Sidebar */}
+      <aside className="hidden w-64 shrink-0 flex-col border-r bg-card md:flex">
+        <div className="flex h-16 items-center justify-between gap-2 border-b px-5">
+          <Link to="/projects" className="flex items-center gap-2 focus-visible:outline-none">
+            <img src="/brand/tromba-logo.svg" alt="Tromba" className="h-8 w-auto" />
+          </Link>
+          <Badge variant="secondary" className="text-[10px] uppercase tracking-wider">
+            Portal
+          </Badge>
+        </div>
+
+        <div className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
+          {renderNavSection('Inventory', INVENTORY_NAV)}
+          {renderNavSection('Governance', GOVERNANCE_NAV)}
+        </div>
+
+        <div className="border-t p-4 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-muted-foreground">
+              <Activity className="h-3.5 w-3.5" />
+              API Status
+            </span>
+            {healthQuery.isPending ? (
+              <Badge variant="secondary">Checking</Badge>
+            ) : healthQuery.isError ? (
+              <Badge variant="destructive">Offline</Badge>
+            ) : (
+              <Badge className="border-emerald-200 bg-emerald-50 text-emerald-700" variant="outline">
+                {healthQuery.data.status}
+              </Badge>
+            )}
+          </div>
+        </div>
+      </aside>
+
+      {/* Main area */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-20 flex min-h-16 flex-wrap items-center justify-between gap-3 border-b bg-card/95 px-4 py-2 backdrop-blur-xs md:px-6">
+          <div className="flex items-center gap-3">
+            <Link to="/projects" className="flex items-center gap-2 md:hidden">
+              <img src="/brand/tromba-icon.svg" alt="Tromba" className="h-6 w-6 rounded-sm" />
+              <span className="text-sm font-bold">Tromba</span>
+              <span className="text-muted-foreground">/</span>
+            </Link>
+            <h1 className="text-lg font-semibold tracking-tight">{PAGE_TITLES[route.page]}</h1>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            {auth.devAuthEnabled && (
+              <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-2.5 py-1">
+                <span className="text-xs font-medium text-muted-foreground">Dev Role</span>
+                <Select
+                  aria-label="Switch local development role"
+                  value={auth.devRole}
+                  onChange={(e) => auth.switchDevRole(e.target.value as DevRole)}
+                  className="h-7 w-28 border-0 bg-background px-2 text-xs font-medium shadow-none"
+                >
+                  {DEV_ROLES.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
+
+            <div className="flex items-center gap-2 text-sm">
+              <UserCheck className="h-4 w-4 text-muted-foreground" />
+              {auth.isLoading ? (
+                <span className="text-xs text-muted-foreground">Signing in…</span>
+              ) : auth.isError ? (
+                <Badge variant="destructive">Auth Error</Badge>
+              ) : (
+                <>
+                  <span className="hidden max-w-[180px] truncate text-xs font-medium sm:inline">
+                    {auth.user ?? 'Anonymous'}
+                  </span>
+                  {auth.roles.map((role) => (
+                    <Badge key={role} variant="secondary">
+                      {role}
+                    </Badge>
+                  ))}
+                </>
+              )}
+            </div>
+          </div>
+        </header>
+
+        {/* Mobile navigation strip */}
+        <nav className="flex gap-1 overflow-x-auto border-b bg-card px-3 py-2 md:hidden" aria-label="Mobile navigation">
+          {[...INVENTORY_NAV, ...GOVERNANCE_NAV]
+            .filter((item) => !item.auditorOnly || auth.isAuditor)
+            .map((item) => {
+              const active = item.match(route)
+              return (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className={cn(
+                    'whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium',
+                    active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent',
+                  )}
+                >
+                  {item.label}
+                </Link>
+              )
+            })}
+        </nav>
+
+        <main className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-6">{children}</main>
+      </div>
+    </div>
+  )
+}

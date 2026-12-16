@@ -1,0 +1,282 @@
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Flame, Search } from 'lucide-react'
+import type { components } from '@/api/schema'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { apiClient, extractErrorMessage } from '@/lib/api-client'
+import {
+  findingStatusBadgeClass,
+  formatDateShort,
+  formatEpss,
+  severityBadgeClass,
+  toNumber,
+} from '@/lib/format'
+
+type FindingSeverity = components['schemas']['FindingSeverity']
+type FindingStatus = components['schemas']['FindingStatus']
+type FindingType = components['schemas']['FindingType']
+
+const PAGE_SIZE = 25
+
+export function ProjectFindingsTable({ projectId }: { projectId: string }) {
+  const [severity, setSeverity] = useState<FindingSeverity | ''>('')
+  const [status, setStatus] = useState<FindingStatus | ''>('Open')
+  const [type, setType] = useState<FindingType | ''>('')
+  const [kevOnly, setKevOnly] = useState(false)
+  const [searchInput, setSearchInput] = useState('')
+  const [submittedSearch, setSubmittedSearch] = useState('')
+  const [page, setPage] = useState(1)
+
+  const findingsQuery = useQuery({
+    queryKey: [
+      'projects',
+      projectId,
+      'findings',
+      { severity, status, type, kevOnly, search: submittedSearch, page, pageSize: PAGE_SIZE },
+    ],
+    queryFn: async () => {
+      const { data, error } = await apiClient.GET('/api/v1/projects/{id}/findings', {
+        params: {
+          path: { id: projectId },
+          query: {
+            severity: severity || undefined,
+            status: status || undefined,
+            type: type || undefined,
+            isKev: kevOnly ? true : undefined,
+            search: submittedSearch || undefined,
+            page,
+            pageSize: PAGE_SIZE,
+          },
+        },
+      })
+      if (error || !data) {
+        throw new Error(extractErrorMessage(error, 'Failed to load findings'))
+      }
+      return data
+    },
+  })
+
+  const items = findingsQuery.data?.items ?? []
+  const totalCount = toNumber(findingsQuery.data?.totalCount)
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
+
+  return (
+    <Card>
+      <CardHeader className="space-y-4">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle>Findings</CardTitle>
+            <CardDescription>
+              Vulnerability and license findings deduplicated across scans (sorted by severity).
+            </CardDescription>
+          </div>
+          <Badge variant="secondary">{totalCount} matching</Badge>
+        </div>
+
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
+          <form
+            className="relative flex gap-2 sm:col-span-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              setSubmittedSearch(searchInput.trim())
+              setPage(1)
+            }}
+          >
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="CVE, SPDX ID, or package…"
+                className="pl-8"
+              />
+            </div>
+            <Button type="submit" variant="secondary">
+              Go
+            </Button>
+          </form>
+
+          <Select
+            aria-label="Filter by severity"
+            value={severity}
+            onChange={(e) => {
+              setSeverity(e.target.value as FindingSeverity | '')
+              setPage(1)
+            }}
+          >
+            <option value="">All severities</option>
+            <option value="Critical">Critical</option>
+            <option value="High">High</option>
+            <option value="Medium">Medium</option>
+            <option value="Low">Low</option>
+            <option value="Unknown">Unknown</option>
+          </Select>
+
+          <Select
+            aria-label="Filter by status"
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value as FindingStatus | '')
+              setPage(1)
+            }}
+          >
+            <option value="">All statuses</option>
+            <option value="Open">Open</option>
+            <option value="Suppressed">Suppressed</option>
+            <option value="Resolved">Resolved</option>
+          </Select>
+
+          <Select
+            aria-label="Filter by type"
+            value={type}
+            onChange={(e) => {
+              setType(e.target.value as FindingType | '')
+              setPage(1)
+            }}
+          >
+            <option value="">All types</option>
+            <option value="Vulnerability">Vulnerability</option>
+            <option value="License">License</option>
+          </Select>
+
+          <label className="flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 text-sm">
+            <input
+              type="checkbox"
+              checked={kevOnly}
+              onChange={(e) => {
+                setKevOnly(e.target.checked)
+                setPage(1)
+              }}
+              className="h-4 w-4 rounded border-input"
+            />
+            <span className="truncate text-xs font-medium">CISA KEV only</span>
+          </label>
+        </div>
+      </CardHeader>
+
+      <CardContent>
+        {findingsQuery.isPending ? (
+          <p className="py-10 text-center text-sm text-muted-foreground">Loading findings…</p>
+        ) : findingsQuery.isError ? (
+          <div className="rounded-md border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
+            {findingsQuery.error instanceof Error
+              ? findingsQuery.error.message
+              : 'Failed to load findings'}
+          </div>
+        ) : items.length === 0 ? (
+          <p className="py-10 text-center text-sm text-muted-foreground">
+            No findings match the selected filters.
+          </p>
+        ) : (
+          <>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Severity</TableHead>
+                  <TableHead>Finding</TableHead>
+                  <TableHead>Package</TableHead>
+                  <TableHead>Fix / Risk</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Last Seen</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {items.map((f) => (
+                  <TableRow key={f.id}>
+                    <TableCell>
+                      <div className="flex items-center gap-1.5">
+                        <Badge variant="outline" className={severityBadgeClass(f.severity)}>
+                          {f.severity}
+                        </Badge>
+                        {f.isKev && (
+                          <Badge
+                            variant="outline"
+                            className="gap-1 border-red-300 bg-red-50 text-red-700"
+                            title="CISA Known Exploited Vulnerability"
+                          >
+                            <Flame className="h-3 w-3" />
+                            KEV
+                          </Badge>
+                        )}
+                      </div>
+                    </TableCell>
+
+                    <TableCell>
+                      <div className="space-y-0.5">
+                        <p className="font-mono text-xs font-semibold">{f.externalId}</p>
+                        <p className="text-xs text-muted-foreground">{f.type}</p>
+                      </div>
+                    </TableCell>
+
+                    <TableCell>
+                      <div className="space-y-0.5">
+                        <p className="font-mono text-xs font-medium">
+                          {f.packageName}@{f.packageVersion}
+                        </p>
+                        <p className="text-xs uppercase text-muted-foreground">{f.ecosystem}</p>
+                      </div>
+                    </TableCell>
+
+                    <TableCell>
+                      <div className="space-y-0.5 text-xs">
+                        <p>
+                          Fix:{' '}
+                          <span className="font-mono">
+                            {f.fixedVersion ? f.fixedVersion : 'None'}
+                          </span>
+                        </p>
+                        <p className="text-muted-foreground">EPSS: {formatEpss(f.epssScore)}</p>
+                      </div>
+                    </TableCell>
+
+                    <TableCell>
+                      <Badge variant="outline" className={findingStatusBadgeClass(f.status)}>
+                        {f.status}
+                      </Badge>
+                    </TableCell>
+
+                    <TableCell className="text-xs text-muted-foreground">
+                      <div>{formatDateShort(f.lastSeenAt)}</div>
+                      <div className="text-[11px]">First: {formatDateShort(f.firstSeenAt)}</div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+
+            {totalPages > 1 && (
+              <div className="mt-4 flex items-center justify-between border-t pt-4 text-xs text-muted-foreground">
+                <span>
+                  Page {page} of {totalPages} ({totalCount} total)
+                </span>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={page <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={page >= totalPages}
+                    onClick={() => setPage((p) => p + 1)}
+                  >
+                    Next
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
