@@ -311,13 +311,29 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CriticalityTier")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasDefaultValue("Tier2");
 
                     b.Property<string>("DefaultBranch")
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<Guid?>("GroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("boolean");
 
                     b.Property<DateTimeOffset?>("LastScanAt")
                         .HasColumnType("timestamp with time zone");
@@ -326,6 +342,14 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<string>("OwnerEmail")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("OwnerTeam")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
 
                     b.Property<string>("RepositoryUrl")
                         .HasMaxLength(500)
@@ -336,7 +360,19 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
 
+                    b.Property<string>("TagsJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValue("[]");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("GroupId");
+
+                    b.HasIndex("IsArchived");
+
+                    b.HasIndex("OwnerTeam");
 
                     b.HasIndex("Slug")
                         .IsUnique();
@@ -437,6 +473,37 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.HasIndex("PackageId");
 
                     b.ToTable("project_dependencies", (string)null);
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ProjectGroup", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
+                    b.ToTable("project_groups", (string)null);
                 });
 
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ProjectTeamsIntegration", b =>
@@ -636,6 +703,16 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Navigation("Project");
                 });
 
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.Project", b =>
+                {
+                    b.HasOne("TrombaPortal.Infrastructure.Entities.ProjectGroup", "Group")
+                        .WithMany("Projects")
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Group");
+                });
+
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ProjectAzureDevOpsIntegration", b =>
                 {
                     b.HasOne("TrombaPortal.Infrastructure.Entities.Project", "Project")
@@ -718,6 +795,11 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Navigation("Findings");
 
                     b.Navigation("Scans");
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ProjectGroup", b =>
+                {
+                    b.Navigation("Projects");
                 });
 #pragma warning restore 612, 618
         }

@@ -1,0 +1,380 @@
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Archive, Check, Copy, KeyRound, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import type { components } from '@/api/schema'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { apiClient, extractErrorMessage } from '@/lib/api-client'
+import { useAuth } from '@/lib/auth-context'
+import { formatDateTime } from '@/lib/format'
+import { useRouter } from '@/lib/router'
+
+type ProjectDetailResponse = components['schemas']['ProjectDetailResponse']
+
+export function ProjectSettingsTab({
+  project,
+  onEditClick,
+}: {
+  project: ProjectDetailResponse
+  onEditClick: () => void
+}) {
+  const auth = useAuth()
+  const { navigate } = useRouter()
+  const queryClient = useQueryClient()
+
+  const [snippetTab, setSnippetTab] = useState<'cli' | 'ado' | 'gha'>('cli')
+  const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  const [newKeyName, setNewKeyName] = useState('')
+  const [createdRawKey, setCreatedRawKey] = useState<string | null>(null)
+  const [errorMsg, setErrorMsg] = useState<string | null>(null)
+
+  const onboardingQuery = useQuery({
+    queryKey: ['projects', project.id, 'onboarding'],
+    queryFn: async () => {
+      const { data, error } = await apiClient.GET('/api/v1/projects/{id}/onboarding', {
+        params: { path: { id: project.id } },
+      })
+      if (error || !data) {
+        throw new Error(extractErrorMessage(error, 'Failed to load onboarding snippets'))
+      }
+      return data
+    },
+  })
+
+  const apiKeysQuery = useQuery({
+    queryKey: ['api-keys', project.id],
+    enabled: auth.isAdmin,
+    queryFn: async () => {
+      const { data, error } = await apiClient.GET('/api/v1/api-keys', {
+        params: { query: { projectId: project.id } },
+      })
+      if (error || !data) {
+        throw new Error(extractErrorMessage(error, 'Failed to load API keys'))
+      }
+      return data
+    },
+  })
+
+  const createKeyMutation = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await apiClient.POST('/api/v1/api-keys', {
+        body: {
+          name: newKeyName.trim(),
+          projectId: project.id,
+          expiresAt: null,
+        },
+      })
+      if (error || !data) {
+        throw new Error(extractErrorMessage(error, 'Failed to create API key'))
+      }
+      return data
+    },
+    onSuccess: (created) => {
+      setNewKeyName('')
+      setCreatedRawKey(created.rawKey)
+      setErrorMsg(null)
+      void queryClient.invalidateQueries({ queryKey: ['api-keys', project.id] })
+    },
+    onError: (err) => setErrorMsg(err instanceof Error ? err.message : 'Failed to create API key'),
+  })
+
+  const revokeKeyMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await apiClient.POST('/api/v1/api-keys/{id}/revoke', {
+        params: { path: { id } },
+      })
+      if (error) {
+        throw new Error(extractErrorMessage(error, 'Failed to revoke API key'))
+      }
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['api-keys', project.id] })
+    },
+    onError: (err) => setErrorMsg(err instanceof Error ? err.message : 'Failed to revoke API key'),
+  })
+
+  const archiveMutation = useMutation({
+    mutationFn: async (archived: boolean) => {
+      const { data, error } = await apiClient.POST('/api/v1/projects/{id}/archive', {
+        params: { path: { id: project.id } },
+        body: { archived },
+      })
+      if (error || !data) {
+        throw new Error(extractErrorMessage(error, 'Failed to update archive state'))
+      }
+      return data
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['projects'] })
+    },
+    onError: (err) => setErrorMsg(err instanceof Error ? err.message : 'Failed to archive project'),
+  })
+
+  const deleteMutation = useMutation({
+    mutationFn: async () => {
+      const { error } = await apiClient.DELETE('/api/v1/projects/{id}', {
+        params: { path: { id: project.id } },
+      })
+      if (error) {
+        throw new Error(extractErrorMessage(error, 'Failed to delete project'))
+      }
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['projects'] })
+      navigate('/projects')
+    },
+    onError: (err) => setErrorMsg(err instanceof Error ? err.message : 'Failed to delete project'),
+  })
+
+  const copyText = async (key: string, text: string) => {
+    await navigator.clipboard.writeText(text)
+    setCopiedKey(key)
+    setTimeout(() => setCopiedKey(null), 2000)
+  }
+
+  const activeSnippet = onboardingQuery.data
+    ? snippetTab === 'cli'
+      ? onboardingQuery.data.cliCommand
+      : snippetTab === 'ado'
+        ? onboardingQuery.data.azurePipelinesYaml
+        : onboardingQuery.data.gitHubActionsYaml
+    : ''
+
+  return (
+    <div className="space-y-6">
+      {errorMsg && (
+        <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
+          {errorMsg}
+        </div>
+      )}
+
+      {/* CI Onboarding Snippets */}
+      <Card>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <CardTitle className="text-base">CI & CLI Onboarding</CardTitle>
+            <CardDescription>
+              Ready-to-paste commands configured for <code className="font-mono">{project.slug}</code>{' '}
+              (default branch <code className="font-mono">{project.defaultBranch}</code>).
+            </CardDescription>
+          </div>
+          <div className="flex gap-1.5">
+            <Button
+              size="sm"
+              variant={snippetTab === 'cli' ? 'default' : 'outline'}
+              onClick={() => setSnippetTab('cli')}
+            >
+              Tromba CLI
+            </Button>
+            <Button
+              size="sm"
+              variant={snippetTab === 'ado' ? 'default' : 'outline'}
+              onClick={() => setSnippetTab('ado')}
+            >
+              Azure Pipelines
+            </Button>
+            <Button
+              size="sm"
+              variant={snippetTab === 'gha' ? 'default' : 'outline'}
+              onClick={() => setSnippetTab('gha')}
+            >
+              GitHub Actions
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="relative">
+            <pre className="overflow-x-auto rounded-md border bg-muted/40 p-4 pr-24 font-mono text-xs leading-relaxed">
+              {onboardingQuery.isPending ? 'Loading snippet…' : activeSnippet}
+            </pre>
+            <Button
+              size="sm"
+              variant="secondary"
+              className="absolute right-2.5 top-2.5"
+              onClick={() => void copyText('snippet', activeSnippet)}
+            >
+              {copiedKey === 'snippet' ? (
+                <>
+                  <Check className="h-3.5 w-3.5" /> Copied
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" /> Copy
+                </>
+              )}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Project-Scoped API Keys (Admin) */}
+      {auth.isAdmin && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <KeyRound className="h-4 w-4 text-primary" />
+              Project-Scoped API Keys
+            </CardTitle>
+            <CardDescription>
+              Mint pipeline keys restricted strictly to uploading scans and syncing policy for{' '}
+              <code className="font-mono">{project.slug}</code>.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <form
+              className="flex flex-wrap gap-2"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (!newKeyName.trim()) return
+                createKeyMutation.mutate()
+              }}
+            >
+              <Input
+                value={newKeyName}
+                onChange={(e) => setNewKeyName(e.target.value)}
+                placeholder="Key name (e.g., azure-pipelines-prod)"
+                className="max-w-sm"
+              />
+              <Button type="submit" disabled={createKeyMutation.isPending || !newKeyName.trim()}>
+                <Plus className="h-4 w-4" />
+                Mint API Key
+              </Button>
+            </form>
+
+            {createdRawKey && (
+              <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+                <p className="font-semibold">
+                  Copy this API key now — it will never be displayed again:
+                </p>
+                <div className="flex items-center gap-2">
+                  <code className="flex-1 overflow-x-auto rounded bg-white px-2.5 py-1.5 font-mono text-xs">
+                    {createdRawKey}
+                  </code>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void copyText('rawKey', createdRawKey)}
+                  >
+                    {copiedKey === 'rawKey' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {(apiKeysQuery.data ?? []).length === 0 ? (
+              <p className="py-4 text-xs text-muted-foreground">
+                No project-scoped API keys created yet (global API keys still work).
+              </p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Prefix</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Last Used</TableHead>
+                    <TableHead className="text-right">Action</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {(apiKeysQuery.data ?? []).map((k) => (
+                    <TableRow key={k.id}>
+                      <TableCell className="text-xs font-medium">{k.name}</TableCell>
+                      <TableCell className="font-mono text-xs">{k.keyPrefix}…</TableCell>
+                      <TableCell>
+                        {k.isActive ? (
+                          <Badge
+                            variant="outline"
+                            className="border-emerald-200 bg-emerald-50 text-emerald-700"
+                          >
+                            Active
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" className="text-muted-foreground">
+                            Revoked
+                          </Badge>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        {formatDateTime(k.lastUsedAt)}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {k.isActive && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={revokeKeyMutation.isPending}
+                            onClick={() => {
+                              if (window.confirm(`Revoke API key "${k.name}" immediately?`)) {
+                                revokeKeyMutation.mutate(k.id)
+                              }
+                            }}
+                          >
+                            Revoke
+                          </Button>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Lifecycle Controls (Admin) */}
+      {auth.isAdmin && (
+        <Card className="border-destructive/30">
+          <CardHeader>
+            <CardTitle className="text-base">Project Metadata & Lifecycle</CardTitle>
+            <CardDescription>
+              Edit project ownership/tier, archive inactive repositories, or permanently delete this
+              project.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={onEditClick}>
+              <Pencil className="h-4 w-4" />
+              Edit Metadata
+            </Button>
+            <Button
+              variant="outline"
+              disabled={archiveMutation.isPending}
+              onClick={() => archiveMutation.mutate(!project.isArchived)}
+            >
+              {project.isArchived ? (
+                <>
+                  <RotateCcw className="h-4 w-4" /> Restore Project
+                </>
+              ) : (
+                <>
+                  <Archive className="h-4 w-4" /> Archive Project
+                </>
+              )}
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={deleteMutation.isPending}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    `Permanently delete project "${project.name}" (${project.slug}) and all of its scans, SBOM dependencies, and findings?`,
+                  )
+                ) {
+                  deleteMutation.mutate()
+                }
+              }}
+            >
+              <Trash2 className="h-4 w-4" />
+              Delete Project
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  )
+}

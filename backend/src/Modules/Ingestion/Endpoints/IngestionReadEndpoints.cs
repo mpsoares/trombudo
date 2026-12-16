@@ -23,11 +23,20 @@ internal static class IngestionReadEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
-        endpoints.MapGet("/api/v1/projects/{id:guid}", GetProjectByIdAsync)
+        endpoints.MapGet("/api/v1/projects/{id:guid}", GetProjectDetailResultAsync)
             .RequireAuthorization(AuthPolicies.RequireDev)
             .WithName("GetProjectById")
             .WithTags("Ingestion")
             .Produces<ProjectDetailResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        endpoints.MapGet("/api/v1/projects/{id:guid}/dependencies", GetProjectDependenciesAsync)
+            .RequireAuthorization(AuthPolicies.RequireDev)
+            .WithName("GetProjectDependencies")
+            .WithTags("Ingestion")
+            .Produces<PagedResponse<ProjectDependencyItem>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound);
@@ -37,6 +46,15 @@ internal static class IngestionReadEndpoints
             .WithName("GetProjectScans")
             .WithTags("Ingestion")
             .Produces<PagedResponse<ScanListItem>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        endpoints.MapGet("/api/v1/projects/{id:guid}/scans/{scanId:guid}/diff", GetScanDiffAsync)
+            .RequireAuthorization(AuthPolicies.RequireDev)
+            .WithName("GetScanDiff")
+            .WithTags("Ingestion")
+            .Produces<ScanDiffResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound);
@@ -65,6 +83,11 @@ internal static class IngestionReadEndpoints
     private static async Task<IResult> GetProjectsAsync(
         TrombaDbContext db,
         string? search = null,
+        Guid? groupId = null,
+        string? team = null,
+        ProjectCriticalityTier? tier = null,
+        string? tag = null,
+        bool includeArchived = false,
         int? page = null,
         int? pageSize = null,
         CancellationToken ct = default)
@@ -72,20 +95,52 @@ internal static class IngestionReadEndpoints
         var currentPage = Math.Max(1, page ?? 1);
         var currentPageSize = Math.Clamp(pageSize ?? 50, 1, 200);
 
-        var query = db.Projects.AsNoTracking();
+        var query = db.Projects
+            .AsNoTracking()
+            .Include(p => p.Group)
+            .AsQueryable();
+
+        if (!includeArchived)
+        {
+            query = query.Where(p => !p.IsArchived);
+        }
+
+        if (groupId is not null)
+        {
+            query = query.Where(p => p.GroupId == groupId.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(team))
+        {
+            var teamPattern = $"%{EscapeLike(team.Trim())}%";
+            query = query.Where(p => p.OwnerTeam != null && EF.Functions.ILike(p.OwnerTeam, teamPattern, "\\"));
+        }
+
+        if (tier is not null)
+        {
+            query = query.Where(p => p.CriticalityTier == tier.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(tag))
+        {
+            var normalizedTag = JsonSerializer.Serialize(new[] { tag.Trim().ToLowerInvariant() });
+            query = query.Where(p => EF.Functions.JsonContains(p.TagsJson, normalizedTag));
+        }
 
         if (!string.IsNullOrWhiteSpace(search))
         {
             var pattern = $"%{EscapeLike(search.Trim())}%";
             query = query.Where(p =>
                 EF.Functions.ILike(p.Slug, pattern, "\\") ||
-                EF.Functions.ILike(p.Name, pattern, "\\"));
+                EF.Functions.ILike(p.Name, pattern, "\\") ||
+                (p.OwnerTeam != null && EF.Functions.ILike(p.OwnerTeam, pattern, "\\")));
         }
 
         var totalCount = await query.CountAsync(ct);
 
         var projects = await query
-            .OrderByDescending(p => p.LastScanAt.HasValue)
+            .OrderBy(p => p.IsArchived)
+            .ThenByDescending(p => p.LastScanAt.HasValue)
             .ThenByDescending(p => p.LastScanAt)
             .ThenBy(p => p.Name)
             .Skip((currentPage - 1) * currentPageSize)
@@ -140,6 +195,14 @@ internal static class IngestionReadEndpoints
             Name: p.Name,
             DefaultBranch: p.DefaultBranch,
             RepositoryUrl: p.RepositoryUrl,
+            GroupId: p.GroupId,
+            GroupName: p.Group?.Name,
+            OwnerTeam: p.OwnerTeam,
+            OwnerEmail: p.OwnerEmail,
+            CriticalityTier: p.CriticalityTier,
+            Tags: ProjectManagementEndpoints.ParseTags(p.TagsJson),
+            IsArchived: p.IsArchived,
+            ArchivedAt: p.ArchivedAt,
             LastScanAt: p.LastScanAt,
             CreatedAt: p.CreatedAt,
             DependencyCount: depCounts.GetValueOrDefault(p.Id, 0),
@@ -149,13 +212,14 @@ internal static class IngestionReadEndpoints
         return Results.Ok(new PagedResponse<ProjectListItem>(items, totalCount, currentPage, currentPageSize));
     }
 
-    private static async Task<IResult> GetProjectByIdAsync(
+    internal static async Task<IResult> GetProjectDetailResultAsync(
         Guid id,
         TrombaDbContext db,
         CancellationToken ct = default)
     {
         var project = await db.Projects
             .AsNoTracking()
+            .Include(p => p.Group)
             .FirstOrDefaultAsync(p => p.Id == id, ct);
 
         if (project is null)
@@ -237,6 +301,14 @@ internal static class IngestionReadEndpoints
             Name: project.Name,
             DefaultBranch: project.DefaultBranch,
             RepositoryUrl: project.RepositoryUrl,
+            GroupId: project.GroupId,
+            GroupName: project.Group?.Name,
+            OwnerTeam: project.OwnerTeam,
+            OwnerEmail: project.OwnerEmail,
+            CriticalityTier: project.CriticalityTier,
+            Tags: ProjectManagementEndpoints.ParseTags(project.TagsJson),
+            IsArchived: project.IsArchived,
+            ArchivedAt: project.ArchivedAt,
             LastScanAt: project.LastScanAt,
             CreatedAt: project.CreatedAt,
             DependencyCount: depCount,
@@ -245,6 +317,125 @@ internal static class IngestionReadEndpoints
             LicenseBreakdown: licenseBreakdown);
 
         return Results.Ok(response);
+    }
+
+    private static async Task<IResult> GetProjectDependenciesAsync(
+        Guid id,
+        TrombaDbContext db,
+        string? ecosystem = null,
+        string? license = null,
+        bool? isTransitive = null,
+        bool? vulnerableOnly = null,
+        string? search = null,
+        int? page = null,
+        int? pageSize = null,
+        CancellationToken ct = default)
+    {
+        var exists = await db.Projects.AsNoTracking().AnyAsync(p => p.Id == id, ct);
+        if (!exists)
+        {
+            return ProjectNotFound(id);
+        }
+
+        var currentPage = Math.Max(1, page ?? 1);
+        var currentPageSize = Math.Clamp(pageSize ?? 50, 1, 200);
+
+        var query = db.ProjectDependencies
+            .AsNoTracking()
+            .Where(d => d.ProjectId == id);
+
+        if (!string.IsNullOrWhiteSpace(ecosystem))
+        {
+            var eco = ecosystem.Trim().ToLowerInvariant();
+            query = query.Where(d => d.Package.Ecosystem == eco);
+        }
+
+        if (!string.IsNullOrWhiteSpace(license))
+        {
+            var licPattern = $"%{EscapeLike(license.Trim())}%";
+            query = query.Where(d => d.Package.License != null && EF.Functions.ILike(d.Package.License, licPattern, "\\"));
+        }
+
+        if (isTransitive is not null)
+        {
+            query = query.Where(d => d.IsTransitive == isTransitive.Value);
+        }
+
+        if (vulnerableOnly == true)
+        {
+            query = query.Where(d => db.Findings.Any(f =>
+                f.ProjectId == id
+                && f.PackageId == d.PackageId
+                && f.Type == FindingType.Vulnerability
+                && f.Status == FindingStatus.Open));
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var pattern = $"%{EscapeLike(search.Trim())}%";
+            query = query.Where(d =>
+                EF.Functions.ILike(d.Package.Name, pattern, "\\") ||
+                EF.Functions.ILike(d.Package.Version, pattern, "\\"));
+        }
+
+        var totalCount = await query.CountAsync(ct);
+
+        var deps = await query
+            .OrderBy(d => d.IsTransitive)
+            .ThenBy(d => d.Package.Ecosystem)
+            .ThenBy(d => d.Package.Name)
+            .ThenBy(d => d.Package.Version)
+            .Skip((currentPage - 1) * currentPageSize)
+            .Take(currentPageSize)
+            .Select(d => new
+            {
+                d.PackageId,
+                d.Package.Ecosystem,
+                d.Package.Name,
+                d.Package.Version,
+                d.Package.License,
+                d.IsTransitive,
+                d.LastSeenScanId
+            })
+            .ToListAsync(ct);
+
+        if (deps.Count == 0)
+        {
+            return Results.Ok(new PagedResponse<ProjectDependencyItem>([], totalCount, currentPage, currentPageSize));
+        }
+
+        var pkgIds = deps.Select(d => d.PackageId).ToArray();
+        var vulnStats = await db.Findings
+            .AsNoTracking()
+            .Where(f => f.ProjectId == id
+                && pkgIds.Contains(f.PackageId)
+                && f.Type == FindingType.Vulnerability
+                && f.Status == FindingStatus.Open)
+            .Select(f => new { f.PackageId, f.Severity })
+            .ToListAsync(ct);
+
+        var vulnByPkg = vulnStats
+            .GroupBy(v => v.PackageId)
+            .ToDictionary(
+                g => g.Key,
+                g => (Count: g.Count(), MaxSeverity: g.Max(x => x.Severity)));
+
+        var items = deps.Select(d =>
+        {
+            var hasVuln = vulnByPkg.TryGetValue(d.PackageId, out var stat);
+            return new ProjectDependencyItem(
+                PackageId: d.PackageId,
+                Ecosystem: d.Ecosystem,
+                Name: d.Name,
+                Version: d.Version,
+                License: d.License,
+                IsTransitive: d.IsTransitive,
+                LastSeenScanId: d.LastSeenScanId,
+                OpenVulnerabilityCount: hasVuln ? stat.Count : 0,
+                MaxSeverity: hasVuln ? stat.MaxSeverity : null);
+        }).ToList();
+
+        return Results.Ok(new PagedResponse<ProjectDependencyItem>(items, totalCount, currentPage, currentPageSize));
     }
 
     private static async Task<IResult> GetProjectScansAsync(
@@ -290,6 +481,96 @@ internal static class IngestionReadEndpoints
 
         var items = scans.Select(ToScanListItem).ToList();
         return Results.Ok(new PagedResponse<ScanListItem>(items, totalCount, currentPage, currentPageSize));
+    }
+
+    private static async Task<IResult> GetScanDiffAsync(
+        Guid id,
+        Guid scanId,
+        TrombaDbContext db,
+        Guid? compareTo = null,
+        CancellationToken ct = default)
+    {
+        var current = await db.Scans
+            .AsNoTracking()
+            .FirstOrDefaultAsync(s => s.ProjectId == id && s.Id == scanId, ct);
+
+        if (current is null)
+        {
+            return Results.Problem(
+                title: "Scan not found",
+                detail: $"Scan '{scanId}' for project '{id}' was not found.",
+                statusCode: StatusCodes.Status404NotFound);
+        }
+
+        Scan? baseline;
+        if (compareTo is not null)
+        {
+            baseline = await db.Scans
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s => s.ProjectId == id && s.Id == compareTo.Value, ct);
+            if (baseline is null)
+            {
+                return Results.Problem(
+                    title: "Baseline scan not found",
+                    detail: $"Baseline scan '{compareTo}' for project '{id}' was not found.",
+                    statusCode: StatusCodes.Status404NotFound);
+            }
+        }
+        else
+        {
+            baseline = await db.Scans
+                .AsNoTracking()
+                .Where(s => s.ProjectId == id && s.Id != scanId && s.ScannedAt <= current.ScannedAt)
+                .OrderByDescending(s => s.ScannedAt)
+                .FirstOrDefaultAsync(ct);
+        }
+
+        var currentItem = ToScanListItem(current);
+        var baselineItem = baseline is null ? null : ToScanListItem(baseline);
+        var cur = currentItem.Summary;
+        var prev = baselineItem?.Summary ?? ScanSummary.Empty;
+
+        var delta = new ScanDiffDelta(
+            TotalPackagesDelta: cur.TotalPackages - prev.TotalPackages,
+            DirectPackagesDelta: cur.DirectPackages - prev.DirectPackages,
+            TransitivePackagesDelta: cur.TransitivePackages - prev.TransitivePackages,
+            TotalFindingsDelta: cur.TotalFindings - prev.TotalFindings,
+            CriticalDelta: cur.CriticalFindings - prev.CriticalFindings,
+            HighDelta: cur.HighFindings - prev.HighFindings,
+            MediumDelta: cur.MediumFindings - prev.MediumFindings,
+            LowDelta: cur.LowFindings - prev.LowFindings);
+
+        var windowStart = baseline?.ScannedAt ?? DateTimeOffset.MinValue;
+        var introduced = await db.Findings
+            .AsNoTracking()
+            .Where(f => f.ProjectId == id && f.FirstSeenAt > windowStart && f.FirstSeenAt <= current.ScannedAt)
+            .OrderByDescending(f =>
+                f.Severity == FindingSeverity.Critical ? 4 :
+                f.Severity == FindingSeverity.High ? 3 :
+                f.Severity == FindingSeverity.Medium ? 2 :
+                f.Severity == FindingSeverity.Low ? 1 : 0)
+            .ThenBy(f => f.ExternalId)
+            .Take(50)
+            .Select(f => new FindingListItem(
+                f.Id,
+                f.ProjectId,
+                f.PackageId,
+                f.Package.Ecosystem,
+                f.Package.Name,
+                f.Package.Version,
+                f.Type,
+                f.ExternalId,
+                f.Severity,
+                f.FixedVersion,
+                f.EpssScore,
+                f.IsKev,
+                f.Status,
+                f.FirstSeenAt,
+                f.LastSeenAt,
+                f.WorkItemId))
+            .ToListAsync(ct);
+
+        return Results.Ok(new ScanDiffResponse(currentItem, baselineItem, delta, introduced));
     }
 
     private static async Task<IResult> GetProjectFindingsAsync(

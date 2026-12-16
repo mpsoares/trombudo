@@ -57,3 +57,11 @@ public enum SuppressionStatus
     Rejected = 2,
     Expired = 3
 }
+
+public enum ProjectCriticalityTier
+{
+    Tier1 = 0,
+    Tier2 = 1,
+    Tier3 = 2,
+    Experimental = 3
+}

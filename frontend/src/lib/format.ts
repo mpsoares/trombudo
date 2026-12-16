@@ -3,6 +3,7 @@ import type { components } from '@/api/schema'
 type FindingSeverity = components['schemas']['FindingSeverity']
 type FindingStatus = components['schemas']['FindingStatus']
 type LicenseDecision = components['schemas']['LicenseDecision']
+type ProjectCriticalityTier = components['schemas']['ProjectCriticalityTier']
 type SuppressionStatus = components['schemas']['SuppressionStatus']
 
 export function toNumber(value: number | string | null | undefined): number {
@@ -91,6 +92,32 @@ export function suppressionStatusBadgeClass(status: SuppressionStatus, expired: 
       return 'border-red-200 bg-red-50 text-red-700'
     default:
       return 'border-border bg-secondary text-secondary-foreground'
+  }
+}
+
+export function tierBadgeClass(tier: ProjectCriticalityTier): string {
+  switch (tier) {
+    case 'Tier1':
+      return 'border-red-200 bg-red-50 text-red-700'
+    case 'Tier2':
+      return 'border-blue-200 bg-blue-50 text-blue-700'
+    case 'Tier3':
+      return 'border-slate-200 bg-slate-50 text-slate-700'
+    case 'Experimental':
+      return 'border-purple-200 bg-purple-50 text-purple-700'
+  }
+}
+
+export function tierLabel(tier: ProjectCriticalityTier): string {
+  switch (tier) {
+    case 'Tier1':
+      return 'Tier 1 · Critical'
+    case 'Tier2':
+      return 'Tier 2 · Prod'
+    case 'Tier3':
+      return 'Tier 3 · Internal'
+    case 'Experimental':
+      return 'Experimental'
   }
 }
 

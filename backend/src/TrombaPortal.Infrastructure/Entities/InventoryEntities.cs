@@ -1,5 +1,16 @@
 namespace TrombaPortal.Infrastructure.Entities;
 
+public sealed class ProjectGroup
+{
+    public Guid Id { get; set; }
+    public string Slug { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string? Description { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public ICollection<Project> Projects { get; set; } = [];
+}
+
 public sealed class Project
 {
     public Guid Id { get; set; }
@@ -7,9 +18,17 @@ public sealed class Project
     public string Name { get; set; } = string.Empty;
     public string DefaultBranch { get; set; } = "main";
     public string? RepositoryUrl { get; set; }
+    public Guid? GroupId { get; set; }
+    public string? OwnerTeam { get; set; }
+    public string? OwnerEmail { get; set; }
+    public ProjectCriticalityTier CriticalityTier { get; set; } = ProjectCriticalityTier.Tier2;
+    public string TagsJson { get; set; } = "[]";
+    public bool IsArchived { get; set; }
+    public DateTimeOffset? ArchivedAt { get; set; }
     public DateTimeOffset? LastScanAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 
+    public ProjectGroup? Group { get; set; }
     public ICollection<Scan> Scans { get; set; } = [];
     public ICollection<ProjectDependency> Dependencies { get; set; } = [];
     public ICollection<Finding> Findings { get; set; } = [];

@@ -37,6 +37,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/api-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetApiKeys"];
+        put?: never;
+        post: operations["CreateApiKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/api-keys/{id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RevokeApiKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetProjectOnboarding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/scans": {
         parameters: {
             query?: never;
@@ -62,7 +110,7 @@ export interface paths {
         };
         get: operations["GetProjects"];
         put?: never;
-        post?: never;
+        post: operations["CreateProject"];
         delete?: never;
         options?: never;
         head?: never;
@@ -77,6 +125,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["GetProjectById"];
+        put: operations["UpdateProject"];
+        post?: never;
+        delete: operations["DeleteProject"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/dependencies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetProjectDependencies"];
         put?: never;
         post?: never;
         delete?: never;
@@ -93,6 +157,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["GetProjectScans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/scans/{scanId}/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetScanDiff"];
         put?: never;
         post?: never;
         delete?: never;
@@ -127,6 +207,54 @@ export interface paths {
         get: operations["SearchPackages"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/project-groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetProjectGroups"];
+        put?: never;
+        post: operations["CreateProjectGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/project-groups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["UpdateProjectGroup"];
+        post?: never;
+        delete: operations["DeleteProjectGroup"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ArchiveProject"];
         delete?: never;
         options?: never;
         head?: never;
@@ -408,6 +536,28 @@ export interface components {
             /** Format: date-time */
             completedAt: string;
         };
+        ApiKeyListItem: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            keyPrefix: string;
+            /** Format: uuid */
+            projectId: null | string;
+            projectSlug: null | string;
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: null | string;
+            /** Format: date-time */
+            revokedAt: null | string;
+            /** Format: date-time */
+            lastUsedAt: null | string;
+            isActive: boolean;
+        };
+        ArchiveProjectRequest: {
+            archived: boolean;
+        };
         AuditLogResponse: {
             /** Format: uuid */
             id: string;
@@ -441,11 +591,50 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        CreateApiKeyRequest: {
+            name: string;
+            /** Format: uuid */
+            projectId?: null | string;
+            /** Format: date-time */
+            expiresAt?: null | string;
+        };
+        CreateApiKeyResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            keyPrefix: string;
+            rawKey: string;
+            /** Format: uuid */
+            projectId: null | string;
+            projectSlug: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: null | string;
+        };
         CreateLicensePolicyRequest: {
             spdxId: string;
             /** Format: uuid */
             projectId: null | string;
             decision: components["schemas"]["LicenseDecision"];
+        };
+        CreateProjectGroupRequest: {
+            slug: string;
+            name: string;
+            description?: null | string;
+        };
+        CreateProjectRequest: {
+            slug: string;
+            name: string;
+            /** @default main */
+            defaultBranch: string;
+            repositoryUrl?: null | string;
+            /** Format: uuid */
+            groupId?: null | string;
+            ownerTeam?: null | string;
+            ownerEmail?: null | string;
+            criticalityTier?: components["schemas"]["ProjectCriticalityTier"];
+            tags?: null | string[];
         };
         CreateScanRequest: {
             projectSlug: string;
@@ -678,6 +867,15 @@ export interface components {
             /** Format: int32 */
             pageSize: number | string;
         };
+        PagedResponseOfProjectDependencyItem: {
+            items: components["schemas"]["ProjectDependencyItem"][];
+            /** Format: int32 */
+            totalCount: number | string;
+            /** Format: int32 */
+            page: number | string;
+            /** Format: int32 */
+            pageSize: number | string;
+        };
         PagedResponseOfProjectListItem: {
             items: components["schemas"]["ProjectListItem"][];
             /** Format: int32 */
@@ -704,6 +902,22 @@ export interface components {
             detail?: null | string;
             instance?: null | string;
         };
+        /** @enum {unknown} */
+        ProjectCriticalityTier: "Tier1" | "Tier2" | "Tier3" | "Experimental";
+        ProjectDependencyItem: {
+            /** Format: uuid */
+            packageId: string;
+            ecosystem: string;
+            name: string;
+            version: string;
+            license: null | string;
+            isTransitive: boolean;
+            /** Format: uuid */
+            lastSeenScanId: string;
+            /** Format: int32 */
+            openVulnerabilityCount: number | string;
+            maxSeverity: null | components["schemas"]["FindingSeverity"];
+        };
         ProjectDetailResponse: {
             /** Format: uuid */
             id: string;
@@ -711,6 +925,16 @@ export interface components {
             name: string;
             defaultBranch: string;
             repositoryUrl: null | string;
+            /** Format: uuid */
+            groupId: null | string;
+            groupName: null | string;
+            ownerTeam: null | string;
+            ownerEmail: null | string;
+            criticalityTier: components["schemas"]["ProjectCriticalityTier"];
+            tags: string[];
+            isArchived: boolean;
+            /** Format: date-time */
+            archivedAt: null | string;
             /** Format: date-time */
             lastScanAt: null | string;
             /** Format: date-time */
@@ -721,6 +945,17 @@ export interface components {
             latestScan: null | components["schemas"]["ScanListItem"];
             licenseBreakdown: components["schemas"]["LicenseBreakdownItem"][];
         };
+        ProjectGroupResponse: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
+            description: null | string;
+            /** Format: int32 */
+            projectCount: number | string;
+            /** Format: date-time */
+            createdAt: string;
+        };
         ProjectListItem: {
             /** Format: uuid */
             id: string;
@@ -728,6 +963,16 @@ export interface components {
             name: string;
             defaultBranch: string;
             repositoryUrl: null | string;
+            /** Format: uuid */
+            groupId: null | string;
+            groupName: null | string;
+            ownerTeam: null | string;
+            ownerEmail: null | string;
+            criticalityTier: components["schemas"]["ProjectCriticalityTier"];
+            tags: string[];
+            isArchived: boolean;
+            /** Format: date-time */
+            archivedAt: null | string;
             /** Format: date-time */
             lastScanAt: null | string;
             /** Format: date-time */
@@ -736,6 +981,16 @@ export interface components {
             dependencyCount: number | string;
             openFindings: components["schemas"]["FindingSeverityCounts"];
             latestScan: null | components["schemas"]["ScanListItem"];
+        };
+        ProjectOnboardingResponse: {
+            /** Format: uuid */
+            projectId: string;
+            projectSlug: string;
+            defaultBranch: string;
+            portalUrl: string;
+            cliCommand: string;
+            azurePipelinesYaml: string;
+            gitHubActionsYaml: string;
         };
         RequestSuppressionRequest: {
             /** Format: uuid */
@@ -752,6 +1007,30 @@ export interface components {
             comment?: null | string;
             /** Format: date-time */
             expiresAt?: null | string;
+        };
+        ScanDiffDelta: {
+            /** Format: int32 */
+            totalPackagesDelta: number | string;
+            /** Format: int32 */
+            directPackagesDelta: number | string;
+            /** Format: int32 */
+            transitivePackagesDelta: number | string;
+            /** Format: int32 */
+            totalFindingsDelta: number | string;
+            /** Format: int32 */
+            criticalDelta: number | string;
+            /** Format: int32 */
+            highDelta: number | string;
+            /** Format: int32 */
+            mediumDelta: number | string;
+            /** Format: int32 */
+            lowDelta: number | string;
+        };
+        ScanDiffResponse: {
+            currentScan: components["schemas"]["ScanListItem"];
+            baselineScan: null | components["schemas"]["ScanListItem"];
+            delta: components["schemas"]["ScanDiffDelta"];
+            introducedFindings: components["schemas"]["FindingListItem"][];
         };
         ScanFindingInput: {
             ecosystem: string;
@@ -883,6 +1162,21 @@ export interface components {
         UpdateLicensePolicyRequest: {
             decision: components["schemas"]["LicenseDecision"];
         };
+        UpdateProjectGroupRequest: {
+            name: string;
+            description?: null | string;
+        };
+        UpdateProjectRequest: {
+            name: string;
+            defaultBranch: string;
+            repositoryUrl?: null | string;
+            /** Format: uuid */
+            groupId?: null | string;
+            ownerTeam?: null | string;
+            ownerEmail?: null | string;
+            criticalityTier?: components["schemas"]["ProjectCriticalityTier"];
+            tags?: null | string[];
+        };
         UpdateSuppressionRequest: {
             reasonType: components["schemas"]["SuppressionReasonType"];
             justification: string;
@@ -1005,6 +1299,123 @@ export interface operations {
             };
         };
     };
+    GetApiKeys: {
+        parameters: {
+            query?: {
+                projectId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeyListItem"][];
+                };
+            };
+        };
+    };
+    CreateApiKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateApiKeyRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateApiKeyResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    RevokeApiKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeyListItem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetProjectOnboarding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectOnboardingResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     CreateScan: {
         parameters: {
             query?: never;
@@ -1060,6 +1471,11 @@ export interface operations {
         parameters: {
             query?: {
                 search?: string;
+                groupId?: string;
+                team?: string;
+                tier?: components["schemas"]["ProjectCriticalityTier"];
+                tag?: string;
+                includeArchived?: boolean;
                 page?: number | string;
                 pageSize?: number | string;
             };
@@ -1089,6 +1505,48 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CreateProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProjectRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetailResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1147,6 +1605,136 @@ export interface operations {
             };
         };
     };
+    UpdateProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProjectRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetailResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    DeleteProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetProjectDependencies: {
+        parameters: {
+            query?: {
+                ecosystem?: string;
+                license?: string;
+                isTransitive?: boolean;
+                vulnerableOnly?: boolean;
+                search?: string;
+                page?: number | string;
+                pageSize?: number | string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedResponseOfProjectDependencyItem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     GetProjectScans: {
         parameters: {
             query?: {
@@ -1170,6 +1758,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PagedResponseOfScanListItem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetScanDiff: {
+        parameters: {
+            query?: {
+                compareTo?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+                scanId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanDiffResponse"];
                 };
             };
             /** @description Unauthorized */
@@ -1303,6 +1943,176 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetProjectGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectGroupResponse"][];
+                };
+            };
+        };
+    };
+    CreateProjectGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateProjectGroupRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectGroupResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdateProjectGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProjectGroupRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectGroupResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    DeleteProjectGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ArchiveProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArchiveProjectRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetailResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

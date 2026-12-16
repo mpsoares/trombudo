@@ -130,6 +130,7 @@ app.MapGet("/api/v1/auth/me", (ClaimsPrincipal user, IOptions<AuthOptions> authO
 .ProducesProblem(StatusCodes.Status401Unauthorized)
 .ProducesProblem(StatusCodes.Status403Forbidden);
 
+app.MapApiKeyEndpoints();
 app.MapIngestionEndpoints();
 app.MapGovernanceEndpoints();
 app.MapScanningEndpoints();

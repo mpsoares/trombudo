@@ -1,0 +1,309 @@
+using System.Security.Claims;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Persistence;
+using TrombaPortal.Infrastructure.Security;
+
+namespace TrombaPortal.Api.Auth;
+
+public sealed record ApiKeyListItem(
+    Guid Id,
+    string Name,
+    string KeyPrefix,
+    Guid? ProjectId,
+    string? ProjectSlug,
+    string CreatedBy,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? ExpiresAt,
+    DateTimeOffset? RevokedAt,
+    DateTimeOffset? LastUsedAt,
+    bool IsActive);
+
+public sealed record CreateApiKeyRequest(
+    string Name,
+    Guid? ProjectId = null,
+    DateTimeOffset? ExpiresAt = null);
+
+public sealed record CreateApiKeyResponse(
+    Guid Id,
+    string Name,
+    string KeyPrefix,
+    string RawKey,
+    Guid? ProjectId,
+    string? ProjectSlug,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? ExpiresAt);
+
+public sealed record ProjectOnboardingResponse(
+    Guid ProjectId,
+    string ProjectSlug,
+    string DefaultBranch,
+    string PortalUrl,
+    string CliCommand,
+    string AzurePipelinesYaml,
+    string GitHubActionsYaml);
+
+public static class ApiKeyEndpoints
+{
+    public static IEndpointRouteBuilder MapApiKeyEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapGet("/api/v1/api-keys", ListApiKeysAsync)
+            .RequireAuthorization(AuthPolicies.RequireAdmin)
+            .WithName("GetApiKeys")
+            .WithTags("Auth")
+            .Produces<IReadOnlyList<ApiKeyListItem>>(StatusCodes.Status200OK);
+
+        endpoints.MapPost("/api/v1/api-keys", CreateApiKeyAsync)
+            .RequireAuthorization(AuthPolicies.RequireAdmin)
+            .WithName("CreateApiKey")
+            .WithTags("Auth")
+            .Produces<CreateApiKeyResponse>(StatusCodes.Status201Created)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest);
+
+        endpoints.MapPost("/api/v1/api-keys/{id:guid}/revoke", RevokeApiKeyAsync)
+            .RequireAuthorization(AuthPolicies.RequireAdmin)
+            .WithName("RevokeApiKey")
+            .WithTags("Auth")
+            .Produces<ApiKeyListItem>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        endpoints.MapGet("/api/v1/projects/{id:guid}/onboarding", GetProjectOnboardingAsync)
+            .RequireAuthorization(AuthPolicies.RequireDev)
+            .WithName("GetProjectOnboarding")
+            .WithTags("Projects")
+            .Produces<ProjectOnboardingResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        return endpoints;
+    }
+
+    private static async Task<IResult> ListApiKeysAsync(
+        TrombaDbContext db,
+        Guid? projectId = null,
+        CancellationToken ct = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var query = db.ApiKeys.AsNoTracking();
+        if (projectId is not null)
+        {
+            query = query.Where(k => k.ProjectId == projectId.Value);
+        }
+
+        var rows = await query
+            .OrderByDescending(k => k.CreatedAt)
+            .Select(k => new
+            {
+                k.Id,
+                k.Name,
+                k.KeyPrefix,
+                k.ProjectId,
+                ProjectSlug = k.Project != null ? k.Project.Slug : null,
+                k.CreatedBy,
+                k.CreatedAt,
+                k.ExpiresAt,
+                k.RevokedAt,
+                k.LastUsedAt
+            })
+            .ToListAsync(ct);
+
+        var items = rows.Select(k => new ApiKeyListItem(
+            k.Id,
+            k.Name,
+            k.KeyPrefix,
+            k.ProjectId,
+            k.ProjectSlug,
+            k.CreatedBy,
+            k.CreatedAt,
+            k.ExpiresAt,
+            k.RevokedAt,
+            k.LastUsedAt,
+            IsActive: k.RevokedAt is null && (k.ExpiresAt is null || k.ExpiresAt > now))).ToList();
+
+        return Results.Ok(items);
+    }
+
+    private static async Task<IResult> CreateApiKeyAsync(
+        CreateApiKeyRequest request,
+        ClaimsPrincipal user,
+        TrombaDbContext db,
+        CancellationToken ct = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        if (string.IsNullOrWhiteSpace(request.Name) || request.Name.Trim().Length > 150)
+        {
+            errors[nameof(request.Name)] = ["Name is required and must be 150 characters or fewer."];
+        }
+        if (request.ExpiresAt is not null && request.ExpiresAt.Value <= now)
+        {
+            errors[nameof(request.ExpiresAt)] = ["ExpiresAt must be a future UTC timestamp when provided."];
+        }
+
+        string? projectSlug = null;
+        if (request.ProjectId is not null)
+        {
+            var project = await db.Projects.AsNoTracking()
+                .Where(p => p.Id == request.ProjectId.Value)
+                .Select(p => new { p.Id, p.Slug })
+                .FirstOrDefaultAsync(ct);
+            if (project is null)
+            {
+                errors[nameof(request.ProjectId)] = [$"Project '{request.ProjectId}' does not exist."];
+            }
+            else
+            {
+                projectSlug = project.Slug;
+            }
+        }
+
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        var (rawKey, prefix, hash) = ApiKeyHasher.Generate();
+        var actor = user.Identity?.Name ?? user.FindFirstValue(ClaimTypes.NameIdentifier) ?? "unknown";
+
+        var entity = new ApiKey
+        {
+            Id = Guid.NewGuid(),
+            Name = request.Name.Trim(),
+            KeyPrefix = prefix,
+            KeyHash = hash,
+            ProjectId = request.ProjectId,
+            CreatedBy = actor,
+            CreatedAt = now,
+            ExpiresAt = request.ExpiresAt
+        };
+
+        db.ApiKeys.Add(entity);
+        db.AuditLogs.Add(new AuditLog
+        {
+            Id = Guid.NewGuid(),
+            Actor = actor,
+            Action = "ApiKey.Created",
+            EntityType = "ApiKey",
+            EntityId = entity.Id.ToString(),
+            DetailsJson = JsonSerializer.Serialize(new
+            {
+                entity.Name,
+                entity.KeyPrefix,
+                entity.ProjectId,
+                ProjectSlug = projectSlug,
+                entity.ExpiresAt
+            }),
+            Timestamp = now
+        });
+
+        await db.SaveChangesAsync(ct);
+
+        return Results.Created($"/api/v1/api-keys/{entity.Id}", new CreateApiKeyResponse(
+            entity.Id,
+            entity.Name,
+            entity.KeyPrefix,
+            rawKey,
+            entity.ProjectId,
+            projectSlug,
+            entity.CreatedAt,
+            entity.ExpiresAt));
+    }
+
+    private static async Task<IResult> RevokeApiKeyAsync(
+        Guid id,
+        ClaimsPrincipal user,
+        TrombaDbContext db,
+        CancellationToken ct = default)
+    {
+        var entity = await db.ApiKeys.Include(k => k.Project).FirstOrDefaultAsync(k => k.Id == id, ct);
+        if (entity is null)
+        {
+            return Results.Problem(title: "API key not found", detail: $"API key '{id}' was not found.", statusCode: StatusCodes.Status404NotFound);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var actor = user.Identity?.Name ?? user.FindFirstValue(ClaimTypes.NameIdentifier) ?? "unknown";
+
+        if (entity.RevokedAt is null)
+        {
+            entity.RevokedAt = now;
+            db.AuditLogs.Add(new AuditLog
+            {
+                Id = Guid.NewGuid(),
+                Actor = actor,
+                Action = "ApiKey.Revoked",
+                EntityType = "ApiKey",
+                EntityId = entity.Id.ToString(),
+                DetailsJson = JsonSerializer.Serialize(new { entity.Name, entity.KeyPrefix, entity.ProjectId }),
+                Timestamp = now
+            });
+            await db.SaveChangesAsync(ct);
+        }
+
+        return Results.Ok(new ApiKeyListItem(
+            entity.Id,
+            entity.Name,
+            entity.KeyPrefix,
+            entity.ProjectId,
+            entity.Project?.Slug,
+            entity.CreatedBy,
+            entity.CreatedAt,
+            entity.ExpiresAt,
+            entity.RevokedAt,
+            entity.LastUsedAt,
+            IsActive: false));
+    }
+
+    private static async Task<IResult> GetProjectOnboardingAsync(
+        Guid id,
+        HttpContext httpContext,
+        TrombaDbContext db,
+        CancellationToken ct = default)
+    {
+        var project = await db.Projects.AsNoTracking()
+            .Where(p => p.Id == id)
+            .Select(p => new { p.Id, p.Slug, p.DefaultBranch })
+            .FirstOrDefaultAsync(ct);
+
+        if (project is null)
+        {
+            return Results.Problem(title: "Project not found", detail: $"Project '{id}' was not found.", statusCode: StatusCodes.Status404NotFound);
+        }
+
+        var portalUrl = $"{httpContext.Request.Scheme}://{httpContext.Request.Host}";
+
+        var cli = $"tromba scan . --portal-url {portalUrl} --api-key $TROMBA_API_KEY --portal-project {project.Slug} --portal-default-branch {project.DefaultBranch} --no-tui";
+
+        var adoYaml = $"""
+            - script: |
+                tromba scan . \
+                  --portal-url $(TROMBA_PORTAL_URL) \
+                  --api-key $(TROMBA_API_KEY) \
+                  --portal-project {project.Slug} \
+                  --portal-default-branch {project.DefaultBranch} \
+                  --no-tui
+              displayName: 'Tromba Dependency & License Scan'
+            """;
+
+        var ghaYaml = $$$"""
+            - name: Tromba Dependency & License Scan
+              env:
+                TROMBA_PORTAL_URL: ${{ vars.TROMBA_PORTAL_URL }}
+                TROMBA_API_KEY: ${{ secrets.TROMBA_API_KEY }}
+              run: |
+                tromba scan . \
+                  --portal-project {{{project.Slug}}} \
+                  --portal-default-branch {{{project.DefaultBranch}}} \
+                  --no-tui
+            """;
+
+        return Results.Ok(new ProjectOnboardingResponse(
+            project.Id,
+            project.Slug,
+            project.DefaultBranch,
+            portalUrl,
+            cli,
+            adoYaml,
+            ghaYaml));
+    }
+}

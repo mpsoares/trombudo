@@ -97,12 +97,60 @@ public sealed record ScanListItem(
     DateTimeOffset ScannedAt,
     ScanSummary Summary);
 
+public sealed record ProjectGroupResponse(
+    Guid Id,
+    string Slug,
+    string Name,
+    string? Description,
+    int ProjectCount,
+    DateTimeOffset CreatedAt);
+
+public sealed record CreateProjectGroupRequest(
+    string Slug,
+    string Name,
+    string? Description = null);
+
+public sealed record UpdateProjectGroupRequest(
+    string Name,
+    string? Description = null);
+
+public sealed record CreateProjectRequest(
+    string Slug,
+    string Name,
+    string DefaultBranch = "main",
+    string? RepositoryUrl = null,
+    Guid? GroupId = null,
+    string? OwnerTeam = null,
+    string? OwnerEmail = null,
+    ProjectCriticalityTier CriticalityTier = ProjectCriticalityTier.Tier2,
+    IReadOnlyList<string>? Tags = null);
+
+public sealed record UpdateProjectRequest(
+    string Name,
+    string DefaultBranch,
+    string? RepositoryUrl = null,
+    Guid? GroupId = null,
+    string? OwnerTeam = null,
+    string? OwnerEmail = null,
+    ProjectCriticalityTier CriticalityTier = ProjectCriticalityTier.Tier2,
+    IReadOnlyList<string>? Tags = null);
+
+public sealed record ArchiveProjectRequest(bool Archived);
+
 public sealed record ProjectListItem(
     Guid Id,
     string Slug,
     string Name,
     string DefaultBranch,
     string? RepositoryUrl,
+    Guid? GroupId,
+    string? GroupName,
+    string? OwnerTeam,
+    string? OwnerEmail,
+    ProjectCriticalityTier CriticalityTier,
+    IReadOnlyList<string> Tags,
+    bool IsArchived,
+    DateTimeOffset? ArchivedAt,
     DateTimeOffset? LastScanAt,
     DateTimeOffset CreatedAt,
     int DependencyCount,
@@ -122,12 +170,47 @@ public sealed record ProjectDetailResponse(
     string Name,
     string DefaultBranch,
     string? RepositoryUrl,
+    Guid? GroupId,
+    string? GroupName,
+    string? OwnerTeam,
+    string? OwnerEmail,
+    ProjectCriticalityTier CriticalityTier,
+    IReadOnlyList<string> Tags,
+    bool IsArchived,
+    DateTimeOffset? ArchivedAt,
     DateTimeOffset? LastScanAt,
     DateTimeOffset CreatedAt,
     int DependencyCount,
     FindingSeverityCounts OpenFindings,
     ScanListItem? LatestScan,
     IReadOnlyList<LicenseBreakdownItem> LicenseBreakdown);
+
+public sealed record ProjectDependencyItem(
+    Guid PackageId,
+    string Ecosystem,
+    string Name,
+    string Version,
+    string? License,
+    bool IsTransitive,
+    Guid LastSeenScanId,
+    int OpenVulnerabilityCount,
+    FindingSeverity? MaxSeverity);
+
+public sealed record ScanDiffDelta(
+    int TotalPackagesDelta,
+    int DirectPackagesDelta,
+    int TransitivePackagesDelta,
+    int TotalFindingsDelta,
+    int CriticalDelta,
+    int HighDelta,
+    int MediumDelta,
+    int LowDelta);
+
+public sealed record ScanDiffResponse(
+    ScanListItem CurrentScan,
+    ScanListItem? BaselineScan,
+    ScanDiffDelta Delta,
+    IReadOnlyList<FindingListItem> IntroducedFindings);
 
 public sealed record FindingListItem(
     Guid Id,

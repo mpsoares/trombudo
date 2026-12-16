@@ -4,6 +4,22 @@ using TrombaPortal.Infrastructure.Entities;
 
 namespace TrombaPortal.Infrastructure.Persistence.Configurations;
 
+public sealed class ProjectGroupConfiguration : IEntityTypeConfiguration<ProjectGroup>
+{
+    public void Configure(EntityTypeBuilder<ProjectGroup> builder)
+    {
+        builder.ToTable("project_groups");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.Slug).HasMaxLength(150).IsRequired();
+        builder.Property(x => x.Name).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.Description).HasMaxLength(1000);
+        builder.Property(x => x.CreatedAt).IsRequired();
+
+        builder.HasIndex(x => x.Slug).IsUnique();
+    }
+}
+
 public sealed class ProjectConfiguration : IEntityTypeConfiguration<Project>
 {
     public void Configure(EntityTypeBuilder<Project> builder)
@@ -15,9 +31,26 @@ public sealed class ProjectConfiguration : IEntityTypeConfiguration<Project>
         builder.Property(x => x.Name).HasMaxLength(200).IsRequired();
         builder.Property(x => x.DefaultBranch).HasMaxLength(200).IsRequired();
         builder.Property(x => x.RepositoryUrl).HasMaxLength(500);
+        builder.Property(x => x.OwnerTeam).HasMaxLength(150);
+        builder.Property(x => x.OwnerEmail).HasMaxLength(200);
+        builder.Property(x => x.CriticalityTier)
+            .HasConversion<string>()
+            .HasMaxLength(32)
+            .IsRequired()
+            .HasDefaultValue(ProjectCriticalityTier.Tier2)
+            .HasSentinel((ProjectCriticalityTier)(-1));
+        builder.Property(x => x.TagsJson).HasColumnType("jsonb").IsRequired().HasDefaultValue("[]");
         builder.Property(x => x.CreatedAt).IsRequired();
 
+        builder.HasOne(x => x.Group)
+            .WithMany(g => g.Projects)
+            .HasForeignKey(x => x.GroupId)
+            .OnDelete(DeleteBehavior.SetNull);
+
         builder.HasIndex(x => x.Slug).IsUnique();
+        builder.HasIndex(x => x.GroupId);
+        builder.HasIndex(x => x.IsArchived);
+        builder.HasIndex(x => x.OwnerTeam);
     }
 }
 

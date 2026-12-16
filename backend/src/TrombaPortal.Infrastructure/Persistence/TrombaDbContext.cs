@@ -5,6 +5,7 @@ namespace TrombaPortal.Infrastructure.Persistence;
 
 public sealed class TrombaDbContext(DbContextOptions<TrombaDbContext> options) : DbContext(options)
 {
+    public DbSet<ProjectGroup> ProjectGroups => Set<ProjectGroup>();
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<Scan> Scans => Set<Scan>();
     public DbSet<Package> Packages => Set<Package>();

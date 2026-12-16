@@ -1,0 +1,248 @@
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { Search, ShieldAlert } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { apiClient, extractErrorMessage } from '@/lib/api-client'
+import { severityBadgeClass, toNumber } from '@/lib/format'
+
+const PAGE_SIZE = 50
+
+export function ProjectDependenciesTab({ projectId }: { projectId: string }) {
+  const [searchInput, setSearchInput] = useState('')
+  const [submittedSearch, setSubmittedSearch] = useState('')
+  const [ecosystem, setEcosystem] = useState('')
+  const [licenseInput, setLicenseInput] = useState('')
+  const [submittedLicense, setSubmittedLicense] = useState('')
+  const [relation, setRelation] = useState<'' | 'direct' | 'transitive'>('')
+  const [vulnerableOnly, setVulnerableOnly] = useState(false)
+  const [page, setPage] = useState(1)
+
+  const depsQuery = useQuery({
+    queryKey: [
+      'projects',
+      projectId,
+      'dependencies',
+      {
+        search: submittedSearch,
+        ecosystem,
+        license: submittedLicense,
+        relation,
+        vulnerableOnly,
+        page,
+        pageSize: PAGE_SIZE,
+      },
+    ],
+    queryFn: async () => {
+      const { data, error } = await apiClient.GET('/api/v1/projects/{id}/dependencies', {
+        params: {
+          path: { id: projectId },
+          query: {
+            search: submittedSearch || undefined,
+            ecosystem: ecosystem || undefined,
+            license: submittedLicense || undefined,
+            isTransitive: relation === '' ? undefined : relation === 'transitive',
+            vulnerableOnly: vulnerableOnly ? true : undefined,
+            page,
+            pageSize: PAGE_SIZE,
+          },
+        },
+      })
+      if (error || !data) {
+        throw new Error(extractErrorMessage(error, 'Failed to load SBOM dependencies'))
+      }
+      return data
+    },
+  })
+
+  const items = depsQuery.data?.items ?? []
+  const totalCount = toNumber(depsQuery.data?.totalCount)
+  const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
+
+  return (
+    <Card>
+      <CardHeader className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <CardTitle>SBOM Dependencies</CardTitle>
+            <CardDescription>
+              Full normalized package inventory from the project&apos;s baseline scan.
+            </CardDescription>
+          </div>
+          <Badge variant="secondary">{totalCount} packages</Badge>
+        </div>
+
+        <form
+          className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6"
+          onSubmit={(e) => {
+            e.preventDefault()
+            setSubmittedSearch(searchInput.trim())
+            setSubmittedLicense(licenseInput.trim())
+            setPage(1)
+          }}
+        >
+          <div className="relative sm:col-span-2">
+            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Package name or version…"
+              className="pl-8"
+            />
+          </div>
+
+          <Input
+            value={licenseInput}
+            onChange={(e) => setLicenseInput(e.target.value)}
+            placeholder="License (e.g., MIT, GPL)"
+          />
+
+          <Select
+            aria-label="Filter by ecosystem"
+            value={ecosystem}
+            onChange={(e) => {
+              setEcosystem(e.target.value)
+              setPage(1)
+            }}
+          >
+            <option value="">All ecosystems</option>
+            <option value="nuget">nuget</option>
+            <option value="npm">npm</option>
+            <option value="pypi">pypi</option>
+            <option value="maven">maven</option>
+            <option value="go">go</option>
+            <option value="cargo">cargo</option>
+          </Select>
+
+          <Select
+            aria-label="Filter by dependency relation"
+            value={relation}
+            onChange={(e) => {
+              setRelation(e.target.value as '' | 'direct' | 'transitive')
+              setPage(1)
+            }}
+          >
+            <option value="">Direct & Transitive</option>
+            <option value="direct">Direct only</option>
+            <option value="transitive">Transitive only</option>
+          </Select>
+
+          <div className="flex gap-2">
+            <label className="flex h-9 flex-1 cursor-pointer items-center gap-1.5 rounded-md border border-input bg-background px-2.5 text-xs">
+              <input
+                type="checkbox"
+                checked={vulnerableOnly}
+                onChange={(e) => {
+                  setVulnerableOnly(e.target.checked)
+                  setPage(1)
+                }}
+                className="h-3.5 w-3.5 rounded border-input"
+              />
+              <span className="truncate font-medium">Vuln only</span>
+            </label>
+            <Button type="submit" variant="secondary">
+              Go
+            </Button>
+          </div>
+        </form>
+      </CardHeader>
+
+      <CardContent>
+        {depsQuery.isPending ? (
+          <p className="py-10 text-center text-sm text-muted-foreground">Loading SBOM…</p>
+        ) : depsQuery.isError ? (
+          <div className="rounded-md border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
+            {depsQuery.error instanceof Error ? depsQuery.error.message : 'Failed to load SBOM'}
+          </div>
+        ) : items.length === 0 ? (
+          <p className="py-10 text-center text-sm text-muted-foreground">
+            No dependencies match the selected filters.
+          </p>
+        ) : (
+          <>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Package</TableHead>
+                  <TableHead>Ecosystem</TableHead>
+                  <TableHead>Relation</TableHead>
+                  <TableHead>SPDX License</TableHead>
+                  <TableHead>Vulnerabilities</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {items.map((dep) => {
+                  const openVulns = toNumber(dep.openVulnerabilityCount)
+                  return (
+                    <TableRow key={dep.packageId}>
+                      <TableCell className="font-mono text-xs font-medium">
+                        {dep.name}
+                        <span className="text-muted-foreground">@{dep.version}</span>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="secondary" className="uppercase">
+                          {dep.ecosystem}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={dep.isTransitive ? 'outline' : 'secondary'}>
+                          {dep.isTransitive ? 'Transitive' : 'Direct'}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="font-mono text-xs">
+                        {dep.license ? dep.license : <span className="text-muted-foreground">—</span>}
+                      </TableCell>
+                      <TableCell>
+                        {openVulns > 0 && dep.maxSeverity ? (
+                          <Badge
+                            variant="outline"
+                            className={`gap-1 ${severityBadgeClass(dep.maxSeverity)}`}
+                          >
+                            <ShieldAlert className="h-3 w-3" />
+                            {openVulns} ({dep.maxSeverity})
+                          </Badge>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">Clean</span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+
+            {totalPages > 1 && (
+              <div className="mt-4 flex items-center justify-between border-t pt-4 text-xs text-muted-foreground">
+                <span>
+                  Page {page} of {totalPages} ({totalCount} total)
+                </span>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={page <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={page >= totalPages}
+                    onClick={() => setPage((p) => p + 1)}
+                  >
+                    Next
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
+  )
+}

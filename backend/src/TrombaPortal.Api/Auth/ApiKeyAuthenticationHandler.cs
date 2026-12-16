@@ -50,6 +50,13 @@ public sealed class ApiKeyAuthenticationHandler(
             return AuthenticateResult.Fail("API key has expired.");
         }
 
+        if (apiKey.LastUsedAt is null || now - apiKey.LastUsedAt.Value > TimeSpan.FromMinutes(1))
+        {
+            await dbContext.ApiKeys
+                .Where(k => k.Id == apiKey.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(k => k.LastUsedAt, now), Context.RequestAborted);
+        }
+
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, apiKey.Id.ToString()),
