@@ -415,6 +415,8 @@ public sealed class GovernanceEndpointsTests(WebApplicationFactory<Program> fact
             Assert.True(paths.TryGetProperty("/api/v1/license-policies/{id}", out _));
             Assert.True(paths.TryGetProperty("/api/v1/suppressions", out _));
             Assert.True(paths.TryGetProperty("/api/v1/suppressions/{id}", out _));
+            Assert.True(paths.TryGetProperty("/api/v1/suppressions/request", out _));
+            Assert.True(paths.TryGetProperty("/api/v1/suppressions/{id}/review", out _));
             Assert.True(paths.TryGetProperty("/api/v1/policy", out _));
             Assert.True(paths.TryGetProperty("/api/v1/audit-logs", out _));
         }
@@ -427,6 +429,162 @@ public sealed class GovernanceEndpointsTests(WebApplicationFactory<Program> fact
             await db.LicensePolicies.Where(p => createdPolicyIds.Contains(p.Id)).ExecuteDeleteAsync();
             await db.ApiKeys.Where(k => k.Id == globalKeyId || k.Id == scopedKeyAId).ExecuteDeleteAsync();
             await db.Projects.Where(p => p.Id == projectAId || p.Id == projectBId).ExecuteDeleteAsync();
+        }
+    }
+
+    [Fact]
+    public async Task SuppressionRequestAndReviewWorkflow_EnforcesRolesTransitionsAuditAndPolicySync()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..10];
+        var devActor = $"dev-{suffix}@company.test";
+        var auditorActor = $"auditor-{suffix}@company.test";
+        var projectId = Guid.NewGuid();
+        var projectSlug = $"wf-proj-{suffix}";
+        var createdSuppressionIds = new List<Guid>();
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            db.Projects.Add(new Project
+            {
+                Id = projectId,
+                Slug = projectSlug,
+                Name = $"Workflow Project {suffix}",
+                DefaultBranch = "main",
+                CreatedAt = DateTimeOffset.UtcNow
+            });
+            await db.SaveChangesAsync();
+        }
+
+        try
+        {
+            using var client = factory.CreateClient();
+
+            // 1. Dev requests suppression -> 201 Pending
+            var req1Resp = await SendJsonAsync(
+                client,
+                HttpMethod.Post,
+                "/api/v1/suppressions/request",
+                new RequestSuppressionRequest(
+                    projectId,
+                    SuppressionTargetType.Cve,
+                    $"CVE-REQ-APPROVE-{suffix}",
+                    SuppressionReasonType.NotExploitable,
+                    "Feature flag disabled in prod",
+                    DateTimeOffset.UtcNow.AddDays(30)),
+                AuthRoles.Dev,
+                devActor);
+            Assert.Equal(HttpStatusCode.Created, req1Resp.StatusCode);
+            var req1 = await req1Resp.Content.ReadFromJsonAsync<SuppressionResponse>(JsonOptions);
+            Assert.NotNull(req1);
+            createdSuppressionIds.Add(req1.Id);
+            Assert.Equal(SuppressionStatus.Pending, req1.Status);
+            Assert.Equal(devActor, req1.RequestedBy);
+            Assert.Null(req1.ReviewedBy);
+
+            // Pending suppression is not in effective policy
+            var policyBefore = await (await SendAsync(client, HttpMethod.Get, $"/api/v1/policy?project={projectSlug}", AuthRoles.Dev, devActor))
+                .Content.ReadFromJsonAsync<EffectivePolicyResponse>(JsonOptions);
+            Assert.NotNull(policyBefore);
+            Assert.DoesNotContain(policyBefore.Suppressions, s => s.Id == req1.Id);
+
+            // 2. Dev cannot review -> 403
+            var devReviewResp = await SendJsonAsync(
+                client,
+                HttpMethod.Post,
+                $"/api/v1/suppressions/{req1.Id}/review",
+                new ReviewSuppressionRequest(SuppressionReviewDecision.Approve, "Self-approve"),
+                AuthRoles.Dev,
+                devActor);
+            Assert.Equal(HttpStatusCode.Forbidden, devReviewResp.StatusCode);
+
+            // 3. Auditor approves -> 200 Approved & now visible in effective policy
+            var approveResp = await SendJsonAsync(
+                client,
+                HttpMethod.Post,
+                $"/api/v1/suppressions/{req1.Id}/review",
+                new ReviewSuppressionRequest(SuppressionReviewDecision.Approve, "Verified mitigation"),
+                AuthRoles.Auditor,
+                auditorActor);
+            Assert.Equal(HttpStatusCode.OK, approveResp.StatusCode);
+            var approved = await approveResp.Content.ReadFromJsonAsync<SuppressionResponse>(JsonOptions);
+            Assert.NotNull(approved);
+            Assert.Equal(SuppressionStatus.Approved, approved.Status);
+            Assert.Equal(auditorActor, approved.ReviewedBy);
+            Assert.Equal("Verified mitigation", approved.ReviewComment);
+
+            var policyAfter = await (await SendAsync(client, HttpMethod.Get, $"/api/v1/policy?project={projectSlug}", AuthRoles.Dev, devActor))
+                .Content.ReadFromJsonAsync<EffectivePolicyResponse>(JsonOptions);
+            Assert.NotNull(policyAfter);
+            Assert.Contains(policyAfter.Suppressions, s => s.Id == req1.Id);
+
+            // 4. Re-reviewing already-approved suppression -> 409 Conflict
+            var reReviewResp = await SendJsonAsync(
+                client,
+                HttpMethod.Post,
+                $"/api/v1/suppressions/{req1.Id}/review",
+                new ReviewSuppressionRequest(SuppressionReviewDecision.Reject, "Too late"),
+                AuthRoles.Auditor,
+                auditorActor);
+            Assert.Equal(HttpStatusCode.Conflict, reReviewResp.StatusCode);
+
+            // 5. Second request rejected (comment required)
+            var req2 = await (await SendJsonAsync(
+                client,
+                HttpMethod.Post,
+                "/api/v1/suppressions/request",
+                new RequestSuppressionRequest(
+                    projectId,
+                    SuppressionTargetType.Cve,
+                    $"CVE-REQ-REJECT-{suffix}",
+                    SuppressionReasonType.Temporary,
+                    "Want to skip upgrade",
+                    DateTimeOffset.UtcNow.AddDays(15)),
+                AuthRoles.Dev,
+                devActor)).Content.ReadFromJsonAsync<SuppressionResponse>(JsonOptions);
+            Assert.NotNull(req2);
+            createdSuppressionIds.Add(req2.Id);
+
+            var rejectNoComment = await SendJsonAsync(
+                client,
+                HttpMethod.Post,
+                $"/api/v1/suppressions/{req2.Id}/review",
+                new ReviewSuppressionRequest(SuppressionReviewDecision.Reject, Comment: " "),
+                AuthRoles.Auditor,
+                auditorActor);
+            Assert.Equal(HttpStatusCode.BadRequest, rejectNoComment.StatusCode);
+
+            var rejectResp = await SendJsonAsync(
+                client,
+                HttpMethod.Post,
+                $"/api/v1/suppressions/{req2.Id}/review",
+                new ReviewSuppressionRequest(SuppressionReviewDecision.Reject, "Patch is already available"),
+                AuthRoles.Auditor,
+                auditorActor);
+            Assert.Equal(HttpStatusCode.OK, rejectResp.StatusCode);
+            var rejected = await rejectResp.Content.ReadFromJsonAsync<SuppressionResponse>(JsonOptions);
+            Assert.NotNull(rejected);
+            Assert.Equal(SuppressionStatus.Rejected, rejected.Status);
+            Assert.Equal("Patch is already available", rejected.ReviewComment);
+
+            // 6. Audit logs record Requested, Approved, and Rejected
+            var auditPage = await (await SendAsync(
+                client,
+                HttpMethod.Get,
+                $"/api/v1/audit-logs?entityType=Suppression&entityId={req1.Id}",
+                AuthRoles.Auditor,
+                auditorActor)).Content.ReadFromJsonAsync<GovernancePagedResponse<AuditLogResponse>>(JsonOptions);
+            Assert.NotNull(auditPage);
+            Assert.Contains(auditPage.Items, a => a.Action == "Suppression.Requested" && a.Actor == devActor);
+            Assert.Contains(auditPage.Items, a => a.Action == "Suppression.Approved" && a.Actor == auditorActor);
+        }
+        finally
+        {
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            await db.AuditLogs.Where(a => a.Actor == devActor || a.Actor == auditorActor).ExecuteDeleteAsync();
+            await db.Suppressions.Where(s => createdSuppressionIds.Contains(s.Id)).ExecuteDeleteAsync();
+            await db.Projects.Where(p => p.Id == projectId).ExecuteDeleteAsync();
         }
     }
 

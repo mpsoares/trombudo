@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { Check, Clock, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
 import type { components } from '@/api/schema'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -8,12 +8,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { ReviewSuppressionModal } from '@/features/suppressions/ReviewSuppressionModal'
 import { SuppressionModal } from '@/features/suppressions/SuppressionModal'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { formatDateTime, suppressionStatusBadgeClass, toNumber } from '@/lib/format'
 
 type SuppressionResponse = components['schemas']['SuppressionResponse']
+type SuppressionReviewDecision = components['schemas']['SuppressionReviewDecision']
 type SuppressionStatus = components['schemas']['SuppressionStatus']
 type SuppressionTargetType = components['schemas']['SuppressionTargetType']
 
@@ -32,7 +34,31 @@ export function SuppressionsPage() {
 
   const [modalOpen, setModalOpen] = useState(false)
   const [editing, setEditing] = useState<SuppressionResponse | null>(null)
+  const [reviewing, setReviewing] = useState<{
+    suppression: SuppressionResponse
+    decision: SuppressionReviewDecision
+  } | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+
+  const pendingQueueQuery = useQuery({
+    queryKey: ['suppressions', 'pending-queue'],
+    enabled: auth.isAuditor,
+    queryFn: async () => {
+      const { data, error } = await apiClient.GET('/api/v1/suppressions', {
+        params: {
+          query: {
+            status: 'Pending',
+            page: 1,
+            pageSize: 50,
+          },
+        },
+      })
+      if (error || !data) {
+        throw new Error(extractErrorMessage(error, 'Failed to load pending approvals'))
+      }
+      return data
+    },
+  })
 
   const suppressionsQuery = useQuery({
     queryKey: [
@@ -83,8 +109,115 @@ export function SuppressionsPage() {
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
   const nowMs = Date.now()
 
+  const pendingItems = pendingQueueQuery.data?.items ?? []
+
   return (
     <div className="space-y-6">
+      {auth.isAuditor && (
+        <Card className="border-amber-200/80">
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
+            <div className="flex items-center gap-2">
+              <Clock className="h-4 w-4 text-amber-600" />
+              <div>
+                <CardTitle className="text-base">Pending Approvals Queue</CardTitle>
+                <CardDescription>
+                  Developer suppression requests awaiting Auditor approval or rejection.
+                </CardDescription>
+              </div>
+            </div>
+            <Badge
+              variant="outline"
+              className="border-amber-200 bg-amber-50 text-amber-800"
+            >
+              {pendingQueueQuery.isPending ? '…' : `${pendingItems.length} pending`}
+            </Badge>
+          </CardHeader>
+
+          <CardContent>
+            {pendingQueueQuery.isPending ? (
+              <p className="py-4 text-center text-xs text-muted-foreground">
+                Loading pending requests…
+              </p>
+            ) : pendingItems.length === 0 ? (
+              <p className="py-4 text-center text-xs text-muted-foreground">
+                No pending suppression requests in the queue.
+              </p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Target</TableHead>
+                    <TableHead>Scope</TableHead>
+                    <TableHead>Requested By & Reason</TableHead>
+                    <TableHead>Requested Expiry</TableHead>
+                    <TableHead className="text-right">Decision</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {pendingItems.map((req) => (
+                    <TableRow key={req.id}>
+                      <TableCell>
+                        <div className="space-y-0.5">
+                          <p className="font-mono text-xs font-semibold">{req.targetValue}</p>
+                          <p className="text-xs text-muted-foreground">{req.targetType}</p>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        {req.projectSlug ? (
+                          <Badge variant="outline" className="font-mono">
+                            {req.projectSlug}
+                          </Badge>
+                        ) : (
+                          <Badge variant="secondary">Global</Badge>
+                        )}
+                      </TableCell>
+                      <TableCell className="max-w-sm">
+                        <div className="space-y-0.5">
+                          <p className="text-xs font-medium">
+                            {req.requestedBy}{' '}
+                            <span className="text-muted-foreground">• {req.reasonType}</span>
+                          </p>
+                          <p className="line-clamp-2 text-xs text-muted-foreground">
+                            {req.justification}
+                          </p>
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        {formatDateTime(req.expiresAt)}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="default"
+                            onClick={() =>
+                              setReviewing({ suppression: req, decision: 'Approve' })
+                            }
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            Approve
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setReviewing({ suppression: req, decision: 'Reject' })
+                            }
+                          >
+                            <X className="h-3.5 w-3.5 text-destructive" />
+                            Reject
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
       <Card>
         <CardHeader className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -320,6 +453,12 @@ export function SuppressionsPage() {
       </Card>
 
       <SuppressionModal open={modalOpen} editing={editing} onClose={() => setModalOpen(false)} />
+
+      <ReviewSuppressionModal
+        suppression={reviewing?.suppression ?? null}
+        initialDecision={reviewing?.decision ?? 'Approve'}
+        onClose={() => setReviewing(null)}
+      />
     </div>
   )
 }

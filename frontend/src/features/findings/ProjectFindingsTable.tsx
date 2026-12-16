@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Flame, Search } from 'lucide-react'
+import { Flame, Search, ShieldOff } from 'lucide-react'
 import type { components } from '@/api/schema'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { RequestSuppressionModal } from '@/features/suppressions/RequestSuppressionModal'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import {
   findingStatusBadgeClass,
@@ -17,6 +18,7 @@ import {
   toNumber,
 } from '@/lib/format'
 
+type FindingListItem = components['schemas']['FindingListItem']
 type FindingSeverity = components['schemas']['FindingSeverity']
 type FindingStatus = components['schemas']['FindingStatus']
 type FindingType = components['schemas']['FindingType']
@@ -31,6 +33,8 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
   const [searchInput, setSearchInput] = useState('')
   const [submittedSearch, setSubmittedSearch] = useState('')
   const [page, setPage] = useState(1)
+  const [requestingFinding, setRequestingFinding] = useState<FindingListItem | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
 
   const findingsQuery = useQuery({
     queryKey: [
@@ -157,6 +161,15 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
             <span className="truncate text-xs font-medium">CISA KEV only</span>
           </label>
         </div>
+
+        {notice && (
+          <div className="flex items-center justify-between rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+            <span>{notice}</span>
+            <Button variant="ghost" size="sm" onClick={() => setNotice(null)}>
+              Dismiss
+            </Button>
+          </div>
+        )}
       </CardHeader>
 
       <CardContent>
@@ -183,6 +196,7 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
                   <TableHead>Fix / Risk</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Last Seen</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -244,6 +258,21 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
                       <div>{formatDateShort(f.lastSeenAt)}</div>
                       <div className="text-[11px]">First: {formatDateShort(f.firstSeenAt)}</div>
                     </TableCell>
+
+                    <TableCell className="text-right">
+                      {f.status === 'Open' ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setRequestingFinding(f)}
+                        >
+                          <ShieldOff className="h-3.5 w-3.5" />
+                          Request Suppression
+                        </Button>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -277,6 +306,12 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
           </>
         )}
       </CardContent>
+
+      <RequestSuppressionModal
+        finding={requestingFinding}
+        onClose={() => setRequestingFinding(null)}
+        onSubmitted={(msg) => setNotice(msg)}
+      />
     </Card>
   )
 }

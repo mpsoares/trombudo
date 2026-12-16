@@ -43,6 +43,26 @@ internal static class SuppressionEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
+        endpoints.MapPost("/api/v1/suppressions/request", RequestAsync)
+            .RequireAuthorization(AuthPolicies.RequireDev)
+            .WithName("RequestSuppression")
+            .WithTags("Governance")
+            .Produces<SuppressionResponse>(StatusCodes.Status201Created)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        endpoints.MapPost("/api/v1/suppressions/{id:guid}/review", ReviewAsync)
+            .RequireAuthorization(AuthPolicies.RequireAuditor)
+            .WithName("ReviewSuppression")
+            .WithTags("Governance")
+            .Produces<SuppressionResponse>(StatusCodes.Status200OK)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
         endpoints.MapPut("/api/v1/suppressions/{id:guid}", UpdateAsync)
             .RequireAuthorization(AuthPolicies.RequireAuditor)
             .WithName("UpdateSuppression")
@@ -377,6 +397,215 @@ internal static class SuppressionEndpoints
 
         await db.SaveChangesAsync(ct);
         policyCache.Invalidate();
+
+        return Results.Ok(new SuppressionResponse(
+            entity.Id,
+            entity.ProjectId,
+            entity.Project?.Slug,
+            entity.TargetType,
+            entity.TargetValue,
+            entity.ReasonType,
+            entity.Justification,
+            entity.Status,
+            entity.ExpiresAt,
+            entity.RequestedBy,
+            entity.ReviewedBy,
+            entity.ReviewedAt,
+            entity.ReviewComment));
+    }
+
+    private static async Task<IResult> RequestAsync(
+        RequestSuppressionRequest request,
+        ClaimsPrincipal user,
+        TrombaDbContext db,
+        CancellationToken ct = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+
+        if (string.IsNullOrWhiteSpace(request.TargetValue))
+        {
+            errors[nameof(request.TargetValue)] = ["TargetValue is required."];
+        }
+        else if (request.TargetValue.Trim().Length > 300)
+        {
+            errors[nameof(request.TargetValue)] = ["TargetValue must be 300 characters or fewer."];
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Justification))
+        {
+            errors[nameof(request.Justification)] = ["Justification is required."];
+        }
+        else if (request.Justification.Trim().Length > 2000)
+        {
+            errors[nameof(request.Justification)] = ["Justification must be 2000 characters or fewer."];
+        }
+
+        if (request.ExpiresAt is null || request.ExpiresAt.Value <= now)
+        {
+            errors[nameof(request.ExpiresAt)] = ["ExpiresAt is required and must be a future UTC timestamp."];
+        }
+
+        string? projectSlug = null;
+        if (request.ProjectId is not null)
+        {
+            var project = await db.Projects
+                .AsNoTracking()
+                .Where(p => p.Id == request.ProjectId.Value)
+                .Select(p => new { p.Id, p.Slug })
+                .FirstOrDefaultAsync(ct);
+
+            if (project is null)
+            {
+                errors[nameof(request.ProjectId)] = [$"Project '{request.ProjectId}' does not exist."];
+            }
+            else
+            {
+                projectSlug = project.Slug;
+            }
+        }
+
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        var actor = AuditLogger.GetActor(user);
+        var entity = new Suppression
+        {
+            Id = Guid.NewGuid(),
+            ProjectId = request.ProjectId,
+            TargetType = request.TargetType,
+            TargetValue = request.TargetValue.Trim(),
+            ReasonType = request.ReasonType,
+            Justification = request.Justification.Trim(),
+            Status = SuppressionStatus.Pending,
+            ExpiresAt = request.ExpiresAt!.Value,
+            RequestedBy = actor
+        };
+
+        db.Suppressions.Add(entity);
+        AuditLogger.AddEntry(
+            db,
+            user,
+            action: "Suppression.Requested",
+            entityType: EntityType,
+            entityId: entity.Id,
+            details: new
+            {
+                entity.ProjectId,
+                ProjectSlug = projectSlug,
+                entity.TargetType,
+                entity.TargetValue,
+                entity.ReasonType,
+                entity.Justification,
+                entity.Status,
+                entity.ExpiresAt
+            },
+            timestamp: now);
+
+        await db.SaveChangesAsync(ct);
+
+        var response = new SuppressionResponse(
+            entity.Id,
+            entity.ProjectId,
+            projectSlug,
+            entity.TargetType,
+            entity.TargetValue,
+            entity.ReasonType,
+            entity.Justification,
+            entity.Status,
+            entity.ExpiresAt,
+            entity.RequestedBy,
+            entity.ReviewedBy,
+            entity.ReviewedAt,
+            entity.ReviewComment);
+
+        return Results.Created($"/api/v1/suppressions/{entity.Id}", response);
+    }
+
+    private static async Task<IResult> ReviewAsync(
+        Guid id,
+        ReviewSuppressionRequest request,
+        ClaimsPrincipal user,
+        TrombaDbContext db,
+        PolicyCache policyCache,
+        CancellationToken ct = default)
+    {
+        var entity = await db.Suppressions
+            .Include(s => s.Project)
+            .FirstOrDefaultAsync(s => s.Id == id, ct);
+
+        if (entity is null)
+        {
+            return NotFound(id);
+        }
+
+        if (entity.Status != SuppressionStatus.Pending)
+        {
+            return Results.Problem(
+                title: "Suppression already reviewed",
+                detail: $"Suppression '{id}' has status '{entity.Status}' and cannot be reviewed again.",
+                statusCode: StatusCodes.Status409Conflict);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        var trimmedComment = string.IsNullOrWhiteSpace(request.Comment) ? null : request.Comment.Trim();
+
+        if (trimmedComment is not null && trimmedComment.Length > 1000)
+        {
+            errors[nameof(request.Comment)] = ["Comment must be 1000 characters or fewer."];
+        }
+
+        if (request.Decision == SuppressionReviewDecision.Reject && trimmedComment is null)
+        {
+            errors[nameof(request.Comment)] = ["A review comment is required when rejecting a suppression request."];
+        }
+
+        var effectiveExpiry = request.ExpiresAt ?? entity.ExpiresAt;
+        if (request.Decision == SuppressionReviewDecision.Approve && effectiveExpiry <= now)
+        {
+            errors[nameof(request.ExpiresAt)] = ["ExpiresAt must be a future UTC timestamp when approving a suppression."];
+        }
+
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        var approved = request.Decision == SuppressionReviewDecision.Approve;
+        entity.Status = approved ? SuppressionStatus.Approved : SuppressionStatus.Rejected;
+        entity.ExpiresAt = effectiveExpiry;
+        entity.ReviewedBy = AuditLogger.GetActor(user);
+        entity.ReviewedAt = now;
+        entity.ReviewComment = trimmedComment;
+
+        AuditLogger.AddEntry(
+            db,
+            user,
+            action: approved ? "Suppression.Approved" : "Suppression.Rejected",
+            entityType: EntityType,
+            entityId: entity.Id,
+            details: new
+            {
+                entity.ProjectId,
+                ProjectSlug = entity.Project?.Slug,
+                entity.TargetType,
+                entity.TargetValue,
+                entity.RequestedBy,
+                entity.Status,
+                entity.ExpiresAt,
+                entity.ReviewComment
+            },
+            timestamp: now);
+
+        await db.SaveChangesAsync(ct);
+
+        if (approved)
+        {
+            policyCache.Invalidate();
+        }
 
         return Results.Ok(new SuppressionResponse(
             entity.Id,

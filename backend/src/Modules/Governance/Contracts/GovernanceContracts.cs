@@ -42,6 +42,25 @@ public sealed record UpdateSuppressionRequest(
     SuppressionStatus? Status = null,
     string? ReviewComment = null);
 
+public sealed record RequestSuppressionRequest(
+    Guid? ProjectId,
+    SuppressionTargetType TargetType,
+    string TargetValue,
+    SuppressionReasonType ReasonType,
+    string Justification,
+    DateTimeOffset? ExpiresAt);
+
+public enum SuppressionReviewDecision
+{
+    Approve = 0,
+    Reject = 1
+}
+
+public sealed record ReviewSuppressionRequest(
+    SuppressionReviewDecision Decision,
+    string? Comment = null,
+    DateTimeOffset? ExpiresAt = null);
+
 public sealed record SuppressionResponse(
     Guid Id,
     Guid? ProjectId,
