@@ -1,0 +1,22 @@
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using TrombaPortal.Modules.Ingestion.Endpoints;
+using TrombaPortal.Modules.Ingestion.Services;
+
+namespace TrombaPortal.Modules.Ingestion;
+
+public static class IngestionModule
+{
+    public static IServiceCollection AddIngestionModule(this IServiceCollection services)
+    {
+        services.AddScoped<ScanIngestionService>();
+        return services;
+    }
+
+    public static IEndpointRouteBuilder MapIngestionEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapScanIngestionEndpoints();
+        endpoints.MapIngestionReadEndpoints();
+        return endpoints;
+    }
+}

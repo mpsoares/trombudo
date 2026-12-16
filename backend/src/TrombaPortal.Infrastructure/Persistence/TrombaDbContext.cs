@@ -1,0 +1,23 @@
+using Microsoft.EntityFrameworkCore;
+using TrombaPortal.Infrastructure.Entities;
+
+namespace TrombaPortal.Infrastructure.Persistence;
+
+public sealed class TrombaDbContext(DbContextOptions<TrombaDbContext> options) : DbContext(options)
+{
+    public DbSet<Project> Projects => Set<Project>();
+    public DbSet<Scan> Scans => Set<Scan>();
+    public DbSet<Package> Packages => Set<Package>();
+    public DbSet<ProjectDependency> ProjectDependencies => Set<ProjectDependency>();
+    public DbSet<Finding> Findings => Set<Finding>();
+    public DbSet<LicensePolicy> LicensePolicies => Set<LicensePolicy>();
+    public DbSet<Suppression> Suppressions => Set<Suppression>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(TrombaDbContext).Assembly);
+    }
+}

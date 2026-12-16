@@ -1,0 +1,90 @@
+using TrombaPortal.Infrastructure.Entities;
+
+namespace TrombaPortal.Modules.Governance.Contracts;
+
+public sealed record GovernancePagedResponse<T>(
+    IReadOnlyList<T> Items,
+    int TotalCount,
+    int Page,
+    int PageSize);
+
+// License Policies
+public sealed record CreateLicensePolicyRequest(
+    string SpdxId,
+    Guid? ProjectId,
+    LicenseDecision Decision);
+
+public sealed record UpdateLicensePolicyRequest(
+    LicenseDecision Decision);
+
+public sealed record LicensePolicyResponse(
+    Guid Id,
+    string SpdxId,
+    Guid? ProjectId,
+    string? ProjectSlug,
+    LicenseDecision Decision,
+    string UpdatedBy,
+    DateTimeOffset UpdatedAt);
+
+// Suppressions
+public sealed record CreateSuppressionRequest(
+    Guid? ProjectId,
+    SuppressionTargetType TargetType,
+    string TargetValue,
+    SuppressionReasonType ReasonType,
+    string Justification,
+    DateTimeOffset? ExpiresAt);
+
+public sealed record UpdateSuppressionRequest(
+    SuppressionReasonType ReasonType,
+    string Justification,
+    DateTimeOffset? ExpiresAt,
+    SuppressionStatus? Status = null,
+    string? ReviewComment = null);
+
+public sealed record SuppressionResponse(
+    Guid Id,
+    Guid? ProjectId,
+    string? ProjectSlug,
+    SuppressionTargetType TargetType,
+    string TargetValue,
+    SuppressionReasonType ReasonType,
+    string Justification,
+    SuppressionStatus Status,
+    DateTimeOffset ExpiresAt,
+    string RequestedBy,
+    string? ReviewedBy,
+    DateTimeOffset? ReviewedAt,
+    string? ReviewComment);
+
+// Effective Policy Sync (P1-04)
+public sealed record EffectiveLicenseRule(
+    string SpdxId,
+    LicenseDecision Decision,
+    string Scope,
+    DateTimeOffset UpdatedAt);
+
+public sealed record EffectiveSuppressionRule(
+    Guid Id,
+    SuppressionTargetType TargetType,
+    string TargetValue,
+    SuppressionReasonType ReasonType,
+    string Justification,
+    DateTimeOffset ExpiresAt,
+    string Scope);
+
+public sealed record EffectivePolicyResponse(
+    string? ProjectSlug,
+    Guid? ProjectId,
+    IReadOnlyList<EffectiveLicenseRule> LicenseRules,
+    IReadOnlyList<EffectiveSuppressionRule> Suppressions);
+
+// Audit Logs (P1-05)
+public sealed record AuditLogResponse(
+    Guid Id,
+    string Actor,
+    string Action,
+    string EntityType,
+    string EntityId,
+    string DetailsJson,
+    DateTimeOffset Timestamp);

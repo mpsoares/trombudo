@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <RootNamespace>TrombaPortal.Api</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TrombaPortal.Infrastructure\TrombaPortal.Infrastructure.csproj" />
+    <ProjectReference Include="..\Modules\Ingestion\TrombaPortal.Modules.Ingestion.csproj" />
+    <ProjectReference Include="..\Modules\Governance\TrombaPortal.Modules.Governance.csproj" />
+    <ProjectReference Include="..\Modules\Scanning\TrombaPortal.Modules.Scanning.csproj" />
+    <ProjectReference Include="..\Modules\Integrations\TrombaPortal.Modules.Integrations.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.*" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" Version="10.3.1" />
+  </ItemGroup>
+</Project>

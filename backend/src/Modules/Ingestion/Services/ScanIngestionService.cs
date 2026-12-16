@@ -1,0 +1,534 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.EntityFrameworkCore;
+using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Persistence;
+using TrombaPortal.Modules.Ingestion.Contracts;
+
+namespace TrombaPortal.Modules.Ingestion.Services;
+
+public sealed class ScanIngestionService(TrombaDbContext db)
+{
+    public static readonly JsonSerializerOptions SummaryJsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    public async Task<ScanIngestionResult> IngestAsync(
+        CreateScanRequest request,
+        Guid? scopedProjectId,
+        CancellationToken ct)
+    {
+        var errors = ValidateRequest(request);
+        if (errors.Count > 0)
+        {
+            return ScanIngestionResult.ValidationFailed(errors);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var scannedAt = request.ScannedAt ?? now;
+        var slug = request.ProjectSlug.Trim().ToLowerInvariant();
+        var branch = request.Branch.Trim();
+        var commitSha = request.CommitSha.Trim();
+        var projectName = string.IsNullOrWhiteSpace(request.ProjectName) ? null : request.ProjectName.Trim();
+        var requestedDefaultBranch = string.IsNullOrWhiteSpace(request.DefaultBranch) ? null : request.DefaultBranch.Trim();
+        var repositoryUrl = string.IsNullOrWhiteSpace(request.RepositoryUrl) ? null : request.RepositoryUrl.Trim();
+
+        var dedupedPackages = DeduplicatePackages(request.Packages);
+        var dedupedFindings = DeduplicateFindings(request.Findings);
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+        var project = await db.Projects.FirstOrDefaultAsync(p => p.Slug == slug, ct);
+
+        if (scopedProjectId is not null)
+        {
+            if (project is null || project.Id != scopedProjectId.Value)
+            {
+                await tx.RollbackAsync(ct);
+                return ScanIngestionResult.Forbidden("This API key is not authorized for the requested project.");
+            }
+        }
+
+        if (project is null)
+        {
+            project = new Project
+            {
+                Id = Guid.NewGuid(),
+                Slug = slug,
+                Name = projectName ?? slug,
+                DefaultBranch = requestedDefaultBranch ?? "main",
+                RepositoryUrl = repositoryUrl,
+                LastScanAt = scannedAt,
+                CreatedAt = now
+            };
+            db.Projects.Add(project);
+        }
+        else
+        {
+            if (projectName is not null)
+            {
+                project.Name = projectName;
+            }
+
+            if (requestedDefaultBranch is not null)
+            {
+                project.DefaultBranch = requestedDefaultBranch;
+            }
+
+            if (repositoryUrl is not null)
+            {
+                project.RepositoryUrl = repositoryUrl;
+            }
+
+            if (project.LastScanAt is null || scannedAt >= project.LastScanAt.Value)
+            {
+                project.LastScanAt = scannedAt;
+            }
+        }
+
+        var isDefaultBranch = string.Equals(branch, project.DefaultBranch, StringComparison.Ordinal);
+
+        var scan = new Scan
+        {
+            Id = Guid.NewGuid(),
+            ProjectId = project.Id,
+            Branch = branch,
+            CommitSha = commitSha,
+            Source = request.Source,
+            ScannedAt = scannedAt,
+            SummaryJson = "{}"
+        };
+        db.Scans.Add(scan);
+
+        // Persist Project & Scan first so foreign keys on ProjectDependencies and Findings are satisfied.
+        await db.SaveChangesAsync(ct);
+
+        // Collect every distinct package referenced by SBOM packages or findings and upsert into catalog.
+        var allPackageKeys = new HashSet<PackageKey>(dedupedPackages.Keys);
+        foreach (var finding in dedupedFindings.Values)
+        {
+            allPackageKeys.Add(finding.PackageKey);
+        }
+
+        var packageIdMap = await UpsertPackagesAsync(allPackageKeys, ct);
+
+        if (isDefaultBranch)
+        {
+            await db.ProjectDependencies
+                .Where(d => d.ProjectId == project.Id)
+                .ExecuteDeleteAsync(ct);
+
+            foreach (var (pkgKey, isTransitive) in dedupedPackages)
+            {
+                db.ProjectDependencies.Add(new ProjectDependency
+                {
+                    ProjectId = project.Id,
+                    PackageId = packageIdMap[pkgKey],
+                    IsTransitive = isTransitive,
+                    LastSeenScanId = scan.Id
+                });
+            }
+        }
+
+        var newFindingsCount = 0;
+        var resolvedFindingsCount = 0;
+
+        if (isDefaultBranch)
+        {
+            var existingFindings = await db.Findings
+                .Where(f => f.ProjectId == project.Id)
+                .ToListAsync(ct);
+
+            var existingByKey = existingFindings.ToDictionary(f => (f.PackageId, f.ExternalId));
+            var incomingKeys = new HashSet<(Guid PackageId, string ExternalId)>();
+
+            foreach (var incoming in dedupedFindings.Values)
+            {
+                var packageId = packageIdMap[incoming.PackageKey];
+                var findingKey = (packageId, incoming.ExternalId);
+                incomingKeys.Add(findingKey);
+
+                if (existingByKey.TryGetValue(findingKey, out var existing))
+                {
+                    existing.Type = incoming.Type;
+                    existing.Severity = incoming.Severity;
+                    existing.FixedVersion = incoming.FixedVersion;
+                    existing.EpssScore = incoming.EpssScore;
+                    existing.IsKev = incoming.IsKev;
+                    existing.LastSeenAt = scannedAt;
+
+                    if (existing.Status == FindingStatus.Resolved)
+                    {
+                        existing.Status = FindingStatus.Open;
+                    }
+                }
+                else
+                {
+                    db.Findings.Add(new Finding
+                    {
+                        Id = Guid.NewGuid(),
+                        ProjectId = project.Id,
+                        PackageId = packageId,
+                        Type = incoming.Type,
+                        ExternalId = incoming.ExternalId,
+                        Severity = incoming.Severity,
+                        FixedVersion = incoming.FixedVersion,
+                        EpssScore = incoming.EpssScore,
+                        IsKev = incoming.IsKev,
+                        Status = FindingStatus.Open,
+                        FirstSeenAt = scannedAt,
+                        LastSeenAt = scannedAt
+                    });
+                    newFindingsCount++;
+                }
+            }
+
+            foreach (var existing in existingFindings)
+            {
+                if (!incomingKeys.Contains((existing.PackageId, existing.ExternalId))
+                    && existing.Status != FindingStatus.Resolved)
+                {
+                    existing.Status = FindingStatus.Resolved;
+                    resolvedFindingsCount++;
+                }
+            }
+        }
+
+        var summary = BuildSummary(dedupedPackages, dedupedFindings.Values, newFindingsCount, resolvedFindingsCount);
+        scan.SummaryJson = JsonSerializer.Serialize(summary, SummaryJsonOptions);
+
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+
+        var response = new CreateScanResponse(
+            ScanId: scan.Id,
+            ProjectId: project.Id,
+            ProjectSlug: project.Slug,
+            Branch: scan.Branch,
+            CommitSha: scan.CommitSha,
+            Source: scan.Source,
+            ScannedAt: scan.ScannedAt,
+            DefaultBranchUpdated: isDefaultBranch,
+            Summary: summary);
+
+        return ScanIngestionResult.Succeeded(response);
+    }
+
+    private async Task<Dictionary<PackageKey, Guid>> UpsertPackagesAsync(
+        HashSet<PackageKey> keys,
+        CancellationToken ct)
+    {
+        if (keys.Count == 0)
+        {
+            return [];
+        }
+
+        var keyList = keys.ToList();
+        var ids = new Guid[keyList.Count];
+        var ecosystems = new string[keyList.Count];
+        var names = new string[keyList.Count];
+        var versions = new string[keyList.Count];
+
+        for (var i = 0; i < keyList.Count; i++)
+        {
+            ids[i] = Guid.NewGuid();
+            ecosystems[i] = keyList[i].Ecosystem;
+            names[i] = keyList[i].Name;
+            versions[i] = keyList[i].Version;
+        }
+
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO packages ("Id", "Ecosystem", "Name", "Version")
+            SELECT id, eco, nm, ver
+            FROM unnest({ids}, {ecosystems}, {names}, {versions}) AS t(id, eco, nm, ver)
+            ON CONFLICT ("Ecosystem", "Name", "Version") DO NOTHING
+            """, ct);
+
+        var distinctEcosystems = keyList.Select(k => k.Ecosystem).Distinct().ToArray();
+        var distinctNames = keyList.Select(k => k.Name).Distinct().ToArray();
+
+        var existing = await db.Packages
+            .AsNoTracking()
+            .Where(p => distinctEcosystems.Contains(p.Ecosystem) && distinctNames.Contains(p.Name))
+            .Select(p => new { p.Id, p.Ecosystem, p.Name, p.Version })
+            .ToListAsync(ct);
+
+        var map = new Dictionary<PackageKey, Guid>(keys.Count);
+        foreach (var pkg in existing)
+        {
+            var key = new PackageKey(pkg.Ecosystem, pkg.Name, pkg.Version);
+            if (keys.Contains(key))
+            {
+                map[key] = pkg.Id;
+            }
+        }
+
+        return map;
+    }
+
+    private static Dictionary<PackageKey, bool> DeduplicatePackages(IReadOnlyList<ScanPackageInput>? packages)
+    {
+        var result = new Dictionary<PackageKey, bool>();
+        if (packages is null)
+        {
+            return result;
+        }
+
+        foreach (var pkg in packages)
+        {
+            var key = new PackageKey(
+                pkg.Ecosystem.Trim().ToLowerInvariant(),
+                pkg.Name.Trim(),
+                pkg.Version.Trim());
+
+            if (result.TryGetValue(key, out var existingTransitive))
+            {
+                // If a package appears as both direct and transitive, treat it as direct.
+                result[key] = existingTransitive && pkg.IsTransitive;
+            }
+            else
+            {
+                result[key] = pkg.IsTransitive;
+            }
+        }
+
+        return result;
+    }
+
+    private static Dictionary<(PackageKey PackageKey, string ExternalId), NormalizedFinding> DeduplicateFindings(
+        IReadOnlyList<ScanFindingInput>? findings)
+    {
+        var result = new Dictionary<(PackageKey PackageKey, string ExternalId), NormalizedFinding>();
+        if (findings is null)
+        {
+            return result;
+        }
+
+        foreach (var finding in findings)
+        {
+            var pkgKey = new PackageKey(
+                finding.Ecosystem.Trim().ToLowerInvariant(),
+                finding.PackageName.Trim(),
+                finding.PackageVersion.Trim());
+            var externalId = finding.ExternalId.Trim();
+            var fixedVersion = string.IsNullOrWhiteSpace(finding.FixedVersion) ? null : finding.FixedVersion.Trim();
+            var compositeKey = (pkgKey, externalId);
+
+            if (result.TryGetValue(compositeKey, out var existing))
+            {
+                result[compositeKey] = existing with
+                {
+                    Severity = finding.Severity > existing.Severity ? finding.Severity : existing.Severity,
+                    FixedVersion = existing.FixedVersion ?? fixedVersion,
+                    EpssScore = existing.EpssScore is null
+                        ? finding.EpssScore
+                        : finding.EpssScore is null
+                            ? existing.EpssScore
+                            : Math.Max(existing.EpssScore.Value, finding.EpssScore.Value),
+                    IsKev = existing.IsKev || finding.IsKev
+                };
+            }
+            else
+            {
+                result[compositeKey] = new NormalizedFinding(
+                    pkgKey,
+                    finding.Type,
+                    externalId,
+                    finding.Severity,
+                    fixedVersion,
+                    finding.EpssScore,
+                    finding.IsKev);
+            }
+        }
+
+        return result;
+    }
+
+    private static ScanSummary BuildSummary(
+        Dictionary<PackageKey, bool> packages,
+        IEnumerable<NormalizedFinding> findings,
+        int newFindings,
+        int resolvedFindings)
+    {
+        var totalPackages = packages.Count;
+        var transitivePackages = packages.Values.Count(isTransitive => isTransitive);
+        var directPackages = totalPackages - transitivePackages;
+
+        int total = 0, critical = 0, high = 0, medium = 0, low = 0, unknown = 0, vuln = 0, license = 0;
+        foreach (var f in findings)
+        {
+            total++;
+            switch (f.Severity)
+            {
+                case FindingSeverity.Critical: critical++; break;
+                case FindingSeverity.High: high++; break;
+                case FindingSeverity.Medium: medium++; break;
+                case FindingSeverity.Low: low++; break;
+                default: unknown++; break;
+            }
+
+            if (f.Type == FindingType.Vulnerability)
+            {
+                vuln++;
+            }
+            else
+            {
+                license++;
+            }
+        }
+
+        return new ScanSummary(
+            TotalPackages: totalPackages,
+            DirectPackages: directPackages,
+            TransitivePackages: transitivePackages,
+            TotalFindings: total,
+            CriticalFindings: critical,
+            HighFindings: high,
+            MediumFindings: medium,
+            LowFindings: low,
+            UnknownFindings: unknown,
+            VulnerabilityFindings: vuln,
+            LicenseFindings: license,
+            NewFindings: newFindings,
+            ResolvedFindings: resolvedFindings);
+    }
+
+    private static Dictionary<string, string[]> ValidateRequest(CreateScanRequest request)
+    {
+        var errors = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+
+        void AddError(string key, string message)
+        {
+            if (!errors.TryGetValue(key, out var list))
+            {
+                list = [];
+                errors[key] = list;
+            }
+            list.Add(message);
+        }
+
+        if (string.IsNullOrWhiteSpace(request.ProjectSlug))
+        {
+            AddError(nameof(request.ProjectSlug), "ProjectSlug is required.");
+        }
+        else if (request.ProjectSlug.Trim().Length > 150)
+        {
+            AddError(nameof(request.ProjectSlug), "ProjectSlug must be 150 characters or fewer.");
+        }
+
+        if (request.ProjectName is not null && request.ProjectName.Trim().Length > 200)
+        {
+            AddError(nameof(request.ProjectName), "ProjectName must be 200 characters or fewer.");
+        }
+
+        if (request.DefaultBranch is not null && request.DefaultBranch.Trim().Length > 200)
+        {
+            AddError(nameof(request.DefaultBranch), "DefaultBranch must be 200 characters or fewer.");
+        }
+
+        if (request.RepositoryUrl is not null && request.RepositoryUrl.Trim().Length > 500)
+        {
+            AddError(nameof(request.RepositoryUrl), "RepositoryUrl must be 500 characters or fewer.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Branch))
+        {
+            AddError(nameof(request.Branch), "Branch is required.");
+        }
+        else if (request.Branch.Trim().Length > 200)
+        {
+            AddError(nameof(request.Branch), "Branch must be 200 characters or fewer.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.CommitSha))
+        {
+            AddError(nameof(request.CommitSha), "CommitSha is required.");
+        }
+        else if (request.CommitSha.Trim().Length > 64)
+        {
+            AddError(nameof(request.CommitSha), "CommitSha must be 64 characters or fewer.");
+        }
+
+        if (request.Packages is not null)
+        {
+            for (var i = 0; i < request.Packages.Count; i++)
+            {
+                var pkg = request.Packages[i];
+                if (string.IsNullOrWhiteSpace(pkg.Ecosystem) || pkg.Ecosystem.Trim().Length > 50)
+                {
+                    AddError($"Packages[{i}].Ecosystem", "Ecosystem is required and must be 50 characters or fewer.");
+                }
+                if (string.IsNullOrWhiteSpace(pkg.Name) || pkg.Name.Trim().Length > 300)
+                {
+                    AddError($"Packages[{i}].Name", "Name is required and must be 300 characters or fewer.");
+                }
+                if (string.IsNullOrWhiteSpace(pkg.Version) || pkg.Version.Trim().Length > 150)
+                {
+                    AddError($"Packages[{i}].Version", "Version is required and must be 150 characters or fewer.");
+                }
+            }
+        }
+
+        if (request.Findings is not null)
+        {
+            for (var i = 0; i < request.Findings.Count; i++)
+            {
+                var f = request.Findings[i];
+                if (string.IsNullOrWhiteSpace(f.Ecosystem) || f.Ecosystem.Trim().Length > 50)
+                {
+                    AddError($"Findings[{i}].Ecosystem", "Ecosystem is required and must be 50 characters or fewer.");
+                }
+                if (string.IsNullOrWhiteSpace(f.PackageName) || f.PackageName.Trim().Length > 300)
+                {
+                    AddError($"Findings[{i}].PackageName", "PackageName is required and must be 300 characters or fewer.");
+                }
+                if (string.IsNullOrWhiteSpace(f.PackageVersion) || f.PackageVersion.Trim().Length > 150)
+                {
+                    AddError($"Findings[{i}].PackageVersion", "PackageVersion is required and must be 150 characters or fewer.");
+                }
+                if (string.IsNullOrWhiteSpace(f.ExternalId) || f.ExternalId.Trim().Length > 200)
+                {
+                    AddError($"Findings[{i}].ExternalId", "ExternalId is required and must be 200 characters or fewer.");
+                }
+                if (f.FixedVersion is not null && f.FixedVersion.Trim().Length > 150)
+                {
+                    AddError($"Findings[{i}].FixedVersion", "FixedVersion must be 150 characters or fewer.");
+                }
+                if (f.EpssScore is < 0m or > 1m)
+                {
+                    AddError($"Findings[{i}].EpssScore", "EpssScore must be between 0 and 1.");
+                }
+            }
+        }
+
+        return errors.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.ToArray(), StringComparer.Ordinal);
+    }
+
+    private readonly record struct PackageKey(string Ecosystem, string Name, string Version);
+
+    private sealed record NormalizedFinding(
+        PackageKey PackageKey,
+        FindingType Type,
+        string ExternalId,
+        FindingSeverity Severity,
+        string? FixedVersion,
+        decimal? EpssScore,
+        bool IsKev);
+}
+
+public sealed class ScanIngestionResult
+{
+    public CreateScanResponse? Response { get; private init; }
+    public Dictionary<string, string[]>? ValidationErrors { get; private init; }
+    public string? ForbiddenDetail { get; private init; }
+
+    public static ScanIngestionResult Succeeded(CreateScanResponse response) =>
+        new() { Response = response };
+
+    public static ScanIngestionResult ValidationFailed(Dictionary<string, string[]> errors) =>
+        new() { ValidationErrors = errors };
+
+    public static ScanIngestionResult Forbidden(string detail) =>
+        new() { ForbiddenDetail = detail };
+}

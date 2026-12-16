@@ -1,0 +1,151 @@
+using TrombaPortal.Infrastructure.Entities;
+
+namespace TrombaPortal.Modules.Ingestion.Contracts;
+
+public sealed record CreateScanRequest(
+    string ProjectSlug,
+    string? ProjectName,
+    string? DefaultBranch,
+    string? RepositoryUrl,
+    string Branch,
+    string CommitSha,
+    ScanSource Source = ScanSource.CI,
+    DateTimeOffset? ScannedAt = null,
+    IReadOnlyList<ScanPackageInput>? Packages = null,
+    IReadOnlyList<ScanFindingInput>? Findings = null);
+
+public sealed record ScanPackageInput(
+    string Ecosystem,
+    string Name,
+    string Version,
+    bool IsTransitive = false);
+
+public sealed record ScanFindingInput(
+    string Ecosystem,
+    string PackageName,
+    string PackageVersion,
+    FindingType Type,
+    string ExternalId,
+    FindingSeverity Severity,
+    string? FixedVersion = null,
+    decimal? EpssScore = null,
+    bool IsKev = false);
+
+public sealed record ScanSummary(
+    int TotalPackages,
+    int DirectPackages,
+    int TransitivePackages,
+    int TotalFindings,
+    int CriticalFindings,
+    int HighFindings,
+    int MediumFindings,
+    int LowFindings,
+    int UnknownFindings,
+    int VulnerabilityFindings,
+    int LicenseFindings,
+    int NewFindings,
+    int ResolvedFindings)
+{
+    public static readonly ScanSummary Empty = new(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+}
+
+public sealed record CreateScanResponse(
+    Guid ScanId,
+    Guid ProjectId,
+    string ProjectSlug,
+    string Branch,
+    string CommitSha,
+    ScanSource Source,
+    DateTimeOffset ScannedAt,
+    bool DefaultBranchUpdated,
+    ScanSummary Summary);
+
+public sealed record PagedResponse<T>(
+    IReadOnlyList<T> Items,
+    int TotalCount,
+    int Page,
+    int PageSize);
+
+public sealed record FindingSeverityCounts(
+    int Total,
+    int Critical,
+    int High,
+    int Medium,
+    int Low,
+    int Unknown)
+{
+    public static readonly FindingSeverityCounts Empty = new(0, 0, 0, 0, 0, 0);
+}
+
+public sealed record ScanListItem(
+    Guid Id,
+    Guid ProjectId,
+    string Branch,
+    string CommitSha,
+    ScanSource Source,
+    DateTimeOffset ScannedAt,
+    ScanSummary Summary);
+
+public sealed record ProjectListItem(
+    Guid Id,
+    string Slug,
+    string Name,
+    string DefaultBranch,
+    string? RepositoryUrl,
+    DateTimeOffset? LastScanAt,
+    DateTimeOffset CreatedAt,
+    int DependencyCount,
+    FindingSeverityCounts OpenFindings,
+    ScanListItem? LatestScan);
+
+public sealed record LicenseBreakdownItem(
+    string SpdxId,
+    int OpenCount,
+    int SuppressedCount,
+    int TotalCount);
+
+public sealed record ProjectDetailResponse(
+    Guid Id,
+    string Slug,
+    string Name,
+    string DefaultBranch,
+    string? RepositoryUrl,
+    DateTimeOffset? LastScanAt,
+    DateTimeOffset CreatedAt,
+    int DependencyCount,
+    FindingSeverityCounts OpenFindings,
+    ScanListItem? LatestScan,
+    IReadOnlyList<LicenseBreakdownItem> LicenseBreakdown);
+
+public sealed record FindingListItem(
+    Guid Id,
+    Guid ProjectId,
+    Guid PackageId,
+    string Ecosystem,
+    string PackageName,
+    string PackageVersion,
+    FindingType Type,
+    string ExternalId,
+    FindingSeverity Severity,
+    string? FixedVersion,
+    decimal? EpssScore,
+    bool IsKev,
+    FindingStatus Status,
+    DateTimeOffset FirstSeenAt,
+    DateTimeOffset LastSeenAt,
+    string? WorkItemId);
+
+public sealed record PackageUsageProject(
+    Guid ProjectId,
+    string ProjectSlug,
+    string ProjectName,
+    string DefaultBranch,
+    bool IsTransitive,
+    DateTimeOffset? LastScanAt);
+
+public sealed record PackageSearchResultItem(
+    Guid PackageId,
+    string Ecosystem,
+    string Name,
+    string Version,
+    IReadOnlyList<PackageUsageProject> Projects);

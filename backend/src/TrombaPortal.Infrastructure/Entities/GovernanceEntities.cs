@@ -1,0 +1,58 @@
+namespace TrombaPortal.Infrastructure.Entities;
+
+public sealed class LicensePolicy
+{
+    public Guid Id { get; set; }
+    public string SpdxId { get; set; } = string.Empty;
+    public Guid? ProjectId { get; set; }
+    public LicenseDecision Decision { get; set; }
+    public string UpdatedBy { get; set; } = string.Empty;
+    public DateTimeOffset UpdatedAt { get; set; }
+
+    public Project? Project { get; set; }
+}
+
+public sealed class Suppression
+{
+    public Guid Id { get; set; }
+    public Guid? ProjectId { get; set; }
+    public SuppressionTargetType TargetType { get; set; }
+    public string TargetValue { get; set; } = string.Empty;
+    public SuppressionReasonType ReasonType { get; set; }
+    public string Justification { get; set; } = string.Empty;
+    public SuppressionStatus Status { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
+    public string RequestedBy { get; set; } = string.Empty;
+    public string? ReviewedBy { get; set; }
+    public DateTimeOffset? ReviewedAt { get; set; }
+    public string? ReviewComment { get; set; }
+
+    public Project? Project { get; set; }
+}
+
+public sealed class AuditLog
+{
+    public Guid Id { get; set; }
+    public string Actor { get; set; } = string.Empty;
+    public string Action { get; set; } = string.Empty;
+    public string EntityType { get; set; } = string.Empty;
+    public string EntityId { get; set; } = string.Empty;
+    public string DetailsJson { get; set; } = "{}";
+    public DateTimeOffset Timestamp { get; set; }
+}
+
+public sealed class ApiKey
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string KeyPrefix { get; set; } = string.Empty;
+    public string KeyHash { get; set; } = string.Empty;
+    public Guid? ProjectId { get; set; }
+    public string CreatedBy { get; set; } = string.Empty;
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? ExpiresAt { get; set; }
+    public DateTimeOffset? RevokedAt { get; set; }
+    public DateTimeOffset? LastUsedAt { get; set; }
+
+    public Project? Project { get; set; }
+}

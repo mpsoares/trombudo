@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>TrombaPortal.Modules.Scanning</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\..\TrombaPortal.Infrastructure\TrombaPortal.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>

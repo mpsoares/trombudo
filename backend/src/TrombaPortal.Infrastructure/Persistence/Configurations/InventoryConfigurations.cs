@@ -1,0 +1,116 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using TrombaPortal.Infrastructure.Entities;
+
+namespace TrombaPortal.Infrastructure.Persistence.Configurations;
+
+public sealed class ProjectConfiguration : IEntityTypeConfiguration<Project>
+{
+    public void Configure(EntityTypeBuilder<Project> builder)
+    {
+        builder.ToTable("projects");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.Slug).HasMaxLength(150).IsRequired();
+        builder.Property(x => x.Name).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.DefaultBranch).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.RepositoryUrl).HasMaxLength(500);
+        builder.Property(x => x.CreatedAt).IsRequired();
+
+        builder.HasIndex(x => x.Slug).IsUnique();
+    }
+}
+
+public sealed class ScanConfiguration : IEntityTypeConfiguration<Scan>
+{
+    public void Configure(EntityTypeBuilder<Scan> builder)
+    {
+        builder.ToTable("scans");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.Branch).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.CommitSha).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.Source).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(x => x.ScannedAt).IsRequired();
+        builder.Property(x => x.SummaryJson).HasColumnType("jsonb").IsRequired();
+
+        builder.HasOne(x => x.Project)
+            .WithMany(p => p.Scans)
+            .HasForeignKey(x => x.ProjectId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasIndex(x => new { x.ProjectId, x.ScannedAt });
+    }
+}
+
+public sealed class PackageConfiguration : IEntityTypeConfiguration<Package>
+{
+    public void Configure(EntityTypeBuilder<Package> builder)
+    {
+        builder.ToTable("packages");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.Ecosystem).HasMaxLength(50).IsRequired();
+        builder.Property(x => x.Name).HasMaxLength(300).IsRequired();
+        builder.Property(x => x.Version).HasMaxLength(150).IsRequired();
+
+        builder.HasIndex(x => new { x.Ecosystem, x.Name, x.Version }).IsUnique();
+        builder.HasIndex(x => x.Name);
+    }
+}
+
+public sealed class ProjectDependencyConfiguration : IEntityTypeConfiguration<ProjectDependency>
+{
+    public void Configure(EntityTypeBuilder<ProjectDependency> builder)
+    {
+        builder.ToTable("project_dependencies");
+        builder.HasKey(x => new { x.ProjectId, x.PackageId });
+
+        builder.HasOne(x => x.Project)
+            .WithMany(p => p.Dependencies)
+            .HasForeignKey(x => x.ProjectId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne(x => x.Package)
+            .WithMany(p => p.ProjectDependencies)
+            .HasForeignKey(x => x.PackageId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(x => x.LastSeenScan)
+            .WithMany()
+            .HasForeignKey(x => x.LastSeenScanId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(x => x.PackageId);
+    }
+}
+
+public sealed class FindingConfiguration : IEntityTypeConfiguration<Finding>
+{
+    public void Configure(EntityTypeBuilder<Finding> builder)
+    {
+        builder.ToTable("findings");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.Type).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(x => x.ExternalId).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.Severity).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(x => x.FixedVersion).HasMaxLength(150);
+        builder.Property(x => x.EpssScore).HasPrecision(6, 5);
+        builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(x => x.WorkItemId).HasMaxLength(100);
+
+        builder.HasOne(x => x.Project)
+            .WithMany(p => p.Findings)
+            .HasForeignKey(x => x.ProjectId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne(x => x.Package)
+            .WithMany(p => p.Findings)
+            .HasForeignKey(x => x.PackageId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(x => new { x.ProjectId, x.PackageId, x.ExternalId }).IsUnique();
+        builder.HasIndex(x => new { x.ProjectId, x.Status, x.Severity });
+    }
+}

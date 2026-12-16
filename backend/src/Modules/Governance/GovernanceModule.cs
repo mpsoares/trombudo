@@ -1,0 +1,25 @@
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
+using TrombaPortal.Modules.Governance.Endpoints;
+using TrombaPortal.Modules.Governance.Services;
+
+namespace TrombaPortal.Modules.Governance;
+
+public static class GovernanceModule
+{
+    public static IServiceCollection AddGovernanceModule(this IServiceCollection services)
+    {
+        services.AddMemoryCache();
+        services.AddSingleton<PolicyCache>();
+        return services;
+    }
+
+    public static IEndpointRouteBuilder MapGovernanceEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapLicensePolicyEndpoints();
+        endpoints.MapSuppressionEndpoints();
+        endpoints.MapPolicySyncEndpoints();
+        endpoints.MapAuditLogEndpoints();
+        return endpoints;
+    }
+}

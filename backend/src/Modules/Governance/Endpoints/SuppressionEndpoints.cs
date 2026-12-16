@@ -1,0 +1,445 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Persistence;
+using TrombaPortal.Infrastructure.Security;
+using TrombaPortal.Modules.Governance.Contracts;
+using TrombaPortal.Modules.Governance.Services;
+
+namespace TrombaPortal.Modules.Governance.Endpoints;
+
+internal static class SuppressionEndpoints
+{
+    private const string EntityType = "Suppression";
+
+    public static IEndpointRouteBuilder MapSuppressionEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapGet("/api/v1/suppressions", ListAsync)
+            .RequireAuthorization(AuthPolicies.RequireDev)
+            .WithName("GetSuppressions")
+            .WithTags("Governance")
+            .Produces<GovernancePagedResponse<SuppressionResponse>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        endpoints.MapGet("/api/v1/suppressions/{id:guid}", GetByIdAsync)
+            .RequireAuthorization(AuthPolicies.RequireDev)
+            .WithName("GetSuppressionById")
+            .WithTags("Governance")
+            .Produces<SuppressionResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        endpoints.MapPost("/api/v1/suppressions", CreateAsync)
+            .RequireAuthorization(AuthPolicies.RequireAuditor)
+            .WithName("CreateSuppression")
+            .WithTags("Governance")
+            .Produces<SuppressionResponse>(StatusCodes.Status201Created)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        endpoints.MapPut("/api/v1/suppressions/{id:guid}", UpdateAsync)
+            .RequireAuthorization(AuthPolicies.RequireAuditor)
+            .WithName("UpdateSuppression")
+            .WithTags("Governance")
+            .Produces<SuppressionResponse>(StatusCodes.Status200OK)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        endpoints.MapDelete("/api/v1/suppressions/{id:guid}", DeleteAsync)
+            .RequireAuthorization(AuthPolicies.RequireAuditor)
+            .WithName("DeleteSuppression")
+            .WithTags("Governance")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        return endpoints;
+    }
+
+    private static async Task<IResult> ListAsync(
+        TrombaDbContext db,
+        Guid? projectId = null,
+        bool? globalOnly = null,
+        SuppressionTargetType? targetType = null,
+        SuppressionStatus? status = null,
+        bool? activeOnly = null,
+        string? search = null,
+        int? page = null,
+        int? pageSize = null,
+        CancellationToken ct = default)
+    {
+        var currentPage = Math.Max(1, page ?? 1);
+        var currentPageSize = Math.Clamp(pageSize ?? 50, 1, 200);
+        var now = DateTimeOffset.UtcNow;
+
+        var query = db.Suppressions.AsNoTracking();
+
+        if (globalOnly == true)
+        {
+            query = query.Where(s => s.ProjectId == null);
+        }
+        else if (projectId is not null)
+        {
+            query = query.Where(s => s.ProjectId == projectId.Value);
+        }
+
+        if (targetType is not null)
+        {
+            query = query.Where(s => s.TargetType == targetType.Value);
+        }
+
+        if (status is not null)
+        {
+            query = query.Where(s => s.Status == status.Value);
+        }
+
+        if (activeOnly == true)
+        {
+            query = query.Where(s => s.Status == SuppressionStatus.Approved && s.ExpiresAt > now);
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var pattern = $"%{AuditLogger.EscapeLike(search.Trim())}%";
+            query = query.Where(s =>
+                EF.Functions.ILike(s.TargetValue, pattern, "\\") ||
+                EF.Functions.ILike(s.Justification, pattern, "\\"));
+        }
+
+        var totalCount = await query.CountAsync(ct);
+
+        var items = await query
+            .OrderByDescending(s => s.ReviewedAt.HasValue)
+            .ThenByDescending(s => s.ReviewedAt)
+            .ThenByDescending(s => s.ExpiresAt)
+            .Skip((currentPage - 1) * currentPageSize)
+            .Take(currentPageSize)
+            .Select(s => new SuppressionResponse(
+                s.Id,
+                s.ProjectId,
+                s.Project != null ? s.Project.Slug : null,
+                s.TargetType,
+                s.TargetValue,
+                s.ReasonType,
+                s.Justification,
+                s.Status,
+                s.ExpiresAt,
+                s.RequestedBy,
+                s.ReviewedBy,
+                s.ReviewedAt,
+                s.ReviewComment))
+            .ToListAsync(ct);
+
+        return Results.Ok(new GovernancePagedResponse<SuppressionResponse>(items, totalCount, currentPage, currentPageSize));
+    }
+
+    private static async Task<IResult> GetByIdAsync(
+        Guid id,
+        TrombaDbContext db,
+        CancellationToken ct = default)
+    {
+        var item = await db.Suppressions
+            .AsNoTracking()
+            .Where(s => s.Id == id)
+            .Select(s => new SuppressionResponse(
+                s.Id,
+                s.ProjectId,
+                s.Project != null ? s.Project.Slug : null,
+                s.TargetType,
+                s.TargetValue,
+                s.ReasonType,
+                s.Justification,
+                s.Status,
+                s.ExpiresAt,
+                s.RequestedBy,
+                s.ReviewedBy,
+                s.ReviewedAt,
+                s.ReviewComment))
+            .FirstOrDefaultAsync(ct);
+
+        return item is null
+            ? NotFound(id)
+            : Results.Ok(item);
+    }
+
+    private static async Task<IResult> CreateAsync(
+        CreateSuppressionRequest request,
+        ClaimsPrincipal user,
+        TrombaDbContext db,
+        PolicyCache policyCache,
+        CancellationToken ct = default)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+
+        if (string.IsNullOrWhiteSpace(request.TargetValue))
+        {
+            errors[nameof(request.TargetValue)] = ["TargetValue is required."];
+        }
+        else if (request.TargetValue.Trim().Length > 300)
+        {
+            errors[nameof(request.TargetValue)] = ["TargetValue must be 300 characters or fewer."];
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Justification))
+        {
+            errors[nameof(request.Justification)] = ["Justification is required."];
+        }
+        else if (request.Justification.Trim().Length > 2000)
+        {
+            errors[nameof(request.Justification)] = ["Justification must be 2000 characters or fewer."];
+        }
+
+        if (request.ExpiresAt is null || request.ExpiresAt.Value <= now)
+        {
+            errors[nameof(request.ExpiresAt)] = ["ExpiresAt is required and must be a future UTC timestamp."];
+        }
+
+        string? projectSlug = null;
+        if (request.ProjectId is not null)
+        {
+            var project = await db.Projects
+                .AsNoTracking()
+                .Where(p => p.Id == request.ProjectId.Value)
+                .Select(p => new { p.Id, p.Slug })
+                .FirstOrDefaultAsync(ct);
+
+            if (project is null)
+            {
+                errors[nameof(request.ProjectId)] = [$"Project '{request.ProjectId}' does not exist."];
+            }
+            else
+            {
+                projectSlug = project.Slug;
+            }
+        }
+
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        var actor = AuditLogger.GetActor(user);
+        var entity = new Suppression
+        {
+            Id = Guid.NewGuid(),
+            ProjectId = request.ProjectId,
+            TargetType = request.TargetType,
+            TargetValue = request.TargetValue.Trim(),
+            ReasonType = request.ReasonType,
+            Justification = request.Justification.Trim(),
+            Status = SuppressionStatus.Approved,
+            ExpiresAt = request.ExpiresAt!.Value,
+            RequestedBy = actor,
+            ReviewedBy = actor,
+            ReviewedAt = now
+        };
+
+        db.Suppressions.Add(entity);
+        AuditLogger.AddEntry(
+            db,
+            user,
+            action: "Suppression.Created",
+            entityType: EntityType,
+            entityId: entity.Id,
+            details: new
+            {
+                entity.ProjectId,
+                ProjectSlug = projectSlug,
+                entity.TargetType,
+                entity.TargetValue,
+                entity.ReasonType,
+                entity.Justification,
+                entity.Status,
+                entity.ExpiresAt
+            },
+            timestamp: now);
+
+        await db.SaveChangesAsync(ct);
+        policyCache.Invalidate();
+
+        var response = new SuppressionResponse(
+            entity.Id,
+            entity.ProjectId,
+            projectSlug,
+            entity.TargetType,
+            entity.TargetValue,
+            entity.ReasonType,
+            entity.Justification,
+            entity.Status,
+            entity.ExpiresAt,
+            entity.RequestedBy,
+            entity.ReviewedBy,
+            entity.ReviewedAt,
+            entity.ReviewComment);
+
+        return Results.Created($"/api/v1/suppressions/{entity.Id}", response);
+    }
+
+    private static async Task<IResult> UpdateAsync(
+        Guid id,
+        UpdateSuppressionRequest request,
+        ClaimsPrincipal user,
+        TrombaDbContext db,
+        PolicyCache policyCache,
+        CancellationToken ct = default)
+    {
+        var entity = await db.Suppressions
+            .Include(s => s.Project)
+            .FirstOrDefaultAsync(s => s.Id == id, ct);
+
+        if (entity is null)
+        {
+            return NotFound(id);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var targetStatus = request.Status ?? entity.Status;
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+
+        if (string.IsNullOrWhiteSpace(request.Justification))
+        {
+            errors[nameof(request.Justification)] = ["Justification is required."];
+        }
+        else if (request.Justification.Trim().Length > 2000)
+        {
+            errors[nameof(request.Justification)] = ["Justification must be 2000 characters or fewer."];
+        }
+
+        if (request.ReviewComment is not null && request.ReviewComment.Trim().Length > 1000)
+        {
+            errors[nameof(request.ReviewComment)] = ["ReviewComment must be 1000 characters or fewer."];
+        }
+
+        if (request.ExpiresAt is null)
+        {
+            errors[nameof(request.ExpiresAt)] = ["ExpiresAt is required."];
+        }
+        else if (targetStatus is SuppressionStatus.Approved or SuppressionStatus.Pending && request.ExpiresAt.Value <= now)
+        {
+            errors[nameof(request.ExpiresAt)] = ["ExpiresAt must be a future UTC timestamp for active or pending suppressions."];
+        }
+
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        var previous = new
+        {
+            entity.ReasonType,
+            entity.Justification,
+            entity.Status,
+            entity.ExpiresAt,
+            entity.ReviewComment
+        };
+
+        entity.ReasonType = request.ReasonType;
+        entity.Justification = request.Justification.Trim();
+        entity.ExpiresAt = request.ExpiresAt!.Value;
+        entity.Status = targetStatus;
+        entity.ReviewComment = string.IsNullOrWhiteSpace(request.ReviewComment) ? null : request.ReviewComment.Trim();
+        entity.ReviewedBy = AuditLogger.GetActor(user);
+        entity.ReviewedAt = now;
+
+        AuditLogger.AddEntry(
+            db,
+            user,
+            action: "Suppression.Updated",
+            entityType: EntityType,
+            entityId: entity.Id,
+            details: new
+            {
+                entity.ProjectId,
+                ProjectSlug = entity.Project?.Slug,
+                entity.TargetType,
+                entity.TargetValue,
+                Previous = previous,
+                Current = new
+                {
+                    entity.ReasonType,
+                    entity.Justification,
+                    entity.Status,
+                    entity.ExpiresAt,
+                    entity.ReviewComment
+                }
+            },
+            timestamp: now);
+
+        await db.SaveChangesAsync(ct);
+        policyCache.Invalidate();
+
+        return Results.Ok(new SuppressionResponse(
+            entity.Id,
+            entity.ProjectId,
+            entity.Project?.Slug,
+            entity.TargetType,
+            entity.TargetValue,
+            entity.ReasonType,
+            entity.Justification,
+            entity.Status,
+            entity.ExpiresAt,
+            entity.RequestedBy,
+            entity.ReviewedBy,
+            entity.ReviewedAt,
+            entity.ReviewComment));
+    }
+
+    private static async Task<IResult> DeleteAsync(
+        Guid id,
+        ClaimsPrincipal user,
+        TrombaDbContext db,
+        PolicyCache policyCache,
+        CancellationToken ct = default)
+    {
+        var entity = await db.Suppressions
+            .Include(s => s.Project)
+            .FirstOrDefaultAsync(s => s.Id == id, ct);
+
+        if (entity is null)
+        {
+            return NotFound(id);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        db.Suppressions.Remove(entity);
+
+        AuditLogger.AddEntry(
+            db,
+            user,
+            action: "Suppression.Deleted",
+            entityType: EntityType,
+            entityId: entity.Id,
+            details: new
+            {
+                entity.ProjectId,
+                ProjectSlug = entity.Project?.Slug,
+                entity.TargetType,
+                entity.TargetValue,
+                entity.ReasonType,
+                entity.Status,
+                entity.ExpiresAt
+            },
+            timestamp: now);
+
+        await db.SaveChangesAsync(ct);
+        policyCache.Invalidate();
+
+        return Results.NoContent();
+    }
+
+    private static IResult NotFound(Guid id) =>
+        Results.Problem(
+            title: "Suppression not found",
+            detail: $"Suppression '{id}' was not found.",
+            statusCode: StatusCodes.Status404NotFound);
+}
