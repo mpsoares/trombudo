@@ -63,6 +63,26 @@ public enum LicenseCurationStatus
     Expired = 4
 }
 
+/// <summary>
+/// How completely a Tromba CLI assessment covered its target. <c>Partial</c>: something could not be assessed (a project that
+/// would not resolve, an advisory source that was down). <c>Failed</c>: the assessment could not be trusted at all. Neither is
+/// "no findings".
+/// </summary>
+public enum AssessmentStatus
+{
+    Complete = 0,
+    Partial = 1,
+    Failed = 2
+}
+
+/// <summary>Where a dependency is used. A test project wins over dev-only; anything the CLI did not classify is Production.</summary>
+public enum DependencyScope
+{
+    Production = 0,
+    Dev = 1,
+    Test = 2
+}
+
 public enum LicenseDecision
 {
     Approved = 0,

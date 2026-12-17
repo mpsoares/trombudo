@@ -216,8 +216,8 @@ internal static partial class LicenseInventoryEndpoints
                 d.CurationReference,
                 d.CurationReviewBy,
                 d.CurationExpires,
-                d.Package.LicenseTextSha256,
-                d.Package.NoticeTextSha256
+                d.LicenseTextSha256,
+                d.NoticeTextSha256
             })
             .ToListAsync(ct);
 
@@ -267,13 +267,14 @@ internal static partial class LicenseInventoryEndpoints
 
         var packages = await scope.CountAsync(ct);
         var withEvidence = await scope.CountAsync(d =>
-            d.Obligations != null || d.CurationStatus != null || d.LicenseSource != null, ct);
+            d.Obligations != null || d.CurationStatus != null || d.LicenseSource != null
+            || d.LicenseTextSha256 != null || d.NoticeTextSha256 != null, ct);
         var withCuration = await scope.CountAsync(d => d.CurationStatus != null, ct);
         var conflicts = await scope.CountAsync(d => d.CurationStatus == LicenseCurationStatus.Conflict, ct);
         var overdue = await scope.CountAsync(d => d.CurationReviewBy != null && d.CurationReviewBy < today, ct);
         var expired = await scope.CountAsync(d => d.CurationExpires != null && d.CurationExpires < today, ct);
-        var withLicenseText = await scope.CountAsync(d => d.Package.LicenseTextSha256 != null, ct);
-        var withNoticeText = await scope.CountAsync(d => d.Package.NoticeTextSha256 != null, ct);
+        var withLicenseText = await scope.CountAsync(d => d.LicenseTextSha256 != null, ct);
+        var withNoticeText = await scope.CountAsync(d => d.NoticeTextSha256 != null, ct);
 
         var obligations = new List<LicenseObligationCount>();
         foreach (var (id, meaning) in LicenseObligations.All)

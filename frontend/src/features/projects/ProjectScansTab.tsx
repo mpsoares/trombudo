@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { ScanAssessmentLine } from '@/features/assessment/Assessment'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { formatDateTime, severityBadgeClass, toNumber } from '@/lib/format'
 
@@ -181,11 +182,21 @@ export function ProjectScansTab({ projectId }: { projectId: string }) {
                     <TableCell className="text-xs">
                       {toNumber(scan.summary.totalPackages)} (
                       {toNumber(scan.summary.directPackages)} direct)
+                      {toNumber(scan.summary.devPackages) + toNumber(scan.summary.testPackages) > 0 && (
+                        <p className="text-muted-foreground">
+                          {toNumber(scan.summary.devPackages)} dev, {toNumber(scan.summary.testPackages)} test
+                          {toNumber(scan.summary.excludedPackages) > 0 && `, ${toNumber(scan.summary.excludedPackages)} excluded`}
+                        </p>
+                      )}
                     </TableCell>
                     <TableCell className="text-xs">
                       {toNumber(scan.summary.totalFindings)} total (
                       {toNumber(scan.summary.criticalFindings)} crit,{' '}
                       {toNumber(scan.summary.highFindings)} high)
+                      {toNumber(scan.summary.unconfirmedFindings) > 0 && (
+                        <p className="text-amber-800">{toNumber(scan.summary.unconfirmedFindings)} held open, unconfirmed</p>
+                      )}
+                      <ScanAssessmentLine assessment={scan.assessment} />
                     </TableCell>
                     <TableCell className="text-right">
                       <Button

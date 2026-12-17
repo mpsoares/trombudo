@@ -24,6 +24,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ProjectFindingsTable } from '@/features/findings/ProjectFindingsTable'
+import { AssessmentBadge, ProjectAssessmentCard } from '@/features/assessment/Assessment'
 import { ProjectDependenciesTab } from '@/features/projects/ProjectDependenciesTab'
 import { ProjectFormModal } from '@/features/projects/ProjectFormModal'
 import { ProjectScansTab } from '@/features/projects/ProjectScansTab'
@@ -122,6 +123,11 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
                 Archived
               </Badge>
             )}
+            <AssessmentBadge
+              status={project.assessment?.status}
+              reportView={project.assessment?.reportView}
+              incomplete={project.assessment?.incomplete ?? false}
+            />
           </div>
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
             <span className="font-mono">{project.slug}</span>
@@ -279,6 +285,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
       {/* Tab Content */}
       {activeTab === 'overview' && (
         <div className="space-y-6">
+          <ProjectAssessmentCard assessment={project.assessment} />
           <div className="grid gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader>

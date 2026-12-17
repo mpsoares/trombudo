@@ -23,6 +23,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { AssessmentHealthCard, ScopeBreakdownCard } from '@/features/assessment/Assessment'
 import { BurnDownChart } from '@/features/dashboard/BurnDownChart'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import {
@@ -885,6 +886,31 @@ export function ExecutiveDashboardPage() {
                     </TableBody>
                   </Table>
                 )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Row 5: how far the numbers can be trusted, and where packages are used */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Assessment health</CardTitle>
+                <CardDescription>
+                  Partial, failed or filtered assessments hold findings open instead of closing them.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <AssessmentHealthCard health={data.assessmentHealth} />
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Production vs dev &amp; test</CardTitle>
+                <CardDescription>Where dependencies and open findings sit, as the Tromba CLI classified them.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ScopeBreakdownCard scope={data.scope} />
               </CardContent>
             </Card>
           </div>

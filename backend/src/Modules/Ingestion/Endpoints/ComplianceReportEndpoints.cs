@@ -72,8 +72,17 @@ public static class ComplianceReportEndpoints
                 d.Package.Name,
                 d.Package.Version,
                 d.Package.License,
-                d.IsTransitive))
+                d.IsTransitive,
+                null, null, null, null, null, null,
+                d.IsDev,
+                d.IsTestProject,
+                d.IsExcluded,
+                d.Hashes))
             .ToListAsync(ct);
+
+        var baselineScan = project.BaselineScanId is { } baselineScanId
+            ? await db.Scans.AsNoTracking().FirstOrDefaultAsync(s => s.Id == baselineScanId, ct)
+            : null;
 
         var now = DateTimeOffset.UtcNow;
         var fmt = (format ?? "cyclonedx-json").Trim().ToLowerInvariant();
@@ -82,7 +91,7 @@ public static class ComplianceReportEndpoints
         return fmt switch
         {
             "cyclonedx-json" or "cyclonedx" => Results.File(
-                Encoding.UTF8.GetBytes(ComplianceReportBuilder.BuildCycloneDxJson(project, deps, now)),
+                Encoding.UTF8.GetBytes(ComplianceReportBuilder.BuildCycloneDxJson(project, deps, now, baselineScan)),
                 contentType: "application/vnd.cyclonedx+json; charset=utf-8",
                 fileDownloadName: $"{project.Slug}-sbom-cyclonedx-{dateStamp}.json"),
 
@@ -134,8 +143,8 @@ public static class ComplianceReportEndpoints
                 d.CurationStatus,
                 d.CurationReviewBy,
                 d.CurationExpires,
-                d.Package.LicenseTextSha256,
-                d.Package.NoticeTextSha256))
+                d.LicenseTextSha256,
+                d.NoticeTextSha256))
             .ToListAsync(ct);
 
         var hashes = deps

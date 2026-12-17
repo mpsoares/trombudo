@@ -194,6 +194,9 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsKev")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsUnconfirmed")
+                        .HasColumnType("boolean");
+
                     b.Property<DateTimeOffset>("LastSeenAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -377,20 +380,10 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
-                    b.Property<string>("LicenseTextSha256")
-                        .HasMaxLength(64)
-                        .HasColumnType("character(64)")
-                        .IsFixedLength();
-
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)");
-
-                    b.Property<string>("NoticeTextSha256")
-                        .HasMaxLength(64)
-                        .HasColumnType("character(64)")
-                        .IsFixedLength();
 
                     b.Property<string>("Version")
                         .IsRequired()
@@ -415,6 +408,17 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset?>("ArchivedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("BaselineAssessmentStatus")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("BaselineReportView")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid?>("BaselineScanId")
+                        .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -469,6 +473,8 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasDefaultValue("[]");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BaselineAssessmentStatus");
 
                     b.HasIndex("GroupId");
 
@@ -641,6 +647,22 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<string>("ExcludedBy")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.PrimitiveCollection<string[]>("Hashes")
+                        .HasColumnType("text[]");
+
+                    b.Property<bool?>("IsDev")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsExcluded")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsTestProject")
+                        .HasColumnType("boolean");
+
                     b.Property<bool>("IsTransitive")
                         .HasColumnType("boolean");
 
@@ -654,6 +676,16 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Property<string>("LicenseSource")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
+
+                    b.Property<string>("LicenseTextSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .IsFixedLength();
+
+                    b.Property<string>("NoticeTextSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character(64)")
+                        .IsFixedLength();
 
                     b.PrimitiveCollection<string[]>("Obligations")
                         .HasColumnType("text[]");
@@ -756,6 +788,14 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("AssessmentId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("AssessmentStatus")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<string>("Branch")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -769,6 +809,23 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ProjectId")
                         .HasColumnType("uuid");
 
+                    b.PrimitiveCollection<string[]>("ReportViewFilters")
+                        .HasColumnType("text[]");
+
+                    b.Property<string>("ReportViewKind")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("ReportViewSplitKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int?>("ReportViewTotal")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ReportViewVisible")
+                        .HasColumnType("integer");
+
                     b.Property<DateTimeOffset>("ScannedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -776,6 +833,10 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
+
+                    b.Property<string>("SourceRevision")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<string>("SummaryJson")
                         .IsRequired()

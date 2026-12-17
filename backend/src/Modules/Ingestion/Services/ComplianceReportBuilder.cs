@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using TrombaPortal.Infrastructure.Assessments;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Modules.Ingestion.Contracts;
@@ -21,7 +22,11 @@ public sealed record SbomExportRow(
     DateOnly? CurationReviewBy = null,
     DateOnly? CurationExpires = null,
     string? LicenseTextSha256 = null,
-    string? NoticeTextSha256 = null);
+    string? NoticeTextSha256 = null,
+    bool? IsDev = null,
+    bool IsTestProject = false,
+    bool IsExcluded = false,
+    IReadOnlyList<string>? Hashes = null);
 
 public sealed record SuppressionRegisterRow(
     Guid Id,
@@ -69,12 +74,30 @@ public static class ComplianceReportBuilder
         return $"pkg:{purlType}/{encodedName}@{encodedVer}";
     }
 
-    public static string BuildCycloneDxJson(Project project, IReadOnlyList<SbomExportRow> deps, DateTimeOffset generatedAt)
+    public static string BuildCycloneDxJson(Project project, IReadOnlyList<SbomExportRow> deps, DateTimeOffset generatedAt, Scan? baselineScan = null)
     {
         var rootRef = $"project:{project.Slug}";
         var components = deps.Select(d =>
         {
             var purl = BuildPurl(d.Ecosystem, d.Name, d.Version);
+            var depScope = AssessmentRules.Classify(d.IsDev, d.IsTestProject);
+            var properties = new List<object>
+            {
+                new { name = "tromba:ecosystem", value = d.Ecosystem },
+                new { name = "tromba:relationship", value = d.IsTransitive ? "transitive" : "direct" },
+                new { name = "tromba:dependency-scope", value = depScope.ToString().ToLowerInvariant() },
+            };
+            if (d.IsExcluded)
+            {
+                properties.Add(new { name = "tromba:excluded", value = "true" });
+            }
+
+            // Lockfile integrity digests. CycloneDX names the algorithms exactly as the portal stores them.
+            var hashes = (d.Hashes ?? []).Select(h =>
+            {
+                var (algorithm, content) = AssessmentRules.SplitHash(h);
+                return new { alg = algorithm, content };
+            }).ToList();
             return new
             {
                 type = "library",
@@ -82,19 +105,44 @@ public static class ComplianceReportBuilder
                 name = d.Name,
                 version = d.Version,
                 purl,
-                scope = "required",
+                // Build-time and test-only packages are not part of what ships, so they are "optional". An unclassified package
+                // stays "required".
+                scope = depScope == DependencyScope.Production ? "required" : "optional",
+                hashes = hashes.Count == 0 ? null : hashes,
                 licenses = string.IsNullOrWhiteSpace(d.License)
                     ? null
                     : new[] { new { license = new { id = d.License } } },
-                properties = new[]
-                {
-                    new { name = "tromba:ecosystem", value = d.Ecosystem },
-                    new { name = "tromba:relationship", value = d.IsTransitive ? "transitive" : "direct" },
-                }
+                properties
             };
         }).ToList();
 
         var directRefs = deps.Where(d => !d.IsTransitive).Select(d => BuildPurl(d.Ecosystem, d.Name, d.Version)).ToList();
+
+        // Dictionary values are written even when null, and CycloneDX does not allow a null array, so optional arrays are only added
+        // when there is something to say.
+        var metadata = new Dictionary<string, object?>
+        {
+            ["timestamp"] = generatedAt.ToString("O"),
+            ["tools"] = new[]
+            {
+                new { vendor = "Tromba", name = "Tromba Portal", version = "1.0" }
+            }
+        };
+        if (AssessmentProperties(project, baselineScan) is { } assessmentProperties)
+        {
+            metadata["properties"] = assessmentProperties;
+        }
+
+        metadata["component"] = new Dictionary<string, object?>
+        {
+            ["type"] = "application",
+            ["bom-ref"] = rootRef,
+            ["name"] = project.Name,
+            ["version"] = project.DefaultBranch,
+            ["externalReferences"] = string.IsNullOrWhiteSpace(project.RepositoryUrl)
+                ? null
+                : new[] { new { type = "vcs", url = project.RepositoryUrl } }
+        };
 
         var doc = new Dictionary<string, object?>
         {
@@ -102,34 +150,26 @@ public static class ComplianceReportBuilder
             ["specVersion"] = "1.5",
             ["serialNumber"] = $"urn:uuid:{Guid.NewGuid()}",
             ["version"] = 1,
-            ["metadata"] = new Dictionary<string, object?>
+            ["metadata"] = metadata,
+            ["components"] = components.Select(c =>
             {
-                ["timestamp"] = generatedAt.ToString("O"),
-                ["tools"] = new[]
+                var component = new Dictionary<string, object?>
                 {
-                    new { vendor = "Tromba", name = "Tromba Portal", version = "1.0" }
-                },
-                ["component"] = new Dictionary<string, object?>
+                    ["type"] = c.type,
+                    ["bom-ref"] = c.bom_ref,
+                    ["name"] = c.name,
+                    ["version"] = c.version,
+                    ["purl"] = c.purl,
+                    ["scope"] = c.scope
+                };
+                if (c.hashes is not null)
                 {
-                    ["type"] = "application",
-                    ["bom-ref"] = rootRef,
-                    ["name"] = project.Name,
-                    ["version"] = project.DefaultBranch,
-                    ["externalReferences"] = string.IsNullOrWhiteSpace(project.RepositoryUrl)
-                        ? null
-                        : new[] { new { type = "vcs", url = project.RepositoryUrl } }
+                    component["hashes"] = c.hashes;
                 }
-            },
-            ["components"] = components.Select(c => new Dictionary<string, object?>
-            {
-                ["type"] = c.type,
-                ["bom-ref"] = c.bom_ref,
-                ["name"] = c.name,
-                ["version"] = c.version,
-                ["purl"] = c.purl,
-                ["scope"] = c.scope,
-                ["licenses"] = c.licenses,
-                ["properties"] = c.properties
+
+                component["licenses"] = c.licenses;
+                component["properties"] = c.properties;
+                return component;
             }).ToList(),
             ["dependencies"] = new[]
             {
@@ -142,6 +182,41 @@ public static class ComplianceReportBuilder
         };
 
         return JsonSerializer.Serialize(doc, PrettyJson);
+    }
+
+    /// <summary>
+    /// What the assessment behind this inventory said about itself. A BOM built on a partial or failed assessment says so, so
+    /// nobody mistakes a missing component for an absent one.
+    /// </summary>
+    private static List<object>? AssessmentProperties(Project project, Scan? baselineScan)
+    {
+        var props = new List<object>();
+        if (project.BaselineAssessmentStatus is { } status)
+        {
+            props.Add(new { name = "tromba:assessment-status", value = status.ToString().ToLowerInvariant() });
+        }
+
+        if (project.BaselineReportView is { } view)
+        {
+            props.Add(new { name = "tromba:report-view", value = view });
+        }
+
+        if (baselineScan?.AssessmentId is { } assessmentId)
+        {
+            props.Add(new { name = "tromba:assessment-id", value = assessmentId });
+        }
+
+        if (baselineScan?.SourceRevision is { } revision)
+        {
+            props.Add(new { name = "tromba:source-revision", value = revision });
+        }
+
+        if (AssessmentRules.IsIncomplete(project.BaselineAssessmentStatus, project.BaselineReportView))
+        {
+            props.Add(new { name = "tromba:inventory-incomplete", value = "true" });
+        }
+
+        return props.Count == 0 ? null : props;
     }
 
     public static string BuildSpdxJson(Project project, IReadOnlyList<SbomExportRow> deps, DateTimeOffset generatedAt)

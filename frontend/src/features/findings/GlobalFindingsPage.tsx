@@ -1,5 +1,6 @@
 import { FindingDrawer } from './FindingDrawer'
 import { ReachabilityBadge, ReachabilityFilterSelect } from './Reachability'
+import { ScopeBadges, ScopeFilterSelect, UnconfirmedBadge } from '@/features/assessment/Assessment'
 import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -72,6 +73,9 @@ function toModalFinding(item: GlobalFindingListItem): FindingListItem {
     slaDueAt: item.slaDueAt,
     workItemId: item.workItemId,
     reachability: item.reachability,
+    scope: item.scope,
+    isExcluded: item.isExcluded,
+    isUnconfirmed: item.isUnconfirmed,
   }
 }
 
@@ -85,6 +89,7 @@ export function GlobalFindingsPage() {
   const [type, setType] = useState<FindingType | ''>('')
   const [isKev, setIsKev] = useState(false)
   const [reachability, setReachability] = useState('')
+  const [scope, setScope] = useState('')
   const [overdueSlaOnly, setOverdueSlaOnly] = useState(false)
   const [fixableOnly, setFixableOnly] = useState(false)
   const [workItemFilter, setWorkItemFilter] = useState<'all' | 'without' | 'with'>('all')
@@ -139,6 +144,7 @@ export function GlobalFindingsPage() {
     // A preset starts from a clean slate. A leftover reachability filter would keep hiding unreachable KEV findings
     // under a preset that is supposed to show them.
     setReachability('')
+    setScope('')
     setOverdueSlaOnly(false)
     setFixableOnly(false)
     setWorkItemFilter('all')
@@ -196,6 +202,7 @@ export function GlobalFindingsPage() {
         type,
         isKev,
         reachability,
+        scope,
         overdueSlaOnly,
         fixableOnly,
         hasWorkItemParam,
@@ -217,6 +224,7 @@ export function GlobalFindingsPage() {
             type: type || undefined,
             isKev: isKev ? true : undefined,
             reachability: reachability || undefined,
+            scope: scope || undefined,
             overdueSlaOnly: overdueSlaOnly ? true : undefined,
             fixableOnly: fixableOnly ? true : undefined,
             hasWorkItem: hasWorkItemParam,
@@ -320,6 +328,7 @@ export function GlobalFindingsPage() {
             type: type || undefined,
             isKev: isKev ? true : undefined,
             reachability: reachability || undefined,
+            scope: scope || undefined,
             overdueSlaOnly: overdueSlaOnly ? true : undefined,
             fixableOnly: fixableOnly ? true : undefined,
             hasWorkItem: hasWorkItemParam,
@@ -349,6 +358,9 @@ export function GlobalFindingsPage() {
         'Status',
         'IsKev',
         'Reachability',
+        'Scope',
+        'Excluded',
+        'Unconfirmed',
         'EpssScore',
         'Ecosystem',
         'Package',
@@ -374,6 +386,9 @@ export function GlobalFindingsPage() {
             f.status,
             f.isKev,
             f.reachability?.status ?? 'NotAnalysed',
+            f.scope ?? 'Production',
+            f.isExcluded,
+            f.isUnconfirmed,
             f.epssScore ?? '',
             f.ecosystem,
             f.packageName,
@@ -521,6 +536,15 @@ export function GlobalFindingsPage() {
               value={reachability}
               onChange={(value) => {
                 setReachability(value)
+                setActivePreset('custom')
+                setPage(1)
+              }}
+            />
+
+            <ScopeFilterSelect
+              value={scope}
+              onChange={(value) => {
+                setScope(value)
                 setActivePreset('custom')
                 setPage(1)
               }}
@@ -795,6 +819,8 @@ export function GlobalFindingsPage() {
                                 </Badge>
                               )}
                               <ReachabilityBadge reachability={finding.reachability} isKev={finding.isKev} />
+                              <ScopeBadges scope={finding.scope} isExcluded={finding.isExcluded} />
+                              <UnconfirmedBadge isUnconfirmed={finding.isUnconfirmed} />
                             </div>
                             <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
                               <span>{finding.type}</span>

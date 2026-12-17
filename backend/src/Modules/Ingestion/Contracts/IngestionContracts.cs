@@ -13,7 +13,33 @@ public sealed record CreateScanRequest(
     DateTimeOffset? ScannedAt = null,
     IReadOnlyList<ScanPackageInput>? Packages = null,
     IReadOnlyList<ScanFindingInput>? Findings = null,
-    IReadOnlyList<ScanLocalSuppressionInput>? LocalSuppressions = null);
+    IReadOnlyList<ScanLocalSuppressionInput>? LocalSuppressions = null,
+    AssessmentInput? Assessment = null);
+
+/// <summary>
+/// What the Tromba CLI report says about the assessment itself (report metadata <c>assessmentId</c>, <c>sourceRevision</c> and
+/// <c>reportView</c>, plus the top-level <c>assessmentStatus</c>). <see cref="Status"/> is complete, partial or failed.
+/// Optional: a scan without it is stored as before and is never treated as incomplete.
+/// </summary>
+public sealed record AssessmentInput(
+    string? Id = null,
+    string? SourceRevision = null,
+    string? Status = null,
+    ReportViewInput? ReportView = null);
+
+/// <summary>
+/// Which view of the assessment was uploaded. <see cref="Kind"/> is full, filtered or split. A filtered or split view left
+/// findings out on purpose, so the portal never reads a missing finding in it as fixed.
+/// </summary>
+public sealed record ReportViewInput(
+    string Kind,
+    int? Total = null,
+    int? Visible = null,
+    IReadOnlyList<string>? Filters = null,
+    string? SplitKey = null);
+
+/// <summary>A package integrity digest from a lockfile. <see cref="Algorithm"/> is SHA-512, SHA-384, SHA-256 or SHA-1.</summary>
+public sealed record PackageHashInput(string Algorithm, string Content);
 
 /// <summary>
 /// A package in the scan's SBOM. <see cref="License"/> is the effective license for this project, after curation.
@@ -31,7 +57,12 @@ public sealed record ScanPackageInput(
     IReadOnlyList<string>? Obligations = null,
     LicenseCurationInput? Curation = null,
     string? LicenseText = null,
-    string? NoticeText = null);
+    string? NoticeText = null,
+    bool? IsDev = null,
+    bool IsTestProject = false,
+    bool Excluded = false,
+    string? ExcludedBy = null,
+    IReadOnlyList<PackageHashInput>? Hashes = null);
 
 /// <summary>
 /// What a license curation rule decided for a package. <see cref="Status"/> is curated, preserved, conflict, overdue or expired.
@@ -116,10 +147,39 @@ public sealed record ScanSummary(
     int VulnerabilityFindings,
     int LicenseFindings,
     int NewFindings,
-    int ResolvedFindings)
+    int ResolvedFindings,
+    int UnconfirmedFindings = 0,
+    int ProductionPackages = 0,
+    int DevPackages = 0,
+    int TestPackages = 0,
+    int ExcludedPackages = 0)
 {
     public static readonly ScanSummary Empty = new(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
 }
+
+/// <summary>
+/// What the portal did with a scan's assessment. <see cref="Incomplete"/> scans never resolve findings: any open finding the
+/// scan did not list is kept and counted in <see cref="UnconfirmedFindings"/>. <see cref="InventoryKept"/> is true when a failed
+/// assessment left the previous dependency list in place.
+/// </summary>
+public sealed record AssessmentOutcome(
+    AssessmentStatus? Status,
+    string? ReportView,
+    bool Incomplete,
+    bool InventoryKept,
+    int UnconfirmedFindings);
+
+/// <summary>The assessment metadata stored with a scan.</summary>
+public sealed record ScanAssessmentInfo(
+    string? AssessmentId,
+    string? SourceRevision,
+    AssessmentStatus? Status,
+    string? ReportView,
+    int? ReportViewTotal,
+    int? ReportViewVisible,
+    IReadOnlyList<string> ReportViewFilters,
+    string? ReportViewSplitKey,
+    bool Incomplete);
 
 public sealed record CreateScanResponse(
     Guid ScanId,
@@ -131,7 +191,8 @@ public sealed record CreateScanResponse(
     DateTimeOffset ScannedAt,
     bool DefaultBranchUpdated,
     ScanSummary Summary,
-    int LicenseTextsOmitted = 0);
+    int LicenseTextsOmitted = 0,
+    AssessmentOutcome? Assessment = null);
 
 public sealed record PagedResponse<T>(
     IReadOnlyList<T> Items,
@@ -157,7 +218,8 @@ public sealed record ScanListItem(
     string CommitSha,
     ScanSource Source,
     DateTimeOffset ScannedAt,
-    ScanSummary Summary);
+    ScanSummary Summary,
+    ScanAssessmentInfo? Assessment = null);
 
 public sealed record ProjectGroupResponse(
     Guid Id,
@@ -217,7 +279,11 @@ public sealed record ProjectListItem(
     DateTimeOffset CreatedAt,
     int DependencyCount,
     FindingSeverityCounts OpenFindings,
-    ScanListItem? LatestScan);
+    ScanListItem? LatestScan,
+    AssessmentStatus? AssessmentStatus = null,
+    string? AssessmentReportView = null,
+    bool AssessmentIncomplete = false,
+    int UnconfirmedFindings = 0);
 
 public sealed record LicenseBreakdownItem(
     string SpdxId,
@@ -245,7 +311,34 @@ public sealed record ProjectDetailResponse(
     int DependencyCount,
     FindingSeverityCounts OpenFindings,
     ScanListItem? LatestScan,
-    IReadOnlyList<LicenseBreakdownItem> LicenseBreakdown);
+    IReadOnlyList<LicenseBreakdownItem> LicenseBreakdown,
+    ProjectAssessment? Assessment = null);
+
+/// <summary>Packages in a project's current dependency list by where they are used. Excluded is counted on top, not instead.</summary>
+public sealed record DependencyScopeCounts(int Production, int Dev, int Test, int Excluded)
+{
+    public int Total => Production + Dev + Test;
+}
+
+/// <summary>
+/// The assessment behind a project's current baseline (its latest default-branch scan). <see cref="Status"/> is null when the
+/// CLI never reported one, which is not the same as complete. While <see cref="Incomplete"/>, findings that scan did not list are
+/// held open and counted in <see cref="UnconfirmedFindings"/>.
+/// </summary>
+public sealed record ProjectAssessment(
+    AssessmentStatus? Status,
+    string? ReportView,
+    bool Incomplete,
+    Guid? ScanId,
+    DateTimeOffset? AssessedAt,
+    string? AssessmentId,
+    string? SourceRevision,
+    int? ReportViewTotal,
+    int? ReportViewVisible,
+    IReadOnlyList<string> ReportViewFilters,
+    string? ReportViewSplitKey,
+    int UnconfirmedFindings,
+    DependencyScopeCounts Dependencies);
 
 public sealed record ProjectDependencyItem(
     Guid PackageId,
@@ -256,7 +349,14 @@ public sealed record ProjectDependencyItem(
     bool IsTransitive,
     Guid LastSeenScanId,
     int OpenVulnerabilityCount,
-    FindingSeverity? MaxSeverity);
+    FindingSeverity? MaxSeverity,
+    DependencyScope Scope = DependencyScope.Production,
+    bool IsExcluded = false,
+    string? ExcludedBy = null,
+    IReadOnlyList<PackageHash>? Hashes = null);
+
+/// <summary>A lockfile integrity digest: <see cref="Algorithm"/> is SHA-512, SHA-384, SHA-256 or SHA-1, <see cref="Content"/> lowercase hex.</summary>
+public sealed record PackageHash(string Algorithm, string Content);
 
 public sealed record ScanDiffDelta(
     int TotalPackagesDelta,
@@ -291,7 +391,10 @@ public sealed record FindingListItem(
     DateTimeOffset FirstSeenAt,
     DateTimeOffset LastSeenAt,
     string? WorkItemId,
-    FindingReachability? Reachability = null)
+    FindingReachability? Reachability = null,
+    DependencyScope Scope = DependencyScope.Production,
+    bool IsExcluded = false,
+    bool IsUnconfirmed = false)
 {
     public DateTimeOffset? SlaDueAt => Services.PostureCalculator.GetSlaDueAt(Severity, IsKev, FirstSeenAt);
 }

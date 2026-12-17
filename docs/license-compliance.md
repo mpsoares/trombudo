@@ -74,14 +74,14 @@ The response gains `licenseTextsOmitted`: how many texts were left out (see limi
 ### Texts
 
 - The portal computes the **SHA-256** itself, over the text after normalisation (NUL characters removed, CRLF and CR turned into LF, BOM and trailing whitespace trimmed, invalid UTF-16 replaced). A client cannot send a hash that points at someone else's text, and the same licence with Windows or Unix line endings stores once.
-- Each distinct text is stored **once** in `license_texts`, however many packages and projects use it. The package row keeps only the hash.
+- Each distinct text is stored **once** in `license_texts`, however many packages and projects use it. The link to a text is kept on **each project's own dependency row**, not on the shared package, so one project's upload can never change which text another project's report prints. `license_texts` itself is content-addressed: a row can only ever hold the text its hash was computed from.
 - Limits: **256 KiB per text** and **8 MiB per upload**. A text over a limit is **left out, never truncated**, because a half licence text is worse than none. The scan still succeeds and `licenseTextsOmitted` says how many were skipped. When the upload budget is hit, texts are kept in a stable order (by ecosystem, name and version), so the same upload always keeps the same ones.
-- A scan that sends no text **keeps** the text already stored for that package version. Texts describe the version, not the scan.
+- Texts follow the same rule as the rest of the evidence: a default-branch scan **replaces** them, and a scan that sends none clears the project's links. The stored text rows stay, so re-sending the same text is free.
 - Texts are not garbage-collected.
 
 ### When evidence is replaced
 
-Obligations and curation belong to a project's dependency and follow the same rule as the dependency list: **only a default-branch scan rewrites them**, and each one replaces the previous evidence. A default-branch scan with no evidence clears it, so a rule that was fixed cannot keep showing as a conflict. Scans of other branches never change it. If one upload lists the same package twice, obligations are combined and the curation that needs the most attention wins (conflict, then expired, then overdue, then curated, then preserved), so combining never makes a package look better than either entry did.
+Obligations, curation and the text links belong to a project's dependency and follow the same rule as the dependency list: **only a default-branch scan rewrites them**, and each one replaces the previous evidence. A default-branch scan with no evidence clears it, so a rule that was fixed cannot keep showing as a conflict. Scans of other branches never change it. If one upload lists the same package twice, obligations are combined and the curation that needs the most attention wins (conflict, then expired, then overdue, then curated, then preserved), so combining never makes a package look better than either entry did.
 
 ## API
 

@@ -1,5 +1,6 @@
 import { FindingDrawer } from './FindingDrawer'
 import { ReachabilityBadge, ReachabilityFilterSelect } from './Reachability'
+import { ScopeBadges, ScopeFilterSelect, UnconfirmedBadge } from '@/features/assessment/Assessment'
 import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -35,6 +36,8 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
   const [type, setType] = useState<FindingType | ''>('')
   const [kevOnly, setKevOnly] = useState(false)
   const [reachability, setReachability] = useState('')
+  const [scope, setScope] = useState('')
+  const [unconfirmedOnly, setUnconfirmedOnly] = useState(false)
   const [searchInput, setSearchInput] = useState('')
   const [submittedSearch, setSubmittedSearch] = useState('')
   const [page, setPage] = useState(1)
@@ -74,7 +77,7 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
       'projects',
       projectId,
       'findings',
-      { severity, status, type, kevOnly, reachability, search: submittedSearch, page, pageSize: PAGE_SIZE },
+      { severity, status, type, kevOnly, reachability, scope, unconfirmedOnly, search: submittedSearch, page, pageSize: PAGE_SIZE },
     ],
     queryFn: async () => {
       const { data, error } = await apiClient.GET('/api/v1/projects/{id}/findings', {
@@ -86,6 +89,8 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
             type: type || undefined,
             isKev: kevOnly ? true : undefined,
             reachability: reachability || undefined,
+            scope: scope || undefined,
+            unconfirmed: unconfirmedOnly ? true : undefined,
             search: submittedSearch || undefined,
             page,
             pageSize: PAGE_SIZE,
@@ -190,6 +195,27 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
             }}
           />
 
+          <ScopeFilterSelect
+            value={scope}
+            onChange={(value) => {
+              setScope(value)
+              setPage(1)
+            }}
+          />
+
+          <label className="flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 text-sm">
+            <input
+              type="checkbox"
+              checked={unconfirmedOnly}
+              onChange={(e) => {
+                setUnconfirmedOnly(e.target.checked)
+                setPage(1)
+              }}
+              className="h-3.5 w-3.5 rounded border-input"
+            />
+            <span className="font-medium">Unconfirmed</span>
+          </label>
+
           <label className="flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 text-sm">
             <input
               type="checkbox"
@@ -277,6 +303,8 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
                         <div className="flex items-center gap-2 text-xs text-muted-foreground">
                           {f.type}
                           <ReachabilityBadge reachability={f.reachability} isKev={f.isKev} />
+                          <ScopeBadges scope={f.scope} isExcluded={f.isExcluded} />
+                          <UnconfirmedBadge isUnconfirmed={f.isUnconfirmed} />
                           <button type="button" className="text-primary underline underline-offset-2"
                             aria-label={`Details for ${f.externalId} in ${f.packageName}`} onClick={() => setDetail(f)}>
                             Details

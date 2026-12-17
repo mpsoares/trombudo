@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using TrombaPortal.Infrastructure.Assessments;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
@@ -189,6 +190,13 @@ internal static class IngestionReadEndpoints
                 .ToListAsync(ct))
                 .ToDictionary(s => s.ProjectId, ToScanListItem);
 
+        var unconfirmedByProject = await db.Findings
+            .AsNoTracking()
+            .Where(f => projectIds.Contains(f.ProjectId) && f.IsUnconfirmed && f.Status != FindingStatus.Resolved)
+            .GroupBy(f => f.ProjectId)
+            .Select(g => new { ProjectId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.ProjectId, x => x.Count, ct);
+
         var items = projects.Select(p => new ProjectListItem(
             Id: p.Id,
             Slug: p.Slug,
@@ -207,7 +215,11 @@ internal static class IngestionReadEndpoints
             CreatedAt: p.CreatedAt,
             DependencyCount: depCounts.GetValueOrDefault(p.Id, 0),
             OpenFindings: openFindingsByProject.GetValueOrDefault(p.Id, FindingSeverityCounts.Empty),
-            LatestScan: latestScansByProject.GetValueOrDefault(p.Id))).ToList();
+            LatestScan: latestScansByProject.GetValueOrDefault(p.Id),
+            AssessmentStatus: p.BaselineAssessmentStatus,
+            AssessmentReportView: p.BaselineReportView,
+            AssessmentIncomplete: AssessmentRules.IsIncomplete(p.BaselineAssessmentStatus, p.BaselineReportView),
+            UnconfirmedFindings: unconfirmedByProject.GetValueOrDefault(p.Id, 0))).ToList();
 
         return Results.Ok(new PagedResponse<ProjectListItem>(items, totalCount, currentPage, currentPageSize));
     }
@@ -295,6 +307,8 @@ internal static class IngestionReadEndpoints
             .ThenBy(x => x.SpdxId, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
+        var assessment = await BuildProjectAssessmentAsync(project, db, ct);
+
         var response = new ProjectDetailResponse(
             Id: project.Id,
             Slug: project.Slug,
@@ -314,9 +328,64 @@ internal static class IngestionReadEndpoints
             DependencyCount: depCount,
             OpenFindings: openFindings,
             LatestScan: latestScan is null ? null : ToScanListItem(latestScan),
-            LicenseBreakdown: licenseBreakdown);
+            LicenseBreakdown: licenseBreakdown,
+            Assessment: assessment);
 
         return Results.Ok(response);
+    }
+
+    private static async Task<ProjectAssessment> BuildProjectAssessmentAsync(Project project, TrombaDbContext db, CancellationToken ct)
+    {
+        var baselineScan = project.BaselineScanId is { } scanId
+            ? await db.Scans.AsNoTracking().FirstOrDefaultAsync(s => s.Id == scanId, ct)
+            : null;
+
+        var unconfirmed = await db.Findings
+            .AsNoTracking()
+            .CountAsync(f => f.ProjectId == project.Id && f.IsUnconfirmed && f.Status != FindingStatus.Resolved, ct);
+
+        var scopeRows = await db.ProjectDependencies
+            .AsNoTracking()
+            .Where(d => d.ProjectId == project.Id)
+            .GroupBy(d => new { d.IsTestProject, IsDev = d.IsDev == true, d.IsExcluded })
+            .Select(g => new { g.Key.IsTestProject, g.Key.IsDev, g.Key.IsExcluded, Count = g.Count() })
+            .ToListAsync(ct);
+
+        return new ProjectAssessment(
+            Status: project.BaselineAssessmentStatus,
+            ReportView: project.BaselineReportView,
+            Incomplete: AssessmentRules.IsIncomplete(project.BaselineAssessmentStatus, project.BaselineReportView),
+            ScanId: project.BaselineScanId,
+            AssessedAt: baselineScan?.ScannedAt,
+            AssessmentId: baselineScan?.AssessmentId,
+            SourceRevision: baselineScan?.SourceRevision,
+            ReportViewTotal: baselineScan?.ReportViewTotal,
+            ReportViewVisible: baselineScan?.ReportViewVisible,
+            ReportViewFilters: baselineScan?.ReportViewFilters ?? [],
+            ReportViewSplitKey: baselineScan?.ReportViewSplitKey,
+            UnconfirmedFindings: unconfirmed,
+            Dependencies: ToScopeCounts(scopeRows.Select(r => (r.IsTestProject, r.IsDev, r.IsExcluded, r.Count))));
+    }
+
+    internal static DependencyScopeCounts ToScopeCounts(IEnumerable<(bool IsTest, bool IsDev, bool IsExcluded, int Count)> rows)
+    {
+        int production = 0, dev = 0, test = 0, excluded = 0;
+        foreach (var (isTest, isDev, isExcluded, count) in rows)
+        {
+            switch (AssessmentRules.Classify(isDev, isTest))
+            {
+                case DependencyScope.Test: test += count; break;
+                case DependencyScope.Dev: dev += count; break;
+                default: production += count; break;
+            }
+
+            if (isExcluded)
+            {
+                excluded += count;
+            }
+        }
+
+        return new DependencyScopeCounts(production, dev, test, excluded);
     }
 
     private static async Task<IResult> GetProjectDependenciesAsync(
@@ -327,6 +396,8 @@ internal static class IngestionReadEndpoints
         bool? isTransitive = null,
         bool? vulnerableOnly = null,
         string? search = null,
+        string? scope = null,
+        bool? excluded = null,
         int? page = null,
         int? pageSize = null,
         CancellationToken ct = default)
@@ -335,6 +406,11 @@ internal static class IngestionReadEndpoints
         if (!exists)
         {
             return ProjectNotFound(id);
+        }
+
+        if (!DependencyScopeFilter.TryParse(scope, out var scopeFilter, out var scopeError))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["scope"] = [scopeError!] });
         }
 
         var currentPage = Math.Max(1, page ?? 1);
@@ -359,6 +435,16 @@ internal static class IngestionReadEndpoints
         if (isTransitive is not null)
         {
             query = query.Where(d => d.IsTransitive == isTransitive.Value);
+        }
+
+        if (scopeFilter is not null)
+        {
+            query = scopeFilter.Apply(query);
+        }
+
+        if (excluded is not null)
+        {
+            query = query.Where(d => d.IsExcluded == excluded.Value);
         }
 
         if (vulnerableOnly == true)
@@ -395,7 +481,12 @@ internal static class IngestionReadEndpoints
                 d.Package.Version,
                 d.Package.License,
                 d.IsTransitive,
-                d.LastSeenScanId
+                d.LastSeenScanId,
+                d.IsDev,
+                d.IsTestProject,
+                d.IsExcluded,
+                d.ExcludedBy,
+                d.Hashes
             })
             .ToListAsync(ct);
 
@@ -432,7 +523,15 @@ internal static class IngestionReadEndpoints
                 IsTransitive: d.IsTransitive,
                 LastSeenScanId: d.LastSeenScanId,
                 OpenVulnerabilityCount: hasVuln ? stat.Count : 0,
-                MaxSeverity: hasVuln ? stat.MaxSeverity : null);
+                MaxSeverity: hasVuln ? stat.MaxSeverity : null,
+                Scope: AssessmentRules.Classify(d.IsDev, d.IsTestProject),
+                IsExcluded: d.IsExcluded,
+                ExcludedBy: d.ExcludedBy,
+                Hashes: (d.Hashes ?? []).Select(h =>
+                {
+                    var (algorithm, content) = AssessmentRules.SplitHash(h);
+                    return new PackageHash(algorithm, content);
+                }).ToList());
         }).ToList();
 
         return Results.Ok(new PagedResponse<ProjectDependencyItem>(items, totalCount, currentPage, currentPageSize));
@@ -595,6 +694,8 @@ internal static class IngestionReadEndpoints
         bool? isKev = null,
         string? search = null,
         string? reachability = null,
+        string? scope = null,
+        bool? unconfirmed = null,
         int? page = null,
         int? pageSize = null,
         CancellationToken ct = default)
@@ -608,6 +709,11 @@ internal static class IngestionReadEndpoints
         if (!ReachabilityFilter.TryParse(reachability, out var reachabilityFilter, out var reachabilityError))
         {
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["reachability"] = [reachabilityError!] });
+        }
+
+        if (!DependencyScopeFilter.TryParse(scope, out var scopeFilter, out var scopeError))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["scope"] = [scopeError!] });
         }
 
         var currentPage = Math.Max(1, page ?? 1);
@@ -640,6 +746,16 @@ internal static class IngestionReadEndpoints
         if (reachabilityFilter is not null)
         {
             query = reachabilityFilter.Apply(query);
+        }
+
+        if (scopeFilter is not null)
+        {
+            query = scopeFilter.Apply(query, db);
+        }
+
+        if (unconfirmed is not null)
+        {
+            query = query.Where(f => f.IsUnconfirmed == unconfirmed.Value);
         }
 
         if (!string.IsNullOrWhiteSpace(search))
@@ -684,15 +800,22 @@ internal static class IngestionReadEndpoints
                 f.ReachabilityLevel,
                 f.ReachabilitySymbols,
                 f.ReachabilityEvidence,
-                f.ReachabilityReason
+                f.ReachabilityReason,
+                f.IsUnconfirmed
             })
             .ToListAsync(ct);
 
-        var items = rows.Select(f => new FindingListItem(
-            f.Id, f.ProjectId, f.PackageId, f.Ecosystem, f.PackageName, f.PackageVersion, f.Type, f.ExternalId,
-            f.Severity, f.FixedVersion, f.EpssScore, f.IsKev, f.Status, f.FirstSeenAt, f.LastSeenAt, f.WorkItemId,
-            ReachabilityRollup.ToContract(f.Reachability, f.ReachabilityLevel, f.ReachabilitySymbols, f.ReachabilityEvidence, f.ReachabilityReason)))
-            .ToList();
+        var scopes = await DependencyScopeLookup.LoadAsync(db, [id], rows.Select(r => r.PackageId).ToArray(), ct);
+
+        var items = rows.Select(f =>
+        {
+            var entry = DependencyScopeLookup.Get(scopes, f.ProjectId, f.PackageId);
+            return new FindingListItem(
+                f.Id, f.ProjectId, f.PackageId, f.Ecosystem, f.PackageName, f.PackageVersion, f.Type, f.ExternalId,
+                f.Severity, f.FixedVersion, f.EpssScore, f.IsKev, f.Status, f.FirstSeenAt, f.LastSeenAt, f.WorkItemId,
+                ReachabilityRollup.ToContract(f.Reachability, f.ReachabilityLevel, f.ReachabilitySymbols, f.ReachabilityEvidence, f.ReachabilityReason),
+                entry.Scope, entry.Excluded, f.IsUnconfirmed);
+        }).ToList();
 
         return Results.Ok(new PagedResponse<FindingListItem>(items, totalCount, currentPage, currentPageSize));
     }
@@ -818,7 +941,27 @@ internal static class IngestionReadEndpoints
             CommitSha: scan.CommitSha,
             Source: scan.Source,
             ScannedAt: scan.ScannedAt,
-            Summary: summary);
+            Summary: summary,
+            Assessment: ToScanAssessmentInfo(scan));
+    }
+
+    private static ScanAssessmentInfo? ToScanAssessmentInfo(Scan scan)
+    {
+        if (scan.AssessmentId is null && scan.SourceRevision is null && scan.AssessmentStatus is null && scan.ReportViewKind is null)
+        {
+            return null;
+        }
+
+        return new ScanAssessmentInfo(
+            scan.AssessmentId,
+            scan.SourceRevision,
+            scan.AssessmentStatus,
+            scan.ReportViewKind,
+            scan.ReportViewTotal,
+            scan.ReportViewVisible,
+            scan.ReportViewFilters ?? [],
+            scan.ReportViewSplitKey,
+            AssessmentRules.IsIncomplete(scan.AssessmentStatus, scan.ReportViewKind));
     }
 
     private static FindingSeverityCounts BuildSeverityCounts(IEnumerable<(FindingSeverity Severity, int Count)> rows)

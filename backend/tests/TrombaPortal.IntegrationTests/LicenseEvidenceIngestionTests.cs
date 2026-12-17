@@ -253,7 +253,7 @@ public sealed class LicenseEvidenceIngestionTests(WebApplicationFactory<Program>
     }
 
     [Fact]
-    public async Task EachDefaultBranchScanReplacesTheProjectEvidence_ButOtherBranchesAndKeptTextsSurvive()
+    public async Task EachDefaultBranchScanReplacesTheProjectEvidence_AndOtherBranchesLeaveItAlone()
     {
         var h = await StartAsync();
         await using var _ = h.App;
@@ -269,14 +269,16 @@ public sealed class LicenseEvidenceIngestionTests(WebApplicationFactory<Program>
         Assert.Equal("MIT", afterFeature.License);
         Assert.Equal(LicenseCurationStatus.Conflict, afterFeature.Curation!.Status);
 
-        // A default-branch scan with no evidence clears it, so a fixed rule cannot keep showing. The text stays: it describes
-        // the package version, which has not changed.
+        Assert.NotNull(before.LicenseTextSha256);
+
+        // A default-branch scan with no evidence clears all of it, text included, so a fixed rule or a removed file cannot keep
+        // showing. The text is this project's own and is replaced like the rest.
         await UploadAsync(h, "lic-a", "main", DateTimeOffset.UtcNow.AddMinutes(-10), Pkg("lib", "MIT", source: null));
         var cleared = (await Inventory(h)).Single();
         Assert.Empty(cleared.Obligations);
         Assert.Null(cleared.Curation);
         Assert.Null(cleared.LicenseSource);
-        Assert.Equal(before.LicenseTextSha256, cleared.LicenseTextSha256);
+        Assert.Null(cleared.LicenseTextSha256);
 
         // And one with different evidence replaces rather than merges.
         await UploadAsync(h, "lic-a", "main", DateTimeOffset.UtcNow.AddMinutes(-5),
@@ -363,6 +365,71 @@ public sealed class LicenseEvidenceIngestionTests(WebApplicationFactory<Program>
 
         Assert.Equal(plain.Summary, rich.Summary);
         Assert.Equal(0, rich.LicenseTextsOmitted);
+    }
+
+    private static async Task<string> ScopedKeyAsync(Harness h, Guid projectId)
+    {
+        var key = ApiKeyHasher.Generate();
+        using var scope = h.App.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        db.ApiKeys.Add(new ApiKey
+        {
+            Id = Guid.NewGuid(), Name = "licev-scoped", KeyPrefix = key.Prefix, KeyHash = key.Hash, ProjectId = projectId,
+            CreatedBy = "test@local", CreatedAt = DateTimeOffset.UtcNow
+        });
+        await db.SaveChangesAsync();
+        return key.RawKey;
+    }
+
+    private static async Task<HttpResponseMessage> UploadWithKeyAsync(Harness h, string key, string slug, params ScanPackageInput[] packages)
+    {
+        var body = new CreateScanRequest(slug, slug, "main", null, "main", Guid.NewGuid().ToString("N").PadRight(40, '0'),
+            ScanSource.CI, DateTimeOffset.UtcNow.AddMinutes(-1), packages, []);
+        return await h.Client.SendAsync(Req(HttpMethod.Post, "/api/v1/scans", body: body, apiKey: key));
+    }
+
+    [Fact]
+    public async Task OneProjectsKey_CannotChangeTheLicenseTextAnotherProjectsReportPrints()
+    {
+        var h = await StartAsync();
+        await using var _ = h.App;
+        const string genuine = "GENUINE MIT TEXT\n\nPermission is hereby granted";
+        const string forged = "FORGED TEXT planted by another project";
+
+        // Both projects use the same package version, so they share one row in the global packages catalog.
+        var projectA = (await UploadAsync(h, "lic-victim", Pkg("shared-lib", "MIT", ["attribution"], licenseText: genuine, noticeText: "GENUINE NOTICE"))).ProjectId;
+        var projectB = (await UploadAsync(h, "lic-attacker", Pkg("shared-lib", "MIT", ["attribution"]))).ProjectId;
+
+        // B can only write as B: its key is refused for A's project.
+        var keyB = await ScopedKeyAsync(h, projectB);
+        Assert.Equal(HttpStatusCode.Forbidden, (await UploadWithKeyAsync(h, keyB, "lic-victim", Pkg("shared-lib", "MIT", licenseText: forged))).StatusCode);
+
+        // B uploads its own forged texts for the very same package version.
+        Assert.Equal(HttpStatusCode.Created,
+            (await UploadWithKeyAsync(h, keyB, "lic-attacker", Pkg("shared-lib", "MIT", ["attribution"], licenseText: forged, noticeText: "FORGED NOTICE"))).StatusCode);
+
+        var items = (await Inventory(h)).ToDictionary(i => i.ProjectSlug);
+        var victimText = await Get<LicenseTextResponse>(h, "/api/v1/license-texts/" + items["lic-victim"].LicenseTextSha256);
+        Assert.Equal(genuine, victimText.Content);
+        Assert.NotEqual(items["lic-victim"].LicenseTextSha256, items["lic-attacker"].LicenseTextSha256);
+        Assert.NotEqual(items["lic-victim"].NoticeTextSha256, items["lic-attacker"].NoticeTextSha256);
+
+        // A's report still prints A's text and none of B's.
+        foreach (var format in new[] { "markdown", "html" })
+        {
+            var report = await (await h.Client.SendAsync(Req(HttpMethod.Get, $"/api/v1/reports/third-party-notices/{projectA}?format={format}")))
+                .Content.ReadAsStringAsync();
+            Assert.Contains("GENUINE MIT TEXT", report);
+            Assert.Contains("GENUINE NOTICE", report);
+            Assert.DoesNotContain("FORGED", report);
+        }
+
+        // Nothing was written to the shared package row at all.
+        using var scope = h.App.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        var columns = await db.Database.SqlQueryRaw<string>(
+            "SELECT column_name AS \"Value\" FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'packages' AND column_name LIKE '%TextSha256'").ToListAsync();
+        Assert.Empty(columns);
     }
 
     [Fact]

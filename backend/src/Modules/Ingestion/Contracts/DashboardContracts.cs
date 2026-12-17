@@ -24,7 +24,37 @@ public sealed record DashboardOverviewResponse(
     IReadOnlyList<PostureBreakdownItem> ByGroup,
     IReadOnlyList<PostureBreakdownItem> ByTeam,
     IReadOnlyList<AtRiskProjectItem> AtRiskProjects,
-    IReadOnlyList<OrgLicenseSummaryItem> TopLicenses);
+    IReadOnlyList<OrgLicenseSummaryItem> TopLicenses,
+    AssessmentHealth? AssessmentHealth = null,
+    ScopeBreakdown? Scope = null);
+
+/// <summary>
+/// How trustworthy the inventory behind the numbers is. A project whose latest assessment was partial, failed or a filtered view
+/// can look clean only because something was not looked at.
+/// </summary>
+public sealed record AssessmentHealth(
+    int Complete,
+    int Partial,
+    int Failed,
+    int FilteredView,
+    int NotReported,
+    int IncompleteProjects,
+    int UnconfirmedFindings,
+    IReadOnlyList<IncompleteAssessmentItem> Incomplete);
+
+public sealed record IncompleteAssessmentItem(
+    Guid ProjectId,
+    string ProjectSlug,
+    string ProjectName,
+    AssessmentStatus? Status,
+    string? ReportView,
+    DateTimeOffset? AssessedAt,
+    int UnconfirmedFindings);
+
+/// <summary>Open findings and dependencies by where they are used. Information only: the health score counts all of them.</summary>
+public sealed record ScopeBreakdown(
+    DependencyScopeCounts Dependencies,
+    DependencyScopeCounts OpenFindings);
 
 public sealed record SlaMetricsSummary(
     int OverdueTotal,
@@ -137,4 +167,7 @@ public sealed record GlobalFindingListItem(
     DateTimeOffset? SlaDueAt,
     bool IsOverdueSla,
     int AgeDays,
-    FindingReachability? Reachability = null);
+    FindingReachability? Reachability = null,
+    DependencyScope Scope = DependencyScope.Production,
+    bool IsExcluded = false,
+    bool IsUnconfirmed = false);

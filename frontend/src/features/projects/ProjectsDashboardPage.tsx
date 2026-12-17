@@ -20,6 +20,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { AssessmentBadge } from '@/features/assessment/Assessment'
 import { ProjectFormModal } from '@/features/projects/ProjectFormModal'
 import { ProjectGroupsModal } from '@/features/projects/ProjectGroupsModal'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
@@ -374,6 +375,11 @@ export function ProjectsDashboardPage() {
                                   Archived
                                 </Badge>
                               )}
+                              <AssessmentBadge
+                                status={project.assessmentStatus}
+                                reportView={project.assessmentReportView}
+                                incomplete={project.assessmentIncomplete}
+                              />
                             </div>
                             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                               <span className="font-mono">{project.slug}</span>

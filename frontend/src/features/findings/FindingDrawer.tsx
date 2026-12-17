@@ -10,6 +10,7 @@ import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { formatDateShort, formatEpss, severityBadgeClass } from '@/lib/format'
 import { referenceLinks } from '@/lib/reference-links'
 import { ReachabilitySection } from './Reachability'
+import { ScopeBadges, UnconfirmedBadge, scopeLabel } from '@/features/assessment/Assessment'
 
 type Finding = components['schemas']['FindingListItem']
 
@@ -61,6 +62,8 @@ export function FindingDrawer({ finding, onClose, onTicket, onSuppress, ticketPe
               <Badge variant="outline" className={severityBadgeClass(finding.severity)}>{finding.severity}</Badge>
               {finding.isKev && <Badge variant="destructive">CISA KEV</Badge>}
               {finding.type} · {finding.status}
+              <ScopeBadges scope={finding.scope} isExcluded={finding.isExcluded} />
+              <UnconfirmedBadge isUnconfirmed={finding.isUnconfirmed} />
             </div>
             <h2 id="finding-title" className="break-words font-mono text-lg font-semibold">
               <ReferenceLinks id={id} license={license} />
@@ -83,6 +86,26 @@ export function FindingDrawer({ finding, onClose, onTicket, onSuppress, ticketPe
             </>}
           </dl>
           {!license && <ReachabilitySection reachability={finding.reachability} isKev={finding.isKev} />}
+          {(finding.scope === 'Dev' || finding.scope === 'Test' || finding.isExcluded || finding.isUnconfirmed) && (
+            <section className="space-y-1" aria-label="Where this package is used">
+              <h3 className="font-semibold">Where it is used</h3>
+              {(finding.scope === 'Dev' || finding.scope === 'Test') && (
+                <p>
+                  {scopeLabel(finding.scope)} dependency: it is used to {finding.scope === 'Dev' ? 'build or develop' : 'run tests for'} the project and does not ship.
+                  This is information only. The finding still counts toward the health score, SLA and alerts.
+                </p>
+              )}
+              {finding.isExcluded && (
+                <p>The Tromba CLI excluded this package from its own checks. The portal still checks it for new vulnerabilities.</p>
+              )}
+              {finding.isUnconfirmed && (
+                <p>
+                  The latest assessment was partial, failed or a filtered view and did not list this finding, so it is kept open
+                  until a complete assessment confirms it is fixed.
+                </p>
+              )}
+            </section>
+          )}
           <section className="space-y-1">
             <h3 className="font-semibold">{license ? 'License review' : 'Remediation'}</h3>
             <p>{license ? 'Review the declared license and the applicable project policy.'

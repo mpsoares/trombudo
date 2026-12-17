@@ -1053,6 +1053,39 @@ export interface components {
         ArchiveProjectRequest: {
             archived: boolean;
         };
+        AssessmentHealth: {
+            /** Format: int32 */
+            complete: number | string;
+            /** Format: int32 */
+            partial: number | string;
+            /** Format: int32 */
+            failed: number | string;
+            /** Format: int32 */
+            filteredView: number | string;
+            /** Format: int32 */
+            notReported: number | string;
+            /** Format: int32 */
+            incompleteProjects: number | string;
+            /** Format: int32 */
+            unconfirmedFindings: number | string;
+            incomplete: components["schemas"]["IncompleteAssessmentItem"][];
+        };
+        AssessmentInput: {
+            id?: null | string;
+            sourceRevision?: null | string;
+            status?: null | string;
+            reportView?: null | components["schemas"]["ReportViewInput"];
+        };
+        AssessmentOutcome: {
+            status: null | components["schemas"]["AssessmentStatus"];
+            reportView: null | string;
+            incomplete: boolean;
+            inventoryKept: boolean;
+            /** Format: int32 */
+            unconfirmedFindings: number | string;
+        };
+        /** @enum {unknown} */
+        AssessmentStatus: "Complete" | "Partial" | "Failed" | null;
         AtRiskProjectItem: {
             /** Format: uuid */
             projectId: string;
@@ -1228,6 +1261,7 @@ export interface components {
             packages?: null | components["schemas"]["ScanPackageInput"][];
             findings?: null | components["schemas"]["ScanFindingInput"][];
             localSuppressions?: null | components["schemas"]["ScanLocalSuppressionInput"][];
+            assessment?: null | components["schemas"]["AssessmentInput"];
         };
         CreateScanResponse: {
             /** Format: uuid */
@@ -1247,6 +1281,7 @@ export interface components {
              * @default 0
              */
             licenseTextsOmitted: number | string;
+            assessment?: null | components["schemas"]["AssessmentOutcome"];
         };
         CreateSuppressionRequest: {
             /** Format: uuid */
@@ -1313,9 +1348,28 @@ export interface components {
             byTeam: components["schemas"]["PostureBreakdownItem"][];
             atRiskProjects: components["schemas"]["AtRiskProjectItem"][];
             topLicenses: components["schemas"]["OrgLicenseSummaryItem"][];
+            assessmentHealth?: null | components["schemas"]["AssessmentHealth"];
+            scope?: null | components["schemas"]["ScopeBreakdown"];
         };
         /** @enum {unknown} */
         DayOfWeek: "Sunday" | "Monday" | "Tuesday" | "Wednesday" | "Thursday" | "Friday" | "Saturday";
+        /**
+         * @default Production
+         * @enum {unknown}
+         */
+        DependencyScope: "Production" | "Dev" | "Test";
+        DependencyScopeCounts: {
+            /** Format: int32 */
+            production: number | string;
+            /** Format: int32 */
+            dev: number | string;
+            /** Format: int32 */
+            test: number | string;
+            /** Format: int32 */
+            excluded: number | string;
+            /** Format: int32 */
+            total?: number | string;
+        };
         EffectiveLicenseRule: {
             spdxId: string;
             decision: components["schemas"]["LicenseDecision"];
@@ -1407,6 +1461,11 @@ export interface components {
             lastSeenAt: string;
             workItemId: null | string;
             reachability?: null | components["schemas"]["FindingReachability"];
+            scope?: components["schemas"]["DependencyScope"];
+            /** @default false */
+            isExcluded: boolean;
+            /** @default false */
+            isUnconfirmed: boolean;
             /** Format: date-time */
             slaDueAt?: null | string;
         };
@@ -1495,6 +1554,11 @@ export interface components {
             /** Format: int32 */
             ageDays: number | string;
             reachability?: null | components["schemas"]["FindingReachability"];
+            scope?: components["schemas"]["DependencyScope"];
+            /** @default false */
+            isExcluded: boolean;
+            /** @default false */
+            isUnconfirmed: boolean;
         };
         GovernancePagedResponseOfAuditLogResponse: {
             items: components["schemas"]["AuditLogResponse"][];
@@ -1585,6 +1649,18 @@ export interface components {
         IncidentRequest: {
             query: string;
             previewId?: null | string;
+        };
+        IncompleteAssessmentItem: {
+            /** Format: uuid */
+            projectId: string;
+            projectSlug: string;
+            projectName: string;
+            status: null | components["schemas"]["AssessmentStatus"];
+            reportView: null | string;
+            /** Format: date-time */
+            assessedAt: null | string;
+            /** Format: int32 */
+            unconfirmedFindings: number | string;
         };
         LicenseBreakdownItem: {
             spdxId: string;
@@ -1743,6 +1819,14 @@ export interface components {
             /** Format: int32 */
             failed: number | string;
         };
+        PackageHash: {
+            algorithm: string;
+            content: string;
+        };
+        PackageHashInput: {
+            algorithm: string;
+            content: string;
+        };
         PackageSearchResultItem: {
             /** Format: uuid */
             packageId: string;
@@ -1868,6 +1952,26 @@ export interface components {
             detail?: null | string;
             instance?: null | string;
         };
+        ProjectAssessment: {
+            status: null | components["schemas"]["AssessmentStatus"];
+            reportView: null | string;
+            incomplete: boolean;
+            /** Format: uuid */
+            scanId: null | string;
+            /** Format: date-time */
+            assessedAt: null | string;
+            assessmentId: null | string;
+            sourceRevision: null | string;
+            /** Format: int32 */
+            reportViewTotal: null | number | string;
+            /** Format: int32 */
+            reportViewVisible: null | number | string;
+            reportViewFilters: string[];
+            reportViewSplitKey: null | string;
+            /** Format: int32 */
+            unconfirmedFindings: number | string;
+            dependencies: components["schemas"]["DependencyScopeCounts"];
+        };
         /** @enum {unknown} */
         ProjectCriticalityTier: "Tier1" | "Tier2" | "Tier3" | "Experimental";
         ProjectDependencyItem: {
@@ -1883,6 +1987,11 @@ export interface components {
             /** Format: int32 */
             openVulnerabilityCount: number | string;
             maxSeverity: null | components["schemas"]["FindingSeverity"];
+            scope?: components["schemas"]["DependencyScope"];
+            /** @default false */
+            isExcluded: boolean;
+            excludedBy?: null | string;
+            hashes?: null | components["schemas"]["PackageHash"][];
         };
         ProjectDetailResponse: {
             /** Format: uuid */
@@ -1910,6 +2019,7 @@ export interface components {
             openFindings: components["schemas"]["FindingSeverityCounts"];
             latestScan: null | components["schemas"]["ScanListItem"];
             licenseBreakdown: components["schemas"]["LicenseBreakdownItem"][];
+            assessment?: null | components["schemas"]["ProjectAssessment"];
         };
         ProjectGroupResponse: {
             /** Format: uuid */
@@ -1947,6 +2057,15 @@ export interface components {
             dependencyCount: number | string;
             openFindings: components["schemas"]["FindingSeverityCounts"];
             latestScan: null | components["schemas"]["ScanListItem"];
+            assessmentStatus?: null | components["schemas"]["AssessmentStatus"];
+            assessmentReportView?: null | string;
+            /** @default false */
+            assessmentIncomplete: boolean;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            unconfirmedFindings: number | string;
         };
         ProjectOnboardingResponse: {
             /** Format: uuid */
@@ -1985,6 +2104,15 @@ export interface components {
         ReachabilityLevel: "Package" | "Symbol" | null;
         /** @enum {unknown} */
         ReachabilityStatus: "Unreachable" | "Unknown" | "PackageReachable" | "Reachable";
+        ReportViewInput: {
+            kind: string;
+            /** Format: int32 */
+            total?: null | number | string;
+            /** Format: int32 */
+            visible?: null | number | string;
+            filters?: null | string[];
+            splitKey?: null | string;
+        };
         RequestSuppressionRequest: {
             /** Format: uuid */
             projectId: null | string;
@@ -2000,6 +2128,19 @@ export interface components {
             comment?: null | string;
             /** Format: date-time */
             expiresAt?: null | string;
+        };
+        ScanAssessmentInfo: {
+            assessmentId: null | string;
+            sourceRevision: null | string;
+            status: null | components["schemas"]["AssessmentStatus"];
+            reportView: null | string;
+            /** Format: int32 */
+            reportViewTotal: null | number | string;
+            /** Format: int32 */
+            reportViewVisible: null | number | string;
+            reportViewFilters: string[];
+            reportViewSplitKey: null | string;
+            incomplete: boolean;
         };
         ScanDiffDelta: {
             /** Format: int32 */
@@ -2052,6 +2193,7 @@ export interface components {
             /** Format: date-time */
             scannedAt: string;
             summary: components["schemas"]["ScanSummary"];
+            assessment?: null | components["schemas"]["ScanAssessmentInfo"];
         };
         ScanLocalSuppressionInput: {
             targetType: components["schemas"]["SuppressionTargetType"];
@@ -2075,6 +2217,13 @@ export interface components {
             curation?: null | components["schemas"]["LicenseCurationInput"];
             licenseText?: null | string;
             noticeText?: null | string;
+            isDev?: null | boolean;
+            /** @default false */
+            isTestProject: boolean;
+            /** @default false */
+            excluded: boolean;
+            excludedBy?: null | string;
+            hashes?: null | components["schemas"]["PackageHashInput"][];
         };
         /** @enum {unknown} */
         ScanSource: "CI" | "ActiveScan";
@@ -2105,6 +2254,35 @@ export interface components {
             newFindings: number | string;
             /** Format: int32 */
             resolvedFindings: number | string;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            unconfirmedFindings: number | string;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            productionPackages: number | string;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            devPackages: number | string;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            testPackages: number | string;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            excludedPackages: number | string;
+        };
+        ScopeBreakdown: {
+            dependencies: components["schemas"]["DependencyScopeCounts"];
+            openFindings: components["schemas"]["DependencyScopeCounts"];
         };
         SendExecutiveDigestResponse: {
             /** Format: uuid */
@@ -2817,6 +2995,8 @@ export interface operations {
                 isTransitive?: boolean;
                 vulnerableOnly?: boolean;
                 search?: string;
+                scope?: string;
+                excluded?: boolean;
                 page?: number | string;
                 pageSize?: number | string;
             };
@@ -2981,6 +3161,8 @@ export interface operations {
                 isKev?: boolean;
                 search?: string;
                 reachability?: string;
+                scope?: string;
+                unconfirmed?: boolean;
                 page?: number | string;
                 pageSize?: number | string;
             };
@@ -4986,6 +5168,8 @@ export interface operations {
                 projectId?: string;
                 search?: string;
                 reachability?: string;
+                scope?: string;
+                unconfirmed?: boolean;
                 page?: number | string;
                 pageSize?: number | string;
             };
