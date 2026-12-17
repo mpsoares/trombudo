@@ -173,7 +173,7 @@ public sealed class FindingConfiguration : IEntityTypeConfiguration<Finding>
         builder.Property(x => x.Reachability).HasConversion<string>().HasMaxLength(32);
         builder.Property(x => x.ReachabilityLevel).HasConversion<string>().HasMaxLength(16);
         builder.Property(x => x.ReachabilityReason).HasMaxLength(500);
-        
+
 
         builder.HasOne(x => x.Project)
             .WithMany(p => p.Findings)
