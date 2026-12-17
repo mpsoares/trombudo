@@ -8,7 +8,9 @@ import {
   FolderGit2,
   History,
   Inbox,
+  Layers,
   LayoutDashboard,
+  ListChecks,
   PackageSearch,
   Plug,
   ShieldAlert,
@@ -71,6 +73,18 @@ const INVENTORY_NAV: NavItem[] = [
     match: (r) => r.page === 'packages',
     icon: PackageSearch,
   },
+  {
+    label: 'Dependency Sprawl',
+    to: '/sprawl',
+    match: (r) => r.page === 'sprawl',
+    icon: Layers,
+  },
+  {
+    label: 'Upgrade Campaigns',
+    to: '/campaigns',
+    match: (r) => r.page === 'campaigns',
+    icon: ListChecks,
+  },
 ]
 
 const GOVERNANCE_NAV: NavItem[] = [
@@ -106,6 +120,8 @@ const PAGE_TITLES: Record<AppRoute['page'], string> = {
   dashboard: 'Executive Security Posture',
   findings: 'Findings Triage Inbox',
   'war-room': 'Zero-Day War Room',
+  sprawl: 'Dependency Sprawl',
+  campaigns: 'Upgrade Campaigns',
   reports: 'Reports & Compliance Center',
   projects: 'Projects',
   'project-detail': 'Project Workspace',

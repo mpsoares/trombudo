@@ -261,6 +261,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dependencies/fragmentation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List packages used at more than one version by active projects. */
+        get: operations["GetDependencyFragmentation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/dependencies/fragmentation/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Show which projects use each version of one package. */
+        get: operations["GetPackageVersionBreakdown"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/license-policies": {
         parameters: {
             query?: never;
@@ -700,6 +734,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/upgrade-campaigns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetUpgradeCampaigns"];
+        put?: never;
+        post: operations["CreateUpgradeCampaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/upgrade-campaigns/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetUpgradeCampaign"];
+        put: operations["UpdateUpgradeCampaign"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/upgrade-campaigns/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CloseUpgradeCampaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/upgrade-campaigns/{id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReopenUpgradeCampaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/advisory-feeds": {
         parameters: {
             query?: never;
@@ -909,6 +1007,31 @@ export interface components {
             /** Format: int32 */
             resolvedFindings: number | string;
         };
+        CampaignProjectProgress: {
+            /** Format: uuid */
+            projectId: string;
+            projectSlug: string;
+            ownerTeam: null | string;
+            tier: components["schemas"]["ProjectCriticalityTier"];
+            status: components["schemas"]["CampaignProjectStatus"];
+            versions: string[];
+            behindVersions: string[];
+            /** Format: int32 */
+            directBehind: number | string;
+            /** Format: int32 */
+            transitiveBehind: number | string;
+        };
+        /** @enum {unknown} */
+        CampaignProjectStatus: "Done" | "Behind" | "Overdue";
+        CampaignTeamProgress: {
+            team: string;
+            /** Format: int32 */
+            total: number | string;
+            /** Format: int32 */
+            done: number | string;
+            /** Format: int32 */
+            completionPercent: number | string;
+        };
         CreateApiKeyRequest: {
             name: string;
             /** Format: uuid */
@@ -991,6 +1114,14 @@ export interface components {
             justification: string;
             /** Format: date-time */
             expiresAt: null | string;
+        };
+        CreateUpgradeCampaignRequest: {
+            ecosystem: string;
+            packageName: string;
+            targetVersion: string;
+            /** Format: date */
+            dueDate: string;
+            notes: null | string;
         };
         CreateWorkItemResponse: {
             /** Format: uuid */
@@ -1154,6 +1285,29 @@ export interface components {
         FindingStatus: "Open" | "Suppressed" | "Resolved";
         /** @enum {unknown} */
         FindingType: "Vulnerability" | "License";
+        FragmentationResponse: {
+            /** Format: int32 */
+            total: number | string;
+            /** Format: int32 */
+            extraVersions: number | string;
+            /** Format: int32 */
+            page: number | string;
+            /** Format: int32 */
+            pageSize: number | string;
+            items: components["schemas"]["FragmentedPackageItem"][];
+        };
+        FragmentedPackageItem: {
+            ecosystem: string;
+            name: string;
+            /** Format: int32 */
+            versionCount: number | string;
+            /** Format: int32 */
+            projectCount: number | string;
+            latestVersion: null | string;
+            /** Format: uuid */
+            activeCampaignId: null | string;
+            activeCampaignTarget: null | string;
+        };
         GlobalFindingListItem: {
             /** Format: uuid */
             id: string;
@@ -1364,6 +1518,29 @@ export interface components {
             isTransitive: boolean;
             /** Format: date-time */
             lastScanAt: null | string;
+        };
+        PackageVersionBreakdown: {
+            ecosystem: string;
+            name: string;
+            latestVersion: null | string;
+            /** Format: int32 */
+            projectCount: number | string;
+            versions: components["schemas"]["PackageVersionUsage"][];
+        };
+        PackageVersionProject: {
+            /** Format: uuid */
+            projectId: string;
+            projectSlug: string;
+            ownerTeam: null | string;
+            tier: components["schemas"]["ProjectCriticalityTier"];
+            isTransitive: boolean;
+        };
+        PackageVersionUsage: {
+            version: string;
+            isLatest: boolean;
+            /** Format: int32 */
+            projectCount: number | string;
+            projects: components["schemas"]["PackageVersionProject"][];
         };
         PagedResponseOfFindingListItem: {
             items: components["schemas"]["FindingListItem"][];
@@ -1811,6 +1988,46 @@ export interface components {
             expiresAt: null | string;
             status?: null | components["schemas"]["SuppressionStatus"];
             reviewComment?: null | string;
+        };
+        UpdateUpgradeCampaignRequest: {
+            targetVersion: string;
+            /** Format: date */
+            dueDate: string;
+            notes: null | string;
+        };
+        UpgradeCampaignDetail: {
+            campaign: components["schemas"]["UpgradeCampaignSummary"];
+            projects: components["schemas"]["CampaignProjectProgress"][];
+        };
+        /** @enum {unknown} */
+        UpgradeCampaignStatus: "Active" | "Closed";
+        UpgradeCampaignSummary: {
+            /** Format: uuid */
+            id: string;
+            ecosystem: string;
+            packageName: string;
+            targetVersion: string;
+            /** Format: date */
+            dueDate: string;
+            notes: null | string;
+            status: components["schemas"]["UpgradeCampaignStatus"];
+            /** Format: int32 */
+            projectCount: number | string;
+            /** Format: int32 */
+            doneCount: number | string;
+            /** Format: int32 */
+            overdueCount: number | string;
+            /** Format: int32 */
+            completionPercent: null | number | string;
+            isOverdue: boolean;
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            closedAt: null | string;
+            teams: components["schemas"]["CampaignTeamProgress"][];
         };
         UpsertAzureDevOpsIntegrationRequest: {
             /** Format: uuid */
@@ -2736,6 +2953,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProjectDetailResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetDependencyFragmentation: {
+        parameters: {
+            query?: {
+                ecosystem?: string;
+                search?: string;
+                team?: string;
+                tier?: components["schemas"]["ProjectCriticalityTier"];
+                groupId?: string;
+                minVersions?: number | string;
+                page?: number | string;
+                pageSize?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FragmentationResponse"];
+                };
+            };
+        };
+    };
+    GetPackageVersionBreakdown: {
+        parameters: {
+            query?: {
+                ecosystem?: string;
+                name?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageVersionBreakdown"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Found */
@@ -4268,6 +4555,270 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    GetUpgradeCampaigns: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["UpgradeCampaignStatus"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpgradeCampaignSummary"][];
+                };
+            };
+        };
+    };
+    CreateUpgradeCampaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateUpgradeCampaignRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpgradeCampaignDetail"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetUpgradeCampaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpgradeCampaignDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdateUpgradeCampaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUpgradeCampaignRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpgradeCampaignDetail"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CloseUpgradeCampaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpgradeCampaignDetail"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ReopenUpgradeCampaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpgradeCampaignDetail"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
         };
     };

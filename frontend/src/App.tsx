@@ -1,4 +1,6 @@
 import { WarRoomPage } from '@/features/findings/WarRoomPage'
+import { DependencySprawlPage } from '@/features/upgrades/DependencySprawlPage'
+import { UpgradeCampaignsPage } from '@/features/upgrades/UpgradeCampaignsPage'
 import { AppShell } from '@/components/layout/AppShell'
 import { AuditLogsPage } from '@/features/audit/AuditLogsPage'
 import { ExecutiveDashboardPage } from '@/features/dashboard/ExecutiveDashboardPage'
@@ -23,6 +25,10 @@ function ActivePage() {
       return <GlobalFindingsPage />
     case 'war-room':
       return <WarRoomPage />
+    case 'sprawl':
+      return <DependencySprawlPage />
+    case 'campaigns':
+      return <UpgradeCampaignsPage />
     case 'reports':
       return <ReportsCenterPage />
     case 'projects':

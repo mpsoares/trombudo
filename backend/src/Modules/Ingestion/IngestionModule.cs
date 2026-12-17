@@ -20,6 +20,7 @@ public static class IngestionModule
         endpoints.MapProjectManagementEndpoints();
         endpoints.MapDashboardAndTriageEndpoints();
         endpoints.MapComplianceReportEndpoints();
+        endpoints.MapUpgradeEndpoints();
         return endpoints;
     }
 }

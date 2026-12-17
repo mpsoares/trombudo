@@ -20,6 +20,7 @@ public sealed class TrombaDbContext(DbContextOptions<TrombaDbContext> options) :
     public DbSet<ProjectAzureDevOpsIntegration> ProjectAzureDevOpsIntegrations => Set<ProjectAzureDevOpsIntegration>();
     public DbSet<AdvisoryFeedSettings> AdvisoryFeedSettings => Set<AdvisoryFeedSettings>();
     public DbSet<ExecutiveDigestSettings> ExecutiveDigestSettings => Set<ExecutiveDigestSettings>();
+    public DbSet<UpgradeCampaign> UpgradeCampaigns => Set<UpgradeCampaign>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
