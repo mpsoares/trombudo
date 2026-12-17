@@ -1,0 +1,406 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Governance;
+using TrombaPortal.Infrastructure.Persistence;
+using TrombaPortal.Infrastructure.Security;
+using TrombaPortal.Modules.Governance.Contracts;
+using TrombaPortal.Modules.Ingestion.Contracts;
+using Xunit;
+
+namespace TrombaPortal.IntegrationTests;
+
+/// <summary>
+/// P4-06: one VEX taxonomy across the suppression APIs, policy sync, register export and CLI import, plus a portal-computed
+/// status for every rule (expired, matched or unmatched, overrides the policy gate). Runs in its own schema.
+/// </summary>
+public sealed class SuppressionRuleStatusTests(WebApplicationFactory<Program> root)
+    : IClassFixture<WebApplicationFactory<Program>>, IAsyncLifetime
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+        { Converters = { new JsonStringEnumConverter() } };
+
+    private readonly string schema = "supstat_" + Guid.NewGuid().ToString("N");
+    private readonly DirectoryInfo keys = Directory.CreateTempSubdirectory("trombudo-test-");
+    private string connection = null!;
+
+    public async Task InitializeAsync()
+    {
+        using var scope = root.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        connection = new NpgsqlConnectionStringBuilder(db.Database.GetConnectionString())
+            { SearchPath = schema, Pooling = false }.ConnectionString;
+        await using var sql = new NpgsqlConnection(connection);
+        await sql.OpenAsync();
+        await new NpgsqlCommand($"CREATE SCHEMA {schema}", sql).ExecuteNonQueryAsync();
+    }
+
+    public async Task DisposeAsync()
+    {
+        keys.Delete(true);
+        await using var sql = new NpgsqlConnection(connection);
+        await sql.OpenAsync();
+        await new NpgsqlCommand($"DROP SCHEMA {schema} CASCADE", sql).ExecuteNonQueryAsync();
+    }
+
+    private sealed record Harness(WebApplicationFactory<Program> App, HttpClient Client, string ApiKey);
+
+    private async Task<Harness> StartAsync()
+    {
+        var app = root.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("ConnectionStrings:DefaultConnection", connection);
+            builder.UseSetting("Database:AutoMigrate", "true");
+            builder.UseSetting("DataProtection:KeyDirectory", keys.FullName);
+            builder.UseSetting("Integrations:EnableOutboxWorker", "false");
+        });
+        var apiKey = ApiKeyHasher.Generate();
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            Assert.Equal(schema, new NpgsqlConnectionStringBuilder(db.Database.GetConnectionString()).SearchPath);
+            db.ApiKeys.Add(new ApiKey
+            {
+                Id = Guid.NewGuid(), Name = "supstat-test", KeyPrefix = apiKey.Prefix, KeyHash = apiKey.Hash,
+                CreatedBy = "test@local", CreatedAt = DateTimeOffset.UtcNow
+            });
+            await db.SaveChangesAsync();
+        }
+
+        return new Harness(app, app.CreateClient(), apiKey.RawKey);
+    }
+
+    private static HttpRequestMessage Req(HttpMethod method, string url, string role, object? body = null, string? apiKey = null)
+    {
+        var request = new HttpRequestMessage(method, url);
+        if (apiKey is null)
+        {
+            request.Headers.Add(AuthHeaders.DevRole, role);
+            request.Headers.Add(AuthHeaders.DevUser, $"{role.ToLowerInvariant()}@supstat.test");
+        }
+        else
+        {
+            request.Headers.Add(AuthHeaders.ApiKey, apiKey);
+        }
+
+        if (body is not null)
+        {
+            request.Content = JsonContent.Create(body, body.GetType(), options: Json);
+        }
+
+        return request;
+    }
+
+    private static async Task<T> Ok<T>(Harness h, HttpMethod method, string url, string role, object? body = null, HttpStatusCode expected = HttpStatusCode.OK)
+    {
+        var response = await h.Client.SendAsync(Req(method, url, role, body));
+        Assert.Equal(expected, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<T>(Json))!;
+    }
+
+    private static ScanFindingInput Vuln(string id, FindingSeverity severity, bool kev = false) =>
+        new("npm", "lib-" + id.ToLowerInvariant(), "1.0.0", FindingType.Vulnerability, id, severity, IsKev: kev);
+
+    private static ScanFindingInput LicenseFinding(string spdx, FindingSeverity severity) =>
+        new("npm", "lib-" + spdx.ToLowerInvariant(), "1.0.0", FindingType.License, spdx, severity);
+
+    private static async Task<HttpResponseMessage> TryUploadAsync(Harness h, string slug, DateTimeOffset at,
+        IReadOnlyList<ScanFindingInput> findings, IReadOnlyList<ScanLocalSuppressionInput>? local = null)
+    {
+        var body = new CreateScanRequest(slug, slug, "main", "https://example.test/" + slug, "main",
+            Guid.NewGuid().ToString("N").PadRight(40, '0'), ScanSource.CI, at,
+            findings.Select(f => new ScanPackageInput(f.Ecosystem, f.PackageName, f.PackageVersion)).Distinct().ToList(), findings, local);
+        return await h.Client.SendAsync(Req(HttpMethod.Post, "/api/v1/scans", AuthRoles.Pipeline, body, h.ApiKey));
+    }
+
+    private static async Task<Guid> UploadAsync(Harness h, string slug, DateTimeOffset at, params ScanFindingInput[] findings)
+    {
+        var response = await TryUploadAsync(h, slug, at, findings);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<CreateScanResponse>(Json))!.ProjectId;
+    }
+
+    private static CreateSuppressionRequest Rule(Guid? projectId, SuppressionTargetType type, string target, SuppressionReasonType reason = SuppressionReasonType.NotExploitable) =>
+        new(projectId, type, target, reason, "because", DateTimeOffset.UtcNow.AddDays(30));
+
+    private static async Task<SuppressionResponse> Create(Harness h, CreateSuppressionRequest request) =>
+        await Ok<SuppressionResponse>(h, HttpMethod.Post, "/api/v1/suppressions", AuthRoles.Auditor, request, HttpStatusCode.Created);
+
+    private static async Task<List<SuppressionResponse>> List(Harness h, string query = "") =>
+        (await Ok<GovernancePagedResponse<SuppressionResponse>>(h, HttpMethod.Get, "/api/v1/suppressions?pageSize=200" + query, AuthRoles.Auditor)).Items.ToList();
+
+    private static SuppressionEvaluation Eval(IEnumerable<SuppressionResponse> rules, Guid id) =>
+        rules.Single(r => r.Id == id).Evaluation!;
+
+    [Fact]
+    public async Task ReasonsCarryTheirVexKind_OnTheApi_PolicySync_AndTheTaxonomyEndpoint()
+    {
+        var h = await StartAsync();
+        await using var _ = h.App;
+        var projectId = await UploadAsync(h, "kind-app", DateTimeOffset.UtcNow.AddMinutes(-5), Vuln("CVE-2099-1", FindingSeverity.Low));
+
+        var created = new Dictionary<SuppressionReasonType, SuppressionResponse>();
+        foreach (var (reason, _, _) in SuppressionTaxonomy.Mappings)
+        {
+            created[reason] = await Create(h, Rule(projectId, SuppressionTargetType.Cve, $"CVE-2099-{(int)reason + 10}", reason));
+        }
+
+        Assert.Equal("false-positive", created[SuppressionReasonType.FalsePositive].VexKind);
+        Assert.Equal("not-affected", created[SuppressionReasonType.NotExploitable].VexKind);
+        Assert.Equal("mitigated", created[SuppressionReasonType.Mitigated].VexKind);
+        Assert.Equal("risk-accepted", created[SuppressionReasonType.Temporary].VexKind);
+
+        var listed = await List(h);
+        Assert.All(listed, s => Assert.Equal(SuppressionTaxonomy.ToVexKind(s.ReasonType), s.VexKind));
+
+        // Policy sync is what the CLI reads: it must carry the kind next to the portal reason.
+        using var policyRequest = Req(HttpMethod.Get, "/api/v1/policy?project=kind-app", AuthRoles.Pipeline, apiKey: h.ApiKey);
+        var policy = await h.Client.SendAsync(policyRequest);
+        Assert.Equal(HttpStatusCode.OK, policy.StatusCode);
+        using var doc = JsonDocument.Parse(await policy.Content.ReadAsStringAsync());
+        var synced = doc.RootElement.GetProperty("suppressions").EnumerateArray()
+            .ToDictionary(s => s.GetProperty("reasonType").GetString()!, s => s.GetProperty("vexKind").GetString()!);
+        Assert.Equal("false-positive", synced["FalsePositive"]);
+        Assert.Equal("not-affected", synced["NotExploitable"]);
+        Assert.Equal("mitigated", synced["Mitigated"]);
+        Assert.Equal("risk-accepted", synced["Temporary"]);
+
+        var taxonomy = await Ok<List<SuppressionTaxonomyEntry>>(h, HttpMethod.Get, "/api/v1/suppressions/taxonomy", AuthRoles.Dev);
+        Assert.Equal(4, taxonomy.Count);
+        Assert.Equal("not-affected", taxonomy.Single(t => t.ReasonType == SuppressionReasonType.NotExploitable).VexKind);
+    }
+
+    [Fact]
+    public async Task EveryRuleGetsAnExpiredMatchedAndGateStatus_ThatTheFiltersAgreeWith()
+    {
+        var h = await StartAsync();
+        await using var _ = h.App;
+        var at = DateTimeOffset.UtcNow.AddMinutes(-10);
+        var a = await UploadAsync(h, "sup-a", at,
+            Vuln("CVE-2099-1", FindingSeverity.Critical),
+            Vuln("CVE-2099-2", FindingSeverity.Low),
+            Vuln("CVE-2099-3", FindingSeverity.Medium, kev: true),
+            Vuln("CVE-2099-4", FindingSeverity.Medium),
+            LicenseFinding("GPL-3.0", FindingSeverity.High));
+        var b = await UploadAsync(h, "sup-b", at, Vuln("CVE-2099-5", FindingSeverity.Low));
+
+        var critical = await Create(h, Rule(a, SuppressionTargetType.Cve, "CVE-2099-1"));
+        var low = await Create(h, Rule(a, SuppressionTargetType.Cve, "CVE-2099-2", SuppressionReasonType.Mitigated));
+        var kev = await Create(h, Rule(a, SuppressionTargetType.Cve, "CVE-2099-3", SuppressionReasonType.FalsePositive));
+        var willResolve = await Create(h, Rule(a, SuppressionTargetType.Cve, "CVE-2099-4"));
+        var ghost = await Create(h, Rule(a, SuppressionTargetType.Cve, "CVE-2099-404", SuppressionReasonType.Temporary));
+        var globalLower = await Create(h, Rule(null, SuppressionTargetType.Cve, "cve-2099-1"));
+        var otherProject = await Create(h, Rule(b, SuppressionTargetType.Cve, "CVE-2099-1"));
+        var package = await Create(h, Rule(null, SuppressionTargetType.Package, "lib-cve-2099-2@1.0.0"));
+        var wrongVersion = await Create(h, Rule(null, SuppressionTargetType.Package, "npm:lib-cve-2099-2@9.9.9"));
+        var license = await Create(h, Rule(null, SuppressionTargetType.License, "gpl-3.0"));
+        var pending = await Ok<SuppressionResponse>(h, HttpMethod.Post, "/api/v1/suppressions/request", AuthRoles.Dev,
+            new RequestSuppressionRequest(a, SuppressionTargetType.Cve, "CVE-2099-1", SuppressionReasonType.Temporary, "need time", DateTimeOffset.UtcNow.AddDays(7)),
+            HttpStatusCode.Created);
+
+        Guid expiredId, rejectedId;
+        using (var scope = h.App.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            var expired = new Suppression
+            {
+                Id = Guid.NewGuid(), ProjectId = a, TargetType = SuppressionTargetType.Cve, TargetValue = "CVE-2099-1",
+                ReasonType = SuppressionReasonType.Mitigated, Justification = "old", Status = SuppressionStatus.Approved,
+                ExpiresAt = DateTimeOffset.UtcNow.AddDays(-2), RequestedBy = "seed", ReviewedBy = "seed", ReviewedAt = DateTimeOffset.UtcNow.AddDays(-30)
+            };
+            var rejected = new Suppression
+            {
+                Id = Guid.NewGuid(), ProjectId = a, TargetType = SuppressionTargetType.Cve, TargetValue = "CVE-2099-1",
+                ReasonType = SuppressionReasonType.FalsePositive, Justification = "no", Status = SuppressionStatus.Rejected,
+                ExpiresAt = DateTimeOffset.UtcNow.AddDays(10), RequestedBy = "seed", ReviewedBy = "seed", ReviewedAt = DateTimeOffset.UtcNow
+            };
+            db.Suppressions.AddRange(expired, rejected);
+            await db.SaveChangesAsync();
+            (expiredId, rejectedId) = (expired.Id, rejected.Id);
+        }
+
+        var rules = await List(h);
+
+        // Matched, with the gate count and the override flag.
+        Assert.Equivalent(new SuppressionEvaluation(false, SuppressionMatchState.Matched, 1, 1, true), Eval(rules, critical.Id));
+        Assert.Equivalent(new SuppressionEvaluation(false, SuppressionMatchState.Matched, 1, 0, false), Eval(rules, low.Id));
+        Assert.True(Eval(rules, kev.Id).OverridesPolicyGate, "a Medium finding on the CISA KEV list still counts as a gate finding");
+        Assert.Equal(1, Eval(rules, kev.Id).GateFindings);
+
+        // Scope: a project rule only sees its own project, a global rule sees them all, ids compare ignoring case.
+        Assert.Equal(SuppressionMatchState.Unmatched, Eval(rules, otherProject.Id).Match);
+        Assert.Equal(SuppressionMatchState.Matched, Eval(rules, globalLower.Id).Match);
+        Assert.True(Eval(rules, globalLower.Id).OverridesPolicyGate);
+
+        // Package and license targets, by version and ecosystem.
+        Assert.Equal(SuppressionMatchState.Matched, Eval(rules, package.Id).Match);
+        Assert.Equal(SuppressionMatchState.Unmatched, Eval(rules, wrongVersion.Id).Match);
+        Assert.Equal(SuppressionMatchState.Matched, Eval(rules, license.Id).Match);
+        Assert.True(Eval(rules, license.Id).OverridesPolicyGate);
+        Assert.Equal(SuppressionMatchState.Unmatched, Eval(rules, ghost.Id).Match);
+        Assert.False(Eval(rules, ghost.Id).OverridesPolicyGate);
+
+        // A request awaiting review says what approving it would do, before the auditor decides.
+        Assert.Equal(SuppressionStatus.Pending, pending.Status);
+        Assert.True(Eval(rules, pending.Id).OverridesPolicyGate);
+
+        // Expired rules still show what they used to cover, but no longer override anything. Rejected rules are not evaluated.
+        var expiredEval = Eval(rules, expiredId);
+        Assert.True(expiredEval.IsExpired);
+        Assert.Equal(SuppressionMatchState.Matched, expiredEval.Match);
+        Assert.False(expiredEval.OverridesPolicyGate);
+        Assert.Equal(SuppressionMatchState.NotEvaluated, Eval(rules, rejectedId).Match);
+        Assert.False(Eval(rules, rejectedId).OverridesPolicyGate);
+
+        // The filters are the same facts, paged.
+        var unmatched = (await List(h, "&unmatchedOnly=true")).Select(s => s.Id).Order().ToArray();
+        Assert.Equal(new[] { ghost.Id, otherProject.Id, wrongVersion.Id }.Order().ToArray(), unmatched);
+
+        var expiredOnly = await List(h, "&expiredOnly=true");
+        Assert.Equal([expiredId], expiredOnly.Select(s => s.Id));
+
+        var overrides = (await List(h, "&gateOverridesOnly=true")).Select(s => s.Id).Order().ToArray();
+        Assert.Equal(new[] { critical.Id, kev.Id, globalLower.Id, license.Id, pending.Id }.Order().ToArray(), overrides);
+
+        var scoped = await List(h, $"&unmatchedOnly=true&projectId={a}");
+        Assert.Equal([ghost.Id], scoped.Select(s => s.Id));
+
+        var paged = await Ok<GovernancePagedResponse<SuppressionResponse>>(h, HttpMethod.Get,
+            "/api/v1/suppressions?gateOverridesOnly=true&pageSize=2&page=2", AuthRoles.Auditor);
+        Assert.Equal(5, paged.TotalCount);
+        Assert.Equal(2, paged.Items.Count);
+
+        // One rule by id carries the same status.
+        var single = await Ok<SuppressionResponse>(h, HttpMethod.Get, $"/api/v1/suppressions/{critical.Id}", AuthRoles.Dev);
+        Assert.Equivalent(Eval(rules, critical.Id), single.Evaluation);
+
+        // Once a rescan resolves the findings, the rules that covered them stop matching.
+        await UploadAsync(h, "sup-a", DateTimeOffset.UtcNow.AddMinutes(-1),
+            Vuln("CVE-2099-1", FindingSeverity.Critical),
+            Vuln("CVE-2099-3", FindingSeverity.Medium, kev: true),
+            LicenseFinding("GPL-3.0", FindingSeverity.High));
+        var afterRescan = await List(h);
+        Assert.Equal(SuppressionMatchState.Unmatched, Eval(afterRescan, willResolve.Id).Match);
+        Assert.Equal(SuppressionMatchState.Unmatched, Eval(afterRescan, low.Id).Match);
+        Assert.Equal(SuppressionMatchState.Unmatched, Eval(afterRescan, package.Id).Match);
+        Assert.Equal(SuppressionMatchState.Matched, Eval(afterRescan, critical.Id).Match);
+    }
+
+    [Fact]
+    public async Task TooManyRulesForAnEvaluatedViewIsAClearError_NotATruncatedList()
+    {
+        var h = await StartAsync();
+        await using var _ = h.App;
+
+        var response = await h.Client.SendAsync(Req(HttpMethod.Get, "/api/v1/suppressions?unmatchedOnly=true", AuthRoles.Auditor));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode); // far below the cap: no error
+
+        using var scope = h.App.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        db.Suppressions.AddRange(Enumerable.Range(0, 2001).Select(i => new Suppression
+        {
+            Id = Guid.NewGuid(), TargetType = SuppressionTargetType.Cve, TargetValue = $"CVE-2099-{i}", ReasonType = SuppressionReasonType.Temporary,
+            Justification = "bulk", Status = SuppressionStatus.Approved, ExpiresAt = DateTimeOffset.UtcNow.AddDays(1), RequestedBy = "seed"
+        }));
+        await db.SaveChangesAsync();
+
+        var tooMany = await h.Client.SendAsync(Req(HttpMethod.Get, "/api/v1/suppressions?unmatchedOnly=true", AuthRoles.Auditor));
+        Assert.Equal(HttpStatusCode.BadRequest, tooMany.StatusCode);
+        Assert.Contains("narrow", await tooMany.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+
+        // The plain list still pages normally.
+        var plain = await h.Client.SendAsync(Req(HttpMethod.Get, "/api/v1/suppressions?pageSize=5", AuthRoles.Auditor));
+        Assert.Equal(HttpStatusCode.OK, plain.StatusCode);
+    }
+
+    [Fact]
+    public async Task CliImport_TakesAKindOrAReason_RejectsUnknownOrConflictingOnes_AndNeverImportsAStrongerClaimThanItWasGiven()
+    {
+        var h = await StartAsync();
+        await using var _ = h.App;
+        var future = DateTimeOffset.UtcNow.AddDays(30);
+        var findings = new[] { Vuln("CVE-2099-1", FindingSeverity.High) };
+
+        var response = await TryUploadAsync(h, "import-app", DateTimeOffset.UtcNow.AddMinutes(-5), findings,
+        [
+            new(SuppressionTargetType.Cve, "CVE-L-1", null, "kind only", future, Kind: "not-affected"),
+            new(SuppressionTargetType.Cve, "CVE-L-2", "mitigated", "reason only", future),
+            new(SuppressionTargetType.Cve, "CVE-L-3", "FalsePositive", "both agree", future, Kind: "FALSE_POSITIVE"),
+            new(SuppressionTargetType.Cve, "CVE-L-4", null, "neither", future),
+            new(SuppressionTargetType.Cve, "CVE-L-5", null, "risk accepted", future, Kind: "risk-accepted"),
+        ]);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        var imported = (await List(h, "&search=CVE-L-")).ToDictionary(s => s.TargetValue);
+        Assert.All(imported.Values, s => Assert.Equal(SuppressionStatus.Pending, s.Status));
+        Assert.Equal(SuppressionReasonType.NotExploitable, imported["CVE-L-1"].ReasonType);
+        Assert.Equal("not-affected", imported["CVE-L-1"].VexKind);
+        Assert.Equal(SuppressionReasonType.Mitigated, imported["CVE-L-2"].ReasonType);
+        Assert.Equal(SuppressionReasonType.FalsePositive, imported["CVE-L-3"].ReasonType);
+        Assert.Equal(SuppressionReasonType.Temporary, imported["CVE-L-4"].ReasonType);
+        Assert.Equal("risk-accepted", imported["CVE-L-4"].VexKind);
+        Assert.Equal(SuppressionReasonType.Temporary, imported["CVE-L-5"].ReasonType);
+
+        var unknown = await TryUploadAsync(h, "import-app", DateTimeOffset.UtcNow, findings,
+            [new(SuppressionTargetType.Cve, "CVE-L-9", null, "x", future, Kind: "wontfix")]);
+        Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+        Assert.Contains("LocalSuppressions[0].Kind", await unknown.Content.ReadAsStringAsync());
+
+        var conflict = await TryUploadAsync(h, "import-app", DateTimeOffset.UtcNow, findings,
+        [
+            new(SuppressionTargetType.Cve, "CVE-L-8", "Mitigated", "fine", future),
+            new(SuppressionTargetType.Cve, "CVE-L-9", "FalsePositive", "x", future, Kind: "mitigated"),
+        ]);
+        Assert.Equal(HttpStatusCode.BadRequest, conflict.StatusCode);
+        var problem = await conflict.Content.ReadAsStringAsync();
+        Assert.Contains("LocalSuppressions[1].Kind", problem);
+        Assert.DoesNotContain("LocalSuppressions[0]", problem);
+
+        // The reason text is as strict as the kind: unknown names and numbers (a smuggled enum value) are rejected.
+        foreach (var bad in new[] { "Bogus", "99", "0", "Mitigated,FalsePositive" })
+        {
+            var rejected = await TryUploadAsync(h, "import-app", DateTimeOffset.UtcNow, findings,
+                [new(SuppressionTargetType.Cve, "CVE-L-7", bad, "x", future)]);
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+            Assert.Contains("LocalSuppressions[0].ReasonType", await rejected.Content.ReadAsStringAsync());
+        }
+
+        // A rejected upload imports nothing.
+        Assert.Empty(await List(h, "&search=CVE-L-9"));
+        Assert.Empty(await List(h, "&search=CVE-L-7"));
+        Assert.Empty(await List(h, "&search=CVE-L-8"));
+    }
+
+    [Fact]
+    public async Task TheRegisterExportShowsTheKindAndTheRuleStatus()
+    {
+        var h = await StartAsync();
+        await using var _ = h.App;
+        var projectId = await UploadAsync(h, "register-app", DateTimeOffset.UtcNow.AddMinutes(-5), Vuln("CVE-2099-1", FindingSeverity.Critical));
+        await Create(h, Rule(projectId, SuppressionTargetType.Cve, "CVE-2099-1", SuppressionReasonType.NotExploitable));
+        await Create(h, Rule(projectId, SuppressionTargetType.Cve, "CVE-2099-404", SuppressionReasonType.Temporary));
+
+        var csv = await (await h.Client.SendAsync(Req(HttpMethod.Get, "/api/v1/reports/suppressions/register?format=csv", AuthRoles.Auditor)))
+            .Content.ReadAsStringAsync();
+        var lines = csv.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.StartsWith("Id,Scope,TargetType,TargetValue,ReasonType,Status,Justification,RequestedBy,ReviewedBy,ReviewedAt,ReviewComment,ExpiresAt,VexKind,Expired,Match,MatchedFindings,OverridesPolicyGate", lines[0]);
+        var matched = lines.Single(l => l.Contains("\"CVE-2099-1\"") || l.Contains(",CVE-2099-1,"));
+        Assert.EndsWith("not-affected,false,Matched,1,true", matched.Replace("\"", ""));
+        var unmatched = lines.Single(l => l.Contains("CVE-2099-404"));
+        Assert.EndsWith("risk-accepted,false,Unmatched,0,false", unmatched.Replace("\"", ""));
+
+        var html = await (await h.Client.SendAsync(Req(HttpMethod.Get, "/api/v1/reports/suppressions/register?format=html", AuthRoles.Auditor)))
+            .Content.ReadAsStringAsync();
+        Assert.Contains("VEX: not-affected", html);
+        Assert.Contains("VEX: risk-accepted", html);
+        Assert.Contains("Overrides policy gate", html);
+        Assert.Contains("Unmatched", html);
+        Assert.Contains("does not prove the rule is safe to remove", html);
+    }
+}

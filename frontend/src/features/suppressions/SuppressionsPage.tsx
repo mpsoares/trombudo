@@ -11,6 +11,7 @@ import { Select } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ReviewSuppressionModal } from '@/features/suppressions/ReviewSuppressionModal'
 import { SuppressionModal } from '@/features/suppressions/SuppressionModal'
+import { RuleStatusChips, VexKindChip } from '@/features/suppressions/SuppressionTaxonomy'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { formatDateTime, suppressionStatusBadgeClass, toNumber } from '@/lib/format'
@@ -22,6 +23,14 @@ type SuppressionTargetType = components['schemas']['SuppressionTargetType']
 
 const PAGE_SIZE = 25
 
+type RuleState = '' | 'expired' | 'unmatched' | 'gate'
+
+const RULE_STATE_LABELS: Record<Exclude<RuleState, ''>, string> = {
+  expired: 'Expired rules',
+  unmatched: 'Unmatched rules',
+  gate: 'Overrides policy gate',
+}
+
 export function SuppressionsPage() {
   const auth = useAuth()
   const queryClient = useQueryClient()
@@ -29,6 +38,7 @@ export function SuppressionsPage() {
   const [targetType, setTargetType] = useState<SuppressionTargetType | ''>('')
   const [status, setStatus] = useState<SuppressionStatus | ''>('')
   const [activeOnly, setActiveOnly] = useState(false)
+  const [ruleState, setRuleState] = useState<RuleState>('')
   const [searchInput, setSearchInput] = useState('')
   const [submittedSearch, setSubmittedSearch] = useState('')
   const [page, setPage] = useState(1)
@@ -64,7 +74,7 @@ export function SuppressionsPage() {
   const suppressionsQuery = useQuery({
     queryKey: [
       'suppressions',
-      { targetType, status, activeOnly, search: submittedSearch, page, pageSize: PAGE_SIZE },
+      { targetType, status, activeOnly, ruleState, search: submittedSearch, page, pageSize: PAGE_SIZE },
     ],
     queryFn: async () => {
       const { data, error } = await apiClient.GET('/api/v1/suppressions', {
@@ -73,6 +83,9 @@ export function SuppressionsPage() {
             targetType: targetType || undefined,
             status: status || undefined,
             activeOnly: activeOnly ? true : undefined,
+            expiredOnly: ruleState === 'expired' ? true : undefined,
+            unmatchedOnly: ruleState === 'unmatched' ? true : undefined,
+            gateOverridesOnly: ruleState === 'gate' ? true : undefined,
             search: submittedSearch || undefined,
             page,
             pageSize: PAGE_SIZE,
@@ -176,11 +189,13 @@ export function SuppressionsPage() {
                         <div className="space-y-0.5">
                           <p className="text-xs font-medium">
                             {req.requestedBy}{' '}
-                            <span className="text-muted-foreground">• {req.reasonType}</span>
+                            <span className="text-muted-foreground">• {req.reasonType}</span>{' '}
+                            <VexKindChip vexKind={req.vexKind} />
                           </p>
                           <p className="line-clamp-2 text-xs text-muted-foreground">
                             {req.justification}
                           </p>
+                          <RuleStatusChips suppression={req} className="pt-0.5" />
                         </div>
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground">
@@ -291,7 +306,22 @@ export function SuppressionsPage() {
               <option value="Approved">Approved</option>
               <option value="Pending">Pending</option>
               <option value="Rejected">Rejected</option>
-              <option value="Expired">Expired</option>
+            </Select>
+
+            <Select
+              aria-label="Filter by rule state"
+              value={ruleState}
+              onChange={(e) => {
+                setRuleState(e.target.value as RuleState)
+                setPage(1)
+              }}
+            >
+              <option value="">Any rule state</option>
+              {(Object.keys(RULE_STATE_LABELS) as Array<Exclude<RuleState, ''>>).map((key) => (
+                <option key={key} value={key}>
+                  {RULE_STATE_LABELS[key]}
+                </option>
+              ))}
             </Select>
 
             <label className="flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 text-xs lg:col-span-2">
@@ -307,6 +337,13 @@ export function SuppressionsPage() {
               <span className="font-medium">Active (approved & unexpired) only</span>
             </label>
           </div>
+
+          <p className="text-[11px] text-muted-foreground">
+            Reasons show the Tromba CLI VEX kind they sync as. <strong>Unmatched</strong> and <strong>Overrides policy gate</strong>{' '}
+            are worked out by the portal from its own findings (default-branch scans); they never change findings, SLAs or alerts.
+            An unmatched rule has no current finding behind it, but that is not proof it is safe to remove: the portal sees one id per
+            finding, so a rule written against another id for the same advisory (such as a GHSA alias) can look unmatched.
+          </p>
 
           {actionError && (
             <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
@@ -363,7 +400,9 @@ export function SuppressionsPage() {
                         </TableCell>
                         <TableCell className="max-w-xs">
                           <div className="space-y-0.5">
-                            <p className="text-xs font-semibold">{sup.reasonType}</p>
+                            <p className="text-xs font-semibold">
+                              {sup.reasonType} <VexKindChip vexKind={sup.vexKind} />
+                            </p>
                             <p className="line-clamp-2 text-xs text-muted-foreground">
                               {sup.justification}
                             </p>
@@ -376,6 +415,7 @@ export function SuppressionsPage() {
                           >
                             {isExpired && sup.status === 'Approved' ? 'Expired' : sup.status}
                           </Badge>
+                          <RuleStatusChips suppression={sup} className="mt-1" />
                         </TableCell>
                         <TableCell className="text-xs text-muted-foreground">
                           <div>{formatDateTime(sup.expiresAt)}</div>

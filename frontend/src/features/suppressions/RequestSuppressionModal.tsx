@@ -7,6 +7,7 @@ import { Dialog } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { ReasonSelect } from '@/features/suppressions/SuppressionTaxonomy'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { defaultFutureExpiryInputValue } from '@/lib/format'
 
@@ -157,16 +158,7 @@ export function RequestSuppressionModal({
               <label htmlFor="req-reason" className="text-sm font-medium">
                 Reason *
               </label>
-              <Select
-                id="req-reason"
-                value={reasonType}
-                onChange={(e) => setReasonType(e.target.value as SuppressionReasonType)}
-              >
-                <option value="FalsePositive">FalsePositive</option>
-                <option value="NotExploitable">NotExploitable</option>
-                <option value="Mitigated">Mitigated</option>
-                <option value="Temporary">Temporary</option>
-              </Select>
+              <ReasonSelect id="req-reason" value={reasonType} onChange={setReasonType} />
             </div>
 
             <div className="space-y-1.5">

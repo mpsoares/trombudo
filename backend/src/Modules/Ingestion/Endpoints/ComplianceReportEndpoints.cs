@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Modules.Ingestion.Contracts;
 using TrombaPortal.Modules.Ingestion.Services;
@@ -354,8 +355,13 @@ public static class ComplianceReportEndpoints
             query = query.Where(s => s.Status == status.Value);
         }
 
-        var rows = await query
+        var suppressions = await query
             .OrderByDescending(s => s.ExpiresAt)
+            .ToListAsync(ct);
+
+        var now = DateTimeOffset.UtcNow;
+        var evaluations = await SuppressionRuleEvaluator.EvaluateAsync(db, suppressions, now, ct);
+        var rows = suppressions
             .Select(s => new SuppressionRegisterRow(
                 s.Id,
                 s.Project != null ? s.Project.Slug : "Global",
@@ -368,10 +374,10 @@ public static class ComplianceReportEndpoints
                 s.ReviewedBy,
                 s.ReviewedAt,
                 s.ReviewComment,
-                s.ExpiresAt))
-            .ToListAsync(ct);
+                s.ExpiresAt,
+                evaluations.GetValueOrDefault(s.Id)))
+            .ToList();
 
-        var now = DateTimeOffset.UtcNow;
         var fmt = (format ?? "html").Trim().ToLowerInvariant();
         var dateStamp = now.ToString("yyyy-MM-dd");
 

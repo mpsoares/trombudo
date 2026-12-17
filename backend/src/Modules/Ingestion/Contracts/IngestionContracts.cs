@@ -55,13 +55,22 @@ public sealed record FindingReachability(
     IReadOnlyList<string> Evidence,
     string? Reason);
 
+/// <summary>
+/// A suppression the CLI found in the repository's own config. State the reason either as the portal's
+/// <see cref="ReasonType"/> (FalsePositive, NotExploitable, Mitigated, Temporary) or as the CLI's VEX <see cref="Kind"/>
+/// (false-positive, not-affected, mitigated, risk-accepted). When both are sent they must agree. When neither is sent the
+/// rule is imported as <c>Temporary</c> (risk-accepted), the weakest claim, and never as a statement that the finding is
+/// not a problem. <see cref="ReasonType"/> is text rather than an enum so that "not sent" is distinguishable from a value
+/// without making the shared enum nullable in the generated API client.
+/// </summary>
 public sealed record ScanLocalSuppressionInput(
     SuppressionTargetType TargetType,
     string TargetValue,
-    SuppressionReasonType ReasonType,
+    string? ReasonType,
     string Justification,
     DateTimeOffset? ExpiresAt,
-    string? Author = null);
+    string? Author = null,
+    string? Kind = null);
 
 public sealed record ScanSummary(
     int TotalPackages,

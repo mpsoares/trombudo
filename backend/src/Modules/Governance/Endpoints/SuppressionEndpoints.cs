@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Governance.Contracts;
@@ -22,6 +23,14 @@ internal static class SuppressionEndpoints
             .WithName("GetSuppressions")
             .WithTags("Governance")
             .Produces<GovernancePagedResponse<SuppressionResponse>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
+        endpoints.MapGet("/api/v1/suppressions/taxonomy", GetTaxonomy)
+            .RequireAuthorization(AuthPolicies.RequireDev)
+            .WithName("GetSuppressionTaxonomy")
+            .WithTags("Governance")
+            .Produces<IReadOnlyList<SuppressionTaxonomyEntry>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
@@ -85,6 +94,14 @@ internal static class SuppressionEndpoints
         return endpoints;
     }
 
+    /// <summary>Upper bound for views that must evaluate every matching rule before paging (unmatched, gate overrides).</summary>
+    private const int MaxRulesForEvaluatedViews = 2000;
+
+    private static IResult GetTaxonomy() =>
+        Results.Ok(SuppressionTaxonomy.Mappings
+            .Select(m => new SuppressionTaxonomyEntry(m.Reason, m.VexKind, m.Meaning))
+            .ToList());
+
     private static async Task<IResult> ListAsync(
         TrombaDbContext db,
         Guid? projectId = null,
@@ -92,6 +109,9 @@ internal static class SuppressionEndpoints
         SuppressionTargetType? targetType = null,
         SuppressionStatus? status = null,
         bool? activeOnly = null,
+        bool? expiredOnly = null,
+        bool? unmatchedOnly = null,
+        bool? gateOverridesOnly = null,
         string? search = null,
         int? page = null,
         int? pageSize = null,
@@ -127,6 +147,12 @@ internal static class SuppressionEndpoints
             query = query.Where(s => s.Status == SuppressionStatus.Approved && s.ExpiresAt > now);
         }
 
+        if (expiredOnly == true)
+        {
+            // Past its expiry and not rejected. The Expired status is never written, so expiry is read from the date.
+            query = query.Where(s => s.Status != SuppressionStatus.Rejected && s.ExpiresAt <= now);
+        }
+
         if (!string.IsNullOrWhiteSpace(search))
         {
             var pattern = $"%{AuditLogger.EscapeLike(search.Trim())}%";
@@ -135,30 +161,48 @@ internal static class SuppressionEndpoints
                 EF.Functions.ILike(s.Justification, pattern, "\\"));
         }
 
-        var totalCount = await query.CountAsync(ct);
-
-        var items = await query
+        var ordered = query
+            .Include(s => s.Project)
             .OrderByDescending(s => s.ReviewedAt.HasValue)
             .ThenByDescending(s => s.ReviewedAt)
-            .ThenByDescending(s => s.ExpiresAt)
-            .Skip((currentPage - 1) * currentPageSize)
-            .Take(currentPageSize)
-            .Select(s => new SuppressionResponse(
-                s.Id,
-                s.ProjectId,
-                s.Project != null ? s.Project.Slug : null,
-                s.TargetType,
-                s.TargetValue,
-                s.ReasonType,
-                s.Justification,
-                s.Status,
-                s.ExpiresAt,
-                s.RequestedBy,
-                s.ReviewedBy,
-                s.ReviewedAt,
-                s.ReviewComment))
-            .ToListAsync(ct);
+            .ThenByDescending(s => s.ExpiresAt);
 
+        int totalCount;
+        List<Suppression> pageRows;
+        Dictionary<Guid, SuppressionEvaluation> evaluations;
+
+        if (unmatchedOnly == true || gateOverridesOnly == true)
+        {
+            // These views depend on what the rule matches, so every candidate is evaluated before paging.
+            var candidateCount = await query.CountAsync(ct);
+            if (candidateCount > MaxRulesForEvaluatedViews)
+            {
+                return Results.Problem(
+                    title: "Too many suppressions for this view",
+                    detail: $"{candidateCount} suppressions match the other filters; narrow them to {MaxRulesForEvaluatedViews} or fewer to filter by match state.",
+                    statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            var candidates = await ordered.ToListAsync(ct);
+            evaluations = await SuppressionRuleEvaluator.EvaluateAsync(db, candidates, now, ct);
+            var filtered = candidates
+                .Where(s => (unmatchedOnly != true || evaluations[s.Id].Match == SuppressionMatchState.Unmatched)
+                    && (gateOverridesOnly != true || evaluations[s.Id].OverridesPolicyGate))
+                .ToList();
+            totalCount = filtered.Count;
+            pageRows = filtered.Skip((currentPage - 1) * currentPageSize).Take(currentPageSize).ToList();
+        }
+        else
+        {
+            totalCount = await query.CountAsync(ct);
+            pageRows = await ordered
+                .Skip((currentPage - 1) * currentPageSize)
+                .Take(currentPageSize)
+                .ToListAsync(ct);
+            evaluations = await SuppressionRuleEvaluator.EvaluateAsync(db, pageRows, now, ct);
+        }
+
+        var items = pageRows.Select(s => ToResponse(s, evaluations.GetValueOrDefault(s.Id))).ToList();
         return Results.Ok(new GovernancePagedResponse<SuppressionResponse>(items, totalCount, currentPage, currentPageSize));
     }
 
@@ -167,29 +211,36 @@ internal static class SuppressionEndpoints
         TrombaDbContext db,
         CancellationToken ct = default)
     {
-        var item = await db.Suppressions
+        var entity = await db.Suppressions
             .AsNoTracking()
-            .Where(s => s.Id == id)
-            .Select(s => new SuppressionResponse(
-                s.Id,
-                s.ProjectId,
-                s.Project != null ? s.Project.Slug : null,
-                s.TargetType,
-                s.TargetValue,
-                s.ReasonType,
-                s.Justification,
-                s.Status,
-                s.ExpiresAt,
-                s.RequestedBy,
-                s.ReviewedBy,
-                s.ReviewedAt,
-                s.ReviewComment))
-            .FirstOrDefaultAsync(ct);
+            .Include(s => s.Project)
+            .FirstOrDefaultAsync(s => s.Id == id, ct);
 
-        return item is null
-            ? NotFound(id)
-            : Results.Ok(item);
+        if (entity is null)
+        {
+            return NotFound(id);
+        }
+
+        var evaluations = await SuppressionRuleEvaluator.EvaluateAsync(db, [entity], DateTimeOffset.UtcNow, ct);
+        return Results.Ok(ToResponse(entity, evaluations.GetValueOrDefault(entity.Id)));
     }
+
+    private static SuppressionResponse ToResponse(Suppression s, SuppressionEvaluation? evaluation) =>
+        new(
+            s.Id,
+            s.ProjectId,
+            s.Project?.Slug,
+            s.TargetType,
+            s.TargetValue,
+            s.ReasonType,
+            s.Justification,
+            s.Status,
+            s.ExpiresAt,
+            s.RequestedBy,
+            s.ReviewedBy,
+            s.ReviewedAt,
+            s.ReviewComment,
+            evaluation);
 
     private static async Task<IResult> CreateAsync(
         CreateSuppressionRequest request,

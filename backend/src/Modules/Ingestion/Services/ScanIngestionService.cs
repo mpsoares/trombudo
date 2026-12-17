@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Modules.Ingestion.Contracts;
 
@@ -238,6 +239,17 @@ public sealed class ScanIngestionService(TrombaDbContext db)
         return ScanIngestionResult.Succeeded(response);
     }
 
+    /// <summary>Validation has already rejected unknown kinds and kind/reason conflicts, so this only picks the source.</summary>
+    private static SuppressionReasonType ResolveReason(ScanLocalSuppressionInput local)
+    {
+        if (SuppressionTaxonomy.TryParseReasonType(local.ReasonType, out var reason))
+        {
+            return reason;
+        }
+
+        return SuppressionTaxonomy.TryParseVexKind(local.Kind, out var fromKind) ? fromKind : SuppressionReasonType.Temporary;
+    }
+
     private async Task ImportLocalSuppressionsAsPendingAsync(
         Project project,
         IReadOnlyList<ScanLocalSuppressionInput> localSuppressions,
@@ -289,7 +301,7 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                 ProjectId = project.Id,
                 TargetType = local.TargetType,
                 TargetValue = target,
-                ReasonType = local.ReasonType,
+                ReasonType = ResolveReason(local),
                 Justification = justification,
                 Status = SuppressionStatus.Pending,
                 ExpiresAt = local.ExpiresAt.Value,
@@ -654,6 +666,37 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                 foreach (var (field, message) in ReachabilityRollup.Validate(f.Reachability))
                 {
                     AddError($"Findings[{i}].Reachability.{field}", message);
+                }
+            }
+        }
+
+        if (request.LocalSuppressions is { Count: > 0 })
+        {
+            for (var i = 0; i < request.LocalSuppressions.Count; i++)
+            {
+                var local = request.LocalSuppressions[i];
+
+                // The taxonomy is closed and security relevant: an unknown or contradictory reason or kind is a client
+                // error, not something to guess at or to import as a stronger claim than the CLI made.
+                var hasReason = !string.IsNullOrWhiteSpace(local.ReasonType);
+                var reasonOk = SuppressionTaxonomy.TryParseReasonType(local.ReasonType, out var reason);
+                if (hasReason && !reasonOk)
+                {
+                    AddError($"LocalSuppressions[{i}].ReasonType", "ReasonType must be one of: FalsePositive, NotExploitable, Mitigated, Temporary.");
+                }
+
+                if (string.IsNullOrWhiteSpace(local.Kind))
+                {
+                    continue;
+                }
+
+                if (!SuppressionTaxonomy.TryParseVexKind(local.Kind, out var fromKind))
+                {
+                    AddError($"LocalSuppressions[{i}].Kind", "Kind must be one of: false-positive, not-affected, mitigated, risk-accepted.");
+                }
+                else if (reasonOk && reason != fromKind)
+                {
+                    AddError($"LocalSuppressions[{i}].Kind", $"Kind '{local.Kind.Trim()}' conflicts with ReasonType '{reason}'. Send one of them, or make them agree.");
                 }
             }
         }

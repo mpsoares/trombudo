@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Modules.Ingestion.Contracts;
 
 namespace TrombaPortal.Modules.Ingestion.Services;
@@ -28,7 +29,12 @@ public sealed record SuppressionRegisterRow(
     string? ReviewedBy,
     DateTimeOffset? ReviewedAt,
     string? ReviewComment,
-    DateTimeOffset ExpiresAt);
+    DateTimeOffset ExpiresAt,
+    SuppressionEvaluation? Evaluation = null)
+{
+    /// <summary>The Tromba CLI VEX kind for the rule's reason.</summary>
+    public string VexKind => SuppressionTaxonomy.ToVexKind(ReasonType);
+}
 
 public static class ComplianceReportBuilder
 {
@@ -604,7 +610,7 @@ public static class ComplianceReportBuilder
     public static string BuildSuppressionsRegisterCsv(IReadOnlyList<SuppressionRegisterRow> rows)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("Id,Scope,TargetType,TargetValue,ReasonType,Status,Justification,RequestedBy,ReviewedBy,ReviewedAt,ReviewComment,ExpiresAt");
+        sb.AppendLine("Id,Scope,TargetType,TargetValue,ReasonType,Status,Justification,RequestedBy,ReviewedBy,ReviewedAt,ReviewComment,ExpiresAt,VexKind,Expired,Match,MatchedFindings,OverridesPolicyGate");
         foreach (var r in rows)
         {
             sb.AppendLine(string.Join(",",
@@ -619,7 +625,12 @@ public static class ComplianceReportBuilder
                 Csv(r.ReviewedBy ?? ""),
                 Csv(r.ReviewedAt?.ToString("O") ?? ""),
                 Csv(r.ReviewComment ?? ""),
-                Csv(r.ExpiresAt.ToString("O"))));
+                Csv(r.ExpiresAt.ToString("O")),
+                Csv(r.VexKind),
+                Csv(r.Evaluation is { } ev ? (ev.IsExpired ? "true" : "false") : ""),
+                Csv(r.Evaluation?.Match.ToString() ?? ""),
+                Csv(r.Evaluation is { } ev2 ? ev2.MatchedFindings.ToString(CultureInfo.InvariantCulture) : ""),
+                Csv(r.Evaluation is { } ev3 ? (ev3.OverridesPolicyGate ? "true" : "false") : "")));
         }
         return sb.ToString();
     }
@@ -630,17 +641,32 @@ public static class ComplianceReportBuilder
         body.AppendLine("<h1>Risk-Acceptance &amp; Suppression Register (ISO 27001 / SOC 2)</h1>");
         body.AppendLine($"<p class=\"meta\">Total Entries: <strong>{rows.Count}</strong> &middot; Active Approved: <strong>{rows.Count(r => r.Status == SuppressionStatus.Approved && r.ExpiresAt > generatedAt)}</strong> &middot; Pending Review: <strong>{rows.Count(r => r.Status == SuppressionStatus.Pending)}</strong> &middot; Generated: {generatedAt:yyyy-MM-dd HH:mm} UTC</p>");
 
+        body.AppendLine("<p class=\"small\">Reasons are shown with the Tromba CLI VEX kind they sync as. <em>Unmatched</em> means no current finding the portal holds matches the rule (default-branch scans, one id per finding). It does not prove the rule is safe to remove. <em>Overrides policy gate</em> means the rule covers a Critical or High finding, or a CISA KEV finding.</p>");
         body.AppendLine("<table><thead><tr><th>Scope</th><th>Target</th><th>Reason &amp; Justification</th><th>Status</th><th>Requested By</th><th>Reviewed By</th><th>Expires (UTC)</th></tr></thead><tbody>");
         foreach (var r in rows)
         {
             var reviewInfo = string.IsNullOrWhiteSpace(r.ReviewedBy)
                 ? "&mdash;"
                 : $"{H(r.ReviewedBy)}{(r.ReviewedAt.HasValue ? $"<br/><span class=\"small\">{r.ReviewedAt:yyyy-MM-dd}</span>" : "")}{(string.IsNullOrWhiteSpace(r.ReviewComment) ? "" : $"<br/><span class=\"small\">{H(r.ReviewComment)}</span>")}";
-            body.AppendLine($"<tr><td>{H(r.Scope)}</td><td><code>{H(r.TargetType.ToString())}: {(r.TargetType == SuppressionTargetType.Package ? H(r.TargetValue) : Reference(r.TargetValue, r.TargetType == SuppressionTargetType.License ? FindingType.License : FindingType.Vulnerability))}</code></td><td><strong>{H(r.ReasonType.ToString())}</strong><br/>{H(r.Justification)}</td><td>{H(r.Status.ToString())}</td><td>{H(r.RequestedBy)}</td><td>{reviewInfo}</td><td>{r.ExpiresAt:yyyy-MM-dd}</td></tr>");
+            body.AppendLine($"<tr><td>{H(r.Scope)}</td><td><code>{H(r.TargetType.ToString())}: {(r.TargetType == SuppressionTargetType.Package ? H(r.TargetValue) : Reference(r.TargetValue, r.TargetType == SuppressionTargetType.License ? FindingType.License : FindingType.Vulnerability))}</code></td><td><strong>{H(r.ReasonType.ToString())}</strong> <span class=\"small\">VEX: {H(r.VexKind)}</span><br/>{H(r.Justification)}</td><td>{H(r.Status.ToString())}{RuleFlags(r)}</td><td>{H(r.RequestedBy)}</td><td>{reviewInfo}</td><td>{r.ExpiresAt:yyyy-MM-dd}</td></tr>");
         }
         body.AppendLine("</tbody></table>");
 
         return WrapPrintableHtml("Tromba Portal — Risk-Acceptance & Suppression Register", body.ToString());
+    }
+
+    private static string RuleFlags(SuppressionRegisterRow r)
+    {
+        if (r.Evaluation is not { } ev)
+        {
+            return "";
+        }
+
+        var flags = new List<string>();
+        if (ev.IsExpired && r.Status != SuppressionStatus.Rejected) flags.Add("Expired");
+        if (ev.Match == SuppressionMatchState.Unmatched) flags.Add("Unmatched");
+        if (ev.OverridesPolicyGate) flags.Add("Overrides policy gate");
+        return flags.Count == 0 ? "" : $"<br/><span class=\"small\">{H(string.Join(" · ", flags))}</span>";
     }
 
     private static string FormatHours(double? hours)

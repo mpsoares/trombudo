@@ -376,6 +376,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/suppressions/taxonomy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetSuppressionTaxonomy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/suppressions/{id}": {
         parameters: {
             query?: never;
@@ -1255,6 +1271,7 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
             scope: string;
+            vexKind?: null | string;
         };
         ExecutiveDigestSettingsResponse: {
             enabled: boolean;
@@ -1872,11 +1889,12 @@ export interface components {
         ScanLocalSuppressionInput: {
             targetType: components["schemas"]["SuppressionTargetType"];
             targetValue: string;
-            reasonType: components["schemas"]["SuppressionReasonType"];
+            reasonType: null | string;
             justification: string;
             /** Format: date-time */
             expiresAt: null | string;
             author?: null | string;
+            kind?: null | string;
         };
         ScanPackageInput: {
             ecosystem: string;
@@ -1970,6 +1988,17 @@ export interface components {
             /** Format: int32 */
             daysSinceLastScan: null | number | string;
         };
+        SuppressionEvaluation: {
+            isExpired: boolean;
+            match: components["schemas"]["SuppressionMatchState"];
+            /** Format: int32 */
+            matchedFindings: number | string;
+            /** Format: int32 */
+            gateFindings: number | string;
+            overridesPolicyGate: boolean;
+        };
+        /** @enum {unknown} */
+        SuppressionMatchState: "Matched" | "Unmatched" | "NotEvaluated";
         /** @enum {unknown} */
         SuppressionReasonType: "FalsePositive" | "NotExploitable" | "Mitigated" | "Temporary";
         SuppressionResponse: {
@@ -1990,6 +2019,8 @@ export interface components {
             /** Format: date-time */
             reviewedAt: null | string;
             reviewComment: null | string;
+            evaluation?: null | components["schemas"]["SuppressionEvaluation"];
+            vexKind?: null | string;
         };
         /** @enum {unknown} */
         SuppressionReviewDecision: "Approve" | "Reject";
@@ -1997,6 +2028,11 @@ export interface components {
         SuppressionStatus: "Pending" | "Approved" | "Rejected" | "Expired";
         /** @enum {unknown} */
         SuppressionTargetType: "Cve" | "Package" | "License";
+        SuppressionTaxonomyEntry: {
+            reasonType: components["schemas"]["SuppressionReasonType"];
+            vexKind: string;
+            meaning: string;
+        };
         TeamsIntegrationResponse: {
             /** Format: uuid */
             id: string;
@@ -3490,6 +3526,9 @@ export interface operations {
                 targetType?: components["schemas"]["SuppressionTargetType"];
                 status?: components["schemas"]["SuppressionStatus"];
                 activeOnly?: boolean;
+                expiredOnly?: boolean;
+                unmatchedOnly?: boolean;
+                gateOverridesOnly?: boolean;
                 search?: string;
                 page?: number | string;
                 pageSize?: number | string;
@@ -3558,6 +3597,44 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetSuppressionTaxonomy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuppressionTaxonomyEntry"][];
                 };
             };
             /** @description Unauthorized */
