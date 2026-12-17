@@ -111,3 +111,10 @@ public sealed record SendExecutiveDigestResponse(
     bool Dispatched,
     string Message,
     ExecutiveDigestSnapshot Snapshot);
+
+public sealed record AdvisoryFeedStatus(bool HasSavedToken, bool HasEnvironmentToken);
+public sealed record UpdateAdvisoryFeed(string? GitHubToken = null, bool ClearSavedToken = false);
+public sealed record AdvisoryDetails(
+    string ExternalId, string? Summary, string? Description, decimal? CvssScore, string? CvssVector,
+    string[] Cwes, string[] Aliases, DateTimeOffset? PublishedAt, DateTimeOffset? ModifiedAt,
+    string[] References, string[] Sources, string[] UnavailableSources);

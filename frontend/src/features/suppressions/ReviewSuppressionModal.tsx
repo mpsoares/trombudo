@@ -1,3 +1,4 @@
+import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { useEffect, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { components } from '@/api/schema'
@@ -101,7 +102,7 @@ export function ReviewSuppressionModal({
         <form className="space-y-4" onSubmit={handleSubmit}>
           <div className="space-y-1.5 rounded-md border bg-muted/40 p-3 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-mono font-semibold">{suppression.targetValue}</span>
+              <span className="font-mono font-semibold">{suppression.targetType === 'Package' ? suppression.targetValue : <ReferenceLinks id={suppression.targetValue} license={suppression.targetType === 'License'} />}</span>
               <Badge variant="outline">{suppression.projectSlug ?? 'Global'}</Badge>
             </div>
             <p className="text-muted-foreground">

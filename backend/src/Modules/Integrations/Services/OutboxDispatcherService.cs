@@ -56,7 +56,7 @@ public sealed class OutboxDispatcherService(
                 message.LastError = null;
                 dispatched++;
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 message.AttemptCount++;
                 var backoffSeconds = Math.Min(3600, (int)Math.Pow(2, message.AttemptCount) * 30);

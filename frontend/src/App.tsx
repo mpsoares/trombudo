@@ -1,3 +1,4 @@
+import { WarRoomPage } from '@/features/findings/WarRoomPage'
 import { AppShell } from '@/components/layout/AppShell'
 import { AuditLogsPage } from '@/features/audit/AuditLogsPage'
 import { ExecutiveDashboardPage } from '@/features/dashboard/ExecutiveDashboardPage'
@@ -20,6 +21,8 @@ function ActivePage() {
       return <ExecutiveDashboardPage />
     case 'findings':
       return <GlobalFindingsPage />
+    case 'war-room':
+      return <WarRoomPage />
     case 'reports':
       return <ReportsCenterPage />
     case 'projects':

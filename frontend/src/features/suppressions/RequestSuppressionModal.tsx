@@ -1,3 +1,4 @@
+import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { useEffect, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { components } from '@/api/schema'
@@ -116,7 +117,7 @@ export function RequestSuppressionModal({
       {finding && (
         <form className="space-y-4" onSubmit={handleSubmit}>
           <div className="rounded-md border bg-muted/40 p-3 text-xs">
-            <div className="font-mono font-semibold">{finding.externalId}</div>
+            <div className="font-mono font-semibold"><ReferenceLinks id={finding.externalId} license={finding.type === 'License'} /></div>
             <div className="mt-0.5 text-muted-foreground">
               {finding.ecosystem}: {finding.packageName}@{finding.packageVersion} ({finding.severity})
             </div>

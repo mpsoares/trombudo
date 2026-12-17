@@ -1,3 +1,4 @@
+import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Clock, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
@@ -158,7 +159,7 @@ export function SuppressionsPage() {
                     <TableRow key={req.id}>
                       <TableCell>
                         <div className="space-y-0.5">
-                          <p className="font-mono text-xs font-semibold">{req.targetValue}</p>
+                          <p className="font-mono text-xs font-semibold">{req.targetType === 'Package' ? req.targetValue : <ReferenceLinks id={req.targetValue} license={req.targetType === 'License'} />}</p>
                           <p className="text-xs text-muted-foreground">{req.targetType}</p>
                         </div>
                       </TableCell>
@@ -347,7 +348,7 @@ export function SuppressionsPage() {
                       <TableRow key={sup.id}>
                         <TableCell>
                           <div className="space-y-0.5">
-                            <p className="font-mono text-xs font-semibold">{sup.targetValue}</p>
+                            <p className="font-mono text-xs font-semibold">{sup.targetType === 'Package' ? sup.targetValue : <ReferenceLinks id={sup.targetValue} license={sup.targetType === 'License'} />}</p>
                             <p className="text-xs text-muted-foreground">{sup.targetType}</p>
                           </div>
                         </TableCell>

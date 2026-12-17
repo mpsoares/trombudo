@@ -228,7 +228,10 @@ public sealed record FindingListItem(
     FindingStatus Status,
     DateTimeOffset FirstSeenAt,
     DateTimeOffset LastSeenAt,
-    string? WorkItemId);
+    string? WorkItemId)
+{
+    public DateTimeOffset? SlaDueAt => Services.PostureCalculator.GetSlaDueAt(Severity, IsKev, FirstSeenAt);
+}
 
 public sealed record PackageUsageProject(
     Guid ProjectId,

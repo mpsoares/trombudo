@@ -1,3 +1,5 @@
+import { FindingDrawer } from './FindingDrawer'
+import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -66,6 +68,7 @@ function toModalFinding(item: GlobalFindingListItem): FindingListItem {
     status: item.status,
     firstSeenAt: item.firstSeenAt,
     lastSeenAt: item.lastSeenAt,
+    slaDueAt: item.slaDueAt,
     workItemId: item.workItemId,
   }
 }
@@ -92,6 +95,7 @@ export function GlobalFindingsPage() {
   const [page, setPage] = useState(1)
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [detail, setDetail] = useState<FindingListItem | null>(null)
   const [requestingFinding, setRequestingFinding] = useState<FindingListItem | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -759,7 +763,7 @@ export function GlobalFindingsPage() {
                           <div className="space-y-0.5">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="font-mono text-xs font-semibold">
-                                {finding.externalId}
+                                <ReferenceLinks id={finding.externalId} license={finding.type === 'License'} />
                               </span>
                               {finding.isKev && (
                                 <Badge
@@ -773,6 +777,11 @@ export function GlobalFindingsPage() {
                             </div>
                             <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
                               <span>{finding.type}</span>
+                              <button type="button" className="text-primary underline underline-offset-2"
+                                aria-label={`Details for ${finding.externalId} in ${finding.packageName}`}
+                                onClick={() => setDetail(toModalFinding(finding))}>
+                                Details
+                              </button>
                               {finding.epssScore !== null && (
                                 <span>EPSS {formatEpss(finding.epssScore)}</span>
                               )}
@@ -916,6 +925,21 @@ export function GlobalFindingsPage() {
         </CardContent>
       </Card>
 
+      {detail && (
+        <FindingDrawer
+          finding={detail}
+          ticketPending={createWorkItemMutation.isPending}
+          onClose={() => setDetail(null)}
+          onTicket={() => {
+            setDetail(null)
+            createWorkItemMutation.mutate(detail.id)
+          }}
+          onSuppress={() => {
+            setDetail(null)
+            setRequestingFinding(detail)
+          }}
+        />
+      )}
       <RequestSuppressionModal
         finding={requestingFinding}
         onClose={() => setRequestingFinding(null)}

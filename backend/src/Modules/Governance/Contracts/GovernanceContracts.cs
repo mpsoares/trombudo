@@ -26,6 +26,30 @@ public sealed record LicensePolicyResponse(
     string UpdatedBy,
     DateTimeOffset UpdatedAt);
 
+public sealed record SimulateLicensePolicyRequest(
+    string SpdxId,
+    Guid? ProjectId,
+    LicenseDecision? Decision,
+    Guid? PolicyId = null,
+    bool Remove = false);
+
+public sealed record LicensePolicySimulation(
+    LicenseDecision? Before,
+    LicenseDecision? After,
+    int MatchingUses,
+    int OverriddenUses,
+    int SuppressedUses,
+    int AffectedPackageVersions,
+    IReadOnlyList<LicenseImpactProject> Projects,
+    IReadOnlyList<string> RelatedExpressions);
+
+public sealed record LicenseImpactProject(
+    string ProjectSlug,
+    ProjectCriticalityTier CriticalityTier,
+    IReadOnlyList<LicenseImpactPackage> Packages);
+
+public sealed record LicenseImpactPackage(string Ecosystem, string Name, string Version, bool IsTransitive);
+
 // Suppressions
 public sealed record CreateSuppressionRequest(
     Guid? ProjectId,

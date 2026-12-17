@@ -15,7 +15,23 @@ public sealed class TeamsWebhookConnector(
 
     public async Task HandleAsync(OutboxMessage message, CancellationToken ct)
     {
+        if (message.EventType == DomainEventTypes.IncidentTicket) return;
         var config = await ResolveConfigAsync(message.ProjectId, ct);
+        if (message.EventType == DomainEventTypes.IncidentAlert)
+        {
+            var notice = await IncidentService.ReadCurrentNoticeAsync(db, message, ct);
+            if (config is not { Enabled: true } || config.Id != notice.ConfigId || config.UpdatedAt != notice.ConfigUpdatedAt)
+                throw new InvalidOperationException("The Teams destination changed after incident approval.");
+            var incidentFacts = new Dictionary<string, string>
+            {
+                ["Project"] = notice.ProjectSlug, ["Owner"] = notice.Owner, ["Tier"] = notice.Tier,
+                ["Packages"] = string.Join(", ", notice.Packages.Take(8)) +
+                    (notice.Packages.Length > 8 ? $" (+{notice.Packages.Length - 8} more)" : "")
+            };
+            await PostCardAsync(config.WebhookUrl, "[Tromba] Emergency impact review",
+                $"Investigate {notice.Subject} in the current inventory and review mitigations.", incidentFacts, ct);
+            return;
+        }
         if (config is null || !config.Enabled || string.IsNullOrWhiteSpace(config.WebhookUrl))
         {
             return;

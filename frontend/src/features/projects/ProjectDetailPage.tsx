@@ -1,3 +1,4 @@
+import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -390,7 +391,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
                       return (
                         <div key={item.spdxId} className="space-y-1">
                           <div className="flex items-center justify-between text-xs">
-                            <span className="font-mono font-semibold">{item.spdxId}</span>
+                            <span className="font-mono font-semibold"><ReferenceLinks id={item.spdxId} license /></span>
                             <span className="text-muted-foreground">
                               {pkgCount > 0 ? `${pkgCount} pkg${pkgCount === 1 ? '' : 's'}` : ''}
                               {pkgCount > 0 && (open > 0 || suppressed > 0) ? ' • ' : ''}

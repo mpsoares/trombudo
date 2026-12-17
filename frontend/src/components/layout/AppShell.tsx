@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   Activity,
+  Radar,
   FileBarChart2,
   FileCheck2,
   FolderGit2,
@@ -42,6 +43,12 @@ const POSTURE_NAV: NavItem[] = [
     to: '/findings',
     match: (r) => r.page === 'findings',
     icon: Inbox,
+  },
+  {
+    label: 'Zero-Day War Room',
+    to: '/war-room',
+    match: (r) => r.page === 'war-room',
+    icon: Radar,
   },
   {
     label: 'Reports Center',
@@ -98,6 +105,7 @@ const GOVERNANCE_NAV: NavItem[] = [
 const PAGE_TITLES: Record<AppRoute['page'], string> = {
   dashboard: 'Executive Security Posture',
   findings: 'Findings Triage Inbox',
+  'war-room': 'Zero-Day War Room',
   reports: 'Reports & Compliance Center',
   projects: 'Projects',
   'project-detail': 'Project Workspace',

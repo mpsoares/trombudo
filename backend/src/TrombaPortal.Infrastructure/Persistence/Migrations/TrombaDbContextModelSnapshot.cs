@@ -22,6 +22,22 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.AdvisoryFeedSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ProtectedGitHubToken")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("AdvisoryFeedSettings");
+                });
+
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ApiKey", b =>
                 {
                     b.Property<Guid>("Id")

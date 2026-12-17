@@ -1,3 +1,4 @@
+import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -454,7 +455,7 @@ export function ExecutiveDashboardPage() {
                           return (
                             <TableRow key={lic.spdxId}>
                               <TableCell className="py-1.5 font-mono text-xs font-medium">
-                                {lic.spdxId}
+                                <ReferenceLinks id={lic.spdxId} license />
                                 {violations > 0 && (
                                   <span className="ml-1.5 rounded bg-red-100 px-1 py-0.5 text-[10px] font-semibold text-red-800">
                                     {violations} open
@@ -611,7 +612,7 @@ export function ExecutiveDashboardPage() {
                             <div className="space-y-0.5">
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <span className="font-mono text-xs font-semibold">
-                                  {spot.externalId}
+                                  <ReferenceLinks id={spot.externalId} license={spot.type === 'License'} />
                                 </span>
                                 <Badge variant="outline" className={severityBadgeClass(spot.severity)}>
                                   {spot.severity}

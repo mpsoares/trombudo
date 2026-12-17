@@ -35,6 +35,16 @@ internal static class LicensePolicyEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        endpoints.MapPost("/api/v1/license-policies/simulate", LicensePolicySimulationEndpoint.SimulateAsync)
+            .RequireAuthorization(AuthPolicies.RequireAuditor)
+            .WithName("SimulateLicensePolicy")
+            .WithTags("Governance")
+            .Produces<LicensePolicySimulation>()
+            .ProducesValidationProblem()
+            .ProducesProblem(401)
+            .ProducesProblem(403)
+            .ProducesProblem(409);
+
         endpoints.MapPost("/api/v1/license-policies", CreateAsync)
             .RequireAuthorization(AuthPolicies.RequireAuditor)
             .WithName("CreateLicensePolicy")

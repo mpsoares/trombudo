@@ -293,6 +293,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/license-policies/simulate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SimulateLicensePolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/suppressions": {
         parameters: {
             query?: never;
@@ -549,6 +565,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/advisories/{externalId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAdvisory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard/overview": {
         parameters: {
             query?: never;
@@ -668,6 +700,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/advisory-feeds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAdvisoryFeeds"];
+        put: operations["UpdateAdvisoryFeeds"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/advisory-feeds/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TestAdvisoryFeeds"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incidents/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PreviewIncident"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/incidents/respond": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RespondToIncident"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -686,6 +782,27 @@ export interface components {
             outboxEventsEnqueued: number | string;
             /** Format: date-time */
             completedAt: string;
+        };
+        AdvisoryDetails: {
+            externalId: string;
+            summary: null | string;
+            description: null | string;
+            /** Format: double */
+            cvssScore: null | number | string;
+            cvssVector: null | string;
+            cwes: string[];
+            aliases: string[];
+            /** Format: date-time */
+            publishedAt: null | string;
+            /** Format: date-time */
+            modifiedAt: null | string;
+            references: string[];
+            sources: string[];
+            unavailableSources: string[];
+        };
+        AdvisoryFeedStatus: {
+            hasSavedToken: boolean;
+            hasEnvironmentToken: boolean;
         };
         ApiKeyListItem: {
             /** Format: uuid */
@@ -1014,6 +1131,8 @@ export interface components {
             /** Format: date-time */
             lastSeenAt: string;
             workItemId: null | string;
+            /** Format: date-time */
+            slaDueAt?: null | string;
         };
         /** @enum {unknown} */
         FindingSeverity: "Unknown" | "Low" | "Medium" | "High" | "Critical";
@@ -1112,6 +1231,54 @@ export interface components {
                 [key: string]: string[];
             };
         };
+        IncidentFinding: {
+            /** Format: uuid */
+            id: string;
+            externalId: string;
+            status: components["schemas"]["FindingStatus"];
+            workItemId: null | string;
+        };
+        IncidentPackage: {
+            /** Format: uuid */
+            packageId: string;
+            ecosystem: string;
+            name: string;
+            version: string;
+            isTransitive: boolean;
+            findings: components["schemas"]["IncidentFinding"][];
+        };
+        IncidentPreview: {
+            query: string;
+            previewId: string;
+            aliases: string[];
+            warnings: string[];
+            projects: components["schemas"]["IncidentProject"][];
+            /** Format: int32 */
+            ticketsToQueue: number | string;
+            /** Format: int32 */
+            alertsToQueue: number | string;
+        };
+        IncidentProject: {
+            /** Format: uuid */
+            projectId: string;
+            projectSlug: string;
+            ownerTeam: null | string;
+            tier: components["schemas"]["ProjectCriticalityTier"];
+            packages: components["schemas"]["IncidentPackage"][];
+            ticketStatus: string;
+            incidentTicket: null | string;
+            teamsStatus: string;
+        };
+        IncidentQueued: {
+            /** Format: int32 */
+            ticketsQueued: number | string;
+            /** Format: int32 */
+            alertsQueued: number | string;
+        };
+        IncidentRequest: {
+            query: string;
+            previewId?: null | string;
+        };
         LicenseBreakdownItem: {
             spdxId: string;
             /** Format: int32 */
@@ -1125,6 +1292,17 @@ export interface components {
         };
         /** @enum {unknown} */
         LicenseDecision: "Approved" | "ReviewRequired" | "Denied";
+        LicenseImpactPackage: {
+            ecosystem: string;
+            name: string;
+            version: string;
+            isTransitive: boolean;
+        };
+        LicenseImpactProject: {
+            projectSlug: string;
+            criticalityTier: components["schemas"]["ProjectCriticalityTier"];
+            packages: components["schemas"]["LicenseImpactPackage"][];
+        };
         LicensePolicyResponse: {
             /** Format: uuid */
             id: string;
@@ -1136,6 +1314,20 @@ export interface components {
             updatedBy: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        LicensePolicySimulation: {
+            before: null | components["schemas"]["LicenseDecision"];
+            after: null | components["schemas"]["LicenseDecision"];
+            /** Format: int32 */
+            matchingUses: number | string;
+            /** Format: int32 */
+            overriddenUses: number | string;
+            /** Format: int32 */
+            suppressedUses: number | string;
+            /** Format: int32 */
+            affectedPackageVersions: number | string;
+            projects: components["schemas"]["LicenseImpactProject"][];
+            relatedExpressions: string[];
         };
         OrgLicenseSummaryItem: {
             spdxId: string;
@@ -1475,6 +1667,16 @@ export interface components {
             message: string;
             snapshot: components["schemas"]["ExecutiveDigestSnapshot"];
         };
+        SimulateLicensePolicyRequest: {
+            spdxId: string;
+            /** Format: uuid */
+            projectId: null | string;
+            decision: null | components["schemas"]["LicenseDecision"];
+            /** Format: uuid */
+            policyId?: null | string;
+            /** @default false */
+            remove: boolean;
+        };
         SlaMetricsSummary: {
             /** Format: int32 */
             overdueTotal: number | string;
@@ -1564,6 +1766,11 @@ export interface components {
         TestTeamsWebhookResponse: {
             delivered: boolean;
             message: string;
+        };
+        UpdateAdvisoryFeed: {
+            gitHubToken?: null | string;
+            /** @default false */
+            clearSavedToken: boolean;
         };
         UpdateExecutiveDigestSettingsRequest: {
             enabled: boolean;
@@ -2805,6 +3012,66 @@ export interface operations {
             };
         };
     };
+    SimulateLicensePolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SimulateLicensePolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LicensePolicySimulation"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     GetSuppressions: {
         parameters: {
             query?: {
@@ -3766,6 +4033,64 @@ export interface operations {
             };
         };
     };
+    GetAdvisory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                externalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdvisoryDetails"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     GetDashboardOverview: {
         parameters: {
             query?: {
@@ -3943,6 +4268,188 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    GetAdvisoryFeeds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdvisoryFeedStatus"];
+                };
+            };
+        };
+    };
+    UpdateAdvisoryFeeds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAdvisoryFeed"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdvisoryFeedStatus"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    TestAdvisoryFeeds: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PreviewIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncidentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentPreview"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    RespondToIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncidentRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IncidentQueued"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
         };
     };

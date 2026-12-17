@@ -18,6 +18,7 @@ public sealed class TrombaDbContext(DbContextOptions<TrombaDbContext> options) :
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<ProjectTeamsIntegration> ProjectTeamsIntegrations => Set<ProjectTeamsIntegration>();
     public DbSet<ProjectAzureDevOpsIntegration> ProjectAzureDevOpsIntegrations => Set<ProjectAzureDevOpsIntegration>();
+    public DbSet<AdvisoryFeedSettings> AdvisoryFeedSettings => Set<AdvisoryFeedSettings>();
     public DbSet<ExecutiveDigestSettings> ExecutiveDigestSettings => Set<ExecutiveDigestSettings>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)

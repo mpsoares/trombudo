@@ -1,3 +1,5 @@
+import { FindingDrawer } from './FindingDrawer'
+import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Flame, Search, ShieldOff, Ticket } from 'lucide-react'
@@ -34,6 +36,7 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
   const [searchInput, setSearchInput] = useState('')
   const [submittedSearch, setSubmittedSearch] = useState('')
   const [page, setPage] = useState(1)
+  const [detail, setDetail] = useState<FindingListItem | null>(null)
   const [requestingFinding, setRequestingFinding] = useState<FindingListItem | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -259,8 +262,14 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
 
                     <TableCell>
                       <div className="space-y-0.5">
-                        <p className="font-mono text-xs font-semibold">{f.externalId}</p>
-                        <p className="text-xs text-muted-foreground">{f.type}</p>
+                        <p className="font-mono text-xs font-semibold"><ReferenceLinks id={f.externalId} license={f.type === 'License'} /></p>
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                          {f.type}
+                          <button type="button" className="text-primary underline underline-offset-2"
+                            aria-label={`Details for ${f.externalId} in ${f.packageName}`} onClick={() => setDetail(f)}>
+                            Details
+                          </button>
+                        </div>
                       </div>
                     </TableCell>
 
@@ -367,6 +376,21 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
         )}
       </CardContent>
 
+      {detail && (
+        <FindingDrawer
+          finding={detail}
+          ticketPending={createWorkItemMutation.isPending}
+          onClose={() => setDetail(null)}
+          onTicket={() => {
+            setDetail(null)
+            createWorkItemMutation.mutate(detail.id)
+          }}
+          onSuppress={() => {
+            setDetail(null)
+            setRequestingFinding(detail)
+          }}
+        />
+      )}
       <RequestSuppressionModal
         finding={requestingFinding}
         onClose={() => setRequestingFinding(null)}

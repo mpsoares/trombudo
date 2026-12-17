@@ -3,6 +3,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Modules.Ingestion.Contracts;
 
@@ -270,7 +271,7 @@ public static class ComplianceReportBuilder
         foreach (var g in groups)
         {
             var policy = effectivePolicies.TryGetValue(g.Key, out var dec) ? dec.ToString() : "Default";
-            sb.AppendLine($"| `{g.Key}` | {g.Count()} | {policy} |");
+            sb.AppendLine($"| {Reference(g.Key, FindingType.License, markdown: true)} | {g.Count()} | {policy} |");
         }
         sb.AppendLine();
 
@@ -278,7 +279,7 @@ public static class ComplianceReportBuilder
         sb.AppendLine();
         foreach (var g in groups)
         {
-            sb.AppendLine($"### {g.Key} ({g.Count()})");
+            sb.AppendLine($"### {Reference(g.Key, FindingType.License, markdown: true)} ({g.Count()})");
             sb.AppendLine();
             sb.AppendLine("| Ecosystem | Package | Version | Relationship | PURL |");
             sb.AppendLine("|---|---|---|---|---|");
@@ -313,14 +314,14 @@ public static class ComplianceReportBuilder
         foreach (var g in groups)
         {
             var policy = effectivePolicies.TryGetValue(g.Key, out var dec) ? dec.ToString() : "Default";
-            body.AppendLine($"<tr><td><code>{H(g.Key)}</code></td><td>{g.Count()}</td><td>{H(policy)}</td></tr>");
+            body.AppendLine($"<tr><td><code>{Reference(g.Key, FindingType.License)}</code></td><td>{g.Count()}</td><td>{H(policy)}</td></tr>");
         }
         body.AppendLine("</tbody></table>");
 
         body.AppendLine("<h2>Component Attribution</h2>");
         foreach (var g in groups)
         {
-            body.AppendLine($"<h3>{H(g.Key)} ({g.Count()})</h3>");
+            body.AppendLine($"<h3>{Reference(g.Key, FindingType.License)} ({g.Count()})</h3>");
             body.AppendLine("<table><thead><tr><th>Ecosystem</th><th>Package</th><th>Version</th><th>Relationship</th></tr></thead><tbody>");
             foreach (var d in g.OrderBy(x => x.Ecosystem).ThenBy(x => x.Name).ThenBy(x => x.Version))
             {
@@ -377,7 +378,7 @@ public static class ComplianceReportBuilder
             sb.AppendLine("|---|---|---|---:|---:|");
             foreach (var b in overview.BlastRadiusHotspots)
             {
-                sb.AppendLine($"| `{b.ExternalId}` | {b.Severity} | {(b.IsKev ? "Yes" : "No")} | {b.AffectedProjectsCount} | {b.OpenFindingCount} |");
+                sb.AppendLine($"| {Reference(b.ExternalId, b.Type, markdown: true)} | {b.Severity} | {(b.IsKev ? "Yes" : "No")} | {b.AffectedProjectsCount} | {b.OpenFindingCount} |");
             }
             sb.AppendLine();
         }
@@ -441,7 +442,7 @@ public static class ComplianceReportBuilder
             body.AppendLine("<table><thead><tr><th>Advisory</th><th>Severity</th><th>KEV</th><th>Projects</th><th>Open</th></tr></thead><tbody>");
             foreach (var b in overview.BlastRadiusHotspots)
             {
-                body.AppendLine($"<tr><td><code>{H(b.ExternalId)}</code></td><td>{H(b.Severity.ToString())}</td><td>{(b.IsKev ? "<strong>YES</strong>" : "No")}</td><td>{b.AffectedProjectsCount}</td><td>{b.OpenFindingCount}</td></tr>");
+                body.AppendLine($"<tr><td><code>{Reference(b.ExternalId, b.Type)}</code></td><td>{H(b.Severity.ToString())}</td><td>{(b.IsKev ? "<strong>YES</strong>" : "No")}</td><td>{b.AffectedProjectsCount}</td><td>{b.OpenFindingCount}</td></tr>");
             }
             body.AppendLine("</tbody></table>");
         }
@@ -463,7 +464,7 @@ public static class ComplianceReportBuilder
             body.AppendLine("<table><thead><tr><th>SPDX License</th><th>Packages</th><th>Projects</th><th>Open Violations</th><th>Global Policy</th></tr></thead><tbody>");
             foreach (var l in overview.TopLicenses)
             {
-                body.AppendLine($"<tr><td><code>{H(l.SpdxId)}</code></td><td>{l.PackageCount}</td><td>{l.ProjectCount}</td><td>{l.OpenViolations}</td><td>{H(l.GlobalPolicyDecision?.ToString() ?? "Default")}</td></tr>");
+                body.AppendLine($"<tr><td><code>{Reference(l.SpdxId, FindingType.License)}</code></td><td>{l.PackageCount}</td><td>{l.ProjectCount}</td><td>{l.OpenViolations}</td><td>{H(l.GlobalPolicyDecision?.ToString() ?? "Default")}</td></tr>");
             }
             body.AppendLine("</tbody></table>");
         }
@@ -635,7 +636,7 @@ public static class ComplianceReportBuilder
             var reviewInfo = string.IsNullOrWhiteSpace(r.ReviewedBy)
                 ? "&mdash;"
                 : $"{H(r.ReviewedBy)}{(r.ReviewedAt.HasValue ? $"<br/><span class=\"small\">{r.ReviewedAt:yyyy-MM-dd}</span>" : "")}{(string.IsNullOrWhiteSpace(r.ReviewComment) ? "" : $"<br/><span class=\"small\">{H(r.ReviewComment)}</span>")}";
-            body.AppendLine($"<tr><td>{H(r.Scope)}</td><td><code>{H(r.TargetType.ToString())}: {H(r.TargetValue)}</code></td><td><strong>{H(r.ReasonType.ToString())}</strong><br/>{H(r.Justification)}</td><td>{H(r.Status.ToString())}</td><td>{H(r.RequestedBy)}</td><td>{reviewInfo}</td><td>{r.ExpiresAt:yyyy-MM-dd}</td></tr>");
+            body.AppendLine($"<tr><td>{H(r.Scope)}</td><td><code>{H(r.TargetType.ToString())}: {(r.TargetType == SuppressionTargetType.Package ? H(r.TargetValue) : Reference(r.TargetValue, r.TargetType == SuppressionTargetType.License ? FindingType.License : FindingType.Vulnerability))}</code></td><td><strong>{H(r.ReasonType.ToString())}</strong><br/>{H(r.Justification)}</td><td>{H(r.Status.ToString())}</td><td>{H(r.RequestedBy)}</td><td>{reviewInfo}</td><td>{r.ExpiresAt:yyyy-MM-dd}</td></tr>");
         }
         body.AppendLine("</tbody></table>");
 
@@ -648,6 +649,41 @@ public static class ComplianceReportBuilder
         return hours.Value < 24
             ? $"{hours.Value:F1}h"
             : $"{hours.Value / 24.0:F1}d";
+    }
+
+    // Keep uploaded identifiers as plain text unless the entire ID has a supported shape.
+    private static string Reference(string id, FindingType type, bool markdown = false)
+    {
+        const RegexOptions options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+        string Link(string label, string url) => markdown
+            ? $"[`{label}`]({url})"
+            : $"<a href=\"{H(url)}\" target=\"_blank\" rel=\"noopener noreferrer\">{H(label)}</a>";
+        string Osv(string label, string key) => Link(label, $"https://osv.dev/vulnerability/{key}");
+
+        if (type == FindingType.License)
+        {
+            if (Regex.IsMatch(id, @"\A[A-Za-z0-9][A-Za-z0-9.-]*\z")
+                && !Regex.IsMatch(id, @"\A(?:LicenseRef-|DocumentRef-|(?:UNKNOWN|UNLICENSED|NOASSERTION|NONE|PROPRIETARY|OTHER)\z)", options))
+                return Link(id, $"https://spdx.org/licenses/{id}.html");
+        }
+        else if (Regex.IsMatch(id, @"\ACVE-[0-9]{4}-[0-9]{4,}\z", options))
+        {
+            var key = id.ToUpperInvariant();
+            return Link(id, $"https://nvd.nist.gov/vuln/detail/{key}") + " · " + Osv("OSV", key);
+        }
+        else if (Regex.IsMatch(id, @"\AGHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}\z", options))
+        {
+            var key = "GHSA-" + id[5..].ToLowerInvariant();
+            return Link(id, $"https://github.com/advisories/{key}") + " · " + Osv("OSV", key);
+        }
+        else if (Regex.IsMatch(id, @"\A(?:OSV|MAL|PYSEC|RUSTSEC)-[a-z0-9]+(?:-[a-z0-9]+)*\z", options))
+        {
+            return Osv(id, id);
+        }
+
+        return markdown
+            ? "`" + id.Replace("`", " ").Replace("|", @"\|").ReplaceLineEndings(" ") + "`"
+            : H(id);
     }
 
     private static string H(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
@@ -673,6 +709,7 @@ public static class ComplianceReportBuilder
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; background: #ffffff; margin: 0; padding: 32px; line-height: 1.45; }
     .container { max-width: 1040px; margin: 0 auto; }
     .toolbar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 16px; }
+    a { color: #155e75; text-underline-offset: 2px; }
     .print-btn { background: #0f172a; color: #fff; border: 0; border-radius: 6px; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
     h1 { font-size: 24px; margin: 0 0 6px; letter-spacing: -0.02em; }
     h2 { font-size: 16px; margin: 28px 0 10px; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0; }

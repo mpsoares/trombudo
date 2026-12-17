@@ -1,3 +1,4 @@
+import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Search, ShieldAlert } from 'lucide-react'
@@ -194,7 +195,7 @@ export function ProjectDependenciesTab({ projectId }: { projectId: string }) {
                         </Badge>
                       </TableCell>
                       <TableCell className="font-mono text-xs">
-                        {dep.license ? dep.license : <span className="text-muted-foreground">—</span>}
+                        {dep.license ? <ReferenceLinks id={dep.license} license /> : <span className="text-muted-foreground">—</span>}
                       </TableCell>
                       <TableCell>
                         {openVulns > 0 && dep.maxSeverity ? (

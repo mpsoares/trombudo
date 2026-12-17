@@ -1,3 +1,4 @@
+import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowDownRight, ArrowUpRight, GitCompare } from 'lucide-react'
@@ -125,7 +126,7 @@ export function ProjectScansTab({ projectId }: { projectId: string }) {
                         <Badge variant="outline" className={severityBadgeClass(f.severity)}>
                           {f.severity}
                         </Badge>
-                        <span className="font-mono font-semibold">{f.externalId}</span>
+                        <span className="font-mono font-semibold"><ReferenceLinks id={f.externalId} license={f.type === 'License'} /></span>
                         <span className="font-mono text-muted-foreground">
                           {f.packageName}@{f.packageVersion}
                         </span>
