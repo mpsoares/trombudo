@@ -66,9 +66,13 @@ Reading:
 
 `reachability` is a comma-separated list of `reachable`, `package-reachable`, `unknown`, `unreachable` and `not-analysed`. Any other value is a 400, never a silent "show everything". Both endpoints return a `reachability` object on each finding (`status`, `level`, `symbols`, `evidence`, `reason`), or `null` when not analysed. Everyone who can read findings can read verdicts, and nothing about permissions changed.
 
-## What the CLI still has to do (CLI-02)
+## Sending verdicts from the CLI
 
-`tromba` already computes everything above. Its portal client (`PortalScanFinding`) does not send it yet. CLI-02 needs to add a `reachability` object to each uploaded finding, built from the report's finding-level `reachability`, and only when the scan ran with `--reachability`. No portal change is needed for that.
+`tromba scan --reachability --portal-url ...` uploads each finding's rollup in the shape above (CLI-02a, in the CLI release after 0.31.0). Details for CLI users are in the CLI's `docs/reachability.md`.
+
+- A scan **without** `--reachability` sends no verdict. On the default branch that clears the stored one, so run it in the same CI job that uploads.
+- `--hide-unreachable` and `--ignore-unreachable-in-policy` are local only. The portal still receives unreachable findings and filters on its side.
+- Suppressed findings are never analysed, so they upload without a verdict.
 
 ## Operations
 
