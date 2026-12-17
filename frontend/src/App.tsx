@@ -6,7 +6,7 @@ import { AuditLogsPage } from '@/features/audit/AuditLogsPage'
 import { ExecutiveDashboardPage } from '@/features/dashboard/ExecutiveDashboardPage'
 import { GlobalFindingsPage } from '@/features/findings/GlobalFindingsPage'
 import { IntegrationsSettingsPage } from '@/features/integrations/IntegrationsSettingsPage'
-import { LicensePoliciesPage } from '@/features/licenses/LicensePoliciesPage'
+import { LicensesPage } from '@/features/licenses/LicensesPage'
 import { PackageSearchPage } from '@/features/packages/PackageSearchPage'
 import { ProjectDetailPage } from '@/features/projects/ProjectDetailPage'
 import { ProjectsDashboardPage } from '@/features/projects/ProjectsDashboardPage'
@@ -38,7 +38,7 @@ function ActivePage() {
     case 'packages':
       return <PackageSearchPage />
     case 'licenses':
-      return <LicensePoliciesPage />
+      return <LicensesPage />
     case 'suppressions':
       return <SuppressionsPage />
     case 'audit':

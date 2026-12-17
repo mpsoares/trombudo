@@ -55,6 +55,11 @@ public sealed class Package
     public string Version { get; set; } = string.Empty;
     public string? License { get; set; }
 
+    /// <summary>SHA-256 of the normalized upstream LICENSE text, in <c>license_texts</c>. Kept when a later scan sends none.</summary>
+    public string? LicenseTextSha256 { get; set; }
+    /// <summary>SHA-256 of the normalized upstream NOTICE text, in <c>license_texts</c>.</summary>
+    public string? NoticeTextSha256 { get; set; }
+
     public ICollection<ProjectDependency> ProjectDependencies { get; set; } = [];
     public ICollection<Finding> Findings { get; set; } = [];
 }
@@ -66,9 +71,50 @@ public sealed class ProjectDependency
     public bool IsTransitive { get; set; }
     public Guid LastSeenScanId { get; set; }
 
+    // License compliance evidence from the latest default-branch scan of this project. It replaces the previous scan's evidence,
+    // so a curation rule that was removed or fixed cannot keep showing. Information only: no score, SLA, alert or policy reads it.
+
+    /// <summary>The license the scan reported for this project (after curation). <see cref="Package.License"/> is shared by every project.</summary>
+    public string? License { get; set; }
+    /// <summary>Where the CLI found the license metadata, for example lockfile, nuspec, node_modules, license-file, registry or config.</summary>
+    public string? LicenseSource { get; set; }
+    /// <summary>Canonical compliance obligations, for example attribution or disclose-source. Null when the scan sent none.</summary>
+    public string[]? Obligations { get; set; }
+
+    public LicenseCurationStatus? CurationStatus { get; set; }
+    public string? CurationDetectedLicense { get; set; }
+    public string? CurationDetectedSource { get; set; }
+    /// <summary>The rule's package selector, for example <c>nuget:DevExpress.*</c>, or the competing rules for a conflict.</summary>
+    public string? CurationRule { get; set; }
+    public string? CurationRuleVersion { get; set; }
+    public string? CurationCatalog { get; set; }
+    public string? CurationReplacement { get; set; }
+    /// <summary><c>unknown-only</c> or <c>always</c>.</summary>
+    public string? CurationWhen { get; set; }
+    /// <summary>Reviewer notes. May hold internal text; the third-party notices report never includes them.</summary>
+    public string? CurationReason { get; set; }
+    public string? CurationAuthor { get; set; }
+    public string? CurationReference { get; set; }
+    /// <summary>Inclusive UTC calendar date. Once it passes the CLI stops applying the rule.</summary>
+    public DateOnly? CurationReviewBy { get; set; }
+    /// <summary>Inclusive UTC calendar date. Once it passes the CLI stops applying the rule.</summary>
+    public DateOnly? CurationExpires { get; set; }
+
     public Project Project { get; set; } = null!;
     public Package Package { get; set; } = null!;
     public Scan LastSeenScan { get; set; } = null!;
+}
+
+/// <summary>
+/// Upstream LICENSE or NOTICE text, stored once per distinct content. The key is the SHA-256 of the text after line endings
+/// are normalized, computed by the portal and never taken from the client.
+/// </summary>
+public sealed class LicenseText
+{
+    public string Sha256 { get; set; } = string.Empty;
+    public string Content { get; set; } = string.Empty;
+    public int SizeBytes { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
 }
 
 public sealed class Finding

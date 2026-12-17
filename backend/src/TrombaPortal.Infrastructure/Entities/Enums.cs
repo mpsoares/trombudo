@@ -47,6 +47,22 @@ public enum ReachabilityLevel
     Symbol = 1
 }
 
+/// <summary>
+/// What the Tromba CLI decided when a license curation rule (an override in <c>.tromba/config.yaml</c> or a catalog) met a package.
+/// <c>Curated</c>: the rule filled in a missing or unknown license. <c>Preserved</c>: the package's own declaration already
+/// matched the rule. <c>Conflict</c>: two rules of equal priority disagreed, or the declared license differs from the rule, so
+/// the detected license was kept. <c>Overdue</c> and <c>Expired</c>: the rule's review date or expiry had passed at scan time,
+/// so it was not applied.
+/// </summary>
+public enum LicenseCurationStatus
+{
+    Curated = 0,
+    Preserved = 1,
+    Conflict = 2,
+    Overdue = 3,
+    Expired = 4
+}
+
 public enum LicenseDecision
 {
     Approved = 0,

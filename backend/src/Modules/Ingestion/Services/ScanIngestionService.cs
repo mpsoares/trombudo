@@ -123,6 +123,7 @@ public sealed class ScanIngestionService(TrombaDbContext db)
 
         var packageIdMap = await UpsertPackagesAsync(packageLicenses, ct);
 
+        var licenseTextsOmitted = 0;
         if (shouldUpdateBaseline)
         {
             await db.ProjectDependencies
@@ -131,14 +132,19 @@ public sealed class ScanIngestionService(TrombaDbContext db)
 
             foreach (var (pkgKey, pkgInfo) in dedupedPackages)
             {
-                db.ProjectDependencies.Add(new ProjectDependency
+                var dependency = new ProjectDependency
                 {
                     ProjectId = project.Id,
                     PackageId = packageIdMap[pkgKey],
                     IsTransitive = pkgInfo.IsTransitive,
-                    LastSeenScanId = scan.Id
-                });
+                    LastSeenScanId = scan.Id,
+                    License = pkgInfo.License
+                };
+                ApplyLicenseEvidence(dependency, pkgInfo.Evidence);
+                db.ProjectDependencies.Add(dependency);
             }
+
+            licenseTextsOmitted = await StoreLicenseTextsAsync(dedupedPackages, packageIdMap, now, ct);
         }
 
         var newFindingsCount = 0;
@@ -234,9 +240,113 @@ public sealed class ScanIngestionService(TrombaDbContext db)
             Source: scan.Source,
             ScannedAt: scan.ScannedAt,
             DefaultBranchUpdated: shouldUpdateBaseline,
-            Summary: summary);
+            Summary: summary,
+            LicenseTextsOmitted: licenseTextsOmitted);
 
         return ScanIngestionResult.Succeeded(response);
+    }
+
+    /// <summary>
+    /// Each default-branch scan replaces this project's evidence, and a scan without any clears it, so a curation rule that was
+    /// fixed or removed cannot keep showing. Nothing else reads these columns.
+    /// </summary>
+    private static void ApplyLicenseEvidence(ProjectDependency dependency, NormalizedLicenseEvidence? evidence)
+    {
+        dependency.LicenseSource = evidence?.LicenseSource;
+        dependency.Obligations = evidence?.Obligations;
+
+        var c = evidence?.Curation;
+        dependency.CurationStatus = c?.Status;
+        dependency.CurationDetectedLicense = c?.DetectedLicense;
+        dependency.CurationDetectedSource = c?.DetectedSource;
+        dependency.CurationRule = c?.Rule;
+        dependency.CurationRuleVersion = c?.RuleVersion;
+        dependency.CurationCatalog = c?.Catalog;
+        dependency.CurationReplacement = c?.Replacement;
+        dependency.CurationWhen = c?.When;
+        dependency.CurationReason = c?.Reason;
+        dependency.CurationAuthor = c?.Author;
+        dependency.CurationReference = c?.Reference;
+        dependency.CurationReviewBy = c?.ReviewBy;
+        dependency.CurationExpires = c?.Expires;
+    }
+
+    /// <summary>
+    /// Stores each distinct text once and points the package at it. A package keeps its earlier text when a scan sends none.
+    /// Texts over the per-text cap, or past the per-upload budget, are left out; the count is returned so the caller is told.
+    /// </summary>
+    private async Task<int> StoreLicenseTextsAsync(
+        Dictionary<PackageKey, NormalizedPackageInfo> packages,
+        Dictionary<PackageKey, Guid> packageIdMap,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        var omitted = packages.Values.Sum(p => p.Evidence?.OversizedTexts ?? 0);
+        var accepted = new Dictionary<string, NormalizedLicenseText>(StringComparer.Ordinal);
+        var totalBytes = 0;
+        var links = new List<(Guid PackageId, string? License, string? Notice)>();
+
+        bool Accept(NormalizedLicenseText? text)
+        {
+            if (text is null) return false;
+            if (accepted.ContainsKey(text.Sha256)) return true;
+            if (totalBytes + text.SizeBytes > LicenseEvidence.MaxTotalTextBytes)
+            {
+                omitted++;
+                return false;
+            }
+
+            accepted[text.Sha256] = text;
+            totalBytes += text.SizeBytes;
+            return true;
+        }
+
+        // Key order keeps the choice of what fits the budget the same on every upload of the same scan.
+        foreach (var (key, info) in packages.OrderBy(p => p.Key.Ecosystem, StringComparer.Ordinal)
+                     .ThenBy(p => p.Key.Name, StringComparer.Ordinal)
+                     .ThenBy(p => p.Key.Version, StringComparer.Ordinal))
+        {
+            if (info.Evidence is not { } evidence || (evidence.LicenseText is null && evidence.NoticeText is null))
+            {
+                continue;
+            }
+
+            var license = Accept(evidence.LicenseText) ? evidence.LicenseText!.Sha256 : null;
+            var notice = Accept(evidence.NoticeText) ? evidence.NoticeText!.Sha256 : null;
+            if (license is not null || notice is not null)
+            {
+                links.Add((packageIdMap[key], license, notice));
+            }
+        }
+
+        if (links.Count == 0)
+        {
+            return omitted;
+        }
+
+        var texts = accepted.Values.ToList();
+        var hashes = texts.Select(t => t.Sha256).ToArray();
+        var contents = texts.Select(t => t.Content).ToArray();
+        var sizes = texts.Select(t => t.SizeBytes).ToArray();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO license_texts ("Sha256", "Content", "SizeBytes", "CreatedAt")
+            SELECT h::char(64), c, s, {now}
+            FROM unnest({hashes}, {contents}, {sizes}) AS t(h, c, s)
+            ON CONFLICT ("Sha256") DO NOTHING
+            """, ct);
+
+        var ids = links.Select(l => l.PackageId).ToArray();
+        var licenseHashes = links.Select(l => l.License).ToArray();
+        var noticeHashes = links.Select(l => l.Notice).ToArray();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            UPDATE packages AS p
+            SET "LicenseTextSha256" = COALESCE(t.lic::char(64), p."LicenseTextSha256"),
+                "NoticeTextSha256" = COALESCE(t.notice::char(64), p."NoticeTextSha256")
+            FROM unnest({ids}, {licenseHashes}, {noticeHashes}) AS t(id, lic, notice)
+            WHERE p."Id" = t.id
+            """, ct);
+
+        return omitted;
     }
 
     /// <summary>Validation has already rejected unknown kinds and kind/reason conflicts, so this only picks the source.</summary>
@@ -432,11 +542,12 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                 // If a package appears as both direct and transitive, treat it as direct.
                 result[key] = new NormalizedPackageInfo(
                     IsTransitive: existing.IsTransitive && pkg.IsTransitive,
-                    License: existing.License ?? license);
+                    License: existing.License ?? license,
+                    Evidence: LicenseEvidence.Merge(existing.Evidence, LicenseEvidence.Normalize(pkg)));
             }
             else
             {
-                result[key] = new NormalizedPackageInfo(pkg.IsTransitive, license);
+                result[key] = new NormalizedPackageInfo(pkg.IsTransitive, license, LicenseEvidence.Normalize(pkg));
             }
         }
 
@@ -631,6 +742,10 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                 {
                     AddError($"Packages[{i}].Version", "Version is required and must be 150 characters or fewer.");
                 }
+                foreach (var (field, message) in LicenseEvidence.Validate(pkg))
+                {
+                    AddError($"Packages[{i}].{field}", message);
+                }
             }
         }
 
@@ -706,7 +821,7 @@ public sealed class ScanIngestionService(TrombaDbContext db)
 
     private readonly record struct PackageKey(string Ecosystem, string Name, string Version);
 
-    private readonly record struct NormalizedPackageInfo(bool IsTransitive, string? License);
+    private readonly record struct NormalizedPackageInfo(bool IsTransitive, string? License, NormalizedLicenseEvidence? Evidence = null);
 
     private sealed record NormalizedFinding(
         PackageKey PackageKey,

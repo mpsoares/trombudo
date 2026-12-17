@@ -15,12 +15,43 @@ public sealed record CreateScanRequest(
     IReadOnlyList<ScanFindingInput>? Findings = null,
     IReadOnlyList<ScanLocalSuppressionInput>? LocalSuppressions = null);
 
+/// <summary>
+/// A package in the scan's SBOM. <see cref="License"/> is the effective license for this project, after curation.
+/// The rest is optional license compliance evidence from the Tromba CLI (CLI-02): where the license came from, the canonical
+/// <see cref="Obligations"/>, what a curation rule decided, and the package's upstream LICENSE and NOTICE text. Older clients
+/// send none of it and nothing changes for them.
+/// </summary>
 public sealed record ScanPackageInput(
     string Ecosystem,
     string Name,
     string Version,
     bool IsTransitive = false,
-    string? License = null);
+    string? License = null,
+    string? LicenseSource = null,
+    IReadOnlyList<string>? Obligations = null,
+    LicenseCurationInput? Curation = null,
+    string? LicenseText = null,
+    string? NoticeText = null);
+
+/// <summary>
+/// What a license curation rule decided for a package. <see cref="Status"/> is curated, preserved, conflict, overdue or expired.
+/// <see cref="ReviewBy"/> and <see cref="Expires"/> are YYYY-MM-DD dates. <see cref="Reason"/>, <see cref="Author"/> and
+/// <see cref="Reference"/> are reviewer notes and never appear in the third-party notices report.
+/// </summary>
+public sealed record LicenseCurationInput(
+    string Status,
+    string? DetectedLicense = null,
+    string? DetectedSource = null,
+    string? Package = null,
+    string? Version = null,
+    string? Catalog = null,
+    string? Replacement = null,
+    string? When = null,
+    string? Reason = null,
+    string? Author = null,
+    string? Reference = null,
+    string? ReviewBy = null,
+    string? Expires = null);
 
 public sealed record ScanFindingInput(
     string Ecosystem,
@@ -99,7 +130,8 @@ public sealed record CreateScanResponse(
     ScanSource Source,
     DateTimeOffset ScannedAt,
     bool DefaultBranchUpdated,
-    ScanSummary Summary);
+    ScanSummary Summary,
+    int LicenseTextsOmitted = 0);
 
 public sealed record PagedResponse<T>(
     IReadOnlyList<T> Items,

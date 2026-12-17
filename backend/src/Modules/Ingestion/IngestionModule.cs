@@ -23,6 +23,7 @@ public static class IngestionModule
         endpoints.MapComplianceReportEndpoints();
         endpoints.MapUpgradeEndpoints();
         endpoints.MapBadgeEndpoints();
+        endpoints.MapLicenseInventoryEndpoints();
         return endpoints;
     }
 }

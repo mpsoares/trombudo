@@ -87,6 +87,8 @@ public sealed class PackageConfiguration : IEntityTypeConfiguration<Package>
         builder.Property(x => x.Name).HasMaxLength(300).IsRequired();
         builder.Property(x => x.Version).HasMaxLength(150).IsRequired();
         builder.Property(x => x.License).HasMaxLength(200);
+        builder.Property(x => x.LicenseTextSha256).HasMaxLength(64).IsFixedLength();
+        builder.Property(x => x.NoticeTextSha256).HasMaxLength(64).IsFixedLength();
 
         builder.HasIndex(x => new { x.Ecosystem, x.Name, x.Version }).IsUnique();
         builder.HasIndex(x => x.Name);
@@ -115,7 +117,33 @@ public sealed class ProjectDependencyConfiguration : IEntityTypeConfiguration<Pr
             .HasForeignKey(x => x.LastSeenScanId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.Property(x => x.License).HasMaxLength(200);
+        builder.Property(x => x.LicenseSource).HasMaxLength(40);
+        builder.Property(x => x.CurationStatus).HasConversion<string>().HasMaxLength(16);
+        builder.Property(x => x.CurationDetectedLicense).HasMaxLength(200);
+        builder.Property(x => x.CurationDetectedSource).HasMaxLength(40);
+        builder.Property(x => x.CurationRule).HasMaxLength(500);
+        builder.Property(x => x.CurationRuleVersion).HasMaxLength(100);
+        builder.Property(x => x.CurationCatalog).HasMaxLength(300);
+        builder.Property(x => x.CurationReplacement).HasMaxLength(200);
+        builder.Property(x => x.CurationWhen).HasMaxLength(20);
+        builder.Property(x => x.CurationReason).HasMaxLength(1000);
+        builder.Property(x => x.CurationAuthor).HasMaxLength(200);
+        builder.Property(x => x.CurationReference).HasMaxLength(200);
+
         builder.HasIndex(x => x.PackageId);
+        builder.HasIndex(x => x.CurationStatus);
+    }
+}
+
+public sealed class LicenseTextConfiguration : IEntityTypeConfiguration<LicenseText>
+{
+    public void Configure(EntityTypeBuilder<LicenseText> builder)
+    {
+        builder.ToTable("license_texts");
+        builder.HasKey(x => x.Sha256);
+        builder.Property(x => x.Sha256).HasMaxLength(64).IsFixedLength();
+        builder.Property(x => x.Content).IsRequired();
     }
 }
 

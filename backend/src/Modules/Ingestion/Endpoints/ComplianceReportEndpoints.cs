@@ -128,9 +128,27 @@ public static class ComplianceReportEndpoints
                 d.Package.Ecosystem,
                 d.Package.Name,
                 d.Package.Version,
-                d.Package.License,
-                d.IsTransitive))
+                d.License ?? d.Package.License,
+                d.IsTransitive,
+                d.Obligations,
+                d.CurationStatus,
+                d.CurationReviewBy,
+                d.CurationExpires,
+                d.Package.LicenseTextSha256,
+                d.Package.NoticeTextSha256))
             .ToListAsync(ct);
+
+        var hashes = deps
+            .SelectMany(d => new[] { d.LicenseTextSha256, d.NoticeTextSha256 })
+            .Where(h => h is not null)
+            .Select(h => h!.Trim().ToLowerInvariant())
+            .Distinct()
+            .ToList();
+        var texts = hashes.Count == 0
+            ? new Dictionary<string, string>()
+            : await db.LicenseTexts.AsNoTracking()
+                .Where(t => hashes.Contains(t.Sha256))
+                .ToDictionaryAsync(t => t.Sha256.Trim(), t => t.Content, ct);
 
         var policies = await db.LicensePolicies
             .AsNoTracking()
@@ -154,12 +172,12 @@ public static class ComplianceReportEndpoints
         return fmt switch
         {
             "markdown" or "md" => Results.File(
-                Encoding.UTF8.GetBytes(ComplianceReportBuilder.BuildThirdPartyNoticesMarkdown(project, deps, effectivePolicies, now)),
+                Encoding.UTF8.GetBytes(ComplianceReportBuilder.BuildThirdPartyNoticesMarkdown(project, deps, effectivePolicies, now, texts)),
                 contentType: "text/markdown; charset=utf-8",
                 fileDownloadName: $"{project.Slug}-THIRD-PARTY-NOTICES-{dateStamp}.md"),
 
             "html" => Results.Content(
-                ComplianceReportBuilder.BuildThirdPartyNoticesHtml(project, deps, effectivePolicies, now),
+                ComplianceReportBuilder.BuildThirdPartyNoticesHtml(project, deps, effectivePolicies, now, texts),
                 contentType: "text/html; charset=utf-8"),
 
             _ => TypedResults.ValidationProblem(new Dictionary<string, string[]>

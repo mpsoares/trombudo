@@ -15,7 +15,13 @@ public sealed record SbomExportRow(
     string Name,
     string Version,
     string? License,
-    bool IsTransitive);
+    bool IsTransitive,
+    IReadOnlyList<string>? Obligations = null,
+    LicenseCurationStatus? CurationStatus = null,
+    DateOnly? CurationReviewBy = null,
+    DateOnly? CurationExpires = null,
+    string? LicenseTextSha256 = null,
+    string? NoticeTextSha256 = null);
 
 public sealed record SuppressionRegisterRow(
     Guid Id,
@@ -249,8 +255,10 @@ public static class ComplianceReportBuilder
         Project project,
         IReadOnlyList<SbomExportRow> deps,
         IReadOnlyDictionary<string, LicenseDecision> effectivePolicies,
-        DateTimeOffset generatedAt)
+        DateTimeOffset generatedAt,
+        IReadOnlyDictionary<string, string>? texts = null)
     {
+        var evidence = NoticeEvidence.From(deps, texts, DateOnly.FromDateTime(generatedAt.UtcDateTime));
         var sb = new StringBuilder();
         sb.AppendLine($"# Third-Party Software Notices — {project.Name}");
         sb.AppendLine();
@@ -281,30 +289,101 @@ public static class ComplianceReportBuilder
         }
         sb.AppendLine();
 
+        if (evidence.Obligations.Count > 0)
+        {
+            sb.AppendLine("## Compliance Obligations");
+            sb.AppendLine();
+            sb.AppendLine("| Obligation | Packages | What it means |");
+            sb.AppendLine("|---|---:|---|");
+            foreach (var o in evidence.Obligations)
+            {
+                sb.AppendLine($"| `{o.Id}` | {o.Packages} | {o.Meaning} |");
+            }
+            sb.AppendLine();
+        }
+
+        if (evidence.OpenReviews.Count > 0)
+        {
+            sb.AppendLine("## Open License Reviews");
+            sb.AppendLine();
+            sb.AppendLine("Resolve these before relying on the license shown for the package. Status and dates only; reviewer notes stay in the portal.");
+            sb.AppendLine();
+            sb.AppendLine("| Package | License | Open item |");
+            sb.AppendLine("|---|---|---|");
+            foreach (var r in evidence.OpenReviews)
+            {
+                sb.AppendLine($"| `{r.Dep.Ecosystem}:{r.Dep.Name}@{r.Dep.Version}` | {r.Dep.License ?? "UNKNOWN"} | {r.Item} |");
+            }
+            sb.AppendLine();
+        }
+
         sb.AppendLine("## Component Attribution");
         sb.AppendLine();
         foreach (var g in groups)
         {
             sb.AppendLine($"### {Reference(g.Key, FindingType.License, markdown: true)} ({g.Count()})");
             sb.AppendLine();
-            sb.AppendLine("| Ecosystem | Package | Version | Relationship | PURL |");
-            sb.AppendLine("|---|---|---|---|---|");
+            if (evidence.HasObligations)
+            {
+                sb.AppendLine("| Ecosystem | Package | Version | Relationship | PURL | Obligations |");
+                sb.AppendLine("|---|---|---|---|---|---|");
+            }
+            else
+            {
+                sb.AppendLine("| Ecosystem | Package | Version | Relationship | PURL |");
+                sb.AppendLine("|---|---|---|---|---|");
+            }
+
             foreach (var d in g.OrderBy(x => x.Ecosystem).ThenBy(x => x.Name).ThenBy(x => x.Version))
             {
-                sb.AppendLine($"| {d.Ecosystem} | `{d.Name}` | `{d.Version}` | {(d.IsTransitive ? "Transitive" : "Direct")} | `{BuildPurl(d.Ecosystem, d.Name, d.Version)}` |");
+                var row = $"| {d.Ecosystem} | `{d.Name}` | `{d.Version}` | {(d.IsTransitive ? "Transitive" : "Direct")} | `{BuildPurl(d.Ecosystem, d.Name, d.Version)}` |";
+                sb.AppendLine(evidence.HasObligations
+                    ? $"{row} {(d.Obligations is { Count: > 0 } o ? string.Join(", ", o) : "—")} |"
+                    : row);
             }
             sb.AppendLine();
         }
 
+        AppendMarkdownTexts(sb, "Upstream NOTICE Text", evidence.NoticeTexts);
+        AppendMarkdownTexts(sb, "License Text Appendix", evidence.LicenseTexts);
+
         return sb.ToString();
+    }
+
+    private static void AppendMarkdownTexts(StringBuilder sb, string heading, IReadOnlyList<NoticeTextGroup> groups)
+    {
+        if (groups.Count == 0)
+        {
+            return;
+        }
+
+        sb.AppendLine($"## {heading}");
+        sb.AppendLine();
+        sb.AppendLine("Each distinct text appears once, identified by its SHA-256, with the packages it applies to.");
+        sb.AppendLine();
+        foreach (var g in groups)
+        {
+            sb.AppendLine($"### SHA-256 `{g.Sha256[..16]}…`");
+            sb.AppendLine();
+            sb.AppendLine($"Applies to: {g.UsedBy}");
+            sb.AppendLine();
+            var longestRun = Regex.Matches(g.Content, "`+").Select(m => m.Length).DefaultIfEmpty(0).Max();
+            var fence = new string('`', Math.Max(3, longestRun + 1));
+            sb.AppendLine(fence);
+            sb.AppendLine(g.Content);
+            sb.AppendLine(fence);
+            sb.AppendLine();
+        }
     }
 
     public static string BuildThirdPartyNoticesHtml(
         Project project,
         IReadOnlyList<SbomExportRow> deps,
         IReadOnlyDictionary<string, LicenseDecision> effectivePolicies,
-        DateTimeOffset generatedAt)
+        DateTimeOffset generatedAt,
+        IReadOnlyDictionary<string, string>? texts = null)
     {
+        var evidence = NoticeEvidence.From(deps, texts, DateOnly.FromDateTime(generatedAt.UtcDateTime));
         var groups = deps
             .GroupBy(d => string.IsNullOrWhiteSpace(d.License) ? "UNKNOWN" : d.License.Trim(), StringComparer.OrdinalIgnoreCase)
             .OrderByDescending(g => g.Count())
@@ -324,19 +403,65 @@ public static class ComplianceReportBuilder
         }
         body.AppendLine("</tbody></table>");
 
-        body.AppendLine("<h2>Component Attribution</h2>");
-        foreach (var g in groups)
+        if (evidence.Obligations.Count > 0)
         {
-            body.AppendLine($"<h3>{Reference(g.Key, FindingType.License)} ({g.Count()})</h3>");
-            body.AppendLine("<table><thead><tr><th>Ecosystem</th><th>Package</th><th>Version</th><th>Relationship</th></tr></thead><tbody>");
-            foreach (var d in g.OrderBy(x => x.Ecosystem).ThenBy(x => x.Name).ThenBy(x => x.Version))
+            body.AppendLine("<h2>Compliance Obligations</h2>");
+            body.AppendLine("<table><thead><tr><th>Obligation</th><th>Packages</th><th>What it means</th></tr></thead><tbody>");
+            foreach (var o in evidence.Obligations)
             {
-                body.AppendLine($"<tr><td>{H(d.Ecosystem)}</td><td><code>{H(d.Name)}</code></td><td><code>{H(d.Version)}</code></td><td>{(d.IsTransitive ? "Transitive" : "Direct")}</td></tr>");
+                body.AppendLine($"<tr><td><code>{H(o.Id)}</code></td><td>{o.Packages}</td><td>{H(o.Meaning)}</td></tr>");
             }
             body.AppendLine("</tbody></table>");
         }
 
+        if (evidence.OpenReviews.Count > 0)
+        {
+            body.AppendLine("<h2>Open License Reviews</h2>");
+            body.AppendLine("<p class=\"small\">Resolve these before relying on the license shown for the package. Status and dates only; reviewer notes stay in the portal.</p>");
+            body.AppendLine("<table><thead><tr><th>Package</th><th>License</th><th>Open item</th></tr></thead><tbody>");
+            foreach (var r in evidence.OpenReviews)
+            {
+                body.AppendLine($"<tr><td><code>{H($"{r.Dep.Ecosystem}:{r.Dep.Name}@{r.Dep.Version}")}</code></td><td>{H(r.Dep.License ?? "UNKNOWN")}</td><td>{H(r.Item)}</td></tr>");
+            }
+            body.AppendLine("</tbody></table>");
+        }
+
+        body.AppendLine("<h2>Component Attribution</h2>");
+        foreach (var g in groups)
+        {
+            body.AppendLine($"<h3>{Reference(g.Key, FindingType.License)} ({g.Count()})</h3>");
+            body.AppendLine($"<table><thead><tr><th>Ecosystem</th><th>Package</th><th>Version</th><th>Relationship</th>{(evidence.HasObligations ? "<th>Obligations</th>" : "")}</tr></thead><tbody>");
+            foreach (var d in g.OrderBy(x => x.Ecosystem).ThenBy(x => x.Name).ThenBy(x => x.Version))
+            {
+                var obligations = evidence.HasObligations
+                    ? $"<td>{(d.Obligations is { Count: > 0 } o ? H(string.Join(", ", o)) : "&mdash;")}</td>"
+                    : "";
+                body.AppendLine($"<tr><td>{H(d.Ecosystem)}</td><td><code>{H(d.Name)}</code></td><td><code>{H(d.Version)}</code></td><td>{(d.IsTransitive ? "Transitive" : "Direct")}</td>{obligations}</tr>");
+            }
+            body.AppendLine("</tbody></table>");
+        }
+
+        AppendHtmlTexts(body, "Upstream NOTICE Text", evidence.NoticeTexts);
+        AppendHtmlTexts(body, "License Text Appendix", evidence.LicenseTexts);
+
         return WrapPrintableHtml($"Third-Party Notices — {project.Name}", body.ToString());
+    }
+
+    private static void AppendHtmlTexts(StringBuilder body, string heading, IReadOnlyList<NoticeTextGroup> groups)
+    {
+        if (groups.Count == 0)
+        {
+            return;
+        }
+
+        body.AppendLine($"<h2>{H(heading)}</h2>");
+        body.AppendLine("<p class=\"small\">Each distinct text appears once, identified by its SHA-256, with the packages it applies to.</p>");
+        foreach (var g in groups)
+        {
+            body.AppendLine($"<h3>SHA-256 <code>{H(g.Sha256[..16])}&hellip;</code></h3>");
+            body.AppendLine($"<p class=\"small\">Applies to: {H(g.UsedBy)}</p>");
+            body.AppendLine($"<pre style=\"white-space:pre-wrap;word-break:break-word;font-size:11px;background:#f8fafc;border:1px solid #e2e8f0;padding:8px;border-radius:4px\">{H(g.Content)}</pre>");
+        }
     }
 
     public static string BuildExecutiveMarkdown(DashboardOverviewResponse overview, string scopeLabel)
@@ -770,4 +895,89 @@ public static class ComplianceReportBuilder
 </body>
 </html>
 """;
+}
+
+/// <summary>One distinct upstream text and the packages it applies to.</summary>
+internal sealed record NoticeTextGroup(string Sha256, string Content, string UsedBy);
+
+internal sealed record OpenLicenseReview(SbomExportRow Dep, string Item);
+
+/// <summary>
+/// The license compliance evidence shown in the third-party notices report. Reviewer notes (reason, author, reference) are
+/// not part of this on purpose: the report can be handed to people outside the team, and the notes may be internal.
+/// </summary>
+internal sealed class NoticeEvidence
+{
+    private const int MaxNamedPackages = 25;
+
+    public required IReadOnlyList<LicenseObligationCount> Obligations { get; init; }
+    public required IReadOnlyList<OpenLicenseReview> OpenReviews { get; init; }
+    public required IReadOnlyList<NoticeTextGroup> NoticeTexts { get; init; }
+    public required IReadOnlyList<NoticeTextGroup> LicenseTexts { get; init; }
+    public bool HasObligations => Obligations.Count > 0;
+
+    public static NoticeEvidence From(
+        IReadOnlyList<SbomExportRow> deps,
+        IReadOnlyDictionary<string, string>? texts,
+        DateOnly today)
+    {
+        var obligations = LicenseObligations.All
+            .Select(o => new LicenseObligationCount(o.Id, o.Meaning, deps.Count(d => d.Obligations?.Contains(o.Id) == true)))
+            .Where(o => o.Packages > 0)
+            .ToList();
+
+        var reviews = new List<OpenLicenseReview>();
+        foreach (var d in deps.OrderBy(x => x.Ecosystem).ThenBy(x => x.Name).ThenBy(x => x.Version))
+        {
+            var items = new List<string>();
+            if (d.CurationStatus == LicenseCurationStatus.Conflict) items.Add("Curation conflict");
+            if (d.CurationReviewBy is { } review && review < today) items.Add($"Review overdue since {review:yyyy-MM-dd}");
+            if (d.CurationStatus == LicenseCurationStatus.Expired || (d.CurationExpires is { } expires && expires < today))
+            {
+                items.Add($"Rule expired{(d.CurationExpires is { } e ? $" {e:yyyy-MM-dd}" : "")}");
+            }
+
+            if (items.Count > 0)
+            {
+                reviews.Add(new OpenLicenseReview(d, string.Join("; ", items)));
+            }
+        }
+
+        return new NoticeEvidence
+        {
+            Obligations = obligations,
+            OpenReviews = reviews,
+            NoticeTexts = Group(deps, texts, d => d.NoticeTextSha256),
+            LicenseTexts = Group(deps, texts, d => d.LicenseTextSha256)
+        };
+    }
+
+    private static IReadOnlyList<NoticeTextGroup> Group(
+        IReadOnlyList<SbomExportRow> deps,
+        IReadOnlyDictionary<string, string>? texts,
+        Func<SbomExportRow, string?> hashOf)
+    {
+        if (texts is null || texts.Count == 0)
+        {
+            return [];
+        }
+
+        return deps
+            .Select(d => (Dep: d, Hash: hashOf(d)?.Trim().ToLowerInvariant()))
+            .Where(x => x.Hash is not null && texts.ContainsKey(x.Hash))
+            .GroupBy(x => x.Hash!, StringComparer.Ordinal)
+            .Select(g =>
+            {
+                var names = g.Select(x => $"{x.Dep.Name}@{x.Dep.Version}")
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Order(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                var shown = string.Join(", ", names.Take(MaxNamedPackages));
+                var used = names.Count > MaxNamedPackages ? $"{shown} and {names.Count - MaxNamedPackages} more" : shown;
+                return new NoticeTextGroup(g.Key, texts[g.Key], used);
+            })
+            .OrderBy(g => g.UsedBy, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(g => g.Sha256, StringComparer.Ordinal)
+            .ToList();
+    }
 }

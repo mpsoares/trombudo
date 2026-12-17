@@ -312,6 +312,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/licenses/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetLicenseInventory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/licenses/inventory/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetLicenseComplianceSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/licenses/obligations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetLicenseObligations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/license-texts/{sha256}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetLicenseText"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/license-policies": {
         parameters: {
             query?: never;
@@ -1178,6 +1242,11 @@ export interface components {
             scannedAt: string;
             defaultBranchUpdated: boolean;
             summary: components["schemas"]["ScanSummary"];
+            /**
+             * Format: int32
+             * @default 0
+             */
+            licenseTextsOmitted: number | string;
         };
         CreateSuppressionRequest: {
             /** Format: uuid */
@@ -1528,6 +1597,61 @@ export interface components {
             /** Format: int32 */
             totalCount: number | string;
         };
+        LicenseComplianceSummary: {
+            /** Format: int32 */
+            packages: number | string;
+            /** Format: int32 */
+            packagesWithEvidence: number | string;
+            /** Format: int32 */
+            withCuration: number | string;
+            /** Format: int32 */
+            conflicts: number | string;
+            /** Format: int32 */
+            reviewOverdue: number | string;
+            /** Format: int32 */
+            expiryPassed: number | string;
+            /** Format: int32 */
+            withLicenseText: number | string;
+            /** Format: int32 */
+            withNoticeText: number | string;
+            obligations: components["schemas"]["LicenseObligationCount"][];
+        };
+        LicenseCurationDetail: {
+            status: components["schemas"]["LicenseCurationStatus"];
+            detectedLicense: null | string;
+            detectedSource: null | string;
+            rule: null | string;
+            ruleVersion: null | string;
+            catalog: null | string;
+            replacement: null | string;
+            when: null | string;
+            reason: null | string;
+            author: null | string;
+            reference: null | string;
+            /** Format: date */
+            reviewBy: null | string;
+            /** Format: date */
+            expires: null | string;
+            reviewOverdue: boolean;
+            expiryPassed: boolean;
+        };
+        LicenseCurationInput: {
+            status: string;
+            detectedLicense?: null | string;
+            detectedSource?: null | string;
+            package?: null | string;
+            version?: null | string;
+            catalog?: null | string;
+            replacement?: null | string;
+            when?: null | string;
+            reason?: null | string;
+            author?: null | string;
+            reference?: null | string;
+            reviewBy?: null | string;
+            expires?: null | string;
+        };
+        /** @enum {unknown} */
+        LicenseCurationStatus: "Curated" | "Preserved" | "Conflict" | "Overdue" | "Expired";
         /** @enum {unknown} */
         LicenseDecision: "Approved" | "ReviewRequired" | "Denied";
         LicenseImpactPackage: {
@@ -1540,6 +1664,34 @@ export interface components {
             projectSlug: string;
             criticalityTier: components["schemas"]["ProjectCriticalityTier"];
             packages: components["schemas"]["LicenseImpactPackage"][];
+        };
+        LicenseInventoryItem: {
+            /** Format: uuid */
+            projectId: string;
+            projectSlug: string;
+            projectName: string;
+            /** Format: uuid */
+            packageId: string;
+            ecosystem: string;
+            name: string;
+            version: string;
+            isTransitive: boolean;
+            license: null | string;
+            licenseSource: null | string;
+            obligations: string[];
+            curation: null | components["schemas"]["LicenseCurationDetail"];
+            licenseTextSha256: null | string;
+            noticeTextSha256: null | string;
+        };
+        LicenseObligationCount: {
+            id: string;
+            meaning: string;
+            /** Format: int32 */
+            packages: number | string;
+        };
+        LicenseObligationInfo: {
+            id: string;
+            meaning: string;
         };
         LicensePolicyResponse: {
             /** Format: uuid */
@@ -1566,6 +1718,12 @@ export interface components {
             affectedPackageVersions: number | string;
             projects: components["schemas"]["LicenseImpactProject"][];
             relatedExpressions: string[];
+        };
+        LicenseTextResponse: {
+            sha256: string;
+            /** Format: int32 */
+            sizeBytes: number | string;
+            content: string;
         };
         OrgLicenseSummaryItem: {
             spdxId: string;
@@ -1637,6 +1795,15 @@ export interface components {
         };
         PagedResponseOfGlobalFindingListItem: {
             items: components["schemas"]["GlobalFindingListItem"][];
+            /** Format: int32 */
+            totalCount: number | string;
+            /** Format: int32 */
+            page: number | string;
+            /** Format: int32 */
+            pageSize: number | string;
+        };
+        PagedResponseOfLicenseInventoryItem: {
+            items: components["schemas"]["LicenseInventoryItem"][];
             /** Format: int32 */
             totalCount: number | string;
             /** Format: int32 */
@@ -1903,6 +2070,11 @@ export interface components {
             /** @default false */
             isTransitive: boolean;
             license?: null | string;
+            licenseSource?: null | string;
+            obligations?: null | string[];
+            curation?: null | components["schemas"]["LicenseCurationInput"];
+            licenseText?: null | string;
+            noticeText?: null | string;
         };
         /** @enum {unknown} */
         ScanSource: "CI" | "ActiveScan";
@@ -3191,6 +3363,199 @@ export interface operations {
                 };
                 content: {
                     "image/svg+xml; charset=utf-8": string;
+                };
+            };
+        };
+    };
+    GetLicenseInventory: {
+        parameters: {
+            query?: {
+                projectId?: string;
+                ecosystem?: string;
+                license?: string;
+                obligation?: string;
+                curation?: string;
+                reviewOverdue?: boolean;
+                search?: string;
+                page?: number | string;
+                pageSize?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagedResponseOfLicenseInventoryItem"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetLicenseComplianceSummary: {
+        parameters: {
+            query?: {
+                projectId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LicenseComplianceSummary"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetLicenseObligations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LicenseObligationInfo"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetLicenseText: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sha256: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LicenseTextResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
