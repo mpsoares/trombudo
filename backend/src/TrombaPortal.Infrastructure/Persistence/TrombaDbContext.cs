@@ -21,6 +21,7 @@ public sealed class TrombaDbContext(DbContextOptions<TrombaDbContext> options) :
     public DbSet<AdvisoryFeedSettings> AdvisoryFeedSettings => Set<AdvisoryFeedSettings>();
     public DbSet<ExecutiveDigestSettings> ExecutiveDigestSettings => Set<ExecutiveDigestSettings>();
     public DbSet<UpgradeCampaign> UpgradeCampaigns => Set<UpgradeCampaign>();
+    public DbSet<ProjectBadge> ProjectBadges => Set<ProjectBadge>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

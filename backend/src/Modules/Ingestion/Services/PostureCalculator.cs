@@ -32,6 +32,27 @@ public static class PostureCalculator
         return Math.Clamp((int)Math.Round(100.0 - penalty), 0, 100);
     }
 
+    /// <summary>One project's open findings, with the same weighting as the dashboard's per-project grade.</summary>
+    public sealed record ProjectHealthSnapshot(
+        int Score, string Grade, int Critical, int High, int Medium, int Low, int Kev, int LicenseViolations);
+
+    public static ProjectHealthSnapshot Summarize(IEnumerable<(FindingSeverity Severity, bool IsKev, FindingType Type)> openFindings)
+    {
+        var open = openFindings as IReadOnlyCollection<(FindingSeverity Severity, bool IsKev, FindingType Type)> ?? openFindings.ToList();
+        int Count(FindingSeverity severity) => open.Count(f => f.Severity == severity);
+        var kev = open.Count(f => f.IsKev);
+        var license = open.Count(f => f.Type == FindingType.License);
+        var score = ComputeProjectHealthScore(
+            openKev: kev,
+            openNonKevCritical: open.Count(f => !f.IsKev && f.Severity == FindingSeverity.Critical),
+            openNonKevHigh: open.Count(f => !f.IsKev && f.Severity == FindingSeverity.High),
+            openMedium: Count(FindingSeverity.Medium),
+            openLow: Count(FindingSeverity.Low),
+            openLicenseViolations: license);
+        return new ProjectHealthSnapshot(score, ScoreToGrade(score), Count(FindingSeverity.Critical),
+            Count(FindingSeverity.High), Count(FindingSeverity.Medium), Count(FindingSeverity.Low), kev, license);
+    }
+
     public static int ComputeWeightedScore(IEnumerable<(int Score, ProjectCriticalityTier Tier)> projects)
     {
         double weightedSum = 0;
