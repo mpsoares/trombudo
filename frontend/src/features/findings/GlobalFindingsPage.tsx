@@ -1,4 +1,5 @@
 import { FindingDrawer } from './FindingDrawer'
+import { ReachabilityBadge, ReachabilityFilterSelect } from './Reachability'
 import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -70,6 +71,7 @@ function toModalFinding(item: GlobalFindingListItem): FindingListItem {
     lastSeenAt: item.lastSeenAt,
     slaDueAt: item.slaDueAt,
     workItemId: item.workItemId,
+    reachability: item.reachability,
   }
 }
 
@@ -82,6 +84,7 @@ export function GlobalFindingsPage() {
   const [severity, setSeverity] = useState<FindingSeverity | ''>('')
   const [type, setType] = useState<FindingType | ''>('')
   const [isKev, setIsKev] = useState(false)
+  const [reachability, setReachability] = useState('')
   const [overdueSlaOnly, setOverdueSlaOnly] = useState(false)
   const [fixableOnly, setFixableOnly] = useState(false)
   const [workItemFilter, setWorkItemFilter] = useState<'all' | 'without' | 'with'>('all')
@@ -133,6 +136,9 @@ export function GlobalFindingsPage() {
     setSeverity('')
     setType('')
     setIsKev(false)
+    // A preset starts from a clean slate. A leftover reachability filter would keep hiding unreachable KEV findings
+    // under a preset that is supposed to show them.
+    setReachability('')
     setOverdueSlaOnly(false)
     setFixableOnly(false)
     setWorkItemFilter('all')
@@ -189,6 +195,7 @@ export function GlobalFindingsPage() {
         severity,
         type,
         isKev,
+        reachability,
         overdueSlaOnly,
         fixableOnly,
         hasWorkItemParam,
@@ -209,6 +216,7 @@ export function GlobalFindingsPage() {
             severity: severity || undefined,
             type: type || undefined,
             isKev: isKev ? true : undefined,
+            reachability: reachability || undefined,
             overdueSlaOnly: overdueSlaOnly ? true : undefined,
             fixableOnly: fixableOnly ? true : undefined,
             hasWorkItem: hasWorkItemParam,
@@ -311,6 +319,7 @@ export function GlobalFindingsPage() {
             severity: severity || undefined,
             type: type || undefined,
             isKev: isKev ? true : undefined,
+            reachability: reachability || undefined,
             overdueSlaOnly: overdueSlaOnly ? true : undefined,
             fixableOnly: fixableOnly ? true : undefined,
             hasWorkItem: hasWorkItemParam,
@@ -339,6 +348,7 @@ export function GlobalFindingsPage() {
         'Severity',
         'Status',
         'IsKev',
+        'Reachability',
         'EpssScore',
         'Ecosystem',
         'Package',
@@ -363,6 +373,7 @@ export function GlobalFindingsPage() {
             f.severity,
             f.status,
             f.isKev,
+            f.reachability?.status ?? 'NotAnalysed',
             f.epssScore ?? '',
             f.ecosystem,
             f.packageName,
@@ -505,6 +516,15 @@ export function GlobalFindingsPage() {
                 className="pl-8"
               />
             </div>
+
+            <ReachabilityFilterSelect
+              value={reachability}
+              onChange={(value) => {
+                setReachability(value)
+                setActivePreset('custom')
+                setPage(1)
+              }}
+            />
 
             <Select
               aria-label="Filter by status"
@@ -774,6 +794,7 @@ export function GlobalFindingsPage() {
                                   KEV
                                 </Badge>
                               )}
+                              <ReachabilityBadge reachability={finding.reachability} isKev={finding.isKev} />
                             </div>
                             <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
                               <span>{finding.type}</span>

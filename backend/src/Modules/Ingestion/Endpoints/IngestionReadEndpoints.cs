@@ -551,13 +551,14 @@ internal static class IngestionReadEndpoints
                 f.Severity == FindingSeverity.Low ? 1 : 0)
             .ThenBy(f => f.ExternalId)
             .Take(50)
-            .Select(f => new FindingListItem(
+            .Select(f => new
+            {
                 f.Id,
                 f.ProjectId,
                 f.PackageId,
                 f.Package.Ecosystem,
-                f.Package.Name,
-                f.Package.Version,
+                PackageName = f.Package.Name,
+                PackageVersion = f.Package.Version,
                 f.Type,
                 f.ExternalId,
                 f.Severity,
@@ -567,10 +568,22 @@ internal static class IngestionReadEndpoints
                 f.Status,
                 f.FirstSeenAt,
                 f.LastSeenAt,
-                f.WorkItemId))
+                f.WorkItemId,
+                f.Reachability,
+                f.ReachabilityLevel,
+                f.ReachabilitySymbols,
+                f.ReachabilityEvidence,
+                f.ReachabilityReason
+            })
             .ToListAsync(ct);
 
-        return Results.Ok(new ScanDiffResponse(currentItem, baselineItem, delta, introduced));
+        var introducedItems = introduced.Select(f => new FindingListItem(
+            f.Id, f.ProjectId, f.PackageId, f.Ecosystem, f.PackageName, f.PackageVersion, f.Type, f.ExternalId,
+            f.Severity, f.FixedVersion, f.EpssScore, f.IsKev, f.Status, f.FirstSeenAt, f.LastSeenAt, f.WorkItemId,
+            ReachabilityRollup.ToContract(f.Reachability, f.ReachabilityLevel, f.ReachabilitySymbols, f.ReachabilityEvidence, f.ReachabilityReason)))
+            .ToList();
+
+        return Results.Ok(new ScanDiffResponse(currentItem, baselineItem, delta, introducedItems));
     }
 
     private static async Task<IResult> GetProjectFindingsAsync(
@@ -581,6 +594,7 @@ internal static class IngestionReadEndpoints
         FindingType? type = null,
         bool? isKev = null,
         string? search = null,
+        string? reachability = null,
         int? page = null,
         int? pageSize = null,
         CancellationToken ct = default)
@@ -589,6 +603,11 @@ internal static class IngestionReadEndpoints
         if (!exists)
         {
             return ProjectNotFound(id);
+        }
+
+        if (!ReachabilityFilter.TryParse(reachability, out var reachabilityFilter, out var reachabilityError))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["reachability"] = [reachabilityError!] });
         }
 
         var currentPage = Math.Max(1, page ?? 1);
@@ -618,6 +637,11 @@ internal static class IngestionReadEndpoints
             query = query.Where(f => f.IsKev == isKev.Value);
         }
 
+        if (reachabilityFilter is not null)
+        {
+            query = reachabilityFilter.Apply(query);
+        }
+
         if (!string.IsNullOrWhiteSpace(search))
         {
             var pattern = $"%{EscapeLike(search.Trim())}%";
@@ -628,7 +652,7 @@ internal static class IngestionReadEndpoints
 
         var totalCount = await query.CountAsync(ct);
 
-        var items = await query
+        var rows = await query
             .OrderByDescending(f =>
                 f.Severity == FindingSeverity.Critical ? 4 :
                 f.Severity == FindingSeverity.High ? 3 :
@@ -638,13 +662,14 @@ internal static class IngestionReadEndpoints
             .ThenBy(f => f.ExternalId)
             .Skip((currentPage - 1) * currentPageSize)
             .Take(currentPageSize)
-            .Select(f => new FindingListItem(
+            .Select(f => new
+            {
                 f.Id,
                 f.ProjectId,
                 f.PackageId,
                 f.Package.Ecosystem,
-                f.Package.Name,
-                f.Package.Version,
+                PackageName = f.Package.Name,
+                PackageVersion = f.Package.Version,
                 f.Type,
                 f.ExternalId,
                 f.Severity,
@@ -654,8 +679,20 @@ internal static class IngestionReadEndpoints
                 f.Status,
                 f.FirstSeenAt,
                 f.LastSeenAt,
-                f.WorkItemId))
+                f.WorkItemId,
+                f.Reachability,
+                f.ReachabilityLevel,
+                f.ReachabilitySymbols,
+                f.ReachabilityEvidence,
+                f.ReachabilityReason
+            })
             .ToListAsync(ct);
+
+        var items = rows.Select(f => new FindingListItem(
+            f.Id, f.ProjectId, f.PackageId, f.Ecosystem, f.PackageName, f.PackageVersion, f.Type, f.ExternalId,
+            f.Severity, f.FixedVersion, f.EpssScore, f.IsKev, f.Status, f.FirstSeenAt, f.LastSeenAt, f.WorkItemId,
+            ReachabilityRollup.ToContract(f.Reachability, f.ReachabilityLevel, f.ReachabilitySymbols, f.ReachabilityEvidence, f.ReachabilityReason)))
+            .ToList();
 
         return Results.Ok(new PagedResponse<FindingListItem>(items, totalCount, currentPage, currentPageSize));
     }

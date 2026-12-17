@@ -136,4 +136,5 @@ public sealed record GlobalFindingListItem(
     string? WorkItemId,
     DateTimeOffset? SlaDueAt,
     bool IsOverdueSla,
-    int AgeDays);
+    int AgeDays,
+    FindingReachability? Reachability = null);

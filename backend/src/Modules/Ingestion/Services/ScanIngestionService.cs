@@ -165,6 +165,7 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                     existing.FixedVersion = incoming.FixedVersion;
                     existing.EpssScore = incoming.EpssScore;
                     existing.IsKev = incoming.IsKev;
+                    ApplyReachability(existing, incoming.Reachability);
                     existing.LastSeenAt = scannedAt;
 
                     if (incoming.IsSuppressed)
@@ -178,7 +179,7 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                 }
                 else
                 {
-                    db.Findings.Add(new Finding
+                    var created = new Finding
                     {
                         Id = Guid.NewGuid(),
                         ProjectId = project.Id,
@@ -192,7 +193,9 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                         Status = incoming.IsSuppressed ? FindingStatus.Suppressed : FindingStatus.Open,
                         FirstSeenAt = scannedAt,
                         LastSeenAt = scannedAt
-                    });
+                    };
+                    ApplyReachability(created, incoming.Reachability);
+                    db.Findings.Add(created);
                     newFindingsCount++;
                 }
             }
@@ -428,6 +431,19 @@ public sealed class ScanIngestionService(TrombaDbContext db)
         return result;
     }
 
+    /// <summary>
+    /// Each default-branch scan replaces the stored verdict. A scan that did not run reachability clears it, because a
+    /// verdict from an older commit must not keep showing as current. Nothing else reads these columns.
+    /// </summary>
+    private static void ApplyReachability(Finding finding, NormalizedReachability? reachability)
+    {
+        finding.Reachability = reachability?.Status;
+        finding.ReachabilityLevel = reachability?.Level;
+        finding.ReachabilitySymbols = reachability is { Symbols.Length: > 0 } ? reachability.Symbols : null;
+        finding.ReachabilityEvidence = reachability is { Evidence.Length: > 0 } ? reachability.Evidence : null;
+        finding.ReachabilityReason = reachability?.Reason;
+    }
+
     private static Dictionary<(PackageKey PackageKey, string ExternalId), NormalizedFinding> DeduplicateFindings(
         IReadOnlyList<ScanFindingInput>? findings)
     {
@@ -459,7 +475,8 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                             ? existing.EpssScore
                             : Math.Max(existing.EpssScore.Value, finding.EpssScore.Value),
                     IsKev = existing.IsKev || finding.IsKev,
-                    IsSuppressed = existing.IsSuppressed || finding.IsSuppressed
+                    IsSuppressed = existing.IsSuppressed || finding.IsSuppressed,
+                    Reachability = ReachabilityRollup.Merge(existing.Reachability, ReachabilityRollup.Normalize(finding.Reachability))
                 };
             }
             else
@@ -472,7 +489,8 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                     fixedVersion,
                     finding.EpssScore,
                     finding.IsKev,
-                    finding.IsSuppressed);
+                    finding.IsSuppressed,
+                    ReachabilityRollup.Normalize(finding.Reachability));
             }
         }
 
@@ -633,6 +651,10 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                 {
                     AddError($"Findings[{i}].EpssScore", "EpssScore must be between 0 and 1.");
                 }
+                foreach (var (field, message) in ReachabilityRollup.Validate(f.Reachability))
+                {
+                    AddError($"Findings[{i}].Reachability.{field}", message);
+                }
             }
         }
 
@@ -651,7 +673,8 @@ public sealed class ScanIngestionService(TrombaDbContext db)
         string? FixedVersion,
         decimal? EpssScore,
         bool IsKev,
-        bool IsSuppressed);
+        bool IsSuppressed,
+        NormalizedReachability? Reachability);
 }
 
 public sealed class ScanIngestionResult

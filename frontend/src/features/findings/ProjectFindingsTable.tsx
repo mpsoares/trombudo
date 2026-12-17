@@ -1,4 +1,5 @@
 import { FindingDrawer } from './FindingDrawer'
+import { ReachabilityBadge, ReachabilityFilterSelect } from './Reachability'
 import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -33,6 +34,7 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
   const [status, setStatus] = useState<FindingStatus | ''>('Open')
   const [type, setType] = useState<FindingType | ''>('')
   const [kevOnly, setKevOnly] = useState(false)
+  const [reachability, setReachability] = useState('')
   const [searchInput, setSearchInput] = useState('')
   const [submittedSearch, setSubmittedSearch] = useState('')
   const [page, setPage] = useState(1)
@@ -72,7 +74,7 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
       'projects',
       projectId,
       'findings',
-      { severity, status, type, kevOnly, search: submittedSearch, page, pageSize: PAGE_SIZE },
+      { severity, status, type, kevOnly, reachability, search: submittedSearch, page, pageSize: PAGE_SIZE },
     ],
     queryFn: async () => {
       const { data, error } = await apiClient.GET('/api/v1/projects/{id}/findings', {
@@ -83,6 +85,7 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
             status: status || undefined,
             type: type || undefined,
             isKev: kevOnly ? true : undefined,
+            reachability: reachability || undefined,
             search: submittedSearch || undefined,
             page,
             pageSize: PAGE_SIZE,
@@ -113,7 +116,7 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
           <Badge variant="secondary">{totalCount} matching</Badge>
         </div>
 
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-7">
           <form
             className="relative flex gap-2 sm:col-span-2"
             onSubmit={(e) => {
@@ -178,6 +181,14 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
             <option value="Vulnerability">Vulnerability</option>
             <option value="License">License</option>
           </Select>
+
+          <ReachabilityFilterSelect
+            value={reachability}
+            onChange={(value) => {
+              setReachability(value)
+              setPage(1)
+            }}
+          />
 
           <label className="flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 text-sm">
             <input
@@ -265,6 +276,7 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
                         <p className="font-mono text-xs font-semibold"><ReferenceLinks id={f.externalId} license={f.type === 'License'} /></p>
                         <div className="flex items-center gap-2 text-xs text-muted-foreground">
                           {f.type}
+                          <ReachabilityBadge reachability={f.reachability} isKev={f.isKev} />
                           <button type="button" className="text-primary underline underline-offset-2"
                             aria-label={`Details for ${f.externalId} in ${f.packageName}`} onClick={() => setDetail(f)}>
                             Details

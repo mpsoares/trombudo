@@ -430,7 +430,7 @@ public static class DashboardAndTriageEndpoints
             TopLicenses: allSpdx);
     }
 
-    private static async Task<Ok<PagedResponse<GlobalFindingListItem>>> GetGlobalFindingsAsync(
+    private static async Task<Results<Ok<PagedResponse<GlobalFindingListItem>>, ValidationProblem>> GetGlobalFindingsAsync(
         [FromQuery] FindingStatus? status,
         [FromQuery] FindingSeverity? severity,
         [FromQuery] FindingType? type,
@@ -444,11 +444,17 @@ public static class DashboardAndTriageEndpoints
         [FromQuery] ProjectCriticalityTier? tier,
         [FromQuery] Guid? projectId,
         [FromQuery] string? search,
+        [FromQuery] string? reachability,
         [FromQuery] int? page,
         [FromQuery] int? pageSize,
         TrombaDbContext db,
         CancellationToken ct)
     {
+        if (!ReachabilityFilter.TryParse(reachability, out var reachabilityFilter, out var reachabilityError))
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["reachability"] = [reachabilityError!] });
+        }
+
         var now = DateTimeOffset.UtcNow;
         var currentPage = (page ?? 1) <= 0 ? 1 : (page ?? 1);
         var currentPageSize = (pageSize ?? 25) <= 0 ? 25 : Math.Min(pageSize ?? 25, 100);
@@ -475,6 +481,11 @@ public static class DashboardAndTriageEndpoints
         if (isKev.HasValue)
         {
             query = query.Where(f => f.IsKev == isKev.Value);
+        }
+
+        if (reachabilityFilter is not null)
+        {
+            query = reachabilityFilter.Apply(query);
         }
 
         if (minEpss.HasValue)
@@ -579,6 +590,11 @@ public static class DashboardAndTriageEndpoints
                 f.FirstSeenAt,
                 f.LastSeenAt,
                 f.WorkItemId,
+                f.Reachability,
+                f.ReachabilityLevel,
+                f.ReachabilitySymbols,
+                f.ReachabilityEvidence,
+                f.ReachabilityReason,
             })
             .ToListAsync(ct);
 
@@ -613,7 +629,8 @@ public static class DashboardAndTriageEndpoints
                 WorkItemId: r.WorkItemId,
                 SlaDueAt: slaDueAt,
                 IsOverdueSla: isOverdue,
-                AgeDays: ageDays);
+                AgeDays: ageDays,
+                Reachability: ReachabilityRollup.ToContract(r.Reachability, r.ReachabilityLevel, r.ReachabilitySymbols, r.ReachabilityEvidence, r.ReachabilityReason));
         }).ToList();
 
         return TypedResults.Ok(new PagedResponse<GlobalFindingListItem>(items, totalCount, currentPage, currentPageSize));

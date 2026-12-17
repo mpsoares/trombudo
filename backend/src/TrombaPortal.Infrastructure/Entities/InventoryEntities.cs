@@ -87,6 +87,15 @@ public sealed class Finding
     public DateTimeOffset LastSeenAt { get; set; }
     public string? WorkItemId { get; set; }
 
+    // Static reachability from the latest default-branch scan. Information only: severity, SLA, health score,
+    // alerts and policy never read it, and a KEV finding is never treated as lower risk because of it.
+    public ReachabilityStatus? Reachability { get; set; }
+    public ReachabilityLevel? ReachabilityLevel { get; set; }
+    public string[]? ReachabilitySymbols { get; set; }
+    /// <summary>Human-readable evidence from the CLI, for example the call chain from first-party code.</summary>
+    public string[]? ReachabilityEvidence { get; set; }
+    public string? ReachabilityReason { get; set; }
+
     public Project Project { get; set; } = null!;
     public Package Package { get; set; } = null!;
 }

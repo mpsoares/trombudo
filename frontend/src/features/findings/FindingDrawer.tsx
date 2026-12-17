@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { formatDateShort, formatEpss, severityBadgeClass } from '@/lib/format'
 import { referenceLinks } from '@/lib/reference-links'
+import { ReachabilitySection } from './Reachability'
 
 type Finding = components['schemas']['FindingListItem']
 
@@ -81,6 +82,7 @@ export function FindingDrawer({ finding, onClose, onTicket, onSuppress, ticketPe
               <div><dt className="text-muted-foreground">CVSS score</dt><dd>{info?.cvssScore ?? '—'}</dd></div>
             </>}
           </dl>
+          {!license && <ReachabilitySection reachability={finding.reachability} isKev={finding.isKev} />}
           <section className="space-y-1">
             <h3 className="font-semibold">{license ? 'License review' : 'Remediation'}</h3>
             <p>{license ? 'Review the declared license and the applicable project policy.'

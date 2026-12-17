@@ -32,7 +32,28 @@ public sealed record ScanFindingInput(
     string? FixedVersion = null,
     decimal? EpssScore = null,
     bool IsKev = false,
-    bool IsSuppressed = false);
+    bool IsSuppressed = false,
+    ReachabilityInput? Reachability = null);
+
+/// <summary>
+/// The CLI's static reachability verdict for a finding (report schema 1.4.0, <c>reachability</c>). The status is
+/// reachable, package-reachable, unreachable or unknown. The level is symbol or package. Evidence is the
+/// human-readable call chain from first-party code. Leave it out when the scan did not run reachability.
+/// </summary>
+public sealed record ReachabilityInput(
+    string Status,
+    string? Level = null,
+    IReadOnlyList<string>? Symbols = null,
+    IReadOnlyList<string>? Evidence = null,
+    string? Reason = null);
+
+/// <summary>A stored verdict. A finding without one was not analysed, which is different from Unknown.</summary>
+public sealed record FindingReachability(
+    ReachabilityStatus Status,
+    ReachabilityLevel? Level,
+    IReadOnlyList<string> Symbols,
+    IReadOnlyList<string> Evidence,
+    string? Reason);
 
 public sealed record ScanLocalSuppressionInput(
     SuppressionTargetType TargetType,
@@ -228,7 +249,8 @@ public sealed record FindingListItem(
     FindingStatus Status,
     DateTimeOffset FirstSeenAt,
     DateTimeOffset LastSeenAt,
-    string? WorkItemId)
+    string? WorkItemId,
+    FindingReachability? Reachability = null)
 {
     public DateTimeOffset? SlaDueAt => Services.PostureCalculator.GetSlaDueAt(Severity, IsKev, FirstSeenAt);
 }

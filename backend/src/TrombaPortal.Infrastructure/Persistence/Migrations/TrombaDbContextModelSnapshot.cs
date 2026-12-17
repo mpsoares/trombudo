@@ -203,6 +203,24 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ProjectId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Reachability")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.PrimitiveCollection<string[]>("ReachabilityEvidence")
+                        .HasColumnType("text[]");
+
+                    b.Property<string>("ReachabilityLevel")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("ReachabilityReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.PrimitiveCollection<string[]>("ReachabilitySymbols")
+                        .HasColumnType("text[]");
+
                     b.Property<string>("Severity")
                         .IsRequired()
                         .HasMaxLength(32)

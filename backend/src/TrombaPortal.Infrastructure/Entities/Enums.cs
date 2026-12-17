@@ -28,6 +28,25 @@ public enum FindingStatus
     Resolved = 2
 }
 
+/// <summary>
+/// Static reachability verdict from the Tromba CLI. Declared in rollup order, so a higher value wins when one
+/// finding has several locations. A finding that was never analysed has no verdict at all (null), which is not the same as Unknown.
+/// </summary>
+public enum ReachabilityStatus
+{
+    Unreachable = 1,
+    Unknown = 2,
+    PackageReachable = 3,
+    Reachable = 4
+}
+
+/// <summary>How precisely a verdict was reached: down to the vulnerable symbol, or only that the package is used.</summary>
+public enum ReachabilityLevel
+{
+    Package = 0,
+    Symbol = 1
+}
+
 public enum LicenseDecision
 {
     Approved = 0,

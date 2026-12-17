@@ -1320,8 +1320,16 @@ export interface components {
             /** Format: date-time */
             lastSeenAt: string;
             workItemId: null | string;
+            reachability?: null | components["schemas"]["FindingReachability"];
             /** Format: date-time */
             slaDueAt?: null | string;
+        };
+        FindingReachability: {
+            status: components["schemas"]["ReachabilityStatus"];
+            level: null | components["schemas"]["ReachabilityLevel"];
+            symbols: string[];
+            evidence: string[];
+            reason: null | string;
         };
         /** @enum {unknown} */
         FindingSeverity: "Unknown" | "Low" | "Medium" | "High" | "Critical";
@@ -1400,6 +1408,7 @@ export interface components {
             isOverdueSla: boolean;
             /** Format: int32 */
             ageDays: number | string;
+            reachability?: null | components["schemas"]["FindingReachability"];
         };
         GovernancePagedResponseOfAuditLogResponse: {
             items: components["schemas"]["AuditLogResponse"][];
@@ -1781,6 +1790,17 @@ export interface components {
             kevResolved: number | string;
             sampleProjectSlugs: string[];
         };
+        ReachabilityInput: {
+            status: string;
+            level?: null | string;
+            symbols?: null | string[];
+            evidence?: null | string[];
+            reason?: null | string;
+        };
+        /** @enum {unknown} */
+        ReachabilityLevel: "Package" | "Symbol" | null;
+        /** @enum {unknown} */
+        ReachabilityStatus: "Unreachable" | "Unknown" | "PackageReachable" | "Reachable";
         RequestSuppressionRequest: {
             /** Format: uuid */
             projectId: null | string;
@@ -1835,6 +1855,7 @@ export interface components {
             isKev: boolean;
             /** @default false */
             isSuppressed: boolean;
+            reachability?: null | components["schemas"]["ReachabilityInput"];
         };
         ScanListItem: {
             /** Format: uuid */
@@ -2751,6 +2772,7 @@ export interface operations {
                 type?: components["schemas"]["FindingType"];
                 isKev?: boolean;
                 search?: string;
+                reachability?: string;
                 page?: number | string;
                 pageSize?: number | string;
             };
@@ -4521,6 +4543,7 @@ export interface operations {
                 tier?: components["schemas"]["ProjectCriticalityTier"];
                 projectId?: string;
                 search?: string;
+                reachability?: string;
                 page?: number | string;
                 pageSize?: number | string;
             };
@@ -4537,6 +4560,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PagedResponseOfGlobalFindingListItem"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
         };
