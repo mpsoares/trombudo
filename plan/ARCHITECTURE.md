@@ -1,0 +1,81 @@
+# ARCHITECTURE.md — Tromba Portal
+
+## 1. High-Level Design
+Tromba Portal is a **Modular Monolith** designed for low operational overhead today and clean horizontal scaling tomorrow.
+
+```text
+[Tromba CLI in CI/CD]
+   │  GET /api/v1/policy?project=X   (Fetch approved licenses & active suppressions)
+   │  POST /api/v1/scans             (Push findings + full package inventory / SBOM)
+   ▼
+[ASP.NET Core API (.NET 10)] ◄──► [PostgreSQL]
+   ▲
+   │  REST (OpenAPI-typed) + Entra ID OIDC
+[React + Vite + shadcn/ui]
+```
+
+## 2. Monorepo Structure
+```text
+/
+├── AGENTS.md
+├── ARCHITECTURE.md
+├── TODO.md
+├── ORCHESTRATION.md
+├── docker-compose.yml
+├── backend/
+│   ├── TrombaPortal.sln
+│   ├── src/
+│   │   ├── TrombaPortal.Api/           # Host, DI, Auth, OpenAPI, Middleware
+│   │   ├── TrombaPortal.Infrastructure/# EF Core DbContext, Migrations, Postgres
+│   │   └── Modules/
+│   │       ├── Ingestion/              # Scan upload, SBOM storage, Finding deduplication
+│   │       ├── Governance/             # License policies, Suppressions, AuditLogs, Policy Sync
+│   │       ├── Scanning/               # (Phase 2) Active scan worker, OSV/EPSS/KEV sync
+│   │       └── Integrations/           # (Phase 2) Outbox, Teams webhooks, Azure DevOps
+│   └── tests/
+│       ├── TrombaPortal.UnitTests/
+│       └── TrombaPortal.IntegrationTests/
+├── frontend/
+│   ├── package.json
+│   ├── src/
+│   │   ├── api/                        # Auto-generated OpenAPI client (DO NOT EDIT MANUALLY)
+│   │   ├── components/                 # shadcn/ui & shared components
+│   │   ├── features/                   # projects, findings, licenses, suppressions, audit
+│   │   └── lib/                        # auth, query client, utils
+└── deploy/
+    └── helm/                           # Kubernetes deployment manifests (Phase 1+)
+```
+
+## 3. Core Database Schema (PostgreSQL)
+Design Phase 0 migrations to support Phase 2 Active Scanning without breaking refactors:
+
+- **`Projects`**: `Id (uuid)`, `Slug (unique)`, `Name`, `DefaultBranch`, `RepositoryUrl`, `LastScanAt`, `CreatedAt`.
+- **`Scans`**: `Id (uuid)`, `ProjectId (fk)`, `Branch`, `CommitSha`, `Source (CI|ActiveScan)`, `ScannedAt`, `SummaryJson`.
+- **`Packages`** (Normalized catalog): `Id (uuid)`, `Ecosystem (nuget|npm|...)`, `Name`, `Version`.
+  - *Unique Index:* `(Ecosystem, Name, Version)`
+- **`ProjectDependencies`** (Current SBOM for default/prod branch): `ProjectId (fk)`, `PackageId (fk)`, `IsTransitive (bool)`, `LastSeenScanId (fk)`.
+  - *Index:* `(PackageId)` — enables instant lookup of *"which projects use package X@Y?"* and fast Phase 2 Active Scans.
+- **`Findings`**: `Id (uuid)`, `ProjectId (fk)`, `PackageId (fk)`, `Type (Vulnerability|License)`, `ExternalId (CVE/GHSA/SPDX)`, `Severity`, `FixedVersion`, `EpssScore (nullable)`, `IsKev (bool)`, `Status (Open|Suppressed|Resolved)`, `FirstSeenAt`, `LastSeenAt`, `WorkItemId (nullable)`.
+  - *Unique Index:* `(ProjectId, PackageId, ExternalId)` — guarantees deduplication across scans.
+- **`LicensePolicies`**: `Id (uuid)`, `SpdxId`, `ProjectId (nullable = global)`, `Decision (Approved|ReviewRequired|Denied)`, `UpdatedBy`, `UpdatedAt`.
+- **`Suppressions`**: `Id (uuid)`, `ProjectId (nullable = global)`, `TargetType (Cve|Package|License)`, `TargetValue`, `ReasonType (FalsePositive|NotExploitable|Mitigated|Temporary)`, `Justification`, `Status (Pending|Approved|Rejected|Expired)`, `ExpiresAt (required)`, `RequestedBy`, `ReviewedBy`, `ReviewedAt`.
+- **`AuditLogs`** (Append-only): `Id (uuid)`, `Actor`, `Action`, `EntityType`, `EntityId`, `DetailsJson`, `Timestamp`.
+
+### Read-only policy simulation (P4-01)
+Governance reads the current `ProjectDependencies` inventory with its `Project` and `Package` navigation properties for active projects. It compares exact declared license IDs to effective global and project rules and approved exceptions. This read-only projection does not write findings, re-run scans, or change policy sync.
+
+### Incident impact and response (P4-02)
+Integrations reads current project inventory, owner, criticality and vulnerability findings to preview exposure. Only Admins may queue incident tickets and Teams cards. Use the existing per-project integration configurations (global fallback), audit log and outbox. Only matching open vulnerability findings can receive a new work item ID. An inventory match alone must never create a finding.
+
+## 4. Security & Roles
+- **User Auth (OIDC - Microsoft Entra ID):**
+  - `Dev`: Read projects/scans/findings, search packages, request suppressions (Phase 2).
+  - `Auditor`: All `Dev` permissions + manage license policies, approve/reject/create suppressions, view audit logs.
+  - `Admin`: All permissions + manage projects, API keys, and integrations.
+  - *Local Dev Bypass:* Support a `DevAuth` mode (enabled ONLY in `Development` environment) to test all 3 roles locally without Entra ID.
+- **Pipeline Auth:** `X-Api-Key` header validated against SHA-256 hashed keys in DB (scoped globally or to a specific `ProjectId`).
+
+## 5. Scalability Path (Do Not Over-Engineer Now)
+- **High CI Concurrency:** `POST /api/v1/scans` can later enqueue payloads to a Postgres table (`FOR UPDATE SKIP LOCKED`) and return `202 Accepted`.
+- **Worker Extraction:** `Modules/Scanning` and `Modules/Integrations` can be hosted in a separate .NET Worker Deployment / K8s CronJob without changing module logic.
+- **Notification Reliability:** Phase 2 uses a PostgreSQL Outbox table so Teams/Azure DevOps outages never block scans or user requests.
