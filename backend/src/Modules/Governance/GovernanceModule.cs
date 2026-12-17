@@ -17,6 +17,7 @@ public static class GovernanceModule
     public static IEndpointRouteBuilder MapGovernanceEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapLicensePolicyEndpoints();
+        endpoints.MapSlaPolicies();
         endpoints.MapSuppressionEndpoints();
         endpoints.MapPolicySyncEndpoints();
         endpoints.MapAuditLogEndpoints();

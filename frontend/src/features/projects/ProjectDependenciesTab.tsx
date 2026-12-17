@@ -1,3 +1,4 @@
+import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Search, ShieldAlert } from 'lucide-react'
@@ -7,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { HashList, ScopeBadges, ScopeFilterSelect } from '@/features/assessment/Assessment'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { severityBadgeClass, toNumber } from '@/lib/format'
 
@@ -20,6 +22,8 @@ export function ProjectDependenciesTab({ projectId }: { projectId: string }) {
   const [submittedLicense, setSubmittedLicense] = useState('')
   const [relation, setRelation] = useState<'' | 'direct' | 'transitive'>('')
   const [vulnerableOnly, setVulnerableOnly] = useState(false)
+  const [scope, setScope] = useState('')
+  const [excludedOnly, setExcludedOnly] = useState(false)
   const [page, setPage] = useState(1)
 
   const depsQuery = useQuery({
@@ -33,6 +37,8 @@ export function ProjectDependenciesTab({ projectId }: { projectId: string }) {
         license: submittedLicense,
         relation,
         vulnerableOnly,
+        scope,
+        excludedOnly,
         page,
         pageSize: PAGE_SIZE,
       },
@@ -47,6 +53,8 @@ export function ProjectDependenciesTab({ projectId }: { projectId: string }) {
             license: submittedLicense || undefined,
             isTransitive: relation === '' ? undefined : relation === 'transitive',
             vulnerableOnly: vulnerableOnly ? true : undefined,
+            scope: scope || undefined,
+            excluded: excludedOnly ? true : undefined,
             page,
             pageSize: PAGE_SIZE,
           },
@@ -131,6 +139,14 @@ export function ProjectDependenciesTab({ projectId }: { projectId: string }) {
             <option value="transitive">Transitive only</option>
           </Select>
 
+          <ScopeFilterSelect
+            value={scope}
+            onChange={(value) => {
+              setScope(value)
+              setPage(1)
+            }}
+          />
+
           <div className="flex gap-2">
             <label className="flex h-9 flex-1 cursor-pointer items-center gap-1.5 rounded-md border border-input bg-background px-2.5 text-xs">
               <input
@@ -143,6 +159,18 @@ export function ProjectDependenciesTab({ projectId }: { projectId: string }) {
                 className="h-3.5 w-3.5 rounded border-input"
               />
               <span className="truncate font-medium">Vuln only</span>
+            </label>
+            <label className="flex h-9 flex-1 cursor-pointer items-center gap-1.5 rounded-md border border-input bg-background px-2.5 text-xs">
+              <input
+                type="checkbox"
+                checked={excludedOnly}
+                onChange={(e) => {
+                  setExcludedOnly(e.target.checked)
+                  setPage(1)
+                }}
+                className="h-3.5 w-3.5 rounded border-input"
+              />
+              <span className="truncate font-medium">Excluded</span>
             </label>
             <Button type="submit" variant="secondary">
               Go
@@ -170,7 +198,9 @@ export function ProjectDependenciesTab({ projectId }: { projectId: string }) {
                   <TableHead>Package</TableHead>
                   <TableHead>Ecosystem</TableHead>
                   <TableHead>Relation</TableHead>
+                  <TableHead>Scope</TableHead>
                   <TableHead>SPDX License</TableHead>
+                  <TableHead>Integrity</TableHead>
                   <TableHead>Vulnerabilities</TableHead>
                 </TableRow>
               </TableHeader>
@@ -193,8 +223,20 @@ export function ProjectDependenciesTab({ projectId }: { projectId: string }) {
                           {dep.isTransitive ? 'Transitive' : 'Direct'}
                         </Badge>
                       </TableCell>
+                      <TableCell>
+                        <div className="flex flex-wrap items-center gap-1">
+                          {dep.scope === 'Dev' || dep.scope === 'Test' || dep.isExcluded ? (
+                            <ScopeBadges scope={dep.scope} isExcluded={dep.isExcluded} excludedBy={dep.excludedBy} />
+                          ) : (
+                            <span className="text-xs text-muted-foreground">Production</span>
+                          )}
+                        </div>
+                      </TableCell>
                       <TableCell className="font-mono text-xs">
-                        {dep.license ? dep.license : <span className="text-muted-foreground">—</span>}
+                        {dep.license ? <ReferenceLinks id={dep.license} license /> : <span className="text-muted-foreground">—</span>}
+                      </TableCell>
+                      <TableCell>
+                        <HashList hashes={dep.hashes} />
                       </TableCell>
                       <TableCell>
                         {openVulns > 0 && dep.maxSeverity ? (

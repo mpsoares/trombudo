@@ -1,5 +1,7 @@
+import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
+import { PolicyPreviewDialog, type PolicyDraft } from './PolicyPreviewDialog'
 import { Plus, Search, Trash2 } from 'lucide-react'
 import type { components } from '@/api/schema'
 import { Badge } from '@/components/ui/badge'
@@ -19,7 +21,6 @@ const PAGE_SIZE = 25
 
 export function LicensePoliciesPage() {
   const auth = useAuth()
-  const queryClient = useQueryClient()
 
   const [decisionFilter, setDecisionFilter] = useState<LicenseDecision | ''>('')
   const [globalOnly, setGlobalOnly] = useState(false)
@@ -32,7 +33,7 @@ export function LicensePoliciesPage() {
   const [newProjectId, setNewProjectId] = useState('')
   const [newDecision, setNewDecision] = useState<LicenseDecision>('Approved')
   const [formError, setFormError] = useState<string | null>(null)
-  const [actionError, setActionError] = useState<string | null>(null)
+  const [draft, setDraft] = useState<PolicyDraft | null>(null)
 
   const policiesQuery = useQuery({
     queryKey: [
@@ -72,74 +73,6 @@ export function LicensePoliciesPage() {
     },
   })
 
-  const createMutation = useMutation({
-    mutationFn: async () => {
-      const { data, error } = await apiClient.POST('/api/v1/license-policies', {
-        body: {
-          spdxId: newSpdxId.trim(),
-          projectId: newProjectId || null,
-          decision: newDecision,
-        },
-      })
-      if (error || !data) {
-        throw new Error(extractErrorMessage(error, 'Failed to create license policy'))
-      }
-      return data
-    },
-    onSuccess: () => {
-      setCreateOpen(false)
-      setNewSpdxId('')
-      setNewProjectId('')
-      setNewDecision('Approved')
-      setFormError(null)
-      void queryClient.invalidateQueries({ queryKey: ['license-policies'] })
-      void queryClient.invalidateQueries({ queryKey: ['audit-logs'] })
-    },
-    onError: (err) => {
-      setFormError(err instanceof Error ? err.message : 'Failed to create license policy')
-    },
-  })
-
-  const updateMutation = useMutation({
-    mutationFn: async ({ id, decision }: { id: string; decision: LicenseDecision }) => {
-      const { data, error } = await apiClient.PUT('/api/v1/license-policies/{id}', {
-        params: { path: { id } },
-        body: { decision },
-      })
-      if (error || !data) {
-        throw new Error(extractErrorMessage(error, 'Failed to update license policy'))
-      }
-      return data
-    },
-    onSuccess: () => {
-      setActionError(null)
-      void queryClient.invalidateQueries({ queryKey: ['license-policies'] })
-      void queryClient.invalidateQueries({ queryKey: ['audit-logs'] })
-    },
-    onError: (err) => {
-      setActionError(err instanceof Error ? err.message : 'Failed to update license policy')
-    },
-  })
-
-  const deleteMutation = useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await apiClient.DELETE('/api/v1/license-policies/{id}', {
-        params: { path: { id } },
-      })
-      if (error) {
-        throw new Error(extractErrorMessage(error, 'Failed to delete license policy'))
-      }
-    },
-    onSuccess: () => {
-      setActionError(null)
-      void queryClient.invalidateQueries({ queryKey: ['license-policies'] })
-      void queryClient.invalidateQueries({ queryKey: ['audit-logs'] })
-    },
-    onError: (err) => {
-      setActionError(err instanceof Error ? err.message : 'Failed to delete license policy')
-    },
-  })
-
   const items = policiesQuery.data?.items ?? []
   const totalCount = toNumber(policiesQuery.data?.totalCount)
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
@@ -152,7 +85,7 @@ export function LicensePoliciesPage() {
             <div>
               <CardTitle>License Policies</CardTitle>
               <CardDescription>
-                Manage global and project-specific SPDX license decisions synced by Tromba CLI.
+                Preview how global and project rules affect current dependencies before saving.
                 {!auth.isAuditor && ' (Read-only — switch to Auditor or Admin to edit.)'}
               </CardDescription>
             </div>
@@ -219,12 +152,6 @@ export function LicensePoliciesPage() {
               <span className="font-medium">Global policies only</span>
             </label>
           </div>
-
-          {actionError && (
-            <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
-              {actionError}
-            </div>
-          )}
         </CardHeader>
 
         <CardContent>
@@ -259,7 +186,7 @@ export function LicensePoliciesPage() {
                   {items.map((policy) => (
                     <TableRow key={policy.id}>
                       <TableCell className="font-mono text-sm font-semibold">
-                        {policy.spdxId}
+                        <ReferenceLinks id={policy.spdxId} license />
                       </TableCell>
                       <TableCell>
                         {policy.projectSlug ? (
@@ -275,11 +202,13 @@ export function LicensePoliciesPage() {
                           <Select
                             aria-label={`Decision for ${policy.spdxId}`}
                             value={policy.decision}
-                            disabled={updateMutation.isPending}
                             onChange={(e) =>
-                              updateMutation.mutate({
-                                id: policy.id,
-                                decision: e.target.value as LicenseDecision,
+                              setDraft({
+                                scope: policy.projectSlug ?? 'Global',
+                                request: {
+                                  policyId: policy.id, spdxId: policy.spdxId, projectId: policy.projectId,
+                                  decision: e.target.value as LicenseDecision, remove: false,
+                                },
                               })
                             }
                             className="h-8 w-40 text-xs"
@@ -309,16 +238,13 @@ export function LicensePoliciesPage() {
                             variant="ghost"
                             size="icon"
                             aria-label={`Delete ${policy.spdxId} policy`}
-                            disabled={deleteMutation.isPending}
-                            onClick={() => {
-                              if (
-                                window.confirm(
-                                  `Delete license policy "${policy.spdxId}" (${policy.projectSlug ?? 'Global'})?`,
-                                )
-                              ) {
-                                deleteMutation.mutate(policy.id)
-                              }
-                            }}
+                            onClick={() => setDraft({
+                              scope: policy.projectSlug ?? 'Global',
+                              request: {
+                                policyId: policy.id, spdxId: policy.spdxId, projectId: policy.projectId,
+                                decision: null, remove: true,
+                              },
+                            })}
                           >
                             <Trash2 className="h-4 w-4 text-destructive" />
                           </Button>
@@ -359,8 +285,21 @@ export function LicensePoliciesPage() {
         </CardContent>
       </Card>
 
+      {auth.isAuditor && draft && (
+        <PolicyPreviewDialog
+          draft={draft}
+          onClose={() => setDraft(null)}
+          onSaved={() => {
+            setDraft(null)
+            setCreateOpen(false)
+            setNewSpdxId('')
+            setNewProjectId('')
+            setNewDecision('Approved')
+          }}
+        />
+      )}
       <Dialog
-        open={createOpen}
+        open={auth.isAuditor && createOpen && !draft}
         onClose={() => setCreateOpen(false)}
         title="Add License Policy"
         description="Define how Tromba evaluates a specific SPDX license globally or for one project."
@@ -374,7 +313,12 @@ export function LicensePoliciesPage() {
               return
             }
             setFormError(null)
-            createMutation.mutate()
+            setDraft({
+              scope: projectsQuery.data?.find(p => p.id === newProjectId)?.slug ?? (newProjectId || 'Global'),
+              request: {
+                spdxId: newSpdxId.trim(), projectId: newProjectId || null, decision: newDecision, remove: false,
+              },
+            })
           }}
         >
           <div className="space-y-1.5">
@@ -383,6 +327,7 @@ export function LicensePoliciesPage() {
             </label>
             <Input
               id="spdx-id"
+              maxLength={100}
               required
               value={newSpdxId}
               onChange={(e) => setNewSpdxId(e.target.value)}
@@ -433,9 +378,7 @@ export function LicensePoliciesPage() {
             <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={createMutation.isPending}>
-              {createMutation.isPending ? 'Saving…' : 'Create Policy'}
-            </Button>
+            <Button type="submit">Preview impact</Button>
           </div>
         </form>
       </Dialog>

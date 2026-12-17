@@ -2,11 +2,14 @@ namespace TrombaPortal.Infrastructure.Entities;
 
 public static class DomainEventTypes
 {
+    public const string IncidentTicket = "IncidentTicket";
+    public const string IncidentAlert = "IncidentAlert";
     public const string NewCriticalFinding = "NewCriticalFinding";
     public const string EpssSpike = "EpssSpike";
     public const string SuppressionRequested = "SuppressionRequested";
     public const string SuppressionExpiringSoon = "SuppressionExpiringSoon";
     public const string WeeklyExecutiveDigest = "WeeklyExecutiveDigest";
+    public const string SystemAdvisoryMatched = "SystemAdvisoryMatched";
 }
 
 public sealed class OutboxMessage
@@ -72,4 +75,10 @@ public sealed class ExecutiveDigestSettings
     public DateTimeOffset? LastSentAt { get; set; }
     public string UpdatedBy { get; set; } = string.Empty;
     public DateTimeOffset UpdatedAt { get; set; }
+}
+
+public sealed class AdvisoryFeedSettings
+{
+    public int Id { get; set; }
+    public string? ProtectedGitHubToken { get; set; }
 }

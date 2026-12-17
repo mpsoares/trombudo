@@ -155,3 +155,19 @@ export function defaultFutureExpiryInputValue(daysAhead = 30): string {
   const date = new Date(Date.now() + daysAhead * 24 * 60 * 60 * 1000)
   return toLocalDateTimeInputValue(date.toISOString())
 }
+
+/** A calendar date without a time, such as a campaign due date. Read as a local day so it never shifts by timezone. */
+export function formatDateOnly(value: string | null | undefined): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value ?? '')
+  if (!match) return value || '—'
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+  return new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: '2-digit' }).format(date)
+}
+
+/** Local date for an `<input type="date">`, the given number of days from today. */
+export function dateInputValue(daysAhead = 0): string {
+  const date = new Date()
+  date.setDate(date.getDate() + daysAhead)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}

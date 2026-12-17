@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Modules.Ingestion.Contracts;
 using TrombaPortal.Modules.Ingestion.Services;
@@ -71,8 +72,17 @@ public static class ComplianceReportEndpoints
                 d.Package.Name,
                 d.Package.Version,
                 d.Package.License,
-                d.IsTransitive))
+                d.IsTransitive,
+                null, null, null, null, null, null,
+                d.IsDev,
+                d.IsTestProject,
+                d.IsExcluded,
+                d.Hashes))
             .ToListAsync(ct);
+
+        var baselineScan = project.BaselineScanId is { } baselineScanId
+            ? await db.Scans.AsNoTracking().FirstOrDefaultAsync(s => s.Id == baselineScanId, ct)
+            : null;
 
         var now = DateTimeOffset.UtcNow;
         var fmt = (format ?? "cyclonedx-json").Trim().ToLowerInvariant();
@@ -81,7 +91,7 @@ public static class ComplianceReportEndpoints
         return fmt switch
         {
             "cyclonedx-json" or "cyclonedx" => Results.File(
-                Encoding.UTF8.GetBytes(ComplianceReportBuilder.BuildCycloneDxJson(project, deps, now)),
+                Encoding.UTF8.GetBytes(ComplianceReportBuilder.BuildCycloneDxJson(project, deps, now, baselineScan)),
                 contentType: "application/vnd.cyclonedx+json; charset=utf-8",
                 fileDownloadName: $"{project.Slug}-sbom-cyclonedx-{dateStamp}.json"),
 
@@ -127,9 +137,27 @@ public static class ComplianceReportEndpoints
                 d.Package.Ecosystem,
                 d.Package.Name,
                 d.Package.Version,
-                d.Package.License,
-                d.IsTransitive))
+                d.License ?? d.Package.License,
+                d.IsTransitive,
+                d.Obligations,
+                d.CurationStatus,
+                d.CurationReviewBy,
+                d.CurationExpires,
+                d.LicenseTextSha256,
+                d.NoticeTextSha256))
             .ToListAsync(ct);
+
+        var hashes = deps
+            .SelectMany(d => new[] { d.LicenseTextSha256, d.NoticeTextSha256 })
+            .Where(h => h is not null)
+            .Select(h => h!.Trim().ToLowerInvariant())
+            .Distinct()
+            .ToList();
+        var texts = hashes.Count == 0
+            ? new Dictionary<string, string>()
+            : await db.LicenseTexts.AsNoTracking()
+                .Where(t => hashes.Contains(t.Sha256))
+                .ToDictionaryAsync(t => t.Sha256.Trim(), t => t.Content, ct);
 
         var policies = await db.LicensePolicies
             .AsNoTracking()
@@ -153,12 +181,12 @@ public static class ComplianceReportEndpoints
         return fmt switch
         {
             "markdown" or "md" => Results.File(
-                Encoding.UTF8.GetBytes(ComplianceReportBuilder.BuildThirdPartyNoticesMarkdown(project, deps, effectivePolicies, now)),
+                Encoding.UTF8.GetBytes(ComplianceReportBuilder.BuildThirdPartyNoticesMarkdown(project, deps, effectivePolicies, now, texts)),
                 contentType: "text/markdown; charset=utf-8",
                 fileDownloadName: $"{project.Slug}-THIRD-PARTY-NOTICES-{dateStamp}.md"),
 
             "html" => Results.Content(
-                ComplianceReportBuilder.BuildThirdPartyNoticesHtml(project, deps, effectivePolicies, now),
+                ComplianceReportBuilder.BuildThirdPartyNoticesHtml(project, deps, effectivePolicies, now, texts),
                 contentType: "text/html; charset=utf-8"),
 
             _ => TypedResults.ValidationProblem(new Dictionary<string, string[]>
@@ -275,38 +303,46 @@ public static class ComplianceReportEndpoints
                 f.EpssScore,
                 f.IsKev,
                 f.Status,
+                f.Reachability,
                 f.FirstSeenAt,
                 f.LastSeenAt,
                 f.WorkItemId,
             })
             .ToListAsync(ct);
 
-        var items = rows.Select(r => new GlobalFindingListItem(
-            Id: r.Id,
-            ProjectId: r.ProjectId,
-            ProjectSlug: r.ProjectSlug,
-            ProjectName: r.ProjectName,
-            ProjectCriticalityTier: r.ProjectCriticalityTier,
-            ProjectGroupName: r.ProjectGroupName,
-            ProjectOwnerTeam: r.ProjectOwnerTeam,
-            PackageId: r.PackageId,
-            Ecosystem: r.Ecosystem,
-            PackageName: r.PackageName,
-            PackageVersion: r.PackageVersion,
-            PackageLicense: r.PackageLicense,
-            Type: r.Type,
-            ExternalId: r.ExternalId,
-            Severity: r.Severity,
-            FixedVersion: r.FixedVersion,
-            EpssScore: r.EpssScore,
-            IsKev: r.IsKev,
-            Status: r.Status,
-            FirstSeenAt: r.FirstSeenAt,
-            LastSeenAt: r.LastSeenAt,
-            WorkItemId: r.WorkItemId,
-            SlaDueAt: PostureCalculator.GetSlaDueAt(r.Severity, r.IsKev, r.FirstSeenAt),
-            IsOverdueSla: PostureCalculator.IsOverdueSla(r.Status, r.Severity, r.IsKev, r.FirstSeenAt, now),
-            AgeDays: Math.Max(0, (int)Math.Floor((now - r.FirstSeenAt).TotalDays)))).ToList();
+        var policies = await SlaPolicyEntry.LoadAsync(db, ct);
+        var items = rows.Select(r =>
+        {
+            var sla = policies.Evaluate(r.ProjectId, r.ProjectCriticalityTier, r.Severity, r.IsKev,
+                r.Reachability, r.Status, r.FirstSeenAt, now);
+            return new GlobalFindingListItem(
+                Id: r.Id,
+                ProjectId: r.ProjectId,
+                ProjectSlug: r.ProjectSlug,
+                ProjectName: r.ProjectName,
+                ProjectCriticalityTier: r.ProjectCriticalityTier,
+                ProjectGroupName: r.ProjectGroupName,
+                ProjectOwnerTeam: r.ProjectOwnerTeam,
+                PackageId: r.PackageId,
+                Ecosystem: r.Ecosystem,
+                PackageName: r.PackageName,
+                PackageVersion: r.PackageVersion,
+                PackageLicense: r.PackageLicense,
+                Type: r.Type,
+                ExternalId: r.ExternalId,
+                Severity: r.Severity,
+                FixedVersion: r.FixedVersion,
+                EpssScore: r.EpssScore,
+                IsKev: r.IsKev,
+                Status: r.Status,
+                FirstSeenAt: r.FirstSeenAt,
+                LastSeenAt: r.LastSeenAt,
+                WorkItemId: r.WorkItemId,
+                SlaDueAt: sla?.DueAt,
+                IsOverdueSla: sla?.Status == SlaStatus.Breached,
+                AgeDays: Math.Max(0, (int)Math.Floor((now - r.FirstSeenAt).TotalDays)),
+                Sla: sla);
+        }).ToList();
 
         var fmt = (format ?? "csv").Trim().ToLowerInvariant();
         var dateStamp = now.ToString("yyyy-MM-dd");
@@ -354,8 +390,13 @@ public static class ComplianceReportEndpoints
             query = query.Where(s => s.Status == status.Value);
         }
 
-        var rows = await query
+        var suppressions = await query
             .OrderByDescending(s => s.ExpiresAt)
+            .ToListAsync(ct);
+
+        var now = DateTimeOffset.UtcNow;
+        var evaluations = await SuppressionRuleEvaluator.EvaluateAsync(db, suppressions, now, ct);
+        var rows = suppressions
             .Select(s => new SuppressionRegisterRow(
                 s.Id,
                 s.Project != null ? s.Project.Slug : "Global",
@@ -368,10 +409,10 @@ public static class ComplianceReportEndpoints
                 s.ReviewedBy,
                 s.ReviewedAt,
                 s.ReviewComment,
-                s.ExpiresAt))
-            .ToListAsync(ct);
+                s.ExpiresAt,
+                evaluations.GetValueOrDefault(s.Id)))
+            .ToList();
 
-        var now = DateTimeOffset.UtcNow;
         var fmt = (format ?? "html").Trim().ToLowerInvariant();
         var dateStamp = now.ToString("yyyy-MM-dd");
 

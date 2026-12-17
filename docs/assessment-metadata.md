@@ -1,0 +1,153 @@
+# Assessment metadata and dependency scope
+
+The Tromba CLI can tell the portal two things beyond the findings themselves:
+
+1. **How good the assessment was.** Its id, the source revision it ran on, whether it finished (`complete`, `partial` or `failed`) and whether the uploaded report was the whole report or a filtered or split view of it.
+2. **Where each package is used.** Whether it is a dev or test dependency, whether a CLI rule excluded it, and its lockfile integrity digests.
+
+The portal stores both, shows them, and uses the first to stop a bad assessment from making a project look clean.
+
+**The production versus dev/test split is information only.** It never changes a finding's severity, the SLA, the health score, an alert, a ticket rule or a policy. A KEV finding in a dev-only package still alerts. The assessment status is different on purpose: it does change one thing, whether a missing finding may be closed (see [Partial and failed assessments](#partial-and-failed-assessments-hold-findings-open)).
+
+Everything below is optional on upload. A scan that sends none of it behaves exactly as it did before, and is never treated as incomplete. **The Tromba CLI does not send any of this yet.** That is the remainder of CLI-02.
+
+## Upload contract
+
+`POST /api/v1/scans` takes two additions.
+
+```json
+{
+  "projectSlug": "shop",
+  "branch": "main",
+  "commitSha": "…",
+  "assessment": {
+    "id": "run-2026-12-17-01",
+    "sourceRevision": "9fceb02d0ae598e95dc970b74767f19372d61af8",
+    "status": "partial",
+    "reportView": {
+      "kind": "filtered",
+      "total": 120,
+      "visible": 14,
+      "filters": ["severity>=high"],
+      "splitKey": null
+    }
+  },
+  "packages": [
+    {
+      "ecosystem": "npm",
+      "name": "eslint",
+      "version": "9.1.0",
+      "isDev": true,
+      "isTestProject": false,
+      "excluded": true,
+      "excludedBy": "npm:eslint*",
+      "hashes": [{ "algorithm": "SHA-512", "content": "<128 hex characters>" }]
+    }
+  ]
+}
+```
+
+| Field | Rule |
+| --- | --- |
+| `assessment.status` | `complete`, `partial` or `failed` (any case). Anything else is a **400**. |
+| `assessment.sourceRevision` | A 40 or 64 character commit hash. Stored lowercase. Anything else is a **400**. |
+| `assessment.reportView.kind` | `full`, `filtered` or `split`. Anything else is a **400**. |
+| `assessment.reportView.total`, `.visible` | Not negative. |
+| `assessment.id`, `.filters`, `.splitKey` | Free text, bounded and never rejected: 200 characters each and at most 20 filters. |
+| `packages[].isDev` | `true`, `false` or absent. Absent means the CLI could not tell. |
+| `packages[].isTestProject` | `true` when the package is only used by test projects. |
+| `packages[].excluded`, `.excludedBy` | The CLI excluded the package from its own checks. `excludedBy` is the pattern, bounded to 300 characters, and is kept only when `excluded` is true. |
+| `packages[].hashes` | `SHA-512`, `SHA-384`, `SHA-256` or `SHA-1` (also `sha512` and so on), with a hex digest of the matching length (128, 96, 64, 40). A bad algorithm or length is a **400** naming `Packages[i].Hashes[j]`. More than 16 digests on one package is a 400. At most 8 distinct digests are stored. |
+
+A 400 stores nothing. The response names every bad field, for example `Assessment.Status` and `Packages[3].Hashes[1]`. The vocabulary is closed on purpose: an unknown status could otherwise be misread as complete, and a malformed digest is worthless as integrity evidence.
+
+The scan response gains `assessment` (only when the upload carried one): the stored `status` and `reportView`, `incomplete`, `inventoryKept` and `unconfirmedFindings`. `summary` gains `unconfirmedFindings`, `productionPackages`, `devPackages`, `testPackages` and `excludedPackages`.
+
+## Partial and failed assessments hold findings open
+
+Before this change, every default-branch scan resolved each open finding that the upload did not list. That is right for a complete assessment and wrong for one that could not look at everything: a crashed or half-finished run would have closed real findings.
+
+A default-branch scan is **incomplete** when its status is `partial` or `failed`, **or** its report view is `filtered` or `split` (a view leaves findings out on purpose, so absence says nothing about them). For an incomplete scan:
+
+- A finding the upload does not list is **not resolved**. It stays open and is marked **unconfirmed**.
+- A finding the upload does list is marked confirmed again.
+- A finding that was already resolved stays resolved and is not flagged.
+- The next scan that is not incomplete resolves what it does not list and clears every flag, exactly as before.
+
+What happens to the dependency list depends on the status:
+
+| Status | Dependency list | Findings |
+| --- | --- | --- |
+| `complete` (or none) | Replaced by the upload. | Missing findings are resolved. |
+| `partial`, or a filtered or split view | Replaced by the upload. | Missing findings are held open, unconfirmed. |
+| `failed` | **Kept as it was.** A failed run cannot be trusted to describe the inventory. Its license and notice texts are not stored either. | Missing findings are held open, unconfirmed. |
+
+Scans on a feature branch change none of this, as before: only a default-branch scan (or the first scan of a project) rewrites the inventory, resolves findings or changes the project's assessment. A default-branch scan with no `assessment` resets the project's assessment to "not reported".
+
+## Dependency scope
+
+| Scope | When |
+| --- | --- |
+| **Test** | `isTestProject` is true. Test wins over dev. |
+| **Dev** | `isDev` is true. |
+| **Production** | Everything else, including a package the CLI could not classify. |
+
+An unknown is production so that a missing flag can never hide a package from the production view. The same rule covers a finding whose package is no longer on the project's dependency list: it counts as production.
+
+If an upload lists the same package twice, the entries merge so that the result can only look **more** like production: dev needs every entry to say dev, test needs every entry to say test, and an entry that says nothing counts as unknown. A package is excluded only when every entry says so. Digests are unioned.
+
+`excluded` is a flag, not an exemption. The portal still checks an excluded package.
+
+Scope, the exclusion pattern and the digests belong to the project's own dependency row, never to the shared package catalog, so one project's key cannot relabel another project's package (the same lesson as the license texts in P4-07).
+
+## Active Scanning
+
+Active Scanning is unchanged in what it checks: **every** package of every project is checked against OSV, KEV and EPSS, including dev, test and excluded ones. What it adds:
+
+- The Active Scan's scan record carries the same production, dev, test and excluded package counts in its summary.
+- It inherits the assessment status and report view of the inventory it checked (the project's last default-branch CLI scan), so a run on a partial inventory is shown as such in the scan history.
+- It creates and updates findings as before, and never resolves or un-flags any.
+
+## Where it shows
+
+**API (all Dev and above):**
+
+| Endpoint | Change |
+| --- | --- |
+| `GET /api/v1/projects`, `GET /api/v1/projects/{id}` | `assessmentStatus`, `assessmentReportView`, `assessmentIncomplete`, `unconfirmedFindings` on the list. `assessment` on the detail: status, view, totals, filters, split key, id, revision, when, unconfirmed findings and the dependency counts by scope. |
+| `GET /api/v1/projects/{id}/scans` | Each scan has `assessment` (id, revision, status, view, `incomplete`). |
+| `GET /api/v1/projects/{id}/dependencies` | `scope`, `isExcluded`, `excludedBy`, `hashes[{algorithm, content}]`. New filters `scope=` and `excluded=`. |
+| `GET /api/v1/projects/{id}/findings`, `GET /api/v1/findings` | `scope`, `isExcluded`, `isUnconfirmed`. New filters `scope=` and `unconfirmed=`. |
+| `GET /api/v1/dashboard/overview` | `assessmentHealth` and `scope` (below). Score, grade, SLA, KEV and overdue numbers are untouched. |
+| `GET /api/v1/reports/sbom/{projectId}` | CycloneDX only (below). |
+
+`scope=` takes `production`, `dev` and `test`, comma-separated. Anything else is a **400**.
+
+**Dashboard.** `assessmentHealth` puts each active project in exactly one bucket, worst first: failed, partial, filtered or split view, complete, or not reported. It also counts the unconfirmed findings and lists up to ten incomplete projects. `scope` gives the dependency and open-finding counts by production, dev, test and excluded.
+
+**CycloneDX export.** `scope` is `required` for production and `optional` for dev and test. Each component has `tromba:dependency-scope` (`production`, `dev` or `test`), `tromba:excluded` when excluded, and a `hashes` array of `{alg, content}` when the CLI sent digests. The BOM's metadata carries `tromba:assessment-status`, `tromba:report-view`, `tromba:assessment-id` and `tromba:source-revision` when known, and `tromba:inventory-incomplete` when the assessment was incomplete, so nobody mistakes a missing component for an absent one. SPDX, the findings CSV and the notices report are not changed.
+
+**UI.**
+
+- **Projects:** a *Partial assessment*, *Assessment failed* or *Filtered report* badge on the project list and the project page.
+- **Project overview:** an Assessment card with the status, view, when, id, short revision, how many findings the report showed, the filters, the unconfirmed count and the dependencies by scope.
+- **Findings** (per project and the triage inbox): *Dev*, *Test*, *Excluded* and *Unconfirmed* chips, a scope filter, an *Unconfirmed* filter on the project table, a "Where it is used" section in the finding drawer, and Scope, Excluded and Unconfirmed columns in the triage CSV.
+- **SBOM Dependencies:** a Scope column, an Integrity column with the shortened digests (full value on hover), a scope filter and an *Excluded* filter.
+- **Scan history:** dev, test and excluded counts, the held-open count, and each scan's assessment line.
+- **Executive Dashboard:** *Assessment health* and *Production vs dev & test* cards.
+
+## Data
+
+Migration `20261217160753_AddAssessmentMetadataAndScope`. All additive, no new setting:
+
+- `scans`: `AssessmentId`, `SourceRevision`, `AssessmentStatus`, `ReportViewKind`, `ReportViewTotal`, `ReportViewVisible`, `ReportViewFilters`, `ReportViewSplitKey`.
+- `projects`: `BaselineAssessmentStatus` (indexed), `BaselineReportView`, `BaselineScanId`, the project's current baseline.
+- `project_dependencies`: `IsDev`, `IsTestProject`, `IsExcluded`, `ExcludedBy`, `Hashes` (`SHA-512:hex` and so on).
+- `findings`: `IsUnconfirmed`, default false.
+
+## Not done here
+
+- The CLI does not send any of this yet (CLI-02).
+- The third-party notices report still lists dev and test dependencies. Whether it should drop them is a policy call for the owner.
+- The server-side findings export (`/api/v1/reports/findings/export`) does not carry the new columns. The triage inbox CSV does.
+- A failed assessment on a project's very first upload stores an empty inventory (there is none to keep).

@@ -9,6 +9,7 @@ public static class IngestionModule
 {
     public static IServiceCollection AddIngestionModule(this IServiceCollection services)
     {
+        services.AddMemoryCache();
         services.AddScoped<ScanIngestionService>();
         return services;
     }
@@ -20,6 +21,9 @@ public static class IngestionModule
         endpoints.MapProjectManagementEndpoints();
         endpoints.MapDashboardAndTriageEndpoints();
         endpoints.MapComplianceReportEndpoints();
+        endpoints.MapUpgradeEndpoints();
+        endpoints.MapBadgeEndpoints();
+        endpoints.MapLicenseInventoryEndpoints();
         return endpoints;
     }
 }

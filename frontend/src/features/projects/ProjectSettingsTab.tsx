@@ -11,6 +11,7 @@ import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { formatDateTime } from '@/lib/format'
 import { useRouter } from '@/lib/router'
+import { ProjectBadgesCard } from './ProjectBadgesCard'
 
 type ProjectDetailResponse = components['schemas']['ProjectDetailResponse']
 
@@ -325,6 +326,9 @@ export function ProjectSettingsTab({
           </CardContent>
         </Card>
       )}
+
+      {/* README Badges (Admin) */}
+      {auth.isAdmin && <ProjectBadgesCard projectId={project.id} />}
 
       {/* Lifecycle Controls (Admin) */}
       {auth.isAdmin && (

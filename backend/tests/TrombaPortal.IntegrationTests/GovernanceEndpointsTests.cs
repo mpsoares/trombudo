@@ -22,6 +22,130 @@ public sealed class GovernanceEndpointsTests(WebApplicationFactory<Program> fact
     };
 
     [Fact]
+    public async Task SimulateLicensePolicy_ValidatesAccessScopeAndAction()
+    {
+        using var client = factory.CreateClient();
+        const string url = "/api/v1/license-policies/simulate";
+        var create = new SimulateLicensePolicyRequest($"Test-{Guid.NewGuid():N}", null, LicenseDecision.Denied);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await SendJsonAsync(client, HttpMethod.Post, url, create, AuthRoles.Dev)).StatusCode);
+        foreach (var invalid in new[]
+        {
+            create with { SpdxId = "  " }, create with { SpdxId = new string('a', 101) },
+            create with { Decision = null }, create with { Decision = (LicenseDecision)99 },
+            create with { ProjectId = Guid.NewGuid() }, create with { Remove = true },
+            create with { Remove = true, Decision = null }
+        })
+            Assert.Equal(HttpStatusCode.BadRequest,
+                (await SendJsonAsync(client, HttpMethod.Post, url, invalid, AuthRoles.Auditor)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await SendJsonAsync(client, HttpMethod.Post, url,
+            create with { PolicyId = Guid.NewGuid() }, AuthRoles.Auditor)).StatusCode);
+        var response = await SendJsonAsync(client, HttpMethod.Post, url, create, AuthRoles.Admin);
+        var empty = await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<LicensePolicySimulation>(JsonOptions);
+        Assert.Null(empty!.Before);
+        Assert.Equal(LicenseDecision.Denied, empty.After);
+        Assert.Empty(empty.Projects);
+    }
+
+    [Fact]
+    public async Task SimulateLicensePolicy_UsesEffectiveRulesAndCurrentInventory_WithoutWriting()
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        var id = Guid.NewGuid().ToString("N")[..10];
+        var spdx = $"Test-{id}";
+        var actor = $"sim-{id}@example.test";
+        var now = DateTimeOffset.UtcNow;
+        var projects = Enumerable.Range(0, 5).Select(i => new Project
+        {
+            Id = Guid.NewGuid(), Slug = $"sim-{id}-{i}", Name = $"Example {i}", CreatedAt = now,
+            CriticalityTier = i == 0 ? ProjectCriticalityTier.Tier1 : ProjectCriticalityTier.Tier2,
+            IsArchived = i == 4
+        }).ToArray();
+        var packages = new[] { spdx.ToUpperInvariant(), spdx, $"({spdx} OR MIT)", spdx + "-other" }
+            .Select((license, i) => new Package
+            {
+                Id = Guid.NewGuid(), Name = $"sim-{id}-{i}", Version = "1.0", Ecosystem = "nuget", License = license
+            }).ToArray();
+        var global = new LicensePolicy { Id = Guid.NewGuid(), SpdxId = spdx, Decision = LicenseDecision.Approved,
+            UpdatedBy = actor, UpdatedAt = now };
+        var local = new LicensePolicy { Id = Guid.NewGuid(), ProjectId = projects[2].Id, SpdxId = spdx.ToLowerInvariant(),
+            Decision = LicenseDecision.ReviewRequired, UpdatedBy = actor, UpdatedAt = now };
+        db.LicensePolicies.AddRange(global, local);
+        foreach (var project in projects)
+        {
+            var scan = new Scan { Id = Guid.NewGuid(), Project = project, Branch = "main", CommitSha = id, ScannedAt = now };
+            foreach (var pkg in packages)
+                db.ProjectDependencies.Add(new ProjectDependency
+                {
+                    Project = project, Package = pkg, LastSeenScan = scan, IsTransitive = pkg == packages[0]
+                });
+        }
+        void Except(Project? project, SuppressionTargetType type, string target, int days, SuppressionStatus status)
+            => db.Suppressions.Add(new Suppression
+            {
+                Id = Guid.NewGuid(), Project = project, TargetType = type, TargetValue = target, Status = status,
+                RequestedBy = actor, ReviewedBy = actor, ReviewedAt = now, Justification = "Test", ExpiresAt = now.AddDays(days)
+            });
+        Except(projects[3], SuppressionTargetType.License, spdx, 1, SuppressionStatus.Approved);
+        Except(projects[0], SuppressionTargetType.License, spdx, -1, SuppressionStatus.Approved);
+        Except(projects[1], SuppressionTargetType.License, spdx, 1, SuppressionStatus.Pending);
+        Except(null, SuppressionTargetType.Package, $"nuget:{packages[1].Name}@1.0", 1, SuppressionStatus.Approved);
+        await db.SaveChangesAsync();
+        var projectIds = projects.Select(p => p.Id).ToArray();
+        var packageIds = packages.Select(p => p.Id).ToArray();
+        using var client = factory.CreateClient();
+        const string url = "/api/v1/license-policies/simulate";
+        async Task<LicensePolicySimulation> Preview(SimulateLicensePolicyRequest request)
+        {
+            var result = await SendJsonAsync(client, HttpMethod.Post, url, request, AuthRoles.Auditor, actor);
+            return (await result.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<LicensePolicySimulation>(JsonOptions))!;
+        }
+
+        try
+        {
+            var change = new SimulateLicensePolicyRequest(" " + spdx + " ", null, LicenseDecision.Denied, global.Id);
+            var impact = await Preview(change);
+            Assert.Equal(LicenseDecision.Approved, impact.Before);
+            Assert.Equal(LicenseDecision.Denied, impact.After);
+            Assert.Equal(8, impact.MatchingUses);
+            Assert.Equal(2, impact.OverriddenUses);
+            Assert.Equal(4, impact.SuppressedUses);
+            Assert.Equal(1, impact.AffectedPackageVersions);
+            Assert.Equal(2, impact.Projects.Count);
+            Assert.Equal(ProjectCriticalityTier.Tier1, impact.Projects[0].CriticalityTier);
+            Assert.True(Assert.Single(impact.Projects[1].Packages).IsTransitive);
+            Assert.Equal($"({spdx} OR MIT)", Assert.Single(impact.RelatedExpressions));
+            Assert.Empty((await Preview(change with { Decision = LicenseDecision.Approved })).Projects);
+            var add = await Preview(change with { ProjectId = projects[1].Id, PolicyId = null });
+            Assert.Equal(LicenseDecision.Approved, add.Before);
+            Assert.Equal(projects[1].Slug, Assert.Single(add.Projects).ProjectSlug);
+            var remove = await Preview(new(spdx, projects[2].Id, null, local.Id, true));
+            Assert.Equal(LicenseDecision.ReviewRequired, remove.Before);
+            Assert.Equal(LicenseDecision.Approved, remove.After);
+            Assert.Equal(projects[2].Slug, Assert.Single(remove.Projects).ProjectSlug);
+            Assert.Null((await Preview(change with { Decision = null, Remove = true })).After);
+            Assert.Equal(HttpStatusCode.Conflict, (await SendJsonAsync(client, HttpMethod.Post, url,
+                change with { PolicyId = null }, AuthRoles.Auditor, actor)).StatusCode);
+
+            db.ChangeTracker.Clear();
+            Assert.Equal(2, await db.LicensePolicies.CountAsync(p => p.UpdatedBy == actor));
+            Assert.Equal(LicenseDecision.Approved, (await db.LicensePolicies.SingleAsync(p => p.Id == global.Id)).Decision);
+            Assert.False(await db.AuditLogs.AnyAsync(a => a.Actor == actor));
+            Assert.False(await db.Findings.AnyAsync(f => projectIds.Contains(f.ProjectId)));
+        }
+        finally
+        {
+            await db.Suppressions.Where(s => s.RequestedBy == actor).ExecuteDeleteAsync();
+            await db.LicensePolicies.Where(p => p.UpdatedBy == actor).ExecuteDeleteAsync();
+            await db.ProjectDependencies.Where(d => projectIds.Contains(d.ProjectId)).ExecuteDeleteAsync();
+            await db.Scans.Where(s => projectIds.Contains(s.ProjectId)).ExecuteDeleteAsync();
+            await db.Projects.Where(p => projectIds.Contains(p.Id)).ExecuteDeleteAsync();
+            await db.Packages.Where(p => packageIds.Contains(p.Id)).ExecuteDeleteAsync();
+        }
+    }
+
+    [Fact]
     public async Task LicensePoliciesAndSuppressions_CrudEnforcesAuthValidationAndRecordsAuditLogs()
     {
         var suffix = Guid.NewGuid().ToString("N")[..10];

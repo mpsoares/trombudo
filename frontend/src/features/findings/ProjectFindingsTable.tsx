@@ -1,3 +1,8 @@
+import { SlaIndicator } from '@/features/sla/SlaIndicator'
+import { FindingDrawer } from './FindingDrawer'
+import { ReachabilityBadge, ReachabilityFilterSelect } from './Reachability'
+import { ScopeBadges, ScopeFilterSelect, UnconfirmedBadge } from '@/features/assessment/Assessment'
+import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Flame, Search, ShieldOff, Ticket } from 'lucide-react'
@@ -31,9 +36,13 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
   const [status, setStatus] = useState<FindingStatus | ''>('Open')
   const [type, setType] = useState<FindingType | ''>('')
   const [kevOnly, setKevOnly] = useState(false)
+  const [reachability, setReachability] = useState('')
+  const [scope, setScope] = useState('')
+  const [unconfirmedOnly, setUnconfirmedOnly] = useState(false)
   const [searchInput, setSearchInput] = useState('')
   const [submittedSearch, setSubmittedSearch] = useState('')
   const [page, setPage] = useState(1)
+  const [detail, setDetail] = useState<FindingListItem | null>(null)
   const [requestingFinding, setRequestingFinding] = useState<FindingListItem | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -69,7 +78,7 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
       'projects',
       projectId,
       'findings',
-      { severity, status, type, kevOnly, search: submittedSearch, page, pageSize: PAGE_SIZE },
+      { severity, status, type, kevOnly, reachability, scope, unconfirmedOnly, search: submittedSearch, page, pageSize: PAGE_SIZE },
     ],
     queryFn: async () => {
       const { data, error } = await apiClient.GET('/api/v1/projects/{id}/findings', {
@@ -80,6 +89,9 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
             status: status || undefined,
             type: type || undefined,
             isKev: kevOnly ? true : undefined,
+            reachability: reachability || undefined,
+            scope: scope || undefined,
+            unconfirmed: unconfirmedOnly ? true : undefined,
             search: submittedSearch || undefined,
             page,
             pageSize: PAGE_SIZE,
@@ -110,7 +122,7 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
           <Badge variant="secondary">{totalCount} matching</Badge>
         </div>
 
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-7">
           <form
             className="relative flex gap-2 sm:col-span-2"
             onSubmit={(e) => {
@@ -175,6 +187,35 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
             <option value="Vulnerability">Vulnerability</option>
             <option value="License">License</option>
           </Select>
+
+          <ReachabilityFilterSelect
+            value={reachability}
+            onChange={(value) => {
+              setReachability(value)
+              setPage(1)
+            }}
+          />
+
+          <ScopeFilterSelect
+            value={scope}
+            onChange={(value) => {
+              setScope(value)
+              setPage(1)
+            }}
+          />
+
+          <label className="flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 text-sm">
+            <input
+              type="checkbox"
+              checked={unconfirmedOnly}
+              onChange={(e) => {
+                setUnconfirmedOnly(e.target.checked)
+                setPage(1)
+              }}
+              className="h-3.5 w-3.5 rounded border-input"
+            />
+            <span className="font-medium">Unconfirmed</span>
+          </label>
 
           <label className="flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 text-sm">
             <input
@@ -259,8 +300,17 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
 
                     <TableCell>
                       <div className="space-y-0.5">
-                        <p className="font-mono text-xs font-semibold">{f.externalId}</p>
-                        <p className="text-xs text-muted-foreground">{f.type}</p>
+                        <p className="font-mono text-xs font-semibold"><ReferenceLinks id={f.externalId} license={f.type === 'License'} /></p>
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                          {f.type}
+                          <ReachabilityBadge reachability={f.reachability} isKev={f.isKev} />
+                          <ScopeBadges scope={f.scope} isExcluded={f.isExcluded} />
+                          <UnconfirmedBadge isUnconfirmed={f.isUnconfirmed} />
+                          <button type="button" className="text-primary underline underline-offset-2"
+                            aria-label={`Details for ${f.externalId} in ${f.packageName}`} onClick={() => setDetail(f)}>
+                            Details
+                          </button>
+                        </div>
                       </div>
                     </TableCell>
 
@@ -303,6 +353,7 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
 
                     <TableCell className="text-xs text-muted-foreground">
                       <div>{formatDateShort(f.lastSeenAt)}</div>
+                      <SlaIndicator sla={f.sla} />
                       <div className="text-[11px]">First: {formatDateShort(f.firstSeenAt)}</div>
                     </TableCell>
 
@@ -367,6 +418,21 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
         )}
       </CardContent>
 
+      {detail && (
+        <FindingDrawer
+          finding={detail}
+          ticketPending={createWorkItemMutation.isPending}
+          onClose={() => setDetail(null)}
+          onTicket={() => {
+            setDetail(null)
+            createWorkItemMutation.mutate(detail.id)
+          }}
+          onSuppress={() => {
+            setDetail(null)
+            setRequestingFinding(detail)
+          }}
+        />
+      )}
       <RequestSuppressionModal
         finding={requestingFinding}
         onClose={() => setRequestingFinding(null)}

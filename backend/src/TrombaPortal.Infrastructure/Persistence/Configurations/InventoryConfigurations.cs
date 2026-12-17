@@ -40,6 +40,9 @@ public sealed class ProjectConfiguration : IEntityTypeConfiguration<Project>
             .HasDefaultValue(ProjectCriticalityTier.Tier2)
             .HasSentinel((ProjectCriticalityTier)(-1));
         builder.Property(x => x.TagsJson).HasColumnType("jsonb").IsRequired().HasDefaultValue("[]");
+        builder.Property(x => x.BaselineAssessmentStatus).HasConversion<string>().HasMaxLength(16);
+        builder.Property(x => x.BaselineReportView).HasMaxLength(16);
+        builder.HasIndex(x => x.BaselineAssessmentStatus);
         builder.Property(x => x.CreatedAt).IsRequired();
 
         builder.HasOne(x => x.Group)
@@ -66,6 +69,11 @@ public sealed class ScanConfiguration : IEntityTypeConfiguration<Scan>
         builder.Property(x => x.Source).HasConversion<string>().HasMaxLength(32).IsRequired();
         builder.Property(x => x.ScannedAt).IsRequired();
         builder.Property(x => x.SummaryJson).HasColumnType("jsonb").IsRequired();
+        builder.Property(x => x.AssessmentId).HasMaxLength(200);
+        builder.Property(x => x.SourceRevision).HasMaxLength(64);
+        builder.Property(x => x.AssessmentStatus).HasConversion<string>().HasMaxLength(16);
+        builder.Property(x => x.ReportViewKind).HasMaxLength(16);
+        builder.Property(x => x.ReportViewSplitKey).HasMaxLength(200);
 
         builder.HasOne(x => x.Project)
             .WithMany(p => p.Scans)
@@ -115,7 +123,36 @@ public sealed class ProjectDependencyConfiguration : IEntityTypeConfiguration<Pr
             .HasForeignKey(x => x.LastSeenScanId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.Property(x => x.License).HasMaxLength(200);
+        builder.Property(x => x.LicenseSource).HasMaxLength(40);
+        builder.Property(x => x.ExcludedBy).HasMaxLength(300);
+        builder.Property(x => x.LicenseTextSha256).HasMaxLength(64).IsFixedLength();
+        builder.Property(x => x.NoticeTextSha256).HasMaxLength(64).IsFixedLength();
+        builder.Property(x => x.CurationStatus).HasConversion<string>().HasMaxLength(16);
+        builder.Property(x => x.CurationDetectedLicense).HasMaxLength(200);
+        builder.Property(x => x.CurationDetectedSource).HasMaxLength(40);
+        builder.Property(x => x.CurationRule).HasMaxLength(500);
+        builder.Property(x => x.CurationRuleVersion).HasMaxLength(100);
+        builder.Property(x => x.CurationCatalog).HasMaxLength(300);
+        builder.Property(x => x.CurationReplacement).HasMaxLength(200);
+        builder.Property(x => x.CurationWhen).HasMaxLength(20);
+        builder.Property(x => x.CurationReason).HasMaxLength(1000);
+        builder.Property(x => x.CurationAuthor).HasMaxLength(200);
+        builder.Property(x => x.CurationReference).HasMaxLength(200);
+
         builder.HasIndex(x => x.PackageId);
+        builder.HasIndex(x => x.CurationStatus);
+    }
+}
+
+public sealed class LicenseTextConfiguration : IEntityTypeConfiguration<LicenseText>
+{
+    public void Configure(EntityTypeBuilder<LicenseText> builder)
+    {
+        builder.ToTable("license_texts");
+        builder.HasKey(x => x.Sha256);
+        builder.Property(x => x.Sha256).HasMaxLength(64).IsFixedLength();
+        builder.Property(x => x.Content).IsRequired();
     }
 }
 
@@ -133,6 +170,10 @@ public sealed class FindingConfiguration : IEntityTypeConfiguration<Finding>
         builder.Property(x => x.EpssScore).HasPrecision(6, 5);
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
         builder.Property(x => x.WorkItemId).HasMaxLength(100);
+        builder.Property(x => x.Reachability).HasConversion<string>().HasMaxLength(32);
+        builder.Property(x => x.ReachabilityLevel).HasConversion<string>().HasMaxLength(16);
+        builder.Property(x => x.ReachabilityReason).HasMaxLength(500);
+
 
         builder.HasOne(x => x.Project)
             .WithMany(p => p.Findings)

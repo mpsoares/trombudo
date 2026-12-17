@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
+using TrombaPortal.Infrastructure.Assessments;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
 
@@ -235,6 +236,26 @@ public sealed class ActiveScanCoordinator(
                 var directCount = projectGroup.Count(d => !d.IsTransitive);
                 var totalPkgs = projectGroup.Count();
 
+                // Where the packages this run checked are used. Information only: every package is checked the same way, including
+                // dev, test and CLI-excluded ones, so a project key cannot exempt a package from this independent re-check.
+                int prodPkgs = 0, devPkgs = 0, testPkgs = 0, excludedPkgs = 0;
+                foreach (var dep in projectGroup)
+                {
+                    switch (AssessmentRules.Classify(dep.IsDev, dep.IsTestProject))
+                    {
+                        case DependencyScope.Test: testPkgs++; break;
+                        case DependencyScope.Dev: devPkgs++; break;
+                        default: prodPkgs++; break;
+                    }
+
+                    if (dep.IsExcluded)
+                    {
+                        excludedPkgs++;
+                    }
+                }
+
+                var unconfirmedCount = existingFindings.Count(f => f.IsUnconfirmed && f.Status != FindingStatus.Resolved);
+
                 db.Scans.Add(new Scan
                 {
                     Id = Guid.NewGuid(),
@@ -243,6 +264,10 @@ public sealed class ActiveScanCoordinator(
                     CommitSha = "active-scan",
                     Source = ScanSource.ActiveScan,
                     ScannedAt = now,
+                    // This run checks the inventory of the project's last CLI assessment, so it inherits that assessment's
+                    // status: an Active Scan on a partial or failed inventory must not look more complete than its input.
+                    AssessmentStatus = project.BaselineAssessmentStatus,
+                    ReportViewKind = project.BaselineReportView,
                     SummaryJson = JsonSerializer.Serialize(new
                     {
                         TotalPackages = totalPkgs,
@@ -257,7 +282,12 @@ public sealed class ActiveScanCoordinator(
                         VulnerabilityFindings = projectTotalFindings,
                         LicenseFindings = 0,
                         NewFindings = projectNewFindings,
-                        ResolvedFindings = 0
+                        ResolvedFindings = 0,
+                        UnconfirmedFindings = unconfirmedCount,
+                        ProductionPackages = prodPkgs,
+                        DevPackages = devPkgs,
+                        TestPackages = testPkgs,
+                        ExcludedPackages = excludedPkgs
                     }, JsonOptions)
                 });
 

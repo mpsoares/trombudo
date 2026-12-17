@@ -1,7 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
+using TrombaPortal.Infrastructure.Assessments;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Modules.Ingestion.Contracts;
 
@@ -36,6 +38,7 @@ public sealed class ScanIngestionService(TrombaDbContext db)
 
         var dedupedPackages = DeduplicatePackages(request.Packages);
         var dedupedFindings = DeduplicateFindings(request.Findings);
+        var assessment = AssessmentEvidence.Normalize(request.Assessment);
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
 
@@ -104,7 +107,17 @@ public sealed class ScanIngestionService(TrombaDbContext db)
             ScannedAt = scannedAt,
             SummaryJson = "{}"
         };
+        ApplyAssessment(scan, assessment);
         db.Scans.Add(scan);
+
+        // The project carries the assessment behind its current baseline. Only a baseline scan moves it, and a scan that reported
+        // nothing resets it to "not reported" rather than leaving an older scan's verdict looking current.
+        if (shouldUpdateBaseline)
+        {
+            project.BaselineAssessmentStatus = assessment?.Status;
+            project.BaselineReportView = assessment?.ViewKind;
+            project.BaselineScanId = scan.Id;
+        }
 
         // Persist Project & Scan first so foreign keys on ProjectDependencies and Findings are satisfied.
         await db.SaveChangesAsync(ct);
@@ -122,26 +135,47 @@ public sealed class ScanIngestionService(TrombaDbContext db)
 
         var packageIdMap = await UpsertPackagesAsync(packageLicenses, ct);
 
-        if (shouldUpdateBaseline)
+        var licenseTextsOmitted = 0;
+        var incomplete = assessment?.Incomplete ?? false;
+
+        // A failed assessment cannot describe the inventory, so the previous dependency list (and everything on it) stays.
+        var inventoryKept = shouldUpdateBaseline && (assessment?.KeepsInventory ?? false);
+        if (shouldUpdateBaseline && !inventoryKept)
         {
+            var texts = SelectLicenseTexts(dedupedPackages);
+            licenseTextsOmitted = texts.Omitted;
+
             await db.ProjectDependencies
                 .Where(d => d.ProjectId == project.Id)
                 .ExecuteDeleteAsync(ct);
 
             foreach (var (pkgKey, pkgInfo) in dedupedPackages)
             {
-                db.ProjectDependencies.Add(new ProjectDependency
+                var dependency = new ProjectDependency
                 {
                     ProjectId = project.Id,
                     PackageId = packageIdMap[pkgKey],
                     IsTransitive = pkgInfo.IsTransitive,
-                    LastSeenScanId = scan.Id
-                });
+                    LastSeenScanId = scan.Id,
+                    License = pkgInfo.License
+                };
+                ApplyLicenseEvidence(dependency, pkgInfo.Evidence);
+                ApplyScope(dependency, pkgInfo.Scope);
+                if (texts.Links.TryGetValue(pkgKey, out var link))
+                {
+                    dependency.LicenseTextSha256 = link.License;
+                    dependency.NoticeTextSha256 = link.Notice;
+                }
+
+                db.ProjectDependencies.Add(dependency);
             }
+
+            await StoreLicenseTextsAsync(texts.Accepted, now, ct);
         }
 
         var newFindingsCount = 0;
         var resolvedFindingsCount = 0;
+        var unconfirmedFindingsCount = 0;
 
         if (shouldUpdateBaseline)
         {
@@ -165,7 +199,9 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                     existing.FixedVersion = incoming.FixedVersion;
                     existing.EpssScore = incoming.EpssScore;
                     existing.IsKev = incoming.IsKev;
+                    ApplyReachability(existing, incoming.Reachability);
                     existing.LastSeenAt = scannedAt;
+                    existing.IsUnconfirmed = false;
 
                     if (incoming.IsSuppressed)
                     {
@@ -178,7 +214,7 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                 }
                 else
                 {
-                    db.Findings.Add(new Finding
+                    var created = new Finding
                     {
                         Id = Guid.NewGuid(),
                         ProjectId = project.Id,
@@ -192,17 +228,35 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                         Status = incoming.IsSuppressed ? FindingStatus.Suppressed : FindingStatus.Open,
                         FirstSeenAt = scannedAt,
                         LastSeenAt = scannedAt
-                    });
+                    };
+                    ApplyReachability(created, incoming.Reachability);
+                    db.Findings.Add(created);
                     newFindingsCount++;
                 }
             }
 
             foreach (var existing in existingFindings)
             {
-                if (!incomingKeys.Contains((existing.PackageId, existing.ExternalId))
-                    && existing.Status != FindingStatus.Resolved)
+                if (incomingKeys.Contains((existing.PackageId, existing.ExternalId)))
+                {
+                    continue;
+                }
+
+                if (existing.Status == FindingStatus.Resolved)
+                {
+                    existing.IsUnconfirmed = false;
+                }
+                else if (incomplete)
+                {
+                    // The assessment could not look at everything (or left findings out of this view on purpose), so a finding
+                    // missing from it has not been shown to be fixed. Keep it open and say so.
+                    existing.IsUnconfirmed = true;
+                    unconfirmedFindingsCount++;
+                }
+                else
                 {
                     existing.Status = FindingStatus.Resolved;
+                    existing.IsUnconfirmed = false;
                     resolvedFindingsCount++;
                 }
             }
@@ -215,7 +269,7 @@ public sealed class ScanIngestionService(TrombaDbContext db)
             }
         }
 
-        var summary = BuildSummary(dedupedPackages, dedupedFindings.Values, newFindingsCount, resolvedFindingsCount);
+        var summary = BuildSummary(dedupedPackages, dedupedFindings.Values, newFindingsCount, resolvedFindingsCount, unconfirmedFindingsCount);
         scan.SummaryJson = JsonSerializer.Serialize(summary, SummaryJsonOptions);
 
         await db.SaveChangesAsync(ct);
@@ -230,9 +284,153 @@ public sealed class ScanIngestionService(TrombaDbContext db)
             Source: scan.Source,
             ScannedAt: scan.ScannedAt,
             DefaultBranchUpdated: shouldUpdateBaseline,
-            Summary: summary);
+            Summary: summary,
+            LicenseTextsOmitted: licenseTextsOmitted,
+            Assessment: assessment is null
+                ? null
+                : new AssessmentOutcome(assessment.Status, assessment.ViewKind, incomplete, inventoryKept, unconfirmedFindingsCount));
 
         return ScanIngestionResult.Succeeded(response);
+    }
+
+    /// <summary>
+    /// Each default-branch scan replaces this project's evidence, and a scan without any clears it, so a curation rule that was
+    /// fixed or removed cannot keep showing. Nothing else reads these columns.
+    /// </summary>
+    private static void ApplyAssessment(Scan scan, NormalizedAssessment? assessment)
+    {
+        scan.AssessmentId = assessment?.Id;
+        scan.SourceRevision = assessment?.SourceRevision;
+        scan.AssessmentStatus = assessment?.Status;
+        scan.ReportViewKind = assessment?.ViewKind;
+        scan.ReportViewTotal = assessment?.ViewTotal;
+        scan.ReportViewVisible = assessment?.ViewVisible;
+        scan.ReportViewFilters = assessment?.ViewFilters;
+        scan.ReportViewSplitKey = assessment?.ViewSplitKey;
+    }
+
+    /// <summary>
+    /// Where the package is used in this project and its lockfile digests. Replaced by each default-branch scan like the rest of
+    /// the dependency row. Information only: nothing that scores, alerts or gates reads it.
+    /// </summary>
+    private static void ApplyScope(ProjectDependency dependency, NormalizedPackageScope? scope)
+    {
+        dependency.IsDev = scope?.IsDev;
+        dependency.IsTestProject = scope?.IsTestProject ?? false;
+        dependency.IsExcluded = scope?.Excluded ?? false;
+        dependency.ExcludedBy = scope?.ExcludedBy;
+        dependency.Hashes = scope?.Hashes;
+    }
+
+    private static void ApplyLicenseEvidence(ProjectDependency dependency, NormalizedLicenseEvidence? evidence)
+    {
+        dependency.LicenseSource = evidence?.LicenseSource;
+        dependency.Obligations = evidence?.Obligations;
+
+        var c = evidence?.Curation;
+        dependency.CurationStatus = c?.Status;
+        dependency.CurationDetectedLicense = c?.DetectedLicense;
+        dependency.CurationDetectedSource = c?.DetectedSource;
+        dependency.CurationRule = c?.Rule;
+        dependency.CurationRuleVersion = c?.RuleVersion;
+        dependency.CurationCatalog = c?.Catalog;
+        dependency.CurationReplacement = c?.Replacement;
+        dependency.CurationWhen = c?.When;
+        dependency.CurationReason = c?.Reason;
+        dependency.CurationAuthor = c?.Author;
+        dependency.CurationReference = c?.Reference;
+        dependency.CurationReviewBy = c?.ReviewBy;
+        dependency.CurationExpires = c?.Expires;
+    }
+
+    private sealed record SelectedLicenseTexts(
+        Dictionary<PackageKey, (string? License, string? Notice)> Links,
+        Dictionary<string, NormalizedLicenseText> Accepted,
+        int Omitted);
+
+    /// <summary>
+    /// Decides which uploaded texts will be kept. Texts over the per-text cap, or past the per-upload budget, are left out and
+    /// counted so the caller is told. A package only gets a link for a text that was kept, so nothing points at a missing row.
+    /// </summary>
+    private static SelectedLicenseTexts SelectLicenseTexts(Dictionary<PackageKey, NormalizedPackageInfo> packages)
+    {
+        var omitted = packages.Values.Sum(p => p.Evidence?.OversizedTexts ?? 0);
+        var accepted = new Dictionary<string, NormalizedLicenseText>(StringComparer.Ordinal);
+        var links = new Dictionary<PackageKey, (string? License, string? Notice)>();
+        var totalBytes = 0;
+
+        bool Accept(NormalizedLicenseText? text)
+        {
+            if (text is null) return false;
+            if (accepted.ContainsKey(text.Sha256)) return true;
+            if (totalBytes + text.SizeBytes > LicenseEvidence.MaxTotalTextBytes)
+            {
+                omitted++;
+                return false;
+            }
+
+            accepted[text.Sha256] = text;
+            totalBytes += text.SizeBytes;
+            return true;
+        }
+
+        // Key order keeps the choice of what fits the budget the same on every upload of the same scan.
+        foreach (var (key, info) in packages.OrderBy(p => p.Key.Ecosystem, StringComparer.Ordinal)
+                     .ThenBy(p => p.Key.Name, StringComparer.Ordinal)
+                     .ThenBy(p => p.Key.Version, StringComparer.Ordinal))
+        {
+            if (info.Evidence is not { } evidence || (evidence.LicenseText is null && evidence.NoticeText is null))
+            {
+                continue;
+            }
+
+            var license = Accept(evidence.LicenseText) ? evidence.LicenseText!.Sha256 : null;
+            var notice = Accept(evidence.NoticeText) ? evidence.NoticeText!.Sha256 : null;
+            if (license is not null || notice is not null)
+            {
+                links[key] = (license, notice);
+            }
+        }
+
+        return new SelectedLicenseTexts(links, accepted, omitted);
+    }
+
+    /// <summary>
+    /// Stores each distinct text once. This only adds content-addressed rows: the portal computed the hash from the content, so a
+    /// row can never hold text that does not match its key. The link from a project's package to the text is written on that
+    /// project's own dependency row, never on the shared package.
+    /// </summary>
+    private async Task StoreLicenseTextsAsync(
+        Dictionary<string, NormalizedLicenseText> accepted,
+        DateTimeOffset now,
+        CancellationToken ct)
+    {
+        if (accepted.Count == 0)
+        {
+            return;
+        }
+
+        var texts = accepted.Values.ToList();
+        var hashes = texts.Select(t => t.Sha256).ToArray();
+        var contents = texts.Select(t => t.Content).ToArray();
+        var sizes = texts.Select(t => t.SizeBytes).ToArray();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO license_texts ("Sha256", "Content", "SizeBytes", "CreatedAt")
+            SELECT h::char(64), c, s, {now}
+            FROM unnest({hashes}, {contents}, {sizes}) AS t(h, c, s)
+            ON CONFLICT ("Sha256") DO NOTHING
+            """, ct);
+    }
+
+    /// <summary>Validation has already rejected unknown kinds and kind/reason conflicts, so this only picks the source.</summary>
+    private static SuppressionReasonType ResolveReason(ScanLocalSuppressionInput local)
+    {
+        if (SuppressionTaxonomy.TryParseReasonType(local.ReasonType, out var reason))
+        {
+            return reason;
+        }
+
+        return SuppressionTaxonomy.TryParseVexKind(local.Kind, out var fromKind) ? fromKind : SuppressionReasonType.Temporary;
     }
 
     private async Task ImportLocalSuppressionsAsPendingAsync(
@@ -286,7 +484,7 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                 ProjectId = project.Id,
                 TargetType = local.TargetType,
                 TargetValue = target,
-                ReasonType = local.ReasonType,
+                ReasonType = ResolveReason(local),
                 Justification = justification,
                 Status = SuppressionStatus.Pending,
                 ExpiresAt = local.ExpiresAt.Value,
@@ -417,15 +615,30 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                 // If a package appears as both direct and transitive, treat it as direct.
                 result[key] = new NormalizedPackageInfo(
                     IsTransitive: existing.IsTransitive && pkg.IsTransitive,
-                    License: existing.License ?? license);
+                    License: existing.License ?? license,
+                    Evidence: LicenseEvidence.Merge(existing.Evidence, LicenseEvidence.Normalize(pkg)),
+                    Scope: AssessmentEvidence.Merge(existing.Scope, AssessmentEvidence.NormalizeScope(pkg)));
             }
             else
             {
-                result[key] = new NormalizedPackageInfo(pkg.IsTransitive, license);
+                result[key] = new NormalizedPackageInfo(pkg.IsTransitive, license, LicenseEvidence.Normalize(pkg), AssessmentEvidence.NormalizeScope(pkg));
             }
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// Each default-branch scan replaces the stored verdict. A scan that did not run reachability clears it, because a
+    /// verdict from an older commit must not keep showing as current. Nothing else reads these columns.
+    /// </summary>
+    private static void ApplyReachability(Finding finding, NormalizedReachability? reachability)
+    {
+        finding.Reachability = reachability?.Status;
+        finding.ReachabilityLevel = reachability?.Level;
+        finding.ReachabilitySymbols = reachability is { Symbols.Length: > 0 } ? reachability.Symbols : null;
+        finding.ReachabilityEvidence = reachability is { Evidence.Length: > 0 } ? reachability.Evidence : null;
+        finding.ReachabilityReason = reachability?.Reason;
     }
 
     private static Dictionary<(PackageKey PackageKey, string ExternalId), NormalizedFinding> DeduplicateFindings(
@@ -459,7 +672,8 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                             ? existing.EpssScore
                             : Math.Max(existing.EpssScore.Value, finding.EpssScore.Value),
                     IsKev = existing.IsKev || finding.IsKev,
-                    IsSuppressed = existing.IsSuppressed || finding.IsSuppressed
+                    IsSuppressed = existing.IsSuppressed || finding.IsSuppressed,
+                    Reachability = ReachabilityRollup.Merge(existing.Reachability, ReachabilityRollup.Normalize(finding.Reachability))
                 };
             }
             else
@@ -472,7 +686,8 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                     fixedVersion,
                     finding.EpssScore,
                     finding.IsKev,
-                    finding.IsSuppressed);
+                    finding.IsSuppressed,
+                    ReachabilityRollup.Normalize(finding.Reachability));
             }
         }
 
@@ -483,9 +698,26 @@ public sealed class ScanIngestionService(TrombaDbContext db)
         Dictionary<PackageKey, NormalizedPackageInfo> packages,
         IEnumerable<NormalizedFinding> findings,
         int newFindings,
-        int resolvedFindings)
+        int resolvedFindings,
+        int unconfirmedFindings)
     {
         var totalPackages = packages.Count;
+        int production = 0, dev = 0, test = 0, excludedPackages = 0;
+        foreach (var info in packages.Values)
+        {
+            switch (AssessmentRules.Classify(info.Scope?.IsDev, info.Scope?.IsTestProject ?? false))
+            {
+                case DependencyScope.Test: test++; break;
+                case DependencyScope.Dev: dev++; break;
+                default: production++; break;
+            }
+
+            if (info.Scope?.Excluded == true)
+            {
+                excludedPackages++;
+            }
+        }
+
         var transitivePackages = packages.Values.Count(p => p.IsTransitive);
         var directPackages = totalPackages - transitivePackages;
 
@@ -525,7 +757,12 @@ public sealed class ScanIngestionService(TrombaDbContext db)
             VulnerabilityFindings: vuln,
             LicenseFindings: license,
             NewFindings: newFindings,
-            ResolvedFindings: resolvedFindings);
+            ResolvedFindings: resolvedFindings,
+            UnconfirmedFindings: unconfirmedFindings,
+            ProductionPackages: production,
+            DevPackages: dev,
+            TestPackages: test,
+            ExcludedPackages: excludedPackages);
     }
 
     private static Dictionary<string, string[]> ValidateRequest(CreateScanRequest request)
@@ -601,7 +838,20 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                 {
                     AddError($"Packages[{i}].Version", "Version is required and must be 150 characters or fewer.");
                 }
+                foreach (var (field, message) in LicenseEvidence.Validate(pkg))
+                {
+                    AddError($"Packages[{i}].{field}", message);
+                }
+                foreach (var (field, message) in AssessmentEvidence.ValidatePackage(pkg))
+                {
+                    AddError($"Packages[{i}].{field}", message);
+                }
             }
+        }
+
+        foreach (var (field, message) in AssessmentEvidence.Validate(request.Assessment))
+        {
+            AddError(field, message);
         }
 
         if (request.Findings is not null)
@@ -633,6 +883,41 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                 {
                     AddError($"Findings[{i}].EpssScore", "EpssScore must be between 0 and 1.");
                 }
+                foreach (var (field, message) in ReachabilityRollup.Validate(f.Reachability))
+                {
+                    AddError($"Findings[{i}].Reachability.{field}", message);
+                }
+            }
+        }
+
+        if (request.LocalSuppressions is { Count: > 0 })
+        {
+            for (var i = 0; i < request.LocalSuppressions.Count; i++)
+            {
+                var local = request.LocalSuppressions[i];
+
+                // The taxonomy is closed and security relevant: an unknown or contradictory reason or kind is a client
+                // error, not something to guess at or to import as a stronger claim than the CLI made.
+                var hasReason = !string.IsNullOrWhiteSpace(local.ReasonType);
+                var reasonOk = SuppressionTaxonomy.TryParseReasonType(local.ReasonType, out var reason);
+                if (hasReason && !reasonOk)
+                {
+                    AddError($"LocalSuppressions[{i}].ReasonType", "ReasonType must be one of: FalsePositive, NotExploitable, Mitigated, Temporary.");
+                }
+
+                if (string.IsNullOrWhiteSpace(local.Kind))
+                {
+                    continue;
+                }
+
+                if (!SuppressionTaxonomy.TryParseVexKind(local.Kind, out var fromKind))
+                {
+                    AddError($"LocalSuppressions[{i}].Kind", "Kind must be one of: false-positive, not-affected, mitigated, risk-accepted.");
+                }
+                else if (reasonOk && reason != fromKind)
+                {
+                    AddError($"LocalSuppressions[{i}].Kind", $"Kind '{local.Kind.Trim()}' conflicts with ReasonType '{reason}'. Send one of them, or make them agree.");
+                }
             }
         }
 
@@ -641,7 +926,11 @@ public sealed class ScanIngestionService(TrombaDbContext db)
 
     private readonly record struct PackageKey(string Ecosystem, string Name, string Version);
 
-    private readonly record struct NormalizedPackageInfo(bool IsTransitive, string? License);
+    private readonly record struct NormalizedPackageInfo(
+        bool IsTransitive,
+        string? License,
+        NormalizedLicenseEvidence? Evidence = null,
+        NormalizedPackageScope? Scope = null);
 
     private sealed record NormalizedFinding(
         PackageKey PackageKey,
@@ -651,7 +940,8 @@ public sealed class ScanIngestionService(TrombaDbContext db)
         string? FixedVersion,
         decimal? EpssScore,
         bool IsKev,
-        bool IsSuppressed);
+        bool IsSuppressed,
+        NormalizedReachability? Reachability);
 }
 
 public sealed class ScanIngestionResult

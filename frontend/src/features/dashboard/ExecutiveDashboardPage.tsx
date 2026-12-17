@@ -1,3 +1,4 @@
+import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -22,6 +23,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { AssessmentHealthCard, ScopeBreakdownCard } from '@/features/assessment/Assessment'
 import { BurnDownChart } from '@/features/dashboard/BurnDownChart'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import {
@@ -93,6 +95,17 @@ export function ExecutiveDashboardPage() {
   const kevOpen = toNumber(data?.kevOpenCount)
   const fixableOpen = toNumber(data?.fixableOpenCount)
   const overdueTotal = toNumber(data?.overdueSlaCount)
+  const overdueByPriority = [
+    ['KEV', toNumber(data?.slaMetrics.overdueKev)],
+    ['Critical', toNumber(data?.slaMetrics.overdueCritical)],
+    ['High', toNumber(data?.slaMetrics.overdueHigh)],
+    ['Medium', toNumber(data?.slaMetrics.overdueMedium)],
+  ] as const
+  const overdueLow = overdueTotal - overdueByPriority.reduce((count, [, value]) => count + value, 0)
+  const overdueSummary = [...overdueByPriority, ['Low', overdueLow] as const]
+    .filter(([, value]) => value > 0)
+    .map(([label, value]) => `${value} ${label}`)
+    .join(' · ')
   const healthScore = toNumber(data?.healthScore)
   const healthGrade = data?.healthGrade ?? '—'
   const fixablePct = openTotal > 0 ? Math.round((fixableOpen / openTotal) * 100) : 0
@@ -294,7 +307,7 @@ export function ExecutiveDashboardPage() {
                 </div>
                 <p className="text-xs text-muted-foreground">
                   {overdueTotal > 0
-                    ? `${toNumber(data.slaMetrics.overdueKev)} KEV · ${toNumber(data.slaMetrics.overdueCritical)} Crit · ${toNumber(data.slaMetrics.overdueHigh)} High`
+                    ? overdueSummary
                     : `${toNumber(data.slaMetrics.resolvedInWindowCount)} resolved in last ${days}d`}
                 </p>
               </CardContent>
@@ -454,7 +467,7 @@ export function ExecutiveDashboardPage() {
                           return (
                             <TableRow key={lic.spdxId}>
                               <TableCell className="py-1.5 font-mono text-xs font-medium">
-                                {lic.spdxId}
+                                <ReferenceLinks id={lic.spdxId} license />
                                 {violations > 0 && (
                                   <span className="ml-1.5 rounded bg-red-100 px-1 py-0.5 text-[10px] font-semibold text-red-800">
                                     {violations} open
@@ -611,7 +624,7 @@ export function ExecutiveDashboardPage() {
                             <div className="space-y-0.5">
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <span className="font-mono text-xs font-semibold">
-                                  {spot.externalId}
+                                  <ReferenceLinks id={spot.externalId} license={spot.type === 'License'} />
                                 </span>
                                 <Badge variant="outline" className={severityBadgeClass(spot.severity)}>
                                   {spot.severity}
@@ -884,6 +897,31 @@ export function ExecutiveDashboardPage() {
                     </TableBody>
                   </Table>
                 )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Row 5: how far the numbers can be trusted, and where packages are used */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Assessment health</CardTitle>
+                <CardDescription>
+                  Partial, failed or filtered assessments hold findings open instead of closing them.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <AssessmentHealthCard health={data.assessmentHealth} />
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Production vs dev &amp; test</CardTitle>
+                <CardDescription>Where dependencies and open findings sit, as the Tromba CLI classified them.</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <ScopeBreakdownCard scope={data.scope} />
               </CardContent>
             </Card>
           </div>

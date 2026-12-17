@@ -28,6 +28,61 @@ public enum FindingStatus
     Resolved = 2
 }
 
+/// <summary>
+/// Static reachability verdict from the Tromba CLI. Declared in rollup order, so a higher value wins when one
+/// finding has several locations. A finding that was never analysed has no verdict at all (null), which is not the same as Unknown.
+/// </summary>
+public enum ReachabilityStatus
+{
+    Unreachable = 1,
+    Unknown = 2,
+    PackageReachable = 3,
+    Reachable = 4
+}
+
+/// <summary>How precisely a verdict was reached: down to the vulnerable symbol, or only that the package is used.</summary>
+public enum ReachabilityLevel
+{
+    Package = 0,
+    Symbol = 1
+}
+
+/// <summary>
+/// What the Tromba CLI decided when a license curation rule (an override in <c>.tromba/config.yaml</c> or a catalog) met a package.
+/// <c>Curated</c>: the rule filled in a missing or unknown license. <c>Preserved</c>: the package's own declaration already
+/// matched the rule. <c>Conflict</c>: two rules of equal priority disagreed, or the declared license differs from the rule, so
+/// the detected license was kept. <c>Overdue</c> and <c>Expired</c>: the rule's review date or expiry had passed at scan time,
+/// so it was not applied.
+/// </summary>
+public enum LicenseCurationStatus
+{
+    Curated = 0,
+    Preserved = 1,
+    Conflict = 2,
+    Overdue = 3,
+    Expired = 4
+}
+
+/// <summary>
+/// How completely a Tromba CLI assessment covered its target. <c>Partial</c>: something could not be assessed (a project that
+/// would not resolve, an advisory source that was down). <c>Failed</c>: the assessment could not be trusted at all. Neither is
+/// "no findings".
+/// </summary>
+public enum AssessmentStatus
+{
+    Complete = 0,
+    Partial = 1,
+    Failed = 2
+}
+
+/// <summary>Where a dependency is used. A test project wins over dev-only; anything the CLI did not classify is Production.</summary>
+public enum DependencyScope
+{
+    Production = 0,
+    Dev = 1,
+    Test = 2
+}
+
 public enum LicenseDecision
 {
     Approved = 0,

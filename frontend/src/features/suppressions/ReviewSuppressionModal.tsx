@@ -1,3 +1,4 @@
+import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { useEffect, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { components } from '@/api/schema'
@@ -6,8 +7,9 @@ import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { GATE_NOTE, RuleStatusChips, UNMATCHED_NOTE, VexKindChip } from '@/features/suppressions/SuppressionTaxonomy'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
-import { formatDateTime, toLocalDateTimeInputValue } from '@/lib/format'
+import { formatDateTime, toLocalDateTimeInputValue, toNumber } from '@/lib/format'
 
 type SuppressionResponse = components['schemas']['SuppressionResponse']
 type SuppressionReviewDecision = components['schemas']['SuppressionReviewDecision']
@@ -101,18 +103,36 @@ export function ReviewSuppressionModal({
         <form className="space-y-4" onSubmit={handleSubmit}>
           <div className="space-y-1.5 rounded-md border bg-muted/40 p-3 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-mono font-semibold">{suppression.targetValue}</span>
+              <span className="font-mono font-semibold">{suppression.targetType === 'Package' ? suppression.targetValue : <ReferenceLinks id={suppression.targetValue} license={suppression.targetType === 'License'} />}</span>
               <Badge variant="outline">{suppression.projectSlug ?? 'Global'}</Badge>
             </div>
             <p className="text-muted-foreground">
               Requested by <strong className="text-foreground">{suppression.requestedBy}</strong> •{' '}
-              {suppression.targetType} • {suppression.reasonType}
+              {suppression.targetType} • {suppression.reasonType}{' '}
+              <VexKindChip vexKind={suppression.vexKind} />
             </p>
+            <RuleStatusChips suppression={suppression} />
             <p className="pt-1 text-foreground">{suppression.justification}</p>
             <p className="text-muted-foreground">
               Requested expiry: {formatDateTime(suppression.expiresAt)}
             </p>
           </div>
+
+          {decision === 'Approve' && suppression.evaluation?.overridesPolicyGate && (
+            <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-900">
+              <p className="font-semibold">
+                Approving this overrides the policy gate for {toNumber(suppression.evaluation.gateFindings)}{' '}
+                {toNumber(suppression.evaluation.gateFindings) === 1 ? 'finding' : 'findings'}.
+              </p>
+              <p className="mt-0.5">{GATE_NOTE}</p>
+            </div>
+          )}
+          {decision === 'Approve' && suppression.evaluation?.match === 'Unmatched' && (
+            <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              <p className="font-semibold">This request matches no finding right now.</p>
+              <p className="mt-0.5">{UNMATCHED_NOTE}</p>
+            </div>
+          )}
 
           <div className="flex gap-2">
             <Button

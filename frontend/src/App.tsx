@@ -1,9 +1,13 @@
+import { SlaSettingsPage } from '@/features/sla/SlaSettingsPage'
+import { WarRoomPage } from '@/features/findings/WarRoomPage'
+import { DependencySprawlPage } from '@/features/upgrades/DependencySprawlPage'
+import { UpgradeCampaignsPage } from '@/features/upgrades/UpgradeCampaignsPage'
 import { AppShell } from '@/components/layout/AppShell'
 import { AuditLogsPage } from '@/features/audit/AuditLogsPage'
 import { ExecutiveDashboardPage } from '@/features/dashboard/ExecutiveDashboardPage'
 import { GlobalFindingsPage } from '@/features/findings/GlobalFindingsPage'
 import { IntegrationsSettingsPage } from '@/features/integrations/IntegrationsSettingsPage'
-import { LicensePoliciesPage } from '@/features/licenses/LicensePoliciesPage'
+import { LicensesPage } from '@/features/licenses/LicensesPage'
 import { PackageSearchPage } from '@/features/packages/PackageSearchPage'
 import { ProjectDetailPage } from '@/features/projects/ProjectDetailPage'
 import { ProjectsDashboardPage } from '@/features/projects/ProjectsDashboardPage'
@@ -20,6 +24,12 @@ function ActivePage() {
       return <ExecutiveDashboardPage />
     case 'findings':
       return <GlobalFindingsPage />
+    case 'war-room':
+      return <WarRoomPage />
+    case 'sprawl':
+      return <DependencySprawlPage />
+    case 'campaigns':
+      return <UpgradeCampaignsPage />
     case 'reports':
       return <ReportsCenterPage />
     case 'projects':
@@ -29,7 +39,9 @@ function ActivePage() {
     case 'packages':
       return <PackageSearchPage />
     case 'licenses':
-      return <LicensePoliciesPage />
+      return <LicensesPage />
+    case 'sla-settings':
+      return <SlaSettingsPage />
     case 'suppressions':
       return <SuppressionsPage />
     case 'audit':

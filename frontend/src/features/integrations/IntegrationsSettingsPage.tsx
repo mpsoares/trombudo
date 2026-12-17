@@ -1,3 +1,4 @@
+import { AdvisoryFeedsCard } from './AdvisoryFeedsCard'
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bell, CheckCircle2, Lock, Play, RefreshCw, Send, Ticket } from 'lucide-react'
@@ -300,6 +301,8 @@ export function IntegrationsSettingsPage() {
 
   return (
     <div className="space-y-6">
+      <AdvisoryFeedsCard />
+
       {/* Scope selector */}
       <Card>
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

@@ -17,6 +17,11 @@ public sealed class AzureDevOpsConnector(
 
     public async Task HandleAsync(OutboxMessage message, CancellationToken ct)
     {
+        if (message.EventType == DomainEventTypes.IncidentTicket)
+        {
+            await CreateIncidentTicketAsync(message, ct);
+            return;
+        }
         if (message.EventType is not (DomainEventTypes.NewCriticalFinding or DomainEventTypes.EpssSpike))
         {
             return;
@@ -109,11 +114,71 @@ public sealed class AzureDevOpsConnector(
             .AppendLine($"<p><strong>Fixed Version:</strong> {System.Net.WebUtility.HtmlEncode(finding.FixedVersion ?? "None reported")}</p>")
             .ToString();
 
+        var (workItemId, webUrl) = await PostWorkItemAsync(config, title, description,
+            finding.Severity.ToString().ToLowerInvariant(), ct);
+
+        var now = DateTimeOffset.UtcNow;
+        finding.WorkItemId = workItemId;
+
+        db.AuditLogs.Add(new AuditLog
+        {
+            Id = Guid.NewGuid(),
+            Actor = actor,
+            Action = "WorkItem.Created",
+            EntityType = "Finding",
+            EntityId = finding.Id.ToString(),
+            DetailsJson = JsonSerializer.Serialize(new
+            {
+                finding.ProjectId,
+                finding.ExternalId,
+                WorkItemId = workItemId,
+                WorkItemUrl = webUrl,
+                config.AzureProject,
+                config.WorkItemType
+            }),
+            Timestamp = now
+        });
+
+        await db.SaveChangesAsync(ct);
+
+        return new CreateWorkItemResponse(finding.Id, workItemId, webUrl, AlreadyExisted: false);
+    }
+
+    private async Task CreateIncidentTicketAsync(OutboxMessage message, CancellationToken ct)
+    {
+        var notice = await IncidentService.ReadCurrentNoticeAsync(db, message, ct);
+        var config = await ResolveConfigAsync(message.ProjectId!.Value, ct);
+        if (config is not { Enabled: true } || config.Id != notice.ConfigId || config.UpdatedAt != notice.ConfigUpdatedAt)
+            throw new InvalidOperationException("The Azure DevOps destination changed after incident approval.");
+
+        var findings = await db.Findings.Where(f => f.ProjectId == message.ProjectId && notice.FindingIds.Contains(f.Id))
+            .ToListAsync(ct);
+        if (findings.Any(f => !string.IsNullOrEmpty(f.WorkItemId)))
+            throw new InvalidOperationException("A matching finding already received a ticket after incident approval.");
+
+        var title = $"[Tromba] Investigate {notice.Subject} ({notice.ProjectSlug})";
+        var description = $"<p>Verify exposure to {System.Net.WebUtility.HtmlEncode(notice.Subject)} and review mitigations.</p>" +
+            $"<p>{System.Net.WebUtility.HtmlEncode(notice.ProjectSlug)} · {System.Net.WebUtility.HtmlEncode(notice.Owner)} · {notice.Tier}</p>" +
+            "<ul>" + string.Concat(notice.Packages.Select(p => $"<li>{System.Net.WebUtility.HtmlEncode(p)}</li>")) + "</ul>";
+        var (id, _) = await PostWorkItemAsync(config, title[..Math.Min(title.Length, 255)], description, "incident", ct);
+        foreach (var finding in findings) finding.WorkItemId = id;
+        message.PayloadJson = JsonSerializer.Serialize(notice with { WorkItemId = id });
+        db.AuditLogs.Add(new AuditLog
+        {
+            Id = Guid.NewGuid(), Actor = "system:outbox", Action = "Incident.WorkItemCreated",
+            EntityType = "Incident", EntityId = message.Id.ToString(), Timestamp = DateTimeOffset.UtcNow,
+            DetailsJson = JsonSerializer.Serialize(new { message.ProjectId, notice.Subject, WorkItemId = id })
+        });
+    }
+
+    private async Task<(string Id, string Url)> PostWorkItemAsync(ProjectAzureDevOpsIntegration config,
+        string title, string description, string tag, CancellationToken ct)
+    {
         var ops = new List<object>
         {
             new { op = "add", path = "/fields/System.Title", value = title },
             new { op = "add", path = "/fields/System.Description", value = description },
-            new { op = "add", path = "/fields/System.Tags", value = $"tromba;security;{finding.Severity.ToString().ToLowerInvariant()}" }
+            new { op = "add", path = "/fields/System.Tags", value = $"tromba;security;{tag}" }
         };
 
         if (!string.IsNullOrWhiteSpace(config.AreaPath))
@@ -161,31 +226,7 @@ public sealed class AzureDevOpsConnector(
         }
         webUrl ??= BuildWorkItemWebUrl(config, workItemId);
 
-        var now = DateTimeOffset.UtcNow;
-        finding.WorkItemId = workItemId;
-
-        db.AuditLogs.Add(new AuditLog
-        {
-            Id = Guid.NewGuid(),
-            Actor = actor,
-            Action = "WorkItem.Created",
-            EntityType = "Finding",
-            EntityId = finding.Id.ToString(),
-            DetailsJson = JsonSerializer.Serialize(new
-            {
-                finding.ProjectId,
-                finding.ExternalId,
-                WorkItemId = workItemId,
-                WorkItemUrl = webUrl,
-                config.AzureProject,
-                config.WorkItemType
-            }),
-            Timestamp = now
-        });
-
-        await db.SaveChangesAsync(ct);
-
-        return new CreateWorkItemResponse(finding.Id, workItemId, webUrl, AlreadyExisted: false);
+        return (workItemId, webUrl);
     }
 
     private async Task<ProjectAzureDevOpsIntegration?> ResolveConfigAsync(Guid projectId, CancellationToken ct)

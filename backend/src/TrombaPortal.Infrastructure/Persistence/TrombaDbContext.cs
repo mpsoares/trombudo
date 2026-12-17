@@ -10,6 +10,7 @@ public sealed class TrombaDbContext(DbContextOptions<TrombaDbContext> options) :
     public DbSet<Scan> Scans => Set<Scan>();
     public DbSet<Package> Packages => Set<Package>();
     public DbSet<ProjectDependency> ProjectDependencies => Set<ProjectDependency>();
+    public DbSet<LicenseText> LicenseTexts => Set<LicenseText>();
     public DbSet<Finding> Findings => Set<Finding>();
     public DbSet<LicensePolicy> LicensePolicies => Set<LicensePolicy>();
     public DbSet<Suppression> Suppressions => Set<Suppression>();
@@ -18,7 +19,12 @@ public sealed class TrombaDbContext(DbContextOptions<TrombaDbContext> options) :
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<ProjectTeamsIntegration> ProjectTeamsIntegrations => Set<ProjectTeamsIntegration>();
     public DbSet<ProjectAzureDevOpsIntegration> ProjectAzureDevOpsIntegrations => Set<ProjectAzureDevOpsIntegration>();
+    public DbSet<AdvisoryFeedSettings> AdvisoryFeedSettings => Set<AdvisoryFeedSettings>();
     public DbSet<ExecutiveDigestSettings> ExecutiveDigestSettings => Set<ExecutiveDigestSettings>();
+    public DbSet<UpgradeCampaign> UpgradeCampaigns => Set<UpgradeCampaign>();
+    public DbSet<ProjectBadge> ProjectBadges => Set<ProjectBadge>();
+    public DbSet<WatchlistRule> WatchlistRules => Set<WatchlistRule>();
+    public DbSet<SystemAdvisory> SystemAdvisories => Set<SystemAdvisory>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

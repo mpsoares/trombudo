@@ -1,4 +1,5 @@
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Governance;
 
 namespace TrombaPortal.Modules.Governance.Contracts;
 
@@ -25,6 +26,30 @@ public sealed record LicensePolicyResponse(
     LicenseDecision Decision,
     string UpdatedBy,
     DateTimeOffset UpdatedAt);
+
+public sealed record SimulateLicensePolicyRequest(
+    string SpdxId,
+    Guid? ProjectId,
+    LicenseDecision? Decision,
+    Guid? PolicyId = null,
+    bool Remove = false);
+
+public sealed record LicensePolicySimulation(
+    LicenseDecision? Before,
+    LicenseDecision? After,
+    int MatchingUses,
+    int OverriddenUses,
+    int SuppressedUses,
+    int AffectedPackageVersions,
+    IReadOnlyList<LicenseImpactProject> Projects,
+    IReadOnlyList<string> RelatedExpressions);
+
+public sealed record LicenseImpactProject(
+    string ProjectSlug,
+    ProjectCriticalityTier CriticalityTier,
+    IReadOnlyList<LicenseImpactPackage> Packages);
+
+public sealed record LicenseImpactPackage(string Ecosystem, string Name, string Version, bool IsTransitive);
 
 // Suppressions
 public sealed record CreateSuppressionRequest(
@@ -74,7 +99,14 @@ public sealed record SuppressionResponse(
     string RequestedBy,
     string? ReviewedBy,
     DateTimeOffset? ReviewedAt,
-    string? ReviewComment);
+    string? ReviewComment,
+    SuppressionEvaluation? Evaluation = null)
+{
+    /// <summary>The Tromba CLI VEX kind for <see cref="ReasonType"/>: false-positive, not-affected, mitigated or risk-accepted.</summary>
+    public string VexKind => SuppressionTaxonomy.ToVexKind(ReasonType);
+}
+
+public sealed record SuppressionTaxonomyEntry(SuppressionReasonType ReasonType, string VexKind, string Meaning);
 
 // Effective Policy Sync (P1-04)
 public sealed record EffectiveLicenseRule(
@@ -90,7 +122,11 @@ public sealed record EffectiveSuppressionRule(
     SuppressionReasonType ReasonType,
     string Justification,
     DateTimeOffset ExpiresAt,
-    string Scope);
+    string Scope)
+{
+    /// <summary>The Tromba CLI VEX kind for <see cref="ReasonType"/>, so the CLI does not have to keep its own mapping.</summary>
+    public string VexKind => SuppressionTaxonomy.ToVexKind(ReasonType);
+}
 
 public sealed record EffectivePolicyResponse(
     string? ProjectSlug,

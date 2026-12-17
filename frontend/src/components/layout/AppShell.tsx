@@ -2,12 +2,16 @@ import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   Activity,
+  Timer,
+  Radar,
   FileBarChart2,
   FileCheck2,
   FolderGit2,
   History,
   Inbox,
+  Layers,
   LayoutDashboard,
+  ListChecks,
   PackageSearch,
   Plug,
   ShieldAlert,
@@ -44,6 +48,12 @@ const POSTURE_NAV: NavItem[] = [
     icon: Inbox,
   },
   {
+    label: 'Zero-Day War Room',
+    to: '/war-room',
+    match: (r) => r.page === 'war-room',
+    icon: Radar,
+  },
+  {
     label: 'Reports Center',
     to: '/reports',
     match: (r) => r.page === 'reports',
@@ -64,6 +74,18 @@ const INVENTORY_NAV: NavItem[] = [
     match: (r) => r.page === 'packages',
     icon: PackageSearch,
   },
+  {
+    label: 'Dependency Sprawl',
+    to: '/sprawl',
+    match: (r) => r.page === 'sprawl',
+    icon: Layers,
+  },
+  {
+    label: 'Upgrade Campaigns',
+    to: '/campaigns',
+    match: (r) => r.page === 'campaigns',
+    icon: ListChecks,
+  },
 ]
 
 const GOVERNANCE_NAV: NavItem[] = [
@@ -72,6 +94,12 @@ const GOVERNANCE_NAV: NavItem[] = [
     to: '/licenses',
     match: (r) => r.page === 'licenses',
     icon: FileCheck2,
+  },
+  {
+    label: 'SLA Policies',
+    to: '/settings/sla',
+    match: (r) => r.page === 'sla-settings',
+    icon: Timer,
   },
   {
     label: 'Suppressions',
@@ -98,11 +126,15 @@ const GOVERNANCE_NAV: NavItem[] = [
 const PAGE_TITLES: Record<AppRoute['page'], string> = {
   dashboard: 'Executive Security Posture',
   findings: 'Findings Triage Inbox',
+  'war-room': 'Zero-Day War Room',
+  sprawl: 'Dependency Sprawl',
+  campaigns: 'Upgrade Campaigns',
   reports: 'Reports & Compliance Center',
   projects: 'Projects',
   'project-detail': 'Project Workspace',
   packages: 'Global Package Search',
   licenses: 'License Policies',
+  'sla-settings': 'SLA Policies',
   suppressions: 'Suppressions',
   audit: 'Audit Logs',
   integrations: 'Integrations & Active Scanning',

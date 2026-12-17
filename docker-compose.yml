@@ -32,12 +32,16 @@ services:
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-tromba_portal};Username=${POSTGRES_USER:-tromba};Password=${POSTGRES_PASSWORD:-tromba_dev_password}
       Database__AutoMigrate: "true"
+      DataProtection__KeyDirectory: /var/lib/tromba/keys
+      GITHUB_TOKEN: ${TROMBA_GITHUB_TOKEN:-}
       Auth__EnableDevAuth: ${AUTH_ENABLE_DEV_AUTH:-true}
       Auth__BootstrapApiKey: ${TROMBA_UAT_API_KEY:-trmb_uat_local_dev_key}
       Cors__AllowedOrigins__0: http://localhost:${FRONTEND_PORT:-5173}
       Cors__AllowedOrigins__1: http://127.0.0.1:${FRONTEND_PORT:-5173}
       Scanning__EnableBackgroundWorker: ${SCANNING_ENABLE_WORKER:-false}
       Integrations__EnableOutboxWorker: ${INTEGRATIONS_ENABLE_OUTBOX_WORKER:-true}
+    volumes:
+      - tromba_keys:/var/lib/tromba/keys
     ports:
       - "${BACKEND_PORT:-5080}:8080"
     healthcheck:
@@ -75,3 +79,4 @@ services:
 
 volumes:
   tromba_pgdata:
+  tromba_keys:

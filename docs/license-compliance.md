@@ -1,0 +1,103 @@
+# License compliance evidence
+
+The Tromba CLI works out more about a package's license than the license name: what you owe when you ship it (**obligations**), which curation rule decided its license (**curation**), and the upstream **LICENSE** and **NOTICE** text. The portal stores this next to the dependency and shows it in one cross-project view and in the Third-Party Notices report.
+
+**This is evidence, not enforcement.** It never changes a finding, score, SLA, alert, ticket rule or license policy decision. Policies on the same page still decide Approved, Review required and Denied from the license name alone.
+
+## What you see
+
+Open **License Policies** and switch to the **Inventory & curation** tab.
+
+- **Summary cards:** packages in scope, packages with evidence, curation conflicts, reviews overdue, rules expired, and how many packages have an uploaded LICENSE or NOTICE text. Counts are project-package pairs, so a package used by three projects counts three times. The conflict and overdue cards are shortcuts that set the matching filter.
+- **Obligation chips** with the number of packages each applies to. Click one to filter. Hover for the meaning.
+- **Filters:** project, package or project name, license, obligation, curation status and **Review overdue**.
+- **Table:** license (with the detected license and where it came from when a rule changed it), obligation chips, curation status chips, and buttons that open the upstream LICENSE or NOTICE text. A row with a curation rule expands to show the rule, the catalog, the dates and the reviewer's reason, author and reference.
+- Packages the CLI sent nothing for appear with empty obligation and curation cells. That means "not reported", not "none apply".
+
+### Obligations
+
+| Id | Meaning |
+| --- | --- |
+| `attribution` | Reproduce the copyright notice and license text in distributions and third-party notices. |
+| `include-notice` | Preserve the upstream NOTICE file attributions, as Apache-2.0 requires. |
+| `disclose-source` | Make the source code, and any modifications, available. Applies to copyleft licenses. |
+| `dynamic-linking` | Allow the library to be relinked or replaced by the user (LGPL). |
+| `network-copyleft` | Provide source to users who interact with the software over a network (AGPL, SSPL). |
+| `commercial-review` | Source-available, non-OSI or vendor-specific terms. Legal review needed before use or redistribution. |
+| `manual-review` | License metadata is missing or not recognised. Someone has to look at the package. |
+
+The set is closed. The authoritative wording comes from `GET /api/v1/licenses/obligations`.
+
+### Curation statuses
+
+| Status | Meaning |
+| --- | --- |
+| Curated | A curation rule filled in a missing or unknown license. |
+| Preserved | The package's own declaration already matched the rule, so it was kept. |
+| Conflict | Two rules of equal priority disagreed, or the declared license differs from the rule. The detected license was kept and **needs a decision**. |
+| Overdue | The rule's `review_by` date had passed when the CLI scanned, so the rule was not applied. |
+| Expired | The rule's `expires` date had passed when the CLI scanned, so the rule was not applied. |
+
+**Overdue and expired are also worked out live.** `review_by` and `expires` are stored as dates. A rule that was fine at scan time shows **Review overdue since ...** or **Rule expired ...** as soon as the date passes, without waiting for a rescan. Both are inclusive UTC calendar dates: a rule is overdue the day *after* its `review_by` date. The **Review overdue** filter and the summary card use today's date, not the scan date.
+
+## Third-Party Notices report
+
+The Markdown and HTML reports gain these sections. A project with no evidence gets exactly the report it got before.
+
+- **Compliance Obligations:** each obligation, how many packages it applies to and what it means.
+- **Open License Reviews:** packages with a curation conflict, a review that is overdue today, or an expired rule, with the status and dates. **Reason, author and reference are never printed**, because the report is meant to be handed to customers or auditors.
+- An **Obligations** column in the component tables.
+- **Upstream NOTICE Text** and **License Text Appendix:** each distinct text appears once with the list of packages it applies to (the first 25, then "and N more"). Uploaded text is escaped in HTML and fenced with a backtick run longer than any inside it in Markdown, so it can never become markup.
+
+## Upload contract
+
+`POST /api/v1/scans` packages take these optional fields. Everything is optional, so an older CLI keeps working.
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `licenseSource` | string | Where the license came from (`lockfile`, `nuspec`, `node_modules`, `license-file`, `registry`, `config`, `yarn-cache`, ...). Free text, bounded. |
+| `obligations` | string[] | From the closed set above. Case and `_` or `-` are normalised. At most 32 entries. Duplicates are dropped and the list is stored in canonical order. |
+| `curation` | object | See below. |
+| `licenseText` | string | The upstream LICENSE text. |
+| `noticeText` | string | The upstream NOTICE text. |
+
+`curation`: `status` (`curated`, `preserved`, `conflict`, `overdue`, `expired`, required when the object is present), `detectedLicense`, `detectedSource`, `package` (the matching rule), `version`, `catalog`, `replacement`, `when` (`unknown-only` or `always`), `reason`, `author`, `reference`, `reviewBy` and `expires` (`YYYY-MM-DD`).
+
+The response gains `licenseTextsOmitted`: how many texts were left out (see limits).
+
+### Strict where it protects data, bounded where it does not
+
+- An unknown obligation, status or `when`, or a date that is not `YYYY-MM-DD`, is a **400** that names the field (for example `Packages[3].Obligations[1]`). Nothing from that upload is stored. A wrong value is a bug in the sender and silently dropping it would hide a compliance duty.
+- Free-text fields (`reason`, `author`, `reference`, rule, catalog and so on) are **cut to a limit, never rejected**, so a verbose note can never fail a scan upload.
+- If the CLI ever adds an obligation the portal does not know, the whole upload is rejected until the portal is updated. Mapping unknown values to `manual-review` would avoid that. This is left open for the owner.
+
+### Texts
+
+- The portal computes the **SHA-256** itself, over the text after normalisation (NUL characters removed, CRLF and CR turned into LF, BOM and trailing whitespace trimmed, invalid UTF-16 replaced). A client cannot send a hash that points at someone else's text, and the same licence with Windows or Unix line endings stores once.
+- Each distinct text is stored **once** in `license_texts`, however many packages and projects use it. The link to a text is kept on **each project's own dependency row**, not on the shared package, so one project's upload can never change which text another project's report prints. `license_texts` itself is content-addressed: a row can only ever hold the text its hash was computed from.
+- Limits: **256 KiB per text** and **8 MiB per upload**. A text over a limit is **left out, never truncated**, because a half licence text is worse than none. The scan still succeeds and `licenseTextsOmitted` says how many were skipped. When the upload budget is hit, texts are kept in a stable order (by ecosystem, name and version), so the same upload always keeps the same ones.
+- Texts follow the same rule as the rest of the evidence: a default-branch scan **replaces** them, and a scan that sends none clears the project's links. The stored text rows stay, so re-sending the same text is free.
+- Texts are not garbage-collected.
+
+### When evidence is replaced
+
+Obligations, curation and the text links belong to a project's dependency and follow the same rule as the dependency list: **only a default-branch scan rewrites them**, and each one replaces the previous evidence. A default-branch scan with no evidence clears it, so a rule that was fixed cannot keep showing as a conflict. Scans of other branches never change it. If one upload lists the same package twice, obligations are combined and the curation that needs the most attention wins (conflict, then expired, then overdue, then curated, then preserved), so combining never makes a package look better than either entry did.
+
+## API
+
+All endpoints need at least the **Dev** role. Evidence, including the curation reason, author and reference, is readable by every signed-in role, like suppression justifications. Only the notices report hides those fields.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/v1/licenses/inventory` | Paged cross-project list. Filters: `projectId`, `ecosystem`, `license`, `obligation`, `curation` (`none`, `curated`, `preserved`, `conflict`, `overdue`, `expired`), `reviewOverdue`, `search`, `page`, `pageSize` (max 200). An unknown `obligation` or `curation` is a 400, not an empty list. |
+| `GET /api/v1/licenses/inventory/summary` | The summary cards. Optional `projectId`. |
+| `GET /api/v1/licenses/obligations` | The closed obligation set with meanings. |
+| `GET /api/v1/license-texts/{sha256}` | One stored text. 400 for a malformed hash, 404 when unknown. Clients must render it as plain text. |
+
+## Not ingested
+
+The CLI's curation diagnostics (unused rule patterns) and its `AdditionalEvidence` list are not stored. Only per-package evidence is.
+
+## Until the CLI sends it
+
+The CLI does not send these fields yet. Until it does (the remainder of CLI-02), the inventory shows packages and licenses from ordinary scans with empty obligations and curation, and the page says so. Nothing else changes.

@@ -1,3 +1,4 @@
+using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Modules.Ingestion.Services;
 using Xunit;
@@ -48,18 +49,23 @@ public sealed class PostureCalculatorTests
     {
         var now = new DateTimeOffset(2026, 12, 16, 12, 0, 0, TimeSpan.Zero);
 
+        var policy = new SlaPolicy(SlaPolicy.InitialRules());
+        bool Overdue(FindingStatus status, FindingSeverity severity, bool kev, DateTimeOffset first, DateTimeOffset at) =>
+            policy.Evaluate(Guid.Empty, ProjectCriticalityTier.Tier1, severity, kev, null, status, first, at)
+                ?.Status == SlaStatus.Breached;
+
         // KEV > 48h is overdue; 24h is not
-        Assert.True(PostureCalculator.IsOverdueSla(FindingStatus.Open, FindingSeverity.High, true, now.AddHours(-49), now));
-        Assert.False(PostureCalculator.IsOverdueSla(FindingStatus.Open, FindingSeverity.High, true, now.AddHours(-24), now));
+        Assert.True(Overdue(FindingStatus.Open, FindingSeverity.High, true, now.AddHours(-49), now));
+        Assert.False(Overdue(FindingStatus.Open, FindingSeverity.High, true, now.AddHours(-24), now));
 
         // Critical > 7d is overdue; 6d is not
-        Assert.True(PostureCalculator.IsOverdueSla(FindingStatus.Open, FindingSeverity.Critical, false, now.AddDays(-8), now));
-        Assert.False(PostureCalculator.IsOverdueSla(FindingStatus.Open, FindingSeverity.Critical, false, now.AddDays(-6), now));
+        Assert.True(Overdue(FindingStatus.Open, FindingSeverity.Critical, false, now.AddDays(-8), now));
+        Assert.False(Overdue(FindingStatus.Open, FindingSeverity.Critical, false, now.AddDays(-6), now));
 
         // Resolved findings are never overdue
-        Assert.False(PostureCalculator.IsOverdueSla(FindingStatus.Resolved, FindingSeverity.Critical, true, now.AddDays(-30), now));
+        Assert.False(Overdue(FindingStatus.Resolved, FindingSeverity.Critical, true, now.AddDays(-30), now));
 
         // Low findings have no hard SLA
-        Assert.False(PostureCalculator.IsOverdueSla(FindingStatus.Open, FindingSeverity.Low, false, now.AddDays(-200), now));
+        Assert.False(Overdue(FindingStatus.Open, FindingSeverity.Low, false, now.AddDays(-200), now));
     }
 }

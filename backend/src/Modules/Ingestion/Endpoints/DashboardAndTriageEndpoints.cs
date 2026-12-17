@@ -1,9 +1,11 @@
+using TrombaPortal.Infrastructure.Governance;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using TrombaPortal.Infrastructure.Assessments;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Modules.Ingestion.Contracts;
@@ -130,14 +132,15 @@ public static class DashboardAndTriageEndpoints
                 f.IsKev,
                 f.Status,
                 f.FirstSeenAt,
-                f.LastSeenAt))
+                f.LastSeenAt,
+                f.IsUnconfirmed, f.Reachability))
             .ToListAsync(ct);
 
         // 3. Load dependency count & license summary across scoped projects
         var depRows = await db.ProjectDependencies
             .AsNoTracking()
             .Where(d => projectIds.Contains(d.ProjectId))
-            .Select(d => new { d.ProjectId, d.Package.License })
+            .Select(d => new { d.ProjectId, d.PackageId, d.Package.License, d.IsDev, d.IsTestProject, d.IsExcluded })
             .ToListAsync(ct);
 
         var totalDependencies = depRows.Count;
@@ -164,6 +167,11 @@ public static class DashboardAndTriageEndpoints
         var openFindings = findings.Where(f => f.Status == FindingStatus.Open).ToList();
         var openByProject = openFindings.GroupBy(f => f.ProjectId).ToDictionary(g => g.Key, g => g.ToList());
 
+        var policies = await SlaPolicyEntry.LoadAsync(db, ct);
+        var tiers = projects.ToDictionary(p => p.Id, p => p.CriticalityTier);
+        bool Overdue(FindingSnapshot f) => policies.Evaluate(f.ProjectId, tiers[f.ProjectId],
+            f.Severity, f.IsKev, f.Reachability, f.Status, f.FirstSeenAt, now)?.Status == SlaStatus.Breached;
+
         var projectMetrics = new List<(Project Project, int Score, string Grade, FindingSeverityCounts Counts, int KevCount, int OverdueCount)>(projects.Count);
 
         foreach (var project in projects)
@@ -174,7 +182,7 @@ public static class DashboardAndTriageEndpoints
             var nonKevCrit = projOpen.Count(f => !f.IsKev && f.Severity == FindingSeverity.Critical);
             var nonKevHigh = projOpen.Count(f => !f.IsKev && f.Severity == FindingSeverity.High);
             var licenseOpen = projOpen.Count(f => f.Type == FindingType.License);
-            var overdueCount = projOpen.Count(f => PostureCalculator.IsOverdueSla(f.Status, f.Severity, f.IsKev, f.FirstSeenAt, now));
+            var overdueCount = projOpen.Count(Overdue);
 
             var score = PostureCalculator.ComputeProjectHealthScore(
                 openKev: kevCount,
@@ -196,7 +204,7 @@ public static class DashboardAndTriageEndpoints
 
         // 5. SLA & MTTR metrics
         var overdueFindings = openFindings
-            .Where(f => PostureCalculator.IsOverdueSla(f.Status, f.Severity, f.IsKev, f.FirstSeenAt, now))
+            .Where(Overdue)
             .ToList();
 
         var windowStart = now.AddDays(-windowDays);
@@ -405,6 +413,27 @@ public static class DashboardAndTriageEndpoints
             .Take(12)
             .ToList();
 
+        // 13. How far the numbers can be trusted, and where packages are used. Information only: nothing above reads these.
+        var unconfirmedByProject = findings
+            .Where(f => f.IsUnconfirmed && f.Status != FindingStatus.Resolved)
+            .GroupBy(f => f.ProjectId)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        var assessmentHealth = await BuildAssessmentHealthAsync(projects, unconfirmedByProject, db, ct);
+
+        var depScope = depRows.ToDictionary(
+            d => (d.ProjectId, d.PackageId),
+            d => (AssessmentRules.Classify(d.IsDev, d.IsTestProject), d.IsExcluded));
+        var scopeBreakdown = new ScopeBreakdown(
+            IngestionReadEndpoints.ToScopeCounts(depRows.Select(d => (d.IsTestProject, d.IsDev == true, d.IsExcluded, 1))),
+            IngestionReadEndpoints.ToScopeCounts(openFindings.Select(f =>
+            {
+                // A finding whose package left the dependency list counts as production: when in doubt, never hide it.
+                var known = depScope.TryGetValue((f.ProjectId, f.PackageId), out var entry);
+                var scope = known ? entry.Item1 : DependencyScope.Production;
+                return (scope == DependencyScope.Test, scope == DependencyScope.Dev, known && entry.IsExcluded, 1);
+            })));
+
         return new DashboardOverviewResponse(
             GeneratedAt: now,
             WindowDays: windowDays,
@@ -427,10 +456,12 @@ public static class DashboardAndTriageEndpoints
             ByGroup: byGroup,
             ByTeam: byTeam,
             AtRiskProjects: atRiskProjects,
-            TopLicenses: allSpdx);
+            TopLicenses: allSpdx,
+            AssessmentHealth: assessmentHealth,
+            Scope: scopeBreakdown);
     }
 
-    private static async Task<Ok<PagedResponse<GlobalFindingListItem>>> GetGlobalFindingsAsync(
+    private static async Task<Results<Ok<PagedResponse<GlobalFindingListItem>>, ValidationProblem>> GetGlobalFindingsAsync(
         [FromQuery] FindingStatus? status,
         [FromQuery] FindingSeverity? severity,
         [FromQuery] FindingType? type,
@@ -444,11 +475,24 @@ public static class DashboardAndTriageEndpoints
         [FromQuery] ProjectCriticalityTier? tier,
         [FromQuery] Guid? projectId,
         [FromQuery] string? search,
+        [FromQuery] string? reachability,
+        [FromQuery] string? scope,
+        [FromQuery] bool? unconfirmed,
         [FromQuery] int? page,
         [FromQuery] int? pageSize,
         TrombaDbContext db,
         CancellationToken ct)
     {
+        if (!ReachabilityFilter.TryParse(reachability, out var reachabilityFilter, out var reachabilityError))
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["reachability"] = [reachabilityError!] });
+        }
+
+        if (!DependencyScopeFilter.TryParse(scope, out var scopeFilter, out var scopeError))
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["scope"] = [scopeError!] });
+        }
+
         var now = DateTimeOffset.UtcNow;
         var currentPage = (page ?? 1) <= 0 ? 1 : (page ?? 1);
         var currentPageSize = (pageSize ?? 25) <= 0 ? 25 : Math.Min(pageSize ?? 25, 100);
@@ -477,6 +521,21 @@ public static class DashboardAndTriageEndpoints
             query = query.Where(f => f.IsKev == isKev.Value);
         }
 
+        if (reachabilityFilter is not null)
+        {
+            query = reachabilityFilter.Apply(query);
+        }
+
+        if (scopeFilter is not null)
+        {
+            query = scopeFilter.Apply(query, db);
+        }
+
+        if (unconfirmed.HasValue)
+        {
+            query = query.Where(f => f.IsUnconfirmed == unconfirmed.Value);
+        }
+
         if (minEpss.HasValue)
         {
             query = query.Where(f => f.EpssScore != null && f.EpssScore >= minEpss.Value);
@@ -494,21 +553,6 @@ public static class DashboardAndTriageEndpoints
         else if (hasWorkItem == false)
         {
             query = query.Where(f => f.WorkItemId == null || f.WorkItemId == "");
-        }
-
-        if (overdueSlaOnly == true)
-        {
-            var kevCutoff = now.AddHours(-48);
-            var critCutoff = now.AddDays(-7);
-            var highCutoff = now.AddDays(-30);
-            var medCutoff = now.AddDays(-90);
-
-            query = query.Where(f =>
-                f.Status == FindingStatus.Open &&
-                ((f.IsKev && f.FirstSeenAt < kevCutoff) ||
-                 (!f.IsKev && f.Severity == FindingSeverity.Critical && f.FirstSeenAt < critCutoff) ||
-                 (!f.IsKev && f.Severity == FindingSeverity.High && f.FirstSeenAt < highCutoff) ||
-                 (!f.IsKev && f.Severity == FindingSeverity.Medium && f.FirstSeenAt < medCutoff)));
         }
 
         if (groupId.HasValue)
@@ -540,6 +584,23 @@ public static class DashboardAndTriageEndpoints
                 EF.Functions.ILike(f.Package.Name, pattern) ||
                 EF.Functions.ILike(f.Project.Name, pattern) ||
                 EF.Functions.ILike(f.Project.Slug, pattern));
+        }
+
+        var policies = await SlaPolicyEntry.LoadAsync(db, ct);
+        if (overdueSlaOnly == true)
+        {
+            // Filter before counting and paging. Stream just the clock inputs until episode clocks are stored.
+            var candidates = query.Where(f => f.Status == FindingStatus.Open)
+                .Select(f => new { f.Id, f.ProjectId, f.Project.CriticalityTier, f.Severity, f.IsKev,
+                    f.Reachability, f.Status, f.FirstSeenAt });
+            var overdue = new List<Guid>();
+            await foreach (var f in candidates.AsAsyncEnumerable().WithCancellation(ct))
+            {
+                if (policies.Evaluate(f.ProjectId, f.CriticalityTier, f.Severity, f.IsKev,
+                    f.Reachability, f.Status, f.FirstSeenAt, now)?.Status == SlaStatus.Breached)
+                    overdue.Add(f.Id);
+            }
+            query = query.Where(f => overdue.Contains(f.Id));
         }
 
         var totalCount = await query.CountAsync(ct);
@@ -579,13 +640,23 @@ public static class DashboardAndTriageEndpoints
                 f.FirstSeenAt,
                 f.LastSeenAt,
                 f.WorkItemId,
+                f.Reachability,
+                f.ReachabilityLevel,
+                f.ReachabilitySymbols,
+                f.ReachabilityEvidence,
+                f.ReachabilityReason,
+                f.IsUnconfirmed,
             })
             .ToListAsync(ct);
 
+        var scopes = await DependencyScopeLookup.LoadAsync(
+            db, rows.Select(r => r.ProjectId).ToArray(), rows.Select(r => r.PackageId).ToArray(), ct);
+
         var items = rows.Select(r =>
         {
-            var slaDueAt = PostureCalculator.GetSlaDueAt(r.Severity, r.IsKev, r.FirstSeenAt);
-            var isOverdue = PostureCalculator.IsOverdueSla(r.Status, r.Severity, r.IsKev, r.FirstSeenAt, now);
+            var scopeEntry = DependencyScopeLookup.Get(scopes, r.ProjectId, r.PackageId);
+            var sla = policies.Evaluate(r.ProjectId, r.ProjectCriticalityTier, r.Severity, r.IsKev,
+                r.Reachability, r.Status, r.FirstSeenAt, now);
             var ageDays = Math.Max(0, (int)Math.Floor((now - r.FirstSeenAt).TotalDays));
 
             return new GlobalFindingListItem(
@@ -611,12 +682,69 @@ public static class DashboardAndTriageEndpoints
                 FirstSeenAt: r.FirstSeenAt,
                 LastSeenAt: r.LastSeenAt,
                 WorkItemId: r.WorkItemId,
-                SlaDueAt: slaDueAt,
-                IsOverdueSla: isOverdue,
-                AgeDays: ageDays);
+                SlaDueAt: sla?.DueAt,
+                IsOverdueSla: sla?.Status == SlaStatus.Breached,
+                AgeDays: ageDays,
+                Reachability: ReachabilityRollup.ToContract(r.Reachability, r.ReachabilityLevel, r.ReachabilitySymbols, r.ReachabilityEvidence, r.ReachabilityReason),
+                Scope: scopeEntry.Scope,
+                IsExcluded: scopeEntry.Excluded,
+                IsUnconfirmed: r.IsUnconfirmed,
+                Sla: sla);
         }).ToList();
 
         return TypedResults.Ok(new PagedResponse<GlobalFindingListItem>(items, totalCount, currentPage, currentPageSize));
+    }
+
+    /// <summary>
+    /// Each project lands in exactly one bucket, worst first: failed, partial, a filtered or split view, complete, or never
+    /// reported. A project that can look clean only because the assessment did not look at everything shows up here.
+    /// </summary>
+    private static async Task<AssessmentHealth> BuildAssessmentHealthAsync(
+        IReadOnlyList<Project> projects,
+        IReadOnlyDictionary<Guid, int> unconfirmedByProject,
+        TrombaDbContext db,
+        CancellationToken ct)
+    {
+        int complete = 0, partial = 0, failed = 0, filtered = 0, notReported = 0;
+        var incomplete = new List<(Project Project, int Rank)>();
+        foreach (var project in projects)
+        {
+            var status = project.BaselineAssessmentStatus;
+            var view = project.BaselineReportView;
+            var viewIncomplete = AssessmentRules.IsIncomplete(null, view);
+            if (status == AssessmentStatus.Failed) { failed++; incomplete.Add((project, 0)); }
+            else if (status == AssessmentStatus.Partial) { partial++; incomplete.Add((project, 1)); }
+            else if (viewIncomplete) { filtered++; incomplete.Add((project, 2)); }
+            else if (status == AssessmentStatus.Complete) complete++;
+            else notReported++;
+        }
+
+        var top = incomplete
+            .OrderBy(x => x.Rank)
+            .ThenByDescending(x => unconfirmedByProject.GetValueOrDefault(x.Project.Id, 0))
+            .ThenBy(x => x.Project.Name, StringComparer.OrdinalIgnoreCase)
+            .Take(10)
+            .ToList();
+
+        var scanIds = top.Where(x => x.Project.BaselineScanId is not null).Select(x => x.Project.BaselineScanId!.Value).ToArray();
+        var assessedAt = scanIds.Length == 0
+            ? new Dictionary<Guid, DateTimeOffset>()
+            : await db.Scans.AsNoTracking().Where(sc => scanIds.Contains(sc.Id)).ToDictionaryAsync(sc => sc.Id, sc => sc.ScannedAt, ct);
+
+        var items = top.Select(x => new IncompleteAssessmentItem(
+            x.Project.Id,
+            x.Project.Slug,
+            x.Project.Name,
+            x.Project.BaselineAssessmentStatus,
+            x.Project.BaselineReportView,
+            x.Project.BaselineScanId is { } id && assessedAt.TryGetValue(id, out var at) ? at : null,
+            unconfirmedByProject.GetValueOrDefault(x.Project.Id, 0))).ToList();
+
+        return new AssessmentHealth(
+            complete, partial, failed, filtered, notReported,
+            incomplete.Count,
+            unconfirmedByProject.Values.Sum(),
+            items);
     }
 
     private static FindingSeverityCounts CountSeverities(IEnumerable<FindingSnapshot> findings)
@@ -761,7 +889,9 @@ public static class DashboardAndTriageEndpoints
         bool IsKev,
         FindingStatus Status,
         DateTimeOffset FirstSeenAt,
-        DateTimeOffset LastSeenAt);
+        DateTimeOffset LastSeenAt,
+        bool IsUnconfirmed,
+        ReachabilityStatus? Reachability);
 
     private sealed class TupleIgnoreCaseComparer : IEqualityComparer<(string Ecosystem, string PackageName)>
     {

@@ -28,6 +28,14 @@ public sealed class Project
     public DateTimeOffset? LastScanAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 
+    // What the assessment behind the current baseline (the latest default-branch scan) said about itself. Null when the CLI did
+    // not report one, which is different from Complete. Information plus one guard: while it is incomplete, findings that a scan
+    // did not list are held open instead of resolved.
+    public AssessmentStatus? BaselineAssessmentStatus { get; set; }
+    /// <summary><c>full</c>, <c>filtered</c> or <c>split</c>.</summary>
+    public string? BaselineReportView { get; set; }
+    public Guid? BaselineScanId { get; set; }
+
     public ProjectGroup? Group { get; set; }
     public ICollection<Scan> Scans { get; set; } = [];
     public ICollection<ProjectDependency> Dependencies { get; set; } = [];
@@ -43,6 +51,18 @@ public sealed class Scan
     public ScanSource Source { get; set; }
     public DateTimeOffset ScannedAt { get; set; }
     public string SummaryJson { get; set; } = "{}";
+
+    // Assessment metadata from the CLI report (metadata.assessmentId, sourceRevision, reportView, and the top-level
+    // assessmentStatus). All null for scans from older clients and for Active Scanning, which copies its inventory's status.
+    public string? AssessmentId { get; set; }
+    public string? SourceRevision { get; set; }
+    public AssessmentStatus? AssessmentStatus { get; set; }
+    /// <summary><c>full</c>, <c>filtered</c> or <c>split</c>.</summary>
+    public string? ReportViewKind { get; set; }
+    public int? ReportViewTotal { get; set; }
+    public int? ReportViewVisible { get; set; }
+    public string[]? ReportViewFilters { get; set; }
+    public string? ReportViewSplitKey { get; set; }
 
     public Project Project { get; set; } = null!;
 }
@@ -66,9 +86,73 @@ public sealed class ProjectDependency
     public bool IsTransitive { get; set; }
     public Guid LastSeenScanId { get; set; }
 
+    // License compliance evidence from the latest default-branch scan of this project. It replaces the previous scan's evidence,
+    // so a curation rule that was removed or fixed cannot keep showing. Information only: no score, SLA, alert or policy reads it.
+
+    /// <summary>The license the scan reported for this project (after curation). <see cref="Package.License"/> is shared by every project.</summary>
+    public string? License { get; set; }
+    /// <summary>Where the CLI found the license metadata, for example lockfile, nuspec, node_modules, license-file, registry or config.</summary>
+    public string? LicenseSource { get; set; }
+
+    // Where and how the package is used, from the latest default-branch scan. Information only: the health score, SLA, alerts and
+    // policy never read these. Scope is derived by AssessmentRules.Classify, so an unclassified package is Production.
+    /// <summary>True for build-time only packages. Null when the CLI could not tell.</summary>
+    public bool? IsDev { get; set; }
+    /// <summary>True when every use of the package is in a test project.</summary>
+    public bool IsTestProject { get; set; }
+    /// <summary>True when the team excluded the package in the CLI. Active Scanning still checks it.</summary>
+    public bool IsExcluded { get; set; }
+    /// <summary>The CLI exclude pattern that matched.</summary>
+    public string? ExcludedBy { get; set; }
+    /// <summary>Integrity digests read from the lockfile, as <c>SHA-512:hex</c>. Stored per project, never on the shared package.</summary>
+    public string[]? Hashes { get; set; }
+
+    /// <summary>Canonical compliance obligations, for example attribution or disclose-source. Null when the scan sent none.</summary>
+    public string[]? Obligations { get; set; }
+
+    /// <summary>
+    /// SHA-256 of the upstream LICENSE text this project's scan uploaded, in <c>license_texts</c>. It lives here and not on
+    /// <see cref="Package"/> on purpose: <c>packages</c> is shared by every project, so a pointer there would let one project's
+    /// API key change the text another project's third-party notices report prints.
+    /// </summary>
+    public string? LicenseTextSha256 { get; set; }
+    /// <summary>SHA-256 of the upstream NOTICE text this project's scan uploaded, in <c>license_texts</c>.</summary>
+    public string? NoticeTextSha256 { get; set; }
+
+    public LicenseCurationStatus? CurationStatus { get; set; }
+    public string? CurationDetectedLicense { get; set; }
+    public string? CurationDetectedSource { get; set; }
+    /// <summary>The rule's package selector, for example <c>nuget:DevExpress.*</c>, or the competing rules for a conflict.</summary>
+    public string? CurationRule { get; set; }
+    public string? CurationRuleVersion { get; set; }
+    public string? CurationCatalog { get; set; }
+    public string? CurationReplacement { get; set; }
+    /// <summary><c>unknown-only</c> or <c>always</c>.</summary>
+    public string? CurationWhen { get; set; }
+    /// <summary>Reviewer notes. May hold internal text; the third-party notices report never includes them.</summary>
+    public string? CurationReason { get; set; }
+    public string? CurationAuthor { get; set; }
+    public string? CurationReference { get; set; }
+    /// <summary>Inclusive UTC calendar date. Once it passes the CLI stops applying the rule.</summary>
+    public DateOnly? CurationReviewBy { get; set; }
+    /// <summary>Inclusive UTC calendar date. Once it passes the CLI stops applying the rule.</summary>
+    public DateOnly? CurationExpires { get; set; }
+
     public Project Project { get; set; } = null!;
     public Package Package { get; set; } = null!;
     public Scan LastSeenScan { get; set; } = null!;
+}
+
+/// <summary>
+/// Upstream LICENSE or NOTICE text, stored once per distinct content. The key is the SHA-256 of the text after line endings
+/// are normalized, computed by the portal and never taken from the client.
+/// </summary>
+public sealed class LicenseText
+{
+    public string Sha256 { get; set; } = string.Empty;
+    public string Content { get; set; } = string.Empty;
+    public int SizeBytes { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
 }
 
 public sealed class Finding
@@ -86,6 +170,21 @@ public sealed class Finding
     public DateTimeOffset FirstSeenAt { get; set; }
     public DateTimeOffset LastSeenAt { get; set; }
     public string? WorkItemId { get; set; }
+
+    // Static reachability from the latest default-branch scan. Information only: severity, SLA, health score,
+    // alerts and policy never read it, and a KEV finding is never treated as lower risk because of it.
+    public ReachabilityStatus? Reachability { get; set; }
+    public ReachabilityLevel? ReachabilityLevel { get; set; }
+    public string[]? ReachabilitySymbols { get; set; }
+    /// <summary>Human-readable evidence from the CLI, for example the call chain from first-party code.</summary>
+    public string[]? ReachabilityEvidence { get; set; }
+    public string? ReachabilityReason { get; set; }
+
+    /// <summary>
+    /// True while the latest default-branch assessment was incomplete and did not list this finding. It is held open rather than
+    /// resolved because that scan could not show it was fixed. Cleared when a scan lists it again or a complete scan resolves it.
+    /// </summary>
+    public bool IsUnconfirmed { get; set; }
 
     public Project Project { get; set; } = null!;
     public Package Package { get; set; } = null!;

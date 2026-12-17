@@ -1,7 +1,11 @@
+import { SlaIndicator } from '@/features/sla/SlaIndicator'
+import { FindingDrawer } from './FindingDrawer'
+import { ReachabilityBadge, ReachabilityFilterSelect } from './Reachability'
+import { ScopeBadges, ScopeFilterSelect, UnconfirmedBadge } from '@/features/assessment/Assessment'
+import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Clock,
   Download,
   Flame,
   Search,
@@ -21,7 +25,6 @@ import { RequestSuppressionModal } from '@/features/suppressions/RequestSuppress
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import {
   findingStatusBadgeClass,
-  formatDateShort,
   formatEpss,
   severityBadgeClass,
   tierBadgeClass,
@@ -66,7 +69,13 @@ function toModalFinding(item: GlobalFindingListItem): FindingListItem {
     status: item.status,
     firstSeenAt: item.firstSeenAt,
     lastSeenAt: item.lastSeenAt,
+    slaDueAt: item.slaDueAt,
+    sla: item.sla,
     workItemId: item.workItemId,
+    reachability: item.reachability,
+    scope: item.scope,
+    isExcluded: item.isExcluded,
+    isUnconfirmed: item.isUnconfirmed,
   }
 }
 
@@ -79,6 +88,8 @@ export function GlobalFindingsPage() {
   const [severity, setSeverity] = useState<FindingSeverity | ''>('')
   const [type, setType] = useState<FindingType | ''>('')
   const [isKev, setIsKev] = useState(false)
+  const [reachability, setReachability] = useState('')
+  const [scope, setScope] = useState('')
   const [overdueSlaOnly, setOverdueSlaOnly] = useState(false)
   const [fixableOnly, setFixableOnly] = useState(false)
   const [workItemFilter, setWorkItemFilter] = useState<'all' | 'without' | 'with'>('all')
@@ -92,6 +103,7 @@ export function GlobalFindingsPage() {
   const [page, setPage] = useState(1)
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [detail, setDetail] = useState<FindingListItem | null>(null)
   const [requestingFinding, setRequestingFinding] = useState<FindingListItem | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -129,6 +141,10 @@ export function GlobalFindingsPage() {
     setSeverity('')
     setType('')
     setIsKev(false)
+    // A preset starts from a clean slate. A leftover reachability filter would keep hiding unreachable KEV findings
+    // under a preset that is supposed to show them.
+    setReachability('')
+    setScope('')
     setOverdueSlaOnly(false)
     setFixableOnly(false)
     setWorkItemFilter('all')
@@ -185,6 +201,8 @@ export function GlobalFindingsPage() {
         severity,
         type,
         isKev,
+        reachability,
+        scope,
         overdueSlaOnly,
         fixableOnly,
         hasWorkItemParam,
@@ -205,6 +223,8 @@ export function GlobalFindingsPage() {
             severity: severity || undefined,
             type: type || undefined,
             isKev: isKev ? true : undefined,
+            reachability: reachability || undefined,
+            scope: scope || undefined,
             overdueSlaOnly: overdueSlaOnly ? true : undefined,
             fixableOnly: fixableOnly ? true : undefined,
             hasWorkItem: hasWorkItemParam,
@@ -307,6 +327,8 @@ export function GlobalFindingsPage() {
             severity: severity || undefined,
             type: type || undefined,
             isKev: isKev ? true : undefined,
+            reachability: reachability || undefined,
+            scope: scope || undefined,
             overdueSlaOnly: overdueSlaOnly ? true : undefined,
             fixableOnly: fixableOnly ? true : undefined,
             hasWorkItem: hasWorkItemParam,
@@ -335,6 +357,10 @@ export function GlobalFindingsPage() {
         'Severity',
         'Status',
         'IsKev',
+        'Reachability',
+        'Scope',
+        'Excluded',
+        'Unconfirmed',
         'EpssScore',
         'Ecosystem',
         'Package',
@@ -359,6 +385,10 @@ export function GlobalFindingsPage() {
             f.severity,
             f.status,
             f.isKev,
+            f.reachability?.status ?? 'NotAnalysed',
+            f.scope ?? 'Production',
+            f.isExcluded,
+            f.isUnconfirmed,
             f.epssScore ?? '',
             f.ecosystem,
             f.packageName,
@@ -501,6 +531,24 @@ export function GlobalFindingsPage() {
                 className="pl-8"
               />
             </div>
+
+            <ReachabilityFilterSelect
+              value={reachability}
+              onChange={(value) => {
+                setReachability(value)
+                setActivePreset('custom')
+                setPage(1)
+              }}
+            />
+
+            <ScopeFilterSelect
+              value={scope}
+              onChange={(value) => {
+                setScope(value)
+                setActivePreset('custom')
+                setPage(1)
+              }}
+            />
 
             <Select
               aria-label="Filter by status"
@@ -759,7 +807,7 @@ export function GlobalFindingsPage() {
                           <div className="space-y-0.5">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="font-mono text-xs font-semibold">
-                                {finding.externalId}
+                                <ReferenceLinks id={finding.externalId} license={finding.type === 'License'} />
                               </span>
                               {finding.isKev && (
                                 <Badge
@@ -770,9 +818,17 @@ export function GlobalFindingsPage() {
                                   KEV
                                 </Badge>
                               )}
+                              <ReachabilityBadge reachability={finding.reachability} isKev={finding.isKev} />
+                              <ScopeBadges scope={finding.scope} isExcluded={finding.isExcluded} />
+                              <UnconfirmedBadge isUnconfirmed={finding.isUnconfirmed} />
                             </div>
                             <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
                               <span>{finding.type}</span>
+                              <button type="button" className="text-primary underline underline-offset-2"
+                                aria-label={`Details for ${finding.externalId} in ${finding.packageName}`}
+                                onClick={() => setDetail(toModalFinding(finding))}>
+                                Details
+                              </button>
                               {finding.epssScore !== null && (
                                 <span>EPSS {formatEpss(finding.epssScore)}</span>
                               )}
@@ -818,21 +874,7 @@ export function GlobalFindingsPage() {
 
                         <TableCell className="text-xs">
                           <div className="space-y-0.5">
-                            {finding.isOverdueSla ? (
-                              <Badge
-                                variant="outline"
-                                className="gap-1 border-red-300 bg-red-50 text-red-700"
-                              >
-                                <Clock className="h-3 w-3" />
-                                Overdue SLA
-                              </Badge>
-                            ) : finding.slaDueAt && finding.status === 'Open' ? (
-                              <span className="text-[11px] text-muted-foreground">
-                                Due {formatDateShort(finding.slaDueAt)}
-                              </span>
-                            ) : (
-                              <span className="text-[11px] text-muted-foreground">—</span>
-                            )}
+                            <SlaIndicator sla={finding.sla} />
                             <p className="text-[11px] text-muted-foreground">
                               Age: {ageDays}d
                             </p>
@@ -916,6 +958,21 @@ export function GlobalFindingsPage() {
         </CardContent>
       </Card>
 
+      {detail && (
+        <FindingDrawer
+          finding={detail}
+          ticketPending={createWorkItemMutation.isPending}
+          onClose={() => setDetail(null)}
+          onTicket={() => {
+            setDetail(null)
+            createWorkItemMutation.mutate(detail.id)
+          }}
+          onSuppress={() => {
+            setDetail(null)
+            setRequestingFinding(detail)
+          }}
+        />
+      )}
       <RequestSuppressionModal
         finding={requestingFinding}
         onClose={() => setRequestingFinding(null)}
