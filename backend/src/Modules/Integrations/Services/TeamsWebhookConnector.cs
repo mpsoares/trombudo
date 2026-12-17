@@ -80,6 +80,8 @@ public sealed class TeamsWebhookConnector(
                 return config.NotifyOnSuppressionRequested;
             case DomainEventTypes.SuppressionExpiringSoon:
                 return config.NotifyOnSuppressionExpiringSoon;
+            case DomainEventTypes.WeeklyExecutiveDigest:
+                return true;
             default:
                 return false;
         }
@@ -133,6 +135,39 @@ public sealed class TeamsWebhookConnector(
                 facts["Target"] = $"{GetString(root, "targetType")}: {target}";
                 facts["Expires At"] = GetString(root, "expiresAt") ?? "Soon";
                 return ($"[Tromba] Suppression Expiring Soon: {target}", $"An approved suppression is approaching expiration.", facts);
+            }
+            case DomainEventTypes.WeeklyExecutiveDigest:
+            {
+                var grade = GetString(root, "healthGrade") ?? "—";
+                var score = root.TryGetProperty("healthScore", out var sProp) ? sProp.ToString() : "0";
+                var activeProjects = root.TryGetProperty("activeProjectsCount", out var pProp) ? pProp.ToString() : "0";
+                var openTotal = root.TryGetProperty("openTotal", out var oProp) ? oProp.ToString() : "0";
+                var openCrit = root.TryGetProperty("openCritical", out var cProp) ? cProp.ToString() : "0";
+                var openHigh = root.TryGetProperty("openHigh", out var hProp) ? hProp.ToString() : "0";
+                var kev = root.TryGetProperty("kevOpenCount", out var kProp) ? kProp.ToString() : "0";
+                var overdue = root.TryGetProperty("overdueSlaCount", out var ovProp) ? ovProp.ToString() : "0";
+                var resolved7 = root.TryGetProperty("resolvedLast7Days", out var rProp) ? rProp.ToString() : "0";
+                var expiring = root.TryGetProperty("expiringSuppressionsCount", out var exProp) ? exProp.ToString() : "0";
+                var stale = root.TryGetProperty("staleProjectsCount", out var stProp) ? stProp.ToString() : "0";
+
+                var digestFacts = new Dictionary<string, string>
+                {
+                    ["Org Health Grade"] = $"{grade} ({score}/100) across {activeProjects} projects",
+                    ["Open Findings"] = $"{openTotal} total ({openCrit} Critical, {openHigh} High, {kev} KEV)",
+                    ["SLA Overdue"] = overdue,
+                    ["Resolved (7d)"] = resolved7,
+                    ["Expiring Suppressions (14d)"] = expiring,
+                    ["Stale Projects"] = stale,
+                };
+                if (GetString(root, "topQuickWin") is { Length: > 0 } quickWin)
+                {
+                    digestFacts["Top Quick Win"] = quickWin;
+                }
+
+                return (
+                    $"[Tromba] Weekly Security Posture Digest — Grade {grade} ({score}/100)",
+                    $"Organization-wide weekly summary across {activeProjects} active repositories.",
+                    digestFacts);
             }
             default:
                 return ($"[Tromba] Event: {eventType}", "Tromba Portal notification.", facts);

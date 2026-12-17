@@ -36,6 +36,7 @@ public static class IntegrationsModule
         services.AddScoped<IIntegrationEventHandler>(sp => sp.GetRequiredService<TeamsWebhookConnector>());
         services.AddScoped<IIntegrationEventHandler>(sp => sp.GetRequiredService<AzureDevOpsConnector>());
         services.AddScoped<OutboxDispatcherService>();
+        services.AddScoped<ExecutiveDigestService>();
         services.AddHostedService<OutboxBackgroundService>();
 
         return services;

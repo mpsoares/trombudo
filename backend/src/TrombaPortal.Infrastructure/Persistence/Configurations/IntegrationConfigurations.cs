@@ -82,3 +82,16 @@ public sealed class ProjectAzureDevOpsIntegrationConfiguration : IEntityTypeConf
             .AreNullsDistinct(false);
     }
 }
+
+public sealed class ExecutiveDigestSettingsConfiguration : IEntityTypeConfiguration<ExecutiveDigestSettings>
+{
+    public void Configure(EntityTypeBuilder<ExecutiveDigestSettings> builder)
+    {
+        builder.ToTable("executive_digest_settings");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.DayOfWeek).HasConversion<string>().HasMaxLength(20).IsRequired();
+        builder.Property(x => x.UpdatedBy).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.UpdatedAt).IsRequired();
+    }
+}

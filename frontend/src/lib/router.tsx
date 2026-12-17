@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 export type AppRoute =
   | { page: 'dashboard' }
   | { page: 'findings' }
+  | { page: 'reports' }
   | { page: 'projects' }
   | { page: 'project-detail'; projectId: string }
   | { page: 'packages' }
@@ -18,6 +19,9 @@ export function parseRoute(pathname: string): AppRoute {
   }
   if (clean === '/findings') {
     return { page: 'findings' }
+  }
+  if (clean === '/reports') {
+    return { page: 'reports' }
   }
   if (clean === '/projects') {
     return { page: 'projects' }

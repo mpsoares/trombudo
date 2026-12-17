@@ -39,6 +39,19 @@ public static class DashboardAndTriageEndpoints
         TrombaDbContext db,
         CancellationToken ct)
     {
+        var overview = await BuildOverviewAsync(days, staleDays, groupId, team, tier, db, ct);
+        return TypedResults.Ok(overview);
+    }
+
+    internal static async Task<DashboardOverviewResponse> BuildOverviewAsync(
+        int? days,
+        int? staleDays,
+        Guid? groupId,
+        string? team,
+        ProjectCriticalityTier? tier,
+        TrombaDbContext db,
+        CancellationToken ct)
+    {
         var now = DateTimeOffset.UtcNow;
         var windowDays = days is 30 or 90 or 180 ? days.Value : 30;
         var staleThreshold = Math.Clamp(staleDays ?? 14, 1, 365);
@@ -73,7 +86,7 @@ public static class DashboardAndTriageEndpoints
         {
             var emptyCounts = new FindingSeverityCounts(0, 0, 0, 0, 0, 0);
             var emptySla = new SlaMetricsSummary(0, 0, 0, 0, 0, 0, null, null, null, null, null);
-            return TypedResults.Ok(new DashboardOverviewResponse(
+            return new DashboardOverviewResponse(
                 GeneratedAt: now,
                 WindowDays: windowDays,
                 StaleDaysThreshold: staleThreshold,
@@ -95,7 +108,7 @@ public static class DashboardAndTriageEndpoints
                 ByGroup: [],
                 ByTeam: [],
                 AtRiskProjects: [],
-                TopLicenses: []));
+                TopLicenses: []);
         }
 
         // 2. Load findings for scoped projects (projected leanly)
@@ -392,7 +405,7 @@ public static class DashboardAndTriageEndpoints
             .Take(12)
             .ToList();
 
-        return TypedResults.Ok(new DashboardOverviewResponse(
+        return new DashboardOverviewResponse(
             GeneratedAt: now,
             WindowDays: windowDays,
             StaleDaysThreshold: staleThreshold,
@@ -414,7 +427,7 @@ public static class DashboardAndTriageEndpoints
             ByGroup: byGroup,
             ByTeam: byTeam,
             AtRiskProjects: atRiskProjects,
-            TopLicenses: allSpdx));
+            TopLicenses: allSpdx);
     }
 
     private static async Task<Ok<PagedResponse<GlobalFindingListItem>>> GetGlobalFindingsAsync(

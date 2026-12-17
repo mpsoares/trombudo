@@ -29,6 +29,8 @@ public sealed class OutboxBackgroundService(
             try
             {
                 using var scope = scopeFactory.CreateScope();
+                var digestService = scope.ServiceProvider.GetRequiredService<ExecutiveDigestService>();
+                await digestService.EnqueueDigestIfDueAsync(stoppingToken);
                 var dispatcher = scope.ServiceProvider.GetRequiredService<OutboxDispatcherService>();
                 await dispatcher.DispatchBatchAsync(stoppingToken);
             }

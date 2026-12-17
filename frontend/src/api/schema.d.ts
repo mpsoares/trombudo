@@ -517,6 +517,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/executive-digest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetExecutiveDigestSettings"];
+        put: operations["UpdateExecutiveDigestSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/executive-digest/send-now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SendExecutiveDigestNow"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard/overview": {
         parameters: {
             query?: never;
@@ -543,6 +575,91 @@ export interface paths {
         };
         /** Query the cross-project findings triage inbox with SLA, KEV, EPSS, ticket, and ownership filters. */
         get: operations["GetGlobalFindings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/sbom/{projectId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export a project's current default-branch SBOM in CycloneDX 1.5 JSON, SPDX 2.3 JSON, or CSV. */
+        get: operations["ExportProjectSbom"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/third-party-notices/{projectId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Generate a legal third-party license attribution notice for a project in Markdown or printable HTML. */
+        get: operations["ExportThirdPartyNotices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/executive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Generate an executive security & compliance pack in printable HTML, Markdown, or JSON. */
+        get: operations["ExportExecutiveReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/findings/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export filtered cross-project findings in CSV, JSON, or SARIF 2.1.0. */
+        get: operations["ExportFindings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/suppressions/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export the ISO 27001 / SOC 2 risk-acceptance and suppression register in CSV or printable HTML. */
+        get: operations["ExportSuppressionsRegister"];
         put?: never;
         post?: never;
         delete?: never;
@@ -806,6 +923,8 @@ export interface components {
             atRiskProjects: components["schemas"]["AtRiskProjectItem"][];
             topLicenses: components["schemas"]["OrgLicenseSummaryItem"][];
         };
+        /** @enum {unknown} */
+        DayOfWeek: "Sunday" | "Monday" | "Tuesday" | "Wednesday" | "Thursday" | "Friday" | "Saturday";
         EffectiveLicenseRule: {
             spdxId: string;
             decision: components["schemas"]["LicenseDecision"];
@@ -830,6 +949,47 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
             scope: string;
+        };
+        ExecutiveDigestSettingsResponse: {
+            enabled: boolean;
+            dayOfWeek: components["schemas"]["DayOfWeek"];
+            /** Format: int32 */
+            hourUtc: number | string;
+            /** Format: int32 */
+            staleDaysThreshold: number | string;
+            /** Format: date-time */
+            lastSentAt: null | string;
+            updatedBy: null | string;
+            /** Format: date-time */
+            updatedAt: null | string;
+        };
+        ExecutiveDigestSnapshot: {
+            /** Format: date-time */
+            generatedAt: string;
+            /** Format: int32 */
+            healthScore: number | string;
+            healthGrade: string;
+            /** Format: int32 */
+            activeProjectsCount: number | string;
+            /** Format: int32 */
+            openTotal: number | string;
+            /** Format: int32 */
+            openCritical: number | string;
+            /** Format: int32 */
+            openHigh: number | string;
+            /** Format: int32 */
+            kevOpenCount: number | string;
+            /** Format: int32 */
+            overdueSlaCount: number | string;
+            /** Format: int32 */
+            resolvedLast7Days: number | string;
+            /** Format: int32 */
+            pendingSuppressionsCount: number | string;
+            /** Format: int32 */
+            expiringSuppressionsCount: number | string;
+            /** Format: int32 */
+            staleProjectsCount: number | string;
+            topQuickWin: null | string;
         };
         FindingListItem: {
             /** Format: uuid */
@@ -1308,6 +1468,13 @@ export interface components {
             /** Format: int32 */
             resolvedFindings: number | string;
         };
+        SendExecutiveDigestResponse: {
+            /** Format: uuid */
+            outboxMessageId: string;
+            dispatched: boolean;
+            message: string;
+            snapshot: components["schemas"]["ExecutiveDigestSnapshot"];
+        };
         SlaMetricsSummary: {
             /** Format: int32 */
             overdueTotal: number | string;
@@ -1397,6 +1564,20 @@ export interface components {
         TestTeamsWebhookResponse: {
             delivered: boolean;
             message: string;
+        };
+        UpdateExecutiveDigestSettingsRequest: {
+            enabled: boolean;
+            dayOfWeek?: components["schemas"]["DayOfWeek"];
+            /**
+             * Format: int32
+             * @default 8
+             */
+            hourUtc: number | string;
+            /**
+             * Format: int32
+             * @default 14
+             */
+            staleDaysThreshold: number | string;
         };
         UpdateLicensePolicyRequest: {
             decision: components["schemas"]["LicenseDecision"];
@@ -3512,6 +3693,79 @@ export interface operations {
             };
         };
     };
+    GetExecutiveDigestSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutiveDigestSettingsResponse"];
+                };
+            };
+        };
+    };
+    UpdateExecutiveDigestSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateExecutiveDigestSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecutiveDigestSettingsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    SendExecutiveDigestNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SendExecutiveDigestResponse"];
+                };
+            };
+        };
+    };
     GetDashboardOverview: {
         parameters: {
             query?: {
@@ -3571,6 +3825,124 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PagedResponseOfGlobalFindingListItem"];
                 };
+            };
+        };
+    };
+    ExportProjectSbom: {
+        parameters: {
+            query?: {
+                format?: string;
+            };
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ExportThirdPartyNotices: {
+        parameters: {
+            query?: {
+                format?: string;
+            };
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ExportExecutiveReport: {
+        parameters: {
+            query?: {
+                days?: number | string;
+                staleDays?: number | string;
+                groupId?: string;
+                team?: string;
+                tier?: components["schemas"]["ProjectCriticalityTier"];
+                format?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ExportFindings: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["FindingStatus"];
+                severity?: components["schemas"]["FindingSeverity"];
+                isKev?: boolean;
+                groupId?: string;
+                team?: string;
+                tier?: components["schemas"]["ProjectCriticalityTier"];
+                projectId?: string;
+                format?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ExportSuppressionsRegister: {
+        parameters: {
+            query?: {
+                projectId?: string;
+                status?: components["schemas"]["SuppressionStatus"];
+                format?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

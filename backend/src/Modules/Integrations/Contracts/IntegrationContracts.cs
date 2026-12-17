@@ -74,3 +74,40 @@ public sealed record OutboxDispatchResponse(
     int Claimed,
     int Dispatched,
     int Failed);
+
+public sealed record ExecutiveDigestSettingsResponse(
+    bool Enabled,
+    DayOfWeek DayOfWeek,
+    int HourUtc,
+    int StaleDaysThreshold,
+    DateTimeOffset? LastSentAt,
+    string? UpdatedBy,
+    DateTimeOffset? UpdatedAt);
+
+public sealed record UpdateExecutiveDigestSettingsRequest(
+    bool Enabled,
+    DayOfWeek DayOfWeek = DayOfWeek.Monday,
+    int HourUtc = 8,
+    int StaleDaysThreshold = 14);
+
+public sealed record ExecutiveDigestSnapshot(
+    DateTimeOffset GeneratedAt,
+    int HealthScore,
+    string HealthGrade,
+    int ActiveProjectsCount,
+    int OpenTotal,
+    int OpenCritical,
+    int OpenHigh,
+    int KevOpenCount,
+    int OverdueSlaCount,
+    int ResolvedLast7Days,
+    int PendingSuppressionsCount,
+    int ExpiringSuppressionsCount,
+    int StaleProjectsCount,
+    string? TopQuickWin);
+
+public sealed record SendExecutiveDigestResponse(
+    Guid OutboxMessageId,
+    bool Dispatched,
+    string Message,
+    ExecutiveDigestSnapshot Snapshot);

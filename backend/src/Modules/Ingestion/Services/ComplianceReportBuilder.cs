@@ -1,0 +1,710 @@
+using System.Globalization;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Modules.Ingestion.Contracts;
+
+namespace TrombaPortal.Modules.Ingestion.Services;
+
+public sealed record SbomExportRow(
+    string Ecosystem,
+    string Name,
+    string Version,
+    string? License,
+    bool IsTransitive);
+
+public sealed record SuppressionRegisterRow(
+    Guid Id,
+    string Scope,
+    SuppressionTargetType TargetType,
+    string TargetValue,
+    SuppressionReasonType ReasonType,
+    string Justification,
+    SuppressionStatus Status,
+    string RequestedBy,
+    string? ReviewedBy,
+    DateTimeOffset? ReviewedAt,
+    string? ReviewComment,
+    DateTimeOffset ExpiresAt);
+
+public static class ComplianceReportBuilder
+{
+    private static readonly JsonSerializerOptions PrettyJson = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    public static string BuildPurl(string ecosystem, string name, string version)
+    {
+        var purlType = ecosystem.Trim().ToLowerInvariant() switch
+        {
+            "nuget" => "nuget",
+            "npm" => "npm",
+            "pypi" => "pypi",
+            "maven" => "maven",
+            "cargo" => "cargo",
+            "go" or "golang" => "golang",
+            _ => ecosystem.Trim().ToLowerInvariant()
+        };
+
+        var encodedName = string.Join("/", name.Trim().Split('/').Select(Uri.EscapeDataString));
+        var encodedVer = Uri.EscapeDataString(version.Trim());
+        return $"pkg:{purlType}/{encodedName}@{encodedVer}";
+    }
+
+    public static string BuildCycloneDxJson(Project project, IReadOnlyList<SbomExportRow> deps, DateTimeOffset generatedAt)
+    {
+        var rootRef = $"project:{project.Slug}";
+        var components = deps.Select(d =>
+        {
+            var purl = BuildPurl(d.Ecosystem, d.Name, d.Version);
+            return new
+            {
+                type = "library",
+                bom_ref = purl,
+                name = d.Name,
+                version = d.Version,
+                purl,
+                scope = "required",
+                licenses = string.IsNullOrWhiteSpace(d.License)
+                    ? null
+                    : new[] { new { license = new { id = d.License } } },
+                properties = new[]
+                {
+                    new { name = "tromba:ecosystem", value = d.Ecosystem },
+                    new { name = "tromba:relationship", value = d.IsTransitive ? "transitive" : "direct" },
+                }
+            };
+        }).ToList();
+
+        var directRefs = deps.Where(d => !d.IsTransitive).Select(d => BuildPurl(d.Ecosystem, d.Name, d.Version)).ToList();
+
+        var doc = new Dictionary<string, object?>
+        {
+            ["bomFormat"] = "CycloneDX",
+            ["specVersion"] = "1.5",
+            ["serialNumber"] = $"urn:uuid:{Guid.NewGuid()}",
+            ["version"] = 1,
+            ["metadata"] = new Dictionary<string, object?>
+            {
+                ["timestamp"] = generatedAt.ToString("O"),
+                ["tools"] = new[]
+                {
+                    new { vendor = "Tromba", name = "Tromba Portal", version = "1.0" }
+                },
+                ["component"] = new Dictionary<string, object?>
+                {
+                    ["type"] = "application",
+                    ["bom-ref"] = rootRef,
+                    ["name"] = project.Name,
+                    ["version"] = project.DefaultBranch,
+                    ["externalReferences"] = string.IsNullOrWhiteSpace(project.RepositoryUrl)
+                        ? null
+                        : new[] { new { type = "vcs", url = project.RepositoryUrl } }
+                }
+            },
+            ["components"] = components.Select(c => new Dictionary<string, object?>
+            {
+                ["type"] = c.type,
+                ["bom-ref"] = c.bom_ref,
+                ["name"] = c.name,
+                ["version"] = c.version,
+                ["purl"] = c.purl,
+                ["scope"] = c.scope,
+                ["licenses"] = c.licenses,
+                ["properties"] = c.properties
+            }).ToList(),
+            ["dependencies"] = new[]
+            {
+                new Dictionary<string, object?>
+                {
+                    ["ref"] = rootRef,
+                    ["dependsOn"] = directRefs
+                }
+            }
+        };
+
+        return JsonSerializer.Serialize(doc, PrettyJson);
+    }
+
+    public static string BuildSpdxJson(Project project, IReadOnlyList<SbomExportRow> deps, DateTimeOffset generatedAt)
+    {
+        static string SafeSpdxId(string raw)
+        {
+            var sb = new StringBuilder(raw.Length);
+            foreach (var ch in raw)
+            {
+                sb.Append(char.IsAsciiLetterOrDigit(ch) || ch is '-' or '.' ? ch : '-');
+            }
+            return sb.ToString();
+        }
+
+        var rootSpdxId = $"SPDXRef-Project-{SafeSpdxId(project.Slug)}";
+        var packages = new List<Dictionary<string, object?>>
+        {
+            new()
+            {
+                ["SPDXID"] = rootSpdxId,
+                ["name"] = project.Name,
+                ["versionInfo"] = project.DefaultBranch,
+                ["downloadLocation"] = project.RepositoryUrl ?? "NOASSERTION",
+                ["filesAnalyzed"] = false,
+                ["primaryPackagePurpose"] = "APPLICATION"
+            }
+        };
+
+        var relationships = new List<Dictionary<string, object?>>
+        {
+            new()
+            {
+                ["spdxElementId"] = "SPDXRef-DOCUMENT",
+                ["relationshipType"] = "DESCRIBES",
+                ["relatedSpdxElement"] = rootSpdxId
+            }
+        };
+
+        for (var i = 0; i < deps.Count; i++)
+        {
+            var d = deps[i];
+            var pkgSpdxId = $"SPDXRef-Package-{i + 1}-{SafeSpdxId(d.Name)}";
+            var license = string.IsNullOrWhiteSpace(d.License) ? "NOASSERTION" : d.License;
+
+            packages.Add(new Dictionary<string, object?>
+            {
+                ["SPDXID"] = pkgSpdxId,
+                ["name"] = d.Name,
+                ["versionInfo"] = d.Version,
+                ["downloadLocation"] = "NOASSERTION",
+                ["filesAnalyzed"] = false,
+                ["licenseConcluded"] = license,
+                ["licenseDeclared"] = license,
+                ["copyrightText"] = "NOASSERTION",
+                ["externalRefs"] = new[]
+                {
+                    new
+                    {
+                        referenceCategory = "PACKAGE-MANAGER",
+                        referenceType = "purl",
+                        referenceLocator = BuildPurl(d.Ecosystem, d.Name, d.Version)
+                    }
+                }
+            });
+
+            relationships.Add(new Dictionary<string, object?>
+            {
+                ["spdxElementId"] = rootSpdxId,
+                ["relationshipType"] = d.IsTransitive ? "DYNAMIC_LINK" : "DEPENDS_ON",
+                ["relatedSpdxElement"] = pkgSpdxId
+            });
+        }
+
+        var doc = new Dictionary<string, object?>
+        {
+            ["spdxVersion"] = "SPDX-2.3",
+            ["dataLicense"] = "CC0-1.0",
+            ["SPDXID"] = "SPDXRef-DOCUMENT",
+            ["name"] = $"{project.Name} SBOM",
+            ["documentNamespace"] = $"https://tromba-portal.local/spdx/{project.Slug}/{Guid.NewGuid()}",
+            ["creationInfo"] = new Dictionary<string, object?>
+            {
+                ["created"] = generatedAt.ToString("O"),
+                ["creators"] = new[] { "Tool: Tromba-Portal-1.0" }
+            },
+            ["packages"] = packages,
+            ["relationships"] = relationships
+        };
+
+        return JsonSerializer.Serialize(doc, PrettyJson);
+    }
+
+    public static string BuildSbomCsv(IReadOnlyList<SbomExportRow> deps)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("Ecosystem,Name,Version,Relationship,License,Purl");
+        foreach (var d in deps)
+        {
+            sb.AppendLine(string.Join(",",
+                Csv(d.Ecosystem),
+                Csv(d.Name),
+                Csv(d.Version),
+                Csv(d.IsTransitive ? "Transitive" : "Direct"),
+                Csv(d.License ?? "UNKNOWN"),
+                Csv(BuildPurl(d.Ecosystem, d.Name, d.Version))));
+        }
+        return sb.ToString();
+    }
+
+    public static string BuildThirdPartyNoticesMarkdown(
+        Project project,
+        IReadOnlyList<SbomExportRow> deps,
+        IReadOnlyDictionary<string, LicenseDecision> effectivePolicies,
+        DateTimeOffset generatedAt)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"# Third-Party Software Notices — {project.Name}");
+        sb.AppendLine();
+        sb.AppendLine($"- **Project Slug:** `{project.Slug}`");
+        sb.AppendLine($"- **Default Branch:** `{project.DefaultBranch}`");
+        sb.AppendLine($"- **Generated At (UTC):** {generatedAt:yyyy-MM-dd HH:mm:ss}Z");
+        sb.AppendLine($"- **Total Third-Party Packages:** {deps.Count}");
+        if (!string.IsNullOrWhiteSpace(project.RepositoryUrl))
+        {
+            sb.AppendLine($"- **Repository:** {project.RepositoryUrl}");
+        }
+        sb.AppendLine();
+
+        var groups = deps
+            .GroupBy(d => string.IsNullOrWhiteSpace(d.License) ? "UNKNOWN" : d.License.Trim(), StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Count())
+            .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        sb.AppendLine("## License Summary");
+        sb.AppendLine();
+        sb.AppendLine("| SPDX License | Package Count | Policy Decision |");
+        sb.AppendLine("|---|---:|---|");
+        foreach (var g in groups)
+        {
+            var policy = effectivePolicies.TryGetValue(g.Key, out var dec) ? dec.ToString() : "Default";
+            sb.AppendLine($"| `{g.Key}` | {g.Count()} | {policy} |");
+        }
+        sb.AppendLine();
+
+        sb.AppendLine("## Component Attribution");
+        sb.AppendLine();
+        foreach (var g in groups)
+        {
+            sb.AppendLine($"### {g.Key} ({g.Count()})");
+            sb.AppendLine();
+            sb.AppendLine("| Ecosystem | Package | Version | Relationship | PURL |");
+            sb.AppendLine("|---|---|---|---|---|");
+            foreach (var d in g.OrderBy(x => x.Ecosystem).ThenBy(x => x.Name).ThenBy(x => x.Version))
+            {
+                sb.AppendLine($"| {d.Ecosystem} | `{d.Name}` | `{d.Version}` | {(d.IsTransitive ? "Transitive" : "Direct")} | `{BuildPurl(d.Ecosystem, d.Name, d.Version)}` |");
+            }
+            sb.AppendLine();
+        }
+
+        return sb.ToString();
+    }
+
+    public static string BuildThirdPartyNoticesHtml(
+        Project project,
+        IReadOnlyList<SbomExportRow> deps,
+        IReadOnlyDictionary<string, LicenseDecision> effectivePolicies,
+        DateTimeOffset generatedAt)
+    {
+        var groups = deps
+            .GroupBy(d => string.IsNullOrWhiteSpace(d.License) ? "UNKNOWN" : d.License.Trim(), StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(g => g.Count())
+            .ThenBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        var body = new StringBuilder();
+        body.AppendLine($"<h1>Third-Party Software Notices &mdash; {H(project.Name)}</h1>");
+        body.AppendLine($"<p class=\"meta\">Project: <code>{H(project.Slug)}</code> &middot; Branch: <code>{H(project.DefaultBranch)}</code> &middot; Packages: <strong>{deps.Count}</strong> &middot; Generated: {generatedAt:yyyy-MM-dd HH:mm} UTC</p>");
+
+        body.AppendLine("<h2>License Summary</h2>");
+        body.AppendLine("<table><thead><tr><th>SPDX License</th><th>Packages</th><th>Policy</th></tr></thead><tbody>");
+        foreach (var g in groups)
+        {
+            var policy = effectivePolicies.TryGetValue(g.Key, out var dec) ? dec.ToString() : "Default";
+            body.AppendLine($"<tr><td><code>{H(g.Key)}</code></td><td>{g.Count()}</td><td>{H(policy)}</td></tr>");
+        }
+        body.AppendLine("</tbody></table>");
+
+        body.AppendLine("<h2>Component Attribution</h2>");
+        foreach (var g in groups)
+        {
+            body.AppendLine($"<h3>{H(g.Key)} ({g.Count()})</h3>");
+            body.AppendLine("<table><thead><tr><th>Ecosystem</th><th>Package</th><th>Version</th><th>Relationship</th></tr></thead><tbody>");
+            foreach (var d in g.OrderBy(x => x.Ecosystem).ThenBy(x => x.Name).ThenBy(x => x.Version))
+            {
+                body.AppendLine($"<tr><td>{H(d.Ecosystem)}</td><td><code>{H(d.Name)}</code></td><td><code>{H(d.Version)}</code></td><td>{(d.IsTransitive ? "Transitive" : "Direct")}</td></tr>");
+            }
+            body.AppendLine("</tbody></table>");
+        }
+
+        return WrapPrintableHtml($"Third-Party Notices — {project.Name}", body.ToString());
+    }
+
+    public static string BuildExecutiveMarkdown(DashboardOverviewResponse overview, string scopeLabel)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("# Tromba Portal — Executive Security & Compliance Report");
+        sb.AppendLine();
+        sb.AppendLine($"- **Scope:** {scopeLabel}");
+        sb.AppendLine($"- **Generated At (UTC):** {overview.GeneratedAt:yyyy-MM-dd HH:mm:ss}Z");
+        sb.AppendLine($"- **Analysis Window:** Last {overview.WindowDays} days");
+        sb.AppendLine();
+        sb.AppendLine("## Executive Summary");
+        sb.AppendLine();
+        sb.AppendLine("| Metric | Value |");
+        sb.AppendLine("|---|---|");
+        sb.AppendLine($"| Security Health Grade | **{overview.HealthGrade}** ({overview.HealthScore}/100) |");
+        sb.AppendLine($"| Active Projects | {overview.ActiveProjectsCount} |");
+        sb.AppendLine($"| Tracked Dependencies | {overview.TotalDependenciesCount} |");
+        sb.AppendLine($"| Open Findings | {overview.OpenFindings.Total} (Critical: {overview.OpenFindings.Critical}, High: {overview.OpenFindings.High}, Medium: {overview.OpenFindings.Medium}, Low: {overview.OpenFindings.Low}) |");
+        sb.AppendLine($"| Active CISA KEV Findings | {overview.KevOpenCount} |");
+        sb.AppendLine($"| Overdue SLA Findings | {overview.OverdueSlaCount} |");
+        sb.AppendLine($"| Overall MTTR ({overview.WindowDays}d) | {FormatHours(overview.SlaMetrics.OverallMttrHours)} ({overview.SlaMetrics.ResolvedInWindowCount} resolved) |");
+        sb.AppendLine($"| Pending / Expiring Suppressions | {overview.PendingSuppressionsCount} pending / {overview.ExpiringSuppressionsCount} expiring (≤14d) |");
+        sb.AppendLine($"| Stale / Unscanned Projects (>{overview.StaleDaysThreshold}d) | {overview.StaleProjects.Count} |");
+        sb.AppendLine();
+
+        if (overview.QuickWins.Count > 0)
+        {
+            sb.AppendLine("## Top Quick-Win Remediations");
+            sb.AppendLine();
+            sb.AppendLine("| Package | Target Version | Projects | Findings Resolved | Crit / High / KEV |");
+            sb.AppendLine("|---|---|---:|---:|---|");
+            foreach (var q in overview.QuickWins)
+            {
+                sb.AppendLine($"| `{q.Ecosystem}:{q.PackageName}` | `{q.RecommendedVersion}` | {q.AffectedProjectsCount} | {q.TotalFindingsResolved} | {q.CriticalResolved}C / {q.HighResolved}H / {q.KevResolved} KEV |");
+            }
+            sb.AppendLine();
+        }
+
+        if (overview.BlastRadiusHotspots.Count > 0)
+        {
+            sb.AppendLine("## Blast-Radius Hotspots");
+            sb.AppendLine();
+            sb.AppendLine("| Advisory | Severity | KEV | Projects | Open Findings |");
+            sb.AppendLine("|---|---|---|---:|---:|");
+            foreach (var b in overview.BlastRadiusHotspots)
+            {
+                sb.AppendLine($"| `{b.ExternalId}` | {b.Severity} | {(b.IsKev ? "Yes" : "No")} | {b.AffectedProjectsCount} | {b.OpenFindingCount} |");
+            }
+            sb.AppendLine();
+        }
+
+        if (overview.ByGroup.Count > 0)
+        {
+            sb.AppendLine("## Posture by Product Group");
+            sb.AppendLine();
+            sb.AppendLine("| Product Group | Projects | Grade | Score | Open (C/H) | Overdue SLA |");
+            sb.AppendLine("|---|---:|---|---:|---:|---:|");
+            foreach (var g in overview.ByGroup)
+            {
+                sb.AppendLine($"| {g.Name} | {g.ProjectCount} | **{g.HealthGrade}** | {g.HealthScore} | {g.OpenFindings.Total} ({g.OpenFindings.Critical}/{g.OpenFindings.High}) | {g.OverdueSlaCount} |");
+            }
+            sb.AppendLine();
+        }
+
+        if (overview.StaleProjects.Count > 0)
+        {
+            sb.AppendLine($"## Stale & Unscanned Projects (>{overview.StaleDaysThreshold}d)");
+            sb.AppendLine();
+            sb.AppendLine("| Project | Tier | Owner Team | Days Since Last Scan |");
+            sb.AppendLine("|---|---|---|---:|");
+            foreach (var s in overview.StaleProjects)
+            {
+                sb.AppendLine($"| {s.Name} (`{s.Slug}`) | {s.CriticalityTier} | {s.OwnerTeam ?? "Unassigned"} | {(s.DaysSinceLastScan.HasValue ? $"{s.DaysSinceLastScan}d" : "Never scanned")} |");
+            }
+            sb.AppendLine();
+        }
+
+        return sb.ToString();
+    }
+
+    public static string BuildExecutiveHtml(DashboardOverviewResponse overview, string scopeLabel)
+    {
+        var body = new StringBuilder();
+        body.AppendLine("<h1>Executive Security &amp; Compliance Report</h1>");
+        body.AppendLine($"<p class=\"meta\">Scope: <strong>{H(scopeLabel)}</strong> &middot; Window: Last {overview.WindowDays} days &middot; Generated: {overview.GeneratedAt:yyyy-MM-dd HH:mm} UTC</p>");
+
+        body.AppendLine("<div class=\"kpi-grid\">");
+        body.AppendLine($"<div class=\"kpi\"><div class=\"kpi-label\">Health Grade</div><div class=\"kpi-value grade-{H(overview.HealthGrade.ToLowerInvariant())}\">{H(overview.HealthGrade)} ({overview.HealthScore}/100)</div><div class=\"kpi-sub\">{overview.ActiveProjectsCount} active projects</div></div>");
+        body.AppendLine($"<div class=\"kpi\"><div class=\"kpi-label\">Open Findings</div><div class=\"kpi-value\">{overview.OpenFindings.Total}</div><div class=\"kpi-sub\">{overview.OpenFindings.Critical} Crit &middot; {overview.OpenFindings.High} High &middot; {overview.KevOpenCount} KEV</div></div>");
+        body.AppendLine($"<div class=\"kpi\"><div class=\"kpi-label\">SLA Overdue</div><div class=\"kpi-value\">{overview.OverdueSlaCount}</div><div class=\"kpi-sub\">MTTR: {H(FormatHours(overview.SlaMetrics.OverallMttrHours))} ({overview.SlaMetrics.ResolvedInWindowCount} resolved)</div></div>");
+        body.AppendLine($"<div class=\"kpi\"><div class=\"kpi-label\">Governance</div><div class=\"kpi-value\">{overview.TotalDependenciesCount:N0}</div><div class=\"kpi-sub\">Deps &middot; {overview.PendingSuppressionsCount} pending sup. &middot; {overview.StaleProjects.Count} stale</div></div>");
+        body.AppendLine("</div>");
+
+        if (overview.QuickWins.Count > 0)
+        {
+            body.AppendLine("<h2>Quick-Win Remediation Leaderboard</h2>");
+            body.AppendLine("<table><thead><tr><th>Package</th><th>Target Version</th><th>Projects</th><th>Findings Resolved</th><th>Severity Mix</th></tr></thead><tbody>");
+            foreach (var q in overview.QuickWins)
+            {
+                body.AppendLine($"<tr><td><code>{H(q.Ecosystem)}:{H(q.PackageName)}</code></td><td><code>{H(q.RecommendedVersion)}</code></td><td>{q.AffectedProjectsCount}</td><td>{q.TotalFindingsResolved}</td><td>{q.CriticalResolved}C / {q.HighResolved}H / {q.KevResolved} KEV</td></tr>");
+            }
+            body.AppendLine("</tbody></table>");
+        }
+
+        if (overview.BlastRadiusHotspots.Count > 0)
+        {
+            body.AppendLine("<h2>Blast-Radius Hotspots</h2>");
+            body.AppendLine("<table><thead><tr><th>Advisory</th><th>Severity</th><th>KEV</th><th>Projects</th><th>Open</th></tr></thead><tbody>");
+            foreach (var b in overview.BlastRadiusHotspots)
+            {
+                body.AppendLine($"<tr><td><code>{H(b.ExternalId)}</code></td><td>{H(b.Severity.ToString())}</td><td>{(b.IsKev ? "<strong>YES</strong>" : "No")}</td><td>{b.AffectedProjectsCount}</td><td>{b.OpenFindingCount}</td></tr>");
+            }
+            body.AppendLine("</tbody></table>");
+        }
+
+        if (overview.AtRiskProjects.Count > 0)
+        {
+            body.AppendLine("<h2>Highest-Risk Projects</h2>");
+            body.AppendLine("<table><thead><tr><th>Project</th><th>Tier</th><th>Owner</th><th>Open (C/H)</th><th>Overdue SLA</th><th>Grade</th></tr></thead><tbody>");
+            foreach (var p in overview.AtRiskProjects)
+            {
+                body.AppendLine($"<tr><td><strong>{H(p.Name)}</strong> <code>{H(p.Slug)}</code></td><td>{H(p.CriticalityTier.ToString())}</td><td>{H(p.OwnerTeam ?? "Unassigned")}</td><td>{p.OpenFindings.Total} ({p.OpenFindings.Critical}/{p.OpenFindings.High})</td><td>{p.OverdueSlaCount}</td><td><strong>{H(p.HealthGrade)}</strong> ({p.HealthScore})</td></tr>");
+            }
+            body.AppendLine("</tbody></table>");
+        }
+
+        if (overview.TopLicenses.Count > 0)
+        {
+            body.AppendLine("<h2>Top Organization Licenses</h2>");
+            body.AppendLine("<table><thead><tr><th>SPDX License</th><th>Packages</th><th>Projects</th><th>Open Violations</th><th>Global Policy</th></tr></thead><tbody>");
+            foreach (var l in overview.TopLicenses)
+            {
+                body.AppendLine($"<tr><td><code>{H(l.SpdxId)}</code></td><td>{l.PackageCount}</td><td>{l.ProjectCount}</td><td>{l.OpenViolations}</td><td>{H(l.GlobalPolicyDecision?.ToString() ?? "Default")}</td></tr>");
+            }
+            body.AppendLine("</tbody></table>");
+        }
+
+        return WrapPrintableHtml("Tromba Portal — Executive Security & Compliance Report", body.ToString());
+    }
+
+    public static string BuildFindingsCsv(IReadOnlyList<GlobalFindingListItem> findings)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("ProjectSlug,ProjectName,Tier,Group,OwnerTeam,ExternalId,Type,Severity,Status,IsKev,EpssScore,Ecosystem,Package,Version,FixedVersion,OverdueSLA,AgeDays,WorkItemId,FirstSeenAt,LastSeenAt");
+        foreach (var f in findings)
+        {
+            sb.AppendLine(string.Join(",",
+                Csv(f.ProjectSlug),
+                Csv(f.ProjectName),
+                Csv(f.ProjectCriticalityTier.ToString()),
+                Csv(f.ProjectGroupName ?? ""),
+                Csv(f.ProjectOwnerTeam ?? ""),
+                Csv(f.ExternalId),
+                Csv(f.Type.ToString()),
+                Csv(f.Severity.ToString()),
+                Csv(f.Status.ToString()),
+                Csv(f.IsKev.ToString()),
+                Csv(f.EpssScore?.ToString(CultureInfo.InvariantCulture) ?? ""),
+                Csv(f.Ecosystem),
+                Csv(f.PackageName),
+                Csv(f.PackageVersion),
+                Csv(f.FixedVersion ?? ""),
+                Csv(f.IsOverdueSla.ToString()),
+                Csv(f.AgeDays.ToString(CultureInfo.InvariantCulture)),
+                Csv(f.WorkItemId ?? ""),
+                Csv(f.FirstSeenAt.ToString("O")),
+                Csv(f.LastSeenAt.ToString("O"))));
+        }
+        return sb.ToString();
+    }
+
+    public static string BuildFindingsSarif(IReadOnlyList<GlobalFindingListItem> findings)
+    {
+        var rules = findings
+            .GroupBy(f => f.ExternalId, StringComparer.OrdinalIgnoreCase)
+            .Select(g =>
+            {
+                var first = g.First();
+                return new Dictionary<string, object?>
+                {
+                    ["id"] = first.ExternalId,
+                    ["name"] = first.ExternalId,
+                    ["shortDescription"] = new { text = $"{first.Type} finding {first.ExternalId} ({first.Severity})" },
+                    ["properties"] = new Dictionary<string, object?>
+                    {
+                        ["tags"] = first.IsKev
+                            ? new[] { "security", "kev", first.Type.ToString().ToLowerInvariant() }
+                            : new[] { "security", first.Type.ToString().ToLowerInvariant() },
+                        ["security-severity"] = first.Severity switch
+                        {
+                            FindingSeverity.Critical => "9.5",
+                            FindingSeverity.High => "7.5",
+                            FindingSeverity.Medium => "5.0",
+                            FindingSeverity.Low => "2.5",
+                            _ => "1.0"
+                        }
+                    }
+                };
+            }).ToList();
+
+        var results = findings.Select(f =>
+        {
+            var level = f.Severity is FindingSeverity.Critical or FindingSeverity.High
+                ? "error"
+                : f.Severity == FindingSeverity.Medium ? "warning" : "note";
+            var fixNote = string.IsNullOrWhiteSpace(f.FixedVersion)
+                ? "No fixed version recorded."
+                : $"Upgrade to {f.FixedVersion}.";
+
+            return new Dictionary<string, object?>
+            {
+                ["ruleId"] = f.ExternalId,
+                ["level"] = level,
+                ["message"] = new
+                {
+                    text = $"[{f.ProjectSlug}] {f.Ecosystem}:{f.PackageName}@{f.PackageVersion} has {f.Severity} {f.Type} {f.ExternalId} ({f.Status}). {fixNote}"
+                },
+                ["locations"] = new[]
+                {
+                    new
+                    {
+                        physicalLocation = new
+                        {
+                            artifactLocation = new
+                            {
+                                uri = $"{f.ProjectSlug}/{f.Ecosystem}/{f.PackageName}@{f.PackageVersion}"
+                            }
+                        }
+                    }
+                },
+                ["properties"] = new Dictionary<string, object?>
+                {
+                    ["projectSlug"] = f.ProjectSlug,
+                    ["criticalityTier"] = f.ProjectCriticalityTier.ToString(),
+                    ["status"] = f.Status.ToString(),
+                    ["isKev"] = f.IsKev,
+                    ["epssScore"] = f.EpssScore,
+                    ["fixedVersion"] = f.FixedVersion,
+                    ["isOverdueSla"] = f.IsOverdueSla,
+                    ["workItemId"] = f.WorkItemId
+                }
+            };
+        }).ToList();
+
+        var sarif = new Dictionary<string, object?>
+        {
+            ["$schema"] = "https://json.schemastore.org/sarif-2.1.0.json",
+            ["version"] = "2.1.0",
+            ["runs"] = new[]
+            {
+                new Dictionary<string, object?>
+                {
+                    ["tool"] = new Dictionary<string, object?>
+                    {
+                        ["driver"] = new Dictionary<string, object?>
+                        {
+                            ["name"] = "Tromba Portal",
+                            ["version"] = "1.0",
+                            ["rules"] = rules
+                        }
+                    },
+                    ["results"] = results
+                }
+            }
+        };
+
+        return JsonSerializer.Serialize(sarif, PrettyJson);
+    }
+
+    public static string BuildSuppressionsRegisterCsv(IReadOnlyList<SuppressionRegisterRow> rows)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("Id,Scope,TargetType,TargetValue,ReasonType,Status,Justification,RequestedBy,ReviewedBy,ReviewedAt,ReviewComment,ExpiresAt");
+        foreach (var r in rows)
+        {
+            sb.AppendLine(string.Join(",",
+                Csv(r.Id.ToString()),
+                Csv(r.Scope),
+                Csv(r.TargetType.ToString()),
+                Csv(r.TargetValue),
+                Csv(r.ReasonType.ToString()),
+                Csv(r.Status.ToString()),
+                Csv(r.Justification),
+                Csv(r.RequestedBy),
+                Csv(r.ReviewedBy ?? ""),
+                Csv(r.ReviewedAt?.ToString("O") ?? ""),
+                Csv(r.ReviewComment ?? ""),
+                Csv(r.ExpiresAt.ToString("O"))));
+        }
+        return sb.ToString();
+    }
+
+    public static string BuildSuppressionsRegisterHtml(IReadOnlyList<SuppressionRegisterRow> rows, DateTimeOffset generatedAt)
+    {
+        var body = new StringBuilder();
+        body.AppendLine("<h1>Risk-Acceptance &amp; Suppression Register (ISO 27001 / SOC 2)</h1>");
+        body.AppendLine($"<p class=\"meta\">Total Entries: <strong>{rows.Count}</strong> &middot; Active Approved: <strong>{rows.Count(r => r.Status == SuppressionStatus.Approved && r.ExpiresAt > generatedAt)}</strong> &middot; Pending Review: <strong>{rows.Count(r => r.Status == SuppressionStatus.Pending)}</strong> &middot; Generated: {generatedAt:yyyy-MM-dd HH:mm} UTC</p>");
+
+        body.AppendLine("<table><thead><tr><th>Scope</th><th>Target</th><th>Reason &amp; Justification</th><th>Status</th><th>Requested By</th><th>Reviewed By</th><th>Expires (UTC)</th></tr></thead><tbody>");
+        foreach (var r in rows)
+        {
+            var reviewInfo = string.IsNullOrWhiteSpace(r.ReviewedBy)
+                ? "&mdash;"
+                : $"{H(r.ReviewedBy)}{(r.ReviewedAt.HasValue ? $"<br/><span class=\"small\">{r.ReviewedAt:yyyy-MM-dd}</span>" : "")}{(string.IsNullOrWhiteSpace(r.ReviewComment) ? "" : $"<br/><span class=\"small\">{H(r.ReviewComment)}</span>")}";
+            body.AppendLine($"<tr><td>{H(r.Scope)}</td><td><code>{H(r.TargetType.ToString())}: {H(r.TargetValue)}</code></td><td><strong>{H(r.ReasonType.ToString())}</strong><br/>{H(r.Justification)}</td><td>{H(r.Status.ToString())}</td><td>{H(r.RequestedBy)}</td><td>{reviewInfo}</td><td>{r.ExpiresAt:yyyy-MM-dd}</td></tr>");
+        }
+        body.AppendLine("</tbody></table>");
+
+        return WrapPrintableHtml("Tromba Portal — Risk-Acceptance & Suppression Register", body.ToString());
+    }
+
+    private static string FormatHours(double? hours)
+    {
+        if (!hours.HasValue) return "N/A";
+        return hours.Value < 24
+            ? $"{hours.Value:F1}h"
+            : $"{hours.Value / 24.0:F1}d";
+    }
+
+    private static string H(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
+
+    private static string Csv(string value)
+    {
+        if (value.Contains('"') || value.Contains(',') || value.Contains('\n') || value.Contains('\r'))
+        {
+            return $"\"{value.Replace("\"", "\"\"")}\"";
+        }
+        return value;
+    }
+
+    private static string WrapPrintableHtml(string title, string innerBody) => $$"""
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{{H(title)}}</title>
+  <style>
+    :root { color-scheme: light; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; background: #ffffff; margin: 0; padding: 32px; line-height: 1.45; }
+    .container { max-width: 1040px; margin: 0 auto; }
+    .toolbar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 16px; }
+    .print-btn { background: #0f172a; color: #fff; border: 0; border-radius: 6px; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    h1 { font-size: 24px; margin: 0 0 6px; letter-spacing: -0.02em; }
+    h2 { font-size: 16px; margin: 28px 0 10px; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0; }
+    h3 { font-size: 14px; margin: 18px 0 6px; }
+    .meta { font-size: 12px; color: #475569; margin: 0 0 20px; }
+    .small { font-size: 11px; color: #64748b; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; background: #f1f5f9; padding: 1px 4px; border-radius: 3px; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 24px; }
+    .kpi { border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 14px; background: #f8fafc; }
+    .kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; color: #64748b; font-weight: 600; }
+    .kpi-value { font-size: 22px; font-weight: 700; margin: 4px 0; }
+    .kpi-sub { font-size: 11px; color: #475569; }
+    .grade-a { color: #047857; } .grade-b { color: #0f766e; } .grade-c { color: #b45309; } .grade-d { color: #c2410c; } .grade-f { color: #b91c1c; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 16px; }
+    th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+    th { background: #f8fafc; font-weight: 600; color: #334155; }
+    @media print {
+      body { padding: 0; }
+      .toolbar { display: none; }
+      h2 { page-break-after: avoid; }
+      tr { page-break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="toolbar">
+      <button class="print-btn" onclick="window.print()">Print / Save as PDF</button>
+    </div>
+    {{innerBody}}
+  </div>
+</body>
+</html>
+""";
+}

@@ -98,6 +98,61 @@ internal static class IntegrationsEndpoints
         .WithTags("Integrations")
         .Produces<OutboxDispatchResponse>(StatusCodes.Status200OK);
 
+        // Weekly Executive Digest Schedule & On-Demand Trigger (Admin)
+        endpoints.MapGet("/api/v1/integrations/executive-digest", async (
+            ExecutiveDigestService digestService,
+            CancellationToken ct) => Results.Ok(await digestService.GetSettingsAsync(ct)))
+            .RequireAuthorization(AuthPolicies.RequireAdmin)
+            .WithName("GetExecutiveDigestSettings")
+            .WithTags("Integrations")
+            .Produces<ExecutiveDigestSettingsResponse>(StatusCodes.Status200OK);
+
+        endpoints.MapPut("/api/v1/integrations/executive-digest", async (
+            UpdateExecutiveDigestSettingsRequest request,
+            ClaimsPrincipal user,
+            ExecutiveDigestService digestService,
+            CancellationToken ct) =>
+        {
+            if (request.HourUtc is < 0 or > 23)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["hourUtc"] = ["HourUtc must be between 0 and 23."]
+                });
+            }
+            if (request.StaleDaysThreshold is < 1 or > 365)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["staleDaysThreshold"] = ["StaleDaysThreshold must be between 1 and 365."]
+                });
+            }
+
+            var actor = user.Identity?.Name ?? "unknown";
+            var updated = await digestService.UpdateSettingsAsync(request, actor, ct);
+            return Results.Ok(updated);
+        })
+        .RequireAuthorization(AuthPolicies.RequireAdmin)
+        .WithName("UpdateExecutiveDigestSettings")
+        .WithTags("Integrations")
+        .Produces<ExecutiveDigestSettingsResponse>(StatusCodes.Status200OK)
+        .ProducesValidationProblem(StatusCodes.Status400BadRequest);
+
+        endpoints.MapPost("/api/v1/integrations/executive-digest/send-now", async (
+            ClaimsPrincipal user,
+            ExecutiveDigestService digestService,
+            OutboxDispatcherService dispatcher,
+            CancellationToken ct) =>
+        {
+            var actor = user.Identity?.Name ?? "unknown";
+            var response = await digestService.SendNowAsync(actor, dispatcher, ct);
+            return Results.Ok(response);
+        })
+        .RequireAuthorization(AuthPolicies.RequireAdmin)
+        .WithName("SendExecutiveDigestNow")
+        .WithTags("Integrations")
+        .Produces<SendExecutiveDigestResponse>(StatusCodes.Status200OK);
+
         return endpoints;
     }
 

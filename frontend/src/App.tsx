@@ -7,6 +7,7 @@ import { LicensePoliciesPage } from '@/features/licenses/LicensePoliciesPage'
 import { PackageSearchPage } from '@/features/packages/PackageSearchPage'
 import { ProjectDetailPage } from '@/features/projects/ProjectDetailPage'
 import { ProjectsDashboardPage } from '@/features/projects/ProjectsDashboardPage'
+import { ReportsCenterPage } from '@/features/reports/ReportsCenterPage'
 import { SuppressionsPage } from '@/features/suppressions/SuppressionsPage'
 import { AuthProvider } from '@/lib/auth-context'
 import { RouterProvider, useRouter } from '@/lib/router'
@@ -19,6 +20,8 @@ function ActivePage() {
       return <ExecutiveDashboardPage />
     case 'findings':
       return <GlobalFindingsPage />
+    case 'reports':
+      return <ReportsCenterPage />
     case 'projects':
       return <ProjectsDashboardPage />
     case 'project-detail':

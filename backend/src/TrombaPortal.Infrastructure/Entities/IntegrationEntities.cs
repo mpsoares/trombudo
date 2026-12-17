@@ -6,6 +6,7 @@ public static class DomainEventTypes
     public const string EpssSpike = "EpssSpike";
     public const string SuppressionRequested = "SuppressionRequested";
     public const string SuppressionExpiringSoon = "SuppressionExpiringSoon";
+    public const string WeeklyExecutiveDigest = "WeeklyExecutiveDigest";
 }
 
 public sealed class OutboxMessage
@@ -59,4 +60,16 @@ public sealed class ProjectAzureDevOpsIntegration
     public DateTimeOffset UpdatedAt { get; set; }
 
     public Project? Project { get; set; }
+}
+
+public sealed class ExecutiveDigestSettings
+{
+    public Guid Id { get; set; }
+    public bool Enabled { get; set; }
+    public DayOfWeek DayOfWeek { get; set; } = DayOfWeek.Monday;
+    public int HourUtc { get; set; } = 8;
+    public int StaleDaysThreshold { get; set; } = 14;
+    public DateTimeOffset? LastSentAt { get; set; }
+    public string UpdatedBy { get; set; } = string.Empty;
+    public DateTimeOffset UpdatedAt { get; set; }
 }
