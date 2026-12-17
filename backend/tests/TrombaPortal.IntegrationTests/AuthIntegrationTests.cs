@@ -89,6 +89,37 @@ public sealed class AuthIntegrationTests(WebApplicationFactory<Program> factory)
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData("Production", HttpStatusCode.Unauthorized)]
+    [InlineData("Development", HttpStatusCode.OK)]
+    public async Task BootstrapApiKey_IsOnlyHonouredInDevelopment(string environment, HttpStatusCode expected)
+    {
+        var bootstrapKey = ApiKeyHasher.Generate().RawKey;
+        await using var host = factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment(environment);
+            builder.ConfigureAppConfiguration((_, config) =>
+            {
+                config.AddInMemoryCollection(new Dictionary<string, string?> { ["Auth:BootstrapApiKey"] = bootstrapKey });
+            });
+        });
+
+        using var client = host.CreateClient();
+        try
+        {
+            var response = await SendWithApiKeyAsync(client, "/api/v1/policy", bootstrapKey);
+            Assert.Equal(expected, response.StatusCode);
+        }
+        finally
+        {
+            using var scope = host.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            var hash = ApiKeyHasher.Hash(bootstrapKey);
+            db.ApiKeys.RemoveRange(db.ApiKeys.Where(k => k.KeyHash == hash));
+            await db.SaveChangesAsync();
+        }
+    }
+
     [Fact]
     public async Task RolePolicies_EnforceDevAuditorAdminHierarchy()
     {

@@ -54,7 +54,14 @@ if (builder.Configuration.GetValue<bool>("Database:AutoMigrate"))
     await db.Database.MigrateAsync();
 }
 
+// The bootstrap key is a known, global, non-expiring pipeline key for local UAT. It is only honoured in Development.
 var bootstrapApiKey = builder.Configuration["Auth:BootstrapApiKey"]?.Trim();
+if (!string.IsNullOrWhiteSpace(bootstrapApiKey) && !app.Environment.IsDevelopment())
+{
+    app.Logger.LogWarning("Auth:BootstrapApiKey is set but ignored because the environment is {Environment}, not Development.", app.Environment.EnvironmentName);
+    bootstrapApiKey = null;
+}
+
 if (!string.IsNullOrWhiteSpace(bootstrapApiKey))
 {
     using var scope = app.Services.CreateScope();

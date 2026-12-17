@@ -17,6 +17,16 @@ public static class AuthExtensions
 
         services.Configure<AuthOptions>(configuration.GetSection(AuthOptions.SectionName));
 
+        // A tenant without an audience would accept any token the tenant issued for any app. Fail at startup instead.
+        var configuredAudience = !string.IsNullOrWhiteSpace(authOptions.EntraId.Audience)
+            ? authOptions.EntraId.Audience
+            : authOptions.EntraId.ClientId;
+        if (!string.IsNullOrWhiteSpace(authOptions.EntraId.TenantId) && string.IsNullOrWhiteSpace(configuredAudience))
+        {
+            throw new InvalidOperationException(
+                "Auth:EntraId:TenantId is set but neither Auth:EntraId:Audience nor Auth:EntraId:ClientId is. Set one so tokens issued for other apps are rejected.");
+        }
+
         var authBuilder = services
             .AddAuthentication(options =>
             {
