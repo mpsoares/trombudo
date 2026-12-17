@@ -41,6 +41,7 @@ public sealed record AppliedSla
     public SlaRule Rule { get; }
     public int? Hours { get; }
 
+    [System.Text.Json.Serialization.JsonConstructor]
     internal AppliedSla(SlaRule rule, int? hours) => (Rule, Hours) = (rule, hours);
 }
 

@@ -8,6 +8,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
+using TrombaPortal.Infrastructure.Governance;
+using TrombaPortal.Modules.Governance.Contracts;
 using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Ingestion.Contracts;
 using Xunit;
@@ -106,6 +108,111 @@ public sealed class FindingReachabilityTests(WebApplicationFactory<Program> root
 
     private static string[] Ids(PagedResponse<FindingListItem> page) => page.Items.Select(f => f.ExternalId).Order().ToArray();
     private static string[] Ids(PagedResponse<GlobalFindingListItem> page) => page.Items.Select(f => f.ExternalId).Order().ToArray();
+
+    private const string PolicyUrl = "/api/v1/sla-policies";
+
+    private static Task<HttpResponseMessage> Save(HttpClient client, SlaPolicyView view, params SlaRuleEdit[] edits) =>
+        client.PutAsJsonAsync(PolicyUrl, new UpdateSlaPolicy(view.ProjectId, view.Tier, view.Revision, edits), Json);
+
+    [Fact]
+    public async Task TierRules_MatchSeed_ProtectKev_AndRejectStaleOrUnauthorizedChanges()
+    {
+        var h = await StartAsync();
+        await using var app = h.App;
+        using var client = h.Client;
+        foreach (var group in SlaPolicy.InitialRules().GroupBy(r => r.Tier))
+        {
+            var view = await client.GetFromJsonAsync<SlaPolicyView>($"{PolicyUrl}?tier={group.Key}", Json);
+            Assert.Equal(group, view!.Rules.Select(r => r.Local));
+        }
+
+        var tier = (await client.GetFromJsonAsync<SlaPolicyView>($"{PolicyUrl}?tier=Tier2", Json))!;
+        var edit = new SlaRuleEdit(SlaCondition.Kev, false, 36, 75, UnreachableBehavior.Default);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Save(client, tier, edit)).StatusCode);
+        client.DefaultRequestHeaders.Remove(AuthHeaders.DevRole);
+        client.DefaultRequestHeaders.Add(AuthHeaders.DevRole, AuthRoles.Auditor);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Save(client, tier, edit with { RemediationHours = null })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Save(client, tier, edit with { Unreachable = UnreachableBehavior.Exclude })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Save(client, tier, edit, edit)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync($"{PolicyUrl}?tier=Tier2&projectId={Guid.NewGuid()}")).StatusCode);
+        var saved = await Save(client, tier, edit);
+        saved.EnsureSuccessStatusCode();
+        var updated = (await saved.Content.ReadFromJsonAsync<SlaPolicyView>(Json))!;
+        Assert.Equal(36, updated.Rules.Single(r => r.Condition == SlaCondition.Kev).Local!.RemediationHours);
+        Assert.Equal(HttpStatusCode.Conflict, (await Save(client, tier, edit)).StatusCode);
+
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        var audit = await db.AuditLogs.SingleAsync(a => a.Action == "SlaPolicy.Updated");
+        Assert.Contains("dev@reach.test", audit.Actor);
+        Assert.Contains("remediationHours", audit.DetailsJson);
+    }
+
+    [Fact]
+    public async Task RemovingATierOverride_InheritsTheOrganizationWindow()
+    {
+        var h = await StartAsync();
+        await using var app = h.App;
+        using var client = h.Client;
+        client.DefaultRequestHeaders.Remove(AuthHeaders.DevRole);
+        client.DefaultRequestHeaders.Add(AuthHeaders.DevRole, AuthRoles.Admin);
+        var tierUrl = $"{PolicyUrl}?tier=Tier2";
+        var tier = (await client.GetFromJsonAsync<SlaPolicyView>(tierUrl, Json))!;
+        var edit = new SlaRuleEdit(SlaCondition.Kev, false, 24, 80, UnreachableBehavior.Default);
+        var inherit = edit with { Inherit = true };
+        var org = (await client.GetFromJsonAsync<SlaPolicyView>(PolicyUrl, Json))!;
+        Assert.Equal(HttpStatusCode.BadRequest, (await Save(client, org, inherit)).StatusCode);
+        Assert.Equal(new int?[] { 48, 168, 720, 2160, null }, org.Rules.Select(r => r.Local!.RemediationHours));
+        Assert.Equal(48, tier.Rules.Single(r => r.Condition == SlaCondition.Kev).Inherited!.RemediationHours);
+        (await Save(client, org, edit)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await Save(client, tier, inherit)).StatusCode);
+        tier = (await client.GetFromJsonAsync<SlaPolicyView>(tierUrl, Json))!;
+        var saved = await Save(client, tier, inherit);
+        saved.EnsureSuccessStatusCode();
+        var updated = (await saved.Content.ReadFromJsonAsync<SlaPolicyView>(Json))!;
+        var kev = updated.Rules.Single(r => r.Condition == SlaCondition.Kev);
+        Assert.Null(kev.Local);
+        Assert.Equal(24, kev.Inherited!.RemediationHours);
+        var id = await UploadAsync(h, "org", "main", DateTimeOffset.UtcNow.AddHours(-25),
+            Finding("CVE-K", FindingSeverity.Medium, new ReachabilityInput("unreachable"), kev: true));
+        Assert.True((await GlobalFindings(h)).Items.Single(f => f.ProjectId == id).IsOverdueSla);
+    }
+
+    [Fact]
+    public async Task ProjectOverride_ChangesOnlyUnreachableNonKev_AndRestoresInheritedDeadline()
+    {
+        var h = await StartAsync();
+        await using var app = h.App;
+        using var client = h.Client;
+        var id = await UploadAsync(h, "policy", "main", DateTimeOffset.UtcNow.AddDays(-50),
+            Finding("CVE-H", FindingSeverity.High, new ReachabilityInput("unreachable")),
+            Finding("CVE-K", FindingSeverity.High, new ReachabilityInput("unreachable"), kev: true),
+            Finding("CVE-R", FindingSeverity.High, new ReachabilityInput("reachable")));
+        async Task<SlaPolicyView> View() =>
+            (await client.GetFromJsonAsync<SlaPolicyView>($"{PolicyUrl}?projectId={id}", Json))!;
+        async Task Check(params string[] expected)
+        {
+            Assert.Equal(expected, Ids(await GlobalFindings(h, extra: "&overdueSlaOnly=true")));
+            var overview = await client.GetFromJsonAsync<DashboardOverviewResponse>("/api/v1/dashboard/overview", Json);
+            Assert.Equal(expected.Length, overview!.OverdueSlaCount);
+        }
+        await Check("CVE-H", "CVE-K", "CVE-R");
+        client.DefaultRequestHeaders.Remove(AuthHeaders.DevRole);
+        client.DefaultRequestHeaders.Add(AuthHeaders.DevRole, AuthRoles.Admin);
+        var edit = new SlaRuleEdit(SlaCondition.High, false, 1080, 80, UnreachableBehavior.Extend, 1440);
+        var initial = await View();
+        Assert.Equal(HttpStatusCode.BadRequest, (await Save(client, initial, edit with { UnreachableHours = 1080 })).StatusCode);
+        (await Save(client, initial, edit)).EnsureSuccessStatusCode();
+        await Check("CVE-K", "CVE-R");
+        var high = (await ProjectFindings(h, id)).Items.Single(f => f.ExternalId == "CVE-H");
+        Assert.Equal(high.FirstSeenAt.AddHours(1440), high.SlaDueAt);
+        Assert.Equal(SlaStatus.AtRisk, high.Sla!.Status);
+        (await Save(client, await View(), edit with { Unreachable = UnreachableBehavior.Exclude, UnreachableHours = null })).EnsureSuccessStatusCode();
+        Assert.Null((await ProjectFindings(h, id)).Items.Single(f => f.ExternalId == "CVE-H").SlaDueAt);
+        await Check("CVE-K", "CVE-R");
+        (await Save(client, await View(), edit with { Inherit = true })).EnsureSuccessStatusCode();
+        await Check("CVE-H", "CVE-K", "CVE-R");
+    }
 
     [Fact]
     public async Task Verdicts_AreStoredReturnedInBothLists_AndFilterable()
@@ -238,12 +345,12 @@ public sealed class FindingReachabilityTests(WebApplicationFactory<Program> root
     }
 
     [Fact]
-    public async Task Reachability_NeverChangesSeverityScoreSlaOrAlerts_SoAKevThatIsUnreachableStillCountsEverywhere()
+    public async Task Reachability_ByDefaultDoesNotChangeSeverityScoreSlaOrAlerts_SoAKevThatIsUnreachableStillCountsEverywhere()
     {
         var h = await StartAsync();
         await using var app = h.App;
         using var client = h.Client;
-        var tenDaysAgo = DateTimeOffset.UtcNow.AddDays(-10);
+        var fifteenDaysAgo = DateTimeOffset.UtcNow.AddDays(-15); // Beyond the Tier 2 critical window.
 
         ScanFindingInput[] Findings(Func<ReachabilityInput?> verdict) =>
         [
@@ -260,7 +367,7 @@ public sealed class FindingReachabilityTests(WebApplicationFactory<Program> root
             return (overview, overdue, kev);
         }
 
-        await UploadAsync(h, "reach-app", "main", tenDaysAgo, Findings(() => null));
+        await UploadAsync(h, "reach-app", "main", fifteenDaysAgo, Findings(() => null));
         var before = await Snapshot();
         Assert.True(before.Kev.IsOverdueSla);
         Assert.True(before.Overview.KevOpenCount == 1 && before.Overview.OverdueSlaCount >= 1);

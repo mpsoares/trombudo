@@ -927,6 +927,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sla-policies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetSlaPolicies"];
+        put: operations["UpdateSlaPolicies"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/advisory-feeds": {
         parameters: {
             query?: never;
@@ -1049,6 +1065,11 @@ export interface components {
             /** Format: date-time */
             lastUsedAt: null | string;
             isActive: boolean;
+        };
+        AppliedSla: {
+            rule: components["schemas"]["SlaRule"];
+            /** Format: int32 */
+            hours: null | number | string;
         };
         ArchiveProjectRequest: {
             archived: boolean;
@@ -1466,6 +1487,7 @@ export interface components {
             isExcluded: boolean;
             /** @default false */
             isUnconfirmed: boolean;
+            sla?: null | components["schemas"]["FindingSla"];
             /** Format: date-time */
             slaDueAt?: null | string;
         };
@@ -1491,6 +1513,14 @@ export interface components {
             low: number | string;
             /** Format: int32 */
             unknown: number | string;
+        };
+        FindingSla: {
+            /** Format: date-time */
+            dueAt: null | string;
+            /** Format: date-time */
+            warningAt: null | string;
+            status: components["schemas"]["SlaStatus"];
+            applied: null | components["schemas"]["AppliedSla"];
         };
         /** @enum {unknown} */
         FindingStatus: "Open" | "Suppressed" | "Resolved";
@@ -1559,6 +1589,7 @@ export interface components {
             isExcluded: boolean;
             /** @default false */
             isUnconfirmed: boolean;
+            sla?: null | components["schemas"]["FindingSla"];
         };
         GovernancePagedResponseOfAuditLogResponse: {
             items: components["schemas"]["AuditLogResponse"][];
@@ -2301,6 +2332,8 @@ export interface components {
             /** @default false */
             remove: boolean;
         };
+        /** @enum {unknown} */
+        SlaCondition: "Kev" | "Critical" | "High" | "Medium" | "Low";
         SlaMetricsSummary: {
             /** Format: int32 */
             overdueTotal: number | string;
@@ -2325,6 +2358,50 @@ export interface components {
             /** Format: double */
             lowMttrHours: null | number | string;
         };
+        SlaPolicyView: {
+            /** Format: uuid */
+            projectId: null | string;
+            tier: null | components["schemas"]["ProjectCriticalityTier"];
+            revision: string;
+            rules: components["schemas"]["SlaRuleRow"][];
+        };
+        SlaRule: {
+            condition: components["schemas"]["SlaCondition"];
+            /** Format: int32 */
+            remediationHours: null | number | string;
+            /** Format: uuid */
+            projectId?: null | string;
+            tier?: null | components["schemas"]["ProjectCriticalityTier"];
+            /**
+             * Format: int32
+             * @default 80
+             */
+            warningBeforePercent: number | string;
+            unreachable?: components["schemas"]["UnreachableBehavior"];
+            /** Format: int32 */
+            unreachableHours?: null | number | string;
+        };
+        SlaRuleEdit: {
+            condition: components["schemas"]["SlaCondition"];
+            inherit: boolean;
+            /** Format: int32 */
+            remediationHours: null | number | string;
+            /** Format: int32 */
+            warningBeforePercent: number | string;
+            unreachable: components["schemas"]["UnreachableBehavior"];
+            /** Format: int32 */
+            unreachableHours?: null | number | string;
+        };
+        SlaRuleRow: {
+            condition: components["schemas"]["SlaCondition"];
+            local: null | components["schemas"]["SlaRule"];
+            inherited: null | components["schemas"]["SlaRule"];
+            updatedBy: null | string;
+            /** Format: date-time */
+            updatedAt: null | string;
+        };
+        /** @enum {unknown} */
+        SlaStatus: "OnTrack" | "AtRisk" | "Breached" | "Paused" | "NotApplicable" | "FixedWithinSla" | "FixedAfterSla";
         StaleProjectItem: {
             /** Format: uuid */
             projectId: string;
@@ -2409,6 +2486,11 @@ export interface components {
             delivered: boolean;
             message: string;
         };
+        /**
+         * @default Default
+         * @enum {unknown}
+         */
+        UnreachableBehavior: "Default" | "Extend" | "Exclude";
         UpdateAdvisoryFeed: {
             gitHubToken?: null | string;
             /** @default false */
@@ -2445,6 +2527,13 @@ export interface components {
             ownerEmail?: null | string;
             criticalityTier?: components["schemas"]["ProjectCriticalityTier"];
             tags?: null | string[];
+        };
+        UpdateSlaPolicy: {
+            /** Format: uuid */
+            projectId: null | string;
+            tier: null | components["schemas"]["ProjectCriticalityTier"];
+            revision: string;
+            rules: components["schemas"]["SlaRuleEdit"][];
         };
         UpdateSuppressionRequest: {
             reasonType: components["schemas"]["SuppressionReasonType"];
@@ -5690,6 +5779,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BadgeSettingsResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetSlaPolicies: {
+        parameters: {
+            query?: {
+                projectId?: string;
+                tier?: components["schemas"]["ProjectCriticalityTier"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlaPolicyView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdateSlaPolicies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSlaPolicy"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlaPolicyView"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Found */

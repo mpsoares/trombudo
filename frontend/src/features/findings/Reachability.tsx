@@ -94,8 +94,8 @@ export function ReachabilitySection({ reachability, isKev }: { reachability?: Fi
         </>
       )}
       <p className="text-xs text-muted-foreground">
-        A static analysis verdict from the Tromba CLI. It does not change severity, SLA, health score or alerts,
-        {isKev ? ' and a CISA KEV finding is never treated as lower risk because of it.' : ' and it can be wrong.'}
+        Static analysis can be incomplete. Reachability does not change severity, health score or alerts.
+        {isKev ? ' KEV deadlines always apply.' : ' Only an explicit SLA rule can extend or exclude unreachable findings.'}
       </p>
     </section>
   )

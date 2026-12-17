@@ -1138,6 +1138,63 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.ToTable("watchlist_rules", (string)null);
                 });
 
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Governance.SlaPolicyEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Condition")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<Guid?>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("RemediationHours")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Tier")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Unreachable")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<int?>("UnreachableHours")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)");
+
+                    b.Property<int>("WarningBeforePercent")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId", "Tier", "Condition")
+                        .IsUnique();
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("ProjectId", "Tier", "Condition"), false);
+
+                    b.ToTable("sla_policies", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_sla_hours", "\"RemediationHours\" > 0 AND \"WarningBeforePercent\" BETWEEN 1 AND 100");
+
+                            t.HasCheckConstraint("ck_sla_kev", "\"Condition\" <> 'Kev' OR (\"RemediationHours\" IS NOT NULL AND \"Unreachable\" = 'Default')");
+
+                            t.HasCheckConstraint("ck_sla_one_scope", "\"ProjectId\" IS NULL OR \"Tier\" IS NULL");
+                        });
+                });
+
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ApiKey", b =>
                 {
                     b.HasOne("TrombaPortal.Infrastructure.Entities.Project", "Project")
@@ -1284,6 +1341,14 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("MatchedRule");
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Governance.SlaPolicyEntry", b =>
+                {
+                    b.HasOne("TrombaPortal.Infrastructure.Entities.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade);
                 });
 
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.Package", b =>

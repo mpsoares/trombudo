@@ -303,38 +303,46 @@ public static class ComplianceReportEndpoints
                 f.EpssScore,
                 f.IsKev,
                 f.Status,
+                f.Reachability,
                 f.FirstSeenAt,
                 f.LastSeenAt,
                 f.WorkItemId,
             })
             .ToListAsync(ct);
 
-        var items = rows.Select(r => new GlobalFindingListItem(
-            Id: r.Id,
-            ProjectId: r.ProjectId,
-            ProjectSlug: r.ProjectSlug,
-            ProjectName: r.ProjectName,
-            ProjectCriticalityTier: r.ProjectCriticalityTier,
-            ProjectGroupName: r.ProjectGroupName,
-            ProjectOwnerTeam: r.ProjectOwnerTeam,
-            PackageId: r.PackageId,
-            Ecosystem: r.Ecosystem,
-            PackageName: r.PackageName,
-            PackageVersion: r.PackageVersion,
-            PackageLicense: r.PackageLicense,
-            Type: r.Type,
-            ExternalId: r.ExternalId,
-            Severity: r.Severity,
-            FixedVersion: r.FixedVersion,
-            EpssScore: r.EpssScore,
-            IsKev: r.IsKev,
-            Status: r.Status,
-            FirstSeenAt: r.FirstSeenAt,
-            LastSeenAt: r.LastSeenAt,
-            WorkItemId: r.WorkItemId,
-            SlaDueAt: PostureCalculator.GetSlaDueAt(r.Severity, r.IsKev, r.FirstSeenAt),
-            IsOverdueSla: PostureCalculator.IsOverdueSla(r.Status, r.Severity, r.IsKev, r.FirstSeenAt, now),
-            AgeDays: Math.Max(0, (int)Math.Floor((now - r.FirstSeenAt).TotalDays)))).ToList();
+        var policies = await SlaPolicyEntry.LoadAsync(db, ct);
+        var items = rows.Select(r =>
+        {
+            var sla = policies.Evaluate(r.ProjectId, r.ProjectCriticalityTier, r.Severity, r.IsKev,
+                r.Reachability, r.Status, r.FirstSeenAt, now);
+            return new GlobalFindingListItem(
+                Id: r.Id,
+                ProjectId: r.ProjectId,
+                ProjectSlug: r.ProjectSlug,
+                ProjectName: r.ProjectName,
+                ProjectCriticalityTier: r.ProjectCriticalityTier,
+                ProjectGroupName: r.ProjectGroupName,
+                ProjectOwnerTeam: r.ProjectOwnerTeam,
+                PackageId: r.PackageId,
+                Ecosystem: r.Ecosystem,
+                PackageName: r.PackageName,
+                PackageVersion: r.PackageVersion,
+                PackageLicense: r.PackageLicense,
+                Type: r.Type,
+                ExternalId: r.ExternalId,
+                Severity: r.Severity,
+                FixedVersion: r.FixedVersion,
+                EpssScore: r.EpssScore,
+                IsKev: r.IsKev,
+                Status: r.Status,
+                FirstSeenAt: r.FirstSeenAt,
+                LastSeenAt: r.LastSeenAt,
+                WorkItemId: r.WorkItemId,
+                SlaDueAt: sla?.DueAt,
+                IsOverdueSla: sla?.Status == SlaStatus.Breached,
+                AgeDays: Math.Max(0, (int)Math.Floor((now - r.FirstSeenAt).TotalDays)),
+                Sla: sla);
+        }).ToList();
 
         var fmt = (format ?? "csv").Trim().ToLowerInvariant();
         var dateStamp = now.ToString("yyyy-MM-dd");

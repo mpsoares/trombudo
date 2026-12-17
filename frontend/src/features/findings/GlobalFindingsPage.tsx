@@ -1,3 +1,4 @@
+import { SlaIndicator } from '@/features/sla/SlaIndicator'
 import { FindingDrawer } from './FindingDrawer'
 import { ReachabilityBadge, ReachabilityFilterSelect } from './Reachability'
 import { ScopeBadges, ScopeFilterSelect, UnconfirmedBadge } from '@/features/assessment/Assessment'
@@ -5,7 +6,6 @@ import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Clock,
   Download,
   Flame,
   Search,
@@ -25,7 +25,6 @@ import { RequestSuppressionModal } from '@/features/suppressions/RequestSuppress
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import {
   findingStatusBadgeClass,
-  formatDateShort,
   formatEpss,
   severityBadgeClass,
   tierBadgeClass,
@@ -71,6 +70,7 @@ function toModalFinding(item: GlobalFindingListItem): FindingListItem {
     firstSeenAt: item.firstSeenAt,
     lastSeenAt: item.lastSeenAt,
     slaDueAt: item.slaDueAt,
+    sla: item.sla,
     workItemId: item.workItemId,
     reachability: item.reachability,
     scope: item.scope,
@@ -874,21 +874,7 @@ export function GlobalFindingsPage() {
 
                         <TableCell className="text-xs">
                           <div className="space-y-0.5">
-                            {finding.isOverdueSla ? (
-                              <Badge
-                                variant="outline"
-                                className="gap-1 border-red-300 bg-red-50 text-red-700"
-                              >
-                                <Clock className="h-3 w-3" />
-                                Overdue SLA
-                              </Badge>
-                            ) : finding.slaDueAt && finding.status === 'Open' ? (
-                              <span className="text-[11px] text-muted-foreground">
-                                Due {formatDateShort(finding.slaDueAt)}
-                              </span>
-                            ) : (
-                              <span className="text-[11px] text-muted-foreground">—</span>
-                            )}
+                            <SlaIndicator sla={finding.sla} />
                             <p className="text-[11px] text-muted-foreground">
                               Age: {ageDays}d
                             </p>

@@ -1,3 +1,4 @@
+using TrombaPortal.Infrastructure.Governance;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -132,7 +133,7 @@ public static class DashboardAndTriageEndpoints
                 f.Status,
                 f.FirstSeenAt,
                 f.LastSeenAt,
-                f.IsUnconfirmed))
+                f.IsUnconfirmed, f.Reachability))
             .ToListAsync(ct);
 
         // 3. Load dependency count & license summary across scoped projects
@@ -166,6 +167,11 @@ public static class DashboardAndTriageEndpoints
         var openFindings = findings.Where(f => f.Status == FindingStatus.Open).ToList();
         var openByProject = openFindings.GroupBy(f => f.ProjectId).ToDictionary(g => g.Key, g => g.ToList());
 
+        var policies = await SlaPolicyEntry.LoadAsync(db, ct);
+        var tiers = projects.ToDictionary(p => p.Id, p => p.CriticalityTier);
+        bool Overdue(FindingSnapshot f) => policies.Evaluate(f.ProjectId, tiers[f.ProjectId],
+            f.Severity, f.IsKev, f.Reachability, f.Status, f.FirstSeenAt, now)?.Status == SlaStatus.Breached;
+
         var projectMetrics = new List<(Project Project, int Score, string Grade, FindingSeverityCounts Counts, int KevCount, int OverdueCount)>(projects.Count);
 
         foreach (var project in projects)
@@ -176,7 +182,7 @@ public static class DashboardAndTriageEndpoints
             var nonKevCrit = projOpen.Count(f => !f.IsKev && f.Severity == FindingSeverity.Critical);
             var nonKevHigh = projOpen.Count(f => !f.IsKev && f.Severity == FindingSeverity.High);
             var licenseOpen = projOpen.Count(f => f.Type == FindingType.License);
-            var overdueCount = projOpen.Count(f => PostureCalculator.IsOverdueSla(f.Status, f.Severity, f.IsKev, f.FirstSeenAt, now));
+            var overdueCount = projOpen.Count(Overdue);
 
             var score = PostureCalculator.ComputeProjectHealthScore(
                 openKev: kevCount,
@@ -198,7 +204,7 @@ public static class DashboardAndTriageEndpoints
 
         // 5. SLA & MTTR metrics
         var overdueFindings = openFindings
-            .Where(f => PostureCalculator.IsOverdueSla(f.Status, f.Severity, f.IsKev, f.FirstSeenAt, now))
+            .Where(Overdue)
             .ToList();
 
         var windowStart = now.AddDays(-windowDays);
@@ -549,21 +555,6 @@ public static class DashboardAndTriageEndpoints
             query = query.Where(f => f.WorkItemId == null || f.WorkItemId == "");
         }
 
-        if (overdueSlaOnly == true)
-        {
-            var kevCutoff = now.AddHours(-48);
-            var critCutoff = now.AddDays(-7);
-            var highCutoff = now.AddDays(-30);
-            var medCutoff = now.AddDays(-90);
-
-            query = query.Where(f =>
-                f.Status == FindingStatus.Open &&
-                ((f.IsKev && f.FirstSeenAt < kevCutoff) ||
-                 (!f.IsKev && f.Severity == FindingSeverity.Critical && f.FirstSeenAt < critCutoff) ||
-                 (!f.IsKev && f.Severity == FindingSeverity.High && f.FirstSeenAt < highCutoff) ||
-                 (!f.IsKev && f.Severity == FindingSeverity.Medium && f.FirstSeenAt < medCutoff)));
-        }
-
         if (groupId.HasValue)
         {
             query = query.Where(f => f.Project.GroupId == groupId.Value);
@@ -593,6 +584,23 @@ public static class DashboardAndTriageEndpoints
                 EF.Functions.ILike(f.Package.Name, pattern) ||
                 EF.Functions.ILike(f.Project.Name, pattern) ||
                 EF.Functions.ILike(f.Project.Slug, pattern));
+        }
+
+        var policies = await SlaPolicyEntry.LoadAsync(db, ct);
+        if (overdueSlaOnly == true)
+        {
+            // Filter before counting and paging. Stream just the clock inputs until episode clocks are stored.
+            var candidates = query.Where(f => f.Status == FindingStatus.Open)
+                .Select(f => new { f.Id, f.ProjectId, f.Project.CriticalityTier, f.Severity, f.IsKev,
+                    f.Reachability, f.Status, f.FirstSeenAt });
+            var overdue = new List<Guid>();
+            await foreach (var f in candidates.AsAsyncEnumerable().WithCancellation(ct))
+            {
+                if (policies.Evaluate(f.ProjectId, f.CriticalityTier, f.Severity, f.IsKev,
+                    f.Reachability, f.Status, f.FirstSeenAt, now)?.Status == SlaStatus.Breached)
+                    overdue.Add(f.Id);
+            }
+            query = query.Where(f => overdue.Contains(f.Id));
         }
 
         var totalCount = await query.CountAsync(ct);
@@ -647,8 +655,8 @@ public static class DashboardAndTriageEndpoints
         var items = rows.Select(r =>
         {
             var scopeEntry = DependencyScopeLookup.Get(scopes, r.ProjectId, r.PackageId);
-            var slaDueAt = PostureCalculator.GetSlaDueAt(r.Severity, r.IsKev, r.FirstSeenAt);
-            var isOverdue = PostureCalculator.IsOverdueSla(r.Status, r.Severity, r.IsKev, r.FirstSeenAt, now);
+            var sla = policies.Evaluate(r.ProjectId, r.ProjectCriticalityTier, r.Severity, r.IsKev,
+                r.Reachability, r.Status, r.FirstSeenAt, now);
             var ageDays = Math.Max(0, (int)Math.Floor((now - r.FirstSeenAt).TotalDays));
 
             return new GlobalFindingListItem(
@@ -674,13 +682,14 @@ public static class DashboardAndTriageEndpoints
                 FirstSeenAt: r.FirstSeenAt,
                 LastSeenAt: r.LastSeenAt,
                 WorkItemId: r.WorkItemId,
-                SlaDueAt: slaDueAt,
-                IsOverdueSla: isOverdue,
+                SlaDueAt: sla?.DueAt,
+                IsOverdueSla: sla?.Status == SlaStatus.Breached,
                 AgeDays: ageDays,
                 Reachability: ReachabilityRollup.ToContract(r.Reachability, r.ReachabilityLevel, r.ReachabilitySymbols, r.ReachabilityEvidence, r.ReachabilityReason),
                 Scope: scopeEntry.Scope,
                 IsExcluded: scopeEntry.Excluded,
-                IsUnconfirmed: r.IsUnconfirmed);
+                IsUnconfirmed: r.IsUnconfirmed,
+                Sla: sla);
         }).ToList();
 
         return TypedResults.Ok(new PagedResponse<GlobalFindingListItem>(items, totalCount, currentPage, currentPageSize));
@@ -881,7 +890,8 @@ public static class DashboardAndTriageEndpoints
         FindingStatus Status,
         DateTimeOffset FirstSeenAt,
         DateTimeOffset LastSeenAt,
-        bool IsUnconfirmed = false);
+        bool IsUnconfirmed,
+        ReachabilityStatus? Reachability);
 
     private sealed class TupleIgnoreCaseComparer : IEqualityComparer<(string Ecosystem, string PackageName)>
     {

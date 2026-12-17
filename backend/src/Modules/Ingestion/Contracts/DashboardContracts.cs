@@ -1,3 +1,4 @@
+using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Infrastructure.Entities;
 
 namespace TrombaPortal.Modules.Ingestion.Contracts;
@@ -170,4 +171,5 @@ public sealed record GlobalFindingListItem(
     FindingReachability? Reachability = null,
     DependencyScope Scope = DependencyScope.Production,
     bool IsExcluded = false,
-    bool IsUnconfirmed = false);
+    bool IsUnconfirmed = false,
+    FindingSla? Sla = null);

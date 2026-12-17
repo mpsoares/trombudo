@@ -1,3 +1,4 @@
+import { SlaDetails } from '@/features/sla/SlaIndicator'
 import { Link } from '@/lib/router'
 import { useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -46,7 +47,7 @@ export function FindingDrawer({ finding, onClose, onTicket, onSuppress, ticketPe
   })
   const info = supported ? query.data : undefined
   const open = finding.status === 'Open'
-  const overdue = open && finding.slaDueAt && Date.parse(finding.slaDueAt) < Date.now()
+  const overdue = finding.sla?.status === 'Breached'
   return (
     <dialog
       ref={panel}
@@ -77,9 +78,10 @@ export function FindingDrawer({ finding, onClose, onTicket, onSuppress, ticketPe
             <div><dt className="text-muted-foreground">First seen</dt><dd>{formatDateShort(finding.firstSeenAt)}</dd></div>
             <div><dt className="text-muted-foreground">SLA due</dt>
               <dd className={overdue ? 'font-semibold text-red-700' : ''}>
-                {formatDateShort(finding.slaDueAt)}{overdue && ' · Overdue'}
+                {finding.sla?.status === 'Paused' ? 'Paused' : finding.slaDueAt ? new Date(finding.slaDueAt).toLocaleString() : '—'}
               </dd>
             </div>
+            <SlaDetails sla={finding.sla} />
             {!license && <>
               <div><dt className="text-muted-foreground">EPSS</dt><dd>{formatEpss(finding.epssScore)}</dd></div>
               <div><dt className="text-muted-foreground">CVSS score</dt><dd>{info?.cvssScore ?? '—'}</dd></div>

@@ -95,6 +95,17 @@ export function ExecutiveDashboardPage() {
   const kevOpen = toNumber(data?.kevOpenCount)
   const fixableOpen = toNumber(data?.fixableOpenCount)
   const overdueTotal = toNumber(data?.overdueSlaCount)
+  const overdueByPriority = [
+    ['KEV', toNumber(data?.slaMetrics.overdueKev)],
+    ['Critical', toNumber(data?.slaMetrics.overdueCritical)],
+    ['High', toNumber(data?.slaMetrics.overdueHigh)],
+    ['Medium', toNumber(data?.slaMetrics.overdueMedium)],
+  ] as const
+  const overdueLow = overdueTotal - overdueByPriority.reduce((count, [, value]) => count + value, 0)
+  const overdueSummary = [...overdueByPriority, ['Low', overdueLow] as const]
+    .filter(([, value]) => value > 0)
+    .map(([label, value]) => `${value} ${label}`)
+    .join(' · ')
   const healthScore = toNumber(data?.healthScore)
   const healthGrade = data?.healthGrade ?? '—'
   const fixablePct = openTotal > 0 ? Math.round((fixableOpen / openTotal) * 100) : 0
@@ -296,7 +307,7 @@ export function ExecutiveDashboardPage() {
                 </div>
                 <p className="text-xs text-muted-foreground">
                   {overdueTotal > 0
-                    ? `${toNumber(data.slaMetrics.overdueKev)} KEV · ${toNumber(data.slaMetrics.overdueCritical)} Crit · ${toNumber(data.slaMetrics.overdueHigh)} High`
+                    ? overdueSummary
                     : `${toNumber(data.slaMetrics.resolvedInWindowCount)} resolved in last ${days}d`}
                 </p>
               </CardContent>

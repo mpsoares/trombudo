@@ -488,7 +488,7 @@ public sealed class AssessmentMetadataIngestionTests(WebApplicationFactory<Progr
     {
         var h = await StartAsync();
         await using var _ = h.App;
-        var tenDaysAgo = DateTimeOffset.UtcNow.AddDays(-10);
+        var fifteenDaysAgo = DateTimeOffset.UtcNow.AddDays(-15); // Beyond the Tier 2 critical window.
 
         ScanFindingInput[] Findings3() =>
         [
@@ -506,7 +506,7 @@ public sealed class AssessmentMetadataIngestionTests(WebApplicationFactory<Progr
             return (overview, overdue, kev);
         }
 
-        var first = await TryUploadAsync(h, "asmt-info", "main", tenDaysAgo, Asmt(),
+        var first = await TryUploadAsync(h, "asmt-info", "main", fifteenDaysAgo, Asmt(),
             [Pk("lib-kev"), Pk("lib-crit"), Pk("lib-high")], Findings3());
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
         var before = await Snapshot();

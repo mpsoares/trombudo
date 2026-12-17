@@ -1,6 +1,43 @@
-# SLA calculation core
+# SLA policies and calculation
 
-The code in `backend/src/TrombaPortal.Infrastructure/Governance/Sla*.cs` is a shared, in-memory calculation library. It has no database, HTTP or background worker dependencies. The existing dashboard and alerts still use their current rules until the portal adopts these calculations.
+## Configure deadlines
+
+Open **Governance → SLA Policies** (`/settings/sla`). Developers can view rules. Auditors and admins can edit one scope at a time. Each changed condition creates an audit entry in the same transaction. The new `sla_policies` table is created and seeded once by `AddSlaPolicies`. No new environment variables are needed.
+
+| Tier | KEV | Critical | High | Medium | Low |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Organization | 48h | 7d | 30d | 90d | Off |
+| Tier 1 | 48h | 7d | 30d | 90d | Off |
+| Tier 2 | 72h | 14d | 45d | 120d | Off |
+| Tier 3 and Experimental | 7d | 30d | 60d | Off | Off |
+
+The organization starts with the original portal deadlines. Select **Inherit** for a tier condition to use the organization rule. Seeded tiers have explicit rules, including **No SLA**, so changing an organization rule only affects scopes that inherit it. All windows use elapsed hours. A warning at 80% of a 100-hour deadline starts after 80 hours.
+
+Use `GET /api/v1/sla-policies` for the organization, `?tier=Tier2` for a tier, or `?projectId=<uuid>` for a project. Each row returns the local rule and inherited fallback. `PUT` to the same path with scope selectors in the body, the returned revision and just the changed conditions. For example, to allow 60 days for an unreachable Tier 2 High finding while retaining 45 days for other High findings, send the following body after reading that tier.
+
+```json
+{
+  "projectId": null,
+  "tier": "Tier2",
+  "revision": "<revision from GET>",
+  "rules": [{
+    "condition": "High",
+    "inherit": false,
+    "remediationHours": 1080,
+    "warningBeforePercent": 80,
+    "unreachable": "Extend",
+    "unreachableHours": 1440
+  }]
+}
+```
+
+A stale edit returns HTTP 409. Reload and compare the latest values before reapplying changes. Saving an inherited rule removes the local override. KEV always requires a positive deadline and default reachability behavior.
+
+## Live coverage
+
+The dashboard, global triage, project findings, scan diff, compliance exports and executive digest evaluate current policies on read using `FirstSeenAt`. A policy edit applies on the next read without a worker. The overdue filter streams matching open clock inputs before paging. This adds work on large inventories.
+
+Suppressed findings are excluded from overdue counts. The live view cannot yet reconstruct elapsed pause intervals, earlier escalation deadlines or historical rules. Resolved findings have no live clock. Existing dashboard MTTR remains an estimate. Historical analytics and breach alerts still need persisted episode events.
 
 ## Evaluate a finding
 
@@ -41,12 +78,11 @@ Pass one `SlaIssue` per episode to `SlaMetrics.Calculate(snapshot, from, asOf)`.
 
 MTTR is elapsed wall-clock hours from the original first sighting to actual resolution. Escalations, approved pauses and absent deadlines do not remove time from MTTR. No resolutions yields null. The engine never substitutes the last observation for the resolution date.
 
-## Integration checklist
+## Remaining integration work
 
-1. Persist policy rules, including the optional longer unreachable window. Keep the current portal behavior until an explicit rollout. Seed tier rules once. Validate the full effective snapshot before saving.
-2. Persist the timestamped episode transitions or equivalent state. First seen and due date alone cannot reconstruct pauses, escalation caps or historical status. For older data with no known resolution time, flag incomplete MTTR coverage.
-3. Feed actual scan, KEV, suppression and policy changes into the engine. Supply the approved interval union and give policy updates the same validation as the initial snapshot.
-4. Use the same snapshots for the dashboard, findings, SLA endpoints and drill-downs. For daily points, supply the historical snapshot for each day. Avoid projecting today's state backwards.
-5. Connect notifications to the existing outbox with daily per-finding and event-type deduplication. No notifications are sent by this library.
+1. Persist the timestamped episode transitions or equivalent state. First seen and due date alone cannot reconstruct pauses, escalation caps or historical status. For older data with no known resolution time, flag incomplete MTTR coverage.
+2. Feed actual scan, KEV, suppression and policy changes into the engine. Supply the approved interval union and give policy updates the same validation as the initial snapshot.
+3. Use the same snapshots for the dashboard, findings, SLA endpoints and drill-downs. For daily points, supply the historical snapshot for each day. Avoid projecting today's state backwards.
+4. Connect notifications to the existing outbox with daily per-finding and event-type deduplication. No notifications are sent by this library.
 
 Run the calculation tests from `backend` with `dotnet test tests/TrombaPortal.UnitTests --filter FullyQualifiedName~Sla`.

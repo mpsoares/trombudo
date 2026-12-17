@@ -1,3 +1,4 @@
+import { SlaIndicator } from '@/features/sla/SlaIndicator'
 import { FindingDrawer } from './FindingDrawer'
 import { ReachabilityBadge, ReachabilityFilterSelect } from './Reachability'
 import { ScopeBadges, ScopeFilterSelect, UnconfirmedBadge } from '@/features/assessment/Assessment'
@@ -352,6 +353,7 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
 
                     <TableCell className="text-xs text-muted-foreground">
                       <div>{formatDateShort(f.lastSeenAt)}</div>
+                      <SlaIndicator sla={f.sla} />
                       <div className="text-[11px]">First: {formatDateShort(f.firstSeenAt)}</div>
                     </TableCell>
 

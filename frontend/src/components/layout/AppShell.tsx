@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   Activity,
+  Timer,
   Radar,
   FileBarChart2,
   FileCheck2,
@@ -95,6 +96,12 @@ const GOVERNANCE_NAV: NavItem[] = [
     icon: FileCheck2,
   },
   {
+    label: 'SLA Policies',
+    to: '/settings/sla',
+    match: (r) => r.page === 'sla-settings',
+    icon: Timer,
+  },
+  {
     label: 'Suppressions',
     to: '/suppressions',
     match: (r) => r.page === 'suppressions',
@@ -127,6 +134,7 @@ const PAGE_TITLES: Record<AppRoute['page'], string> = {
   'project-detail': 'Project Workspace',
   packages: 'Global Package Search',
   licenses: 'License Policies',
+  'sla-settings': 'SLA Policies',
   suppressions: 'Suppressions',
   audit: 'Audit Logs',
   integrations: 'Integrations & Active Scanning',

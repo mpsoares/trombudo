@@ -81,44 +81,6 @@ public static class PostureCalculator
         _ => "F",
     };
 
-    public static TimeSpan? GetSlaWindow(FindingSeverity severity, bool isKev)
-    {
-        if (isKev)
-        {
-            return TimeSpan.FromHours(48);
-        }
-
-        return severity switch
-        {
-            FindingSeverity.Critical => TimeSpan.FromDays(7),
-            FindingSeverity.High => TimeSpan.FromDays(30),
-            FindingSeverity.Medium => TimeSpan.FromDays(90),
-            _ => null,
-        };
-    }
-
-    public static DateTimeOffset? GetSlaDueAt(FindingSeverity severity, bool isKev, DateTimeOffset firstSeenAt)
-    {
-        var window = GetSlaWindow(severity, isKev);
-        return window.HasValue ? firstSeenAt.Add(window.Value) : null;
-    }
-
-    public static bool IsOverdueSla(
-        FindingStatus status,
-        FindingSeverity severity,
-        bool isKev,
-        DateTimeOffset firstSeenAt,
-        DateTimeOffset now)
-    {
-        if (status != FindingStatus.Open)
-        {
-            return false;
-        }
-
-        var dueAt = GetSlaDueAt(severity, isKev, firstSeenAt);
-        return dueAt.HasValue && now > dueAt.Value;
-    }
-
     public static int SeverityRank(FindingSeverity severity) => severity switch
     {
         FindingSeverity.Critical => 5,

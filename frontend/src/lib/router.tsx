@@ -11,6 +11,7 @@ export type AppRoute =
   | { page: 'project-detail'; projectId: string }
   | { page: 'packages' }
   | { page: 'licenses' }
+  | { page: 'sla-settings' }
   | { page: 'suppressions' }
   | { page: 'audit' }
   | { page: 'integrations' }
@@ -42,6 +43,7 @@ export function parseRoute(pathname: string): AppRoute {
   if (clean === '/licenses') {
     return { page: 'licenses' }
   }
+  if (clean === '/settings/sla') return { page: 'sla-settings' }
   if (clean === '/suppressions') {
     return { page: 'suppressions' }
   }

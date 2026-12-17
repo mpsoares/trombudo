@@ -1,3 +1,4 @@
+import { SlaSettingsPage } from '@/features/sla/SlaSettingsPage'
 import { WarRoomPage } from '@/features/findings/WarRoomPage'
 import { DependencySprawlPage } from '@/features/upgrades/DependencySprawlPage'
 import { UpgradeCampaignsPage } from '@/features/upgrades/UpgradeCampaignsPage'
@@ -39,6 +40,8 @@ function ActivePage() {
       return <PackageSearchPage />
     case 'licenses':
       return <LicensesPage />
+    case 'sla-settings':
+      return <SlaSettingsPage />
     case 'suppressions':
       return <SuppressionsPage />
     case 'audit':

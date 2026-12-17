@@ -1,3 +1,4 @@
+using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Infrastructure.Entities;
 
 namespace TrombaPortal.Modules.Ingestion.Contracts;
@@ -394,9 +395,10 @@ public sealed record FindingListItem(
     FindingReachability? Reachability = null,
     DependencyScope Scope = DependencyScope.Production,
     bool IsExcluded = false,
-    bool IsUnconfirmed = false)
+    bool IsUnconfirmed = false,
+    FindingSla? Sla = null)
 {
-    public DateTimeOffset? SlaDueAt => Services.PostureCalculator.GetSlaDueAt(Severity, IsKev, FirstSeenAt);
+    public DateTimeOffset? SlaDueAt => Sla?.DueAt;
 }
 
 public sealed record PackageUsageProject(

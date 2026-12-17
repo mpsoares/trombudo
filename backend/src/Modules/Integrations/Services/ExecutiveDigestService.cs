@@ -1,3 +1,4 @@
+using TrombaPortal.Infrastructure.Governance;
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -111,6 +112,8 @@ public sealed class ExecutiveDigestService(TrombaDbContext db)
                     f.Status,
                     f.IsKev,
                     f.FixedVersion,
+                    f.Reachability,
+                    f.Project.CriticalityTier,
                     f.FirstSeenAt,
                     f.LastSeenAt,
                     f.Package.Ecosystem,
@@ -161,11 +164,9 @@ public sealed class ExecutiveDigestService(TrombaDbContext db)
             _ => "F"
         };
 
-        var overdueSla = openFindings.Count(f =>
-            (f.IsKev && now > f.FirstSeenAt.AddHours(48)) ||
-            (!f.IsKev && f.Severity == FindingSeverity.Critical && now > f.FirstSeenAt.AddDays(7)) ||
-            (!f.IsKev && f.Severity == FindingSeverity.High && now > f.FirstSeenAt.AddDays(30)) ||
-            (!f.IsKev && f.Severity == FindingSeverity.Medium && now > f.FirstSeenAt.AddDays(90)));
+        var policies = await SlaPolicyEntry.LoadAsync(db, ct);
+        var overdueSla = openFindings.Count(f => policies.Evaluate(f.ProjectId, f.CriticalityTier,
+            f.Severity, f.IsKev, f.Reachability, f.Status, f.FirstSeenAt, now)?.Status == SlaStatus.Breached);
 
         var last7Days = now.AddDays(-7);
         var resolvedLast7 = findings.Count(f => f.Status == FindingStatus.Resolved && f.LastSeenAt >= last7Days);
