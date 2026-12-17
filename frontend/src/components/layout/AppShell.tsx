@@ -42,6 +42,12 @@ const POSTURE_NAV: NavItem[] = [
     icon: LayoutDashboard,
   },
   {
+    label: 'SLA Analytics',
+    to: '/sla',
+    match: (r) => r.page === 'sla',
+    icon: Activity,
+  },
+  {
     label: 'Findings Inbox',
     to: '/findings',
     match: (r) => r.page === 'findings',
@@ -125,6 +131,7 @@ const GOVERNANCE_NAV: NavItem[] = [
 
 const PAGE_TITLES: Record<AppRoute['page'], string> = {
   dashboard: 'Executive Security Posture',
+  sla: 'SLA Analytics',
   findings: 'Findings Triage Inbox',
   'war-room': 'Zero-Day War Room',
   sprawl: 'Dependency Sprawl',

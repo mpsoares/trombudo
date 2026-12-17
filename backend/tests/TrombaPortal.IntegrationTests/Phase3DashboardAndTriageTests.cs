@@ -190,9 +190,9 @@ public sealed class Phase3DashboardAndTriageTests(WebApplicationFactory<Program>
             Assert.Equal(2, overview.FixableOpenCount);
             Assert.Equal(1, overview.OverdueSlaCount);
             Assert.Equal(1, overview.SlaMetrics.OverdueKev);
-            Assert.Equal(1, overview.SlaMetrics.ResolvedInWindowCount);
-            Assert.NotNull(overview.SlaMetrics.OverallMttrHours);
-            Assert.InRange(overview.SlaMetrics.OverallMttrHours!.Value, 23.0, 25.0);
+            // Manually imported resolved rows have no verified resolution timestamp.
+            Assert.Equal(0, overview.SlaMetrics.ResolvedInWindowCount);
+            Assert.Null(overview.SlaMetrics.OverallMttrHours);
             Assert.True(overview.Trend.Count >= 25);
 
             // Quick Wins should recommend upgrading sharedPkgName -> 2.0.0 resolving 2 findings across 2 projects

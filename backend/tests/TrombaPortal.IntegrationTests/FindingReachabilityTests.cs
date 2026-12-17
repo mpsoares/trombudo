@@ -16,7 +16,7 @@ using Xunit;
 
 namespace TrombaPortal.IntegrationTests;
 
-public sealed class FindingReachabilityTests(WebApplicationFactory<Program> root)
+public sealed partial class FindingReachabilityTests(WebApplicationFactory<Program> root)
     : IClassFixture<WebApplicationFactory<Program>>, IAsyncLifetime
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)

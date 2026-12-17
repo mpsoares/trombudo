@@ -1,3 +1,4 @@
+import { useSlaProjects } from './useSlaProjects'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { components } from '@/api/schema'
@@ -35,18 +36,7 @@ export function SlaSettingsPage() {
   const [draft, setDraft] = useState<{ base: View; changes: Edit[] }>()
   const tier = tiers.find(t => t === scope)
   const project = scope === 'project'
-  const projects = useQuery({
-    queryKey: ['sla-projects'], enabled: project,
-    queryFn: async () => {
-      const result: components['schemas']['ProjectListItem'][] = []
-      for (let page = 1; ; page++) {
-        const { data, error } = await apiClient.GET('/api/v1/projects', { params: { query: { page, pageSize: 200 } } })
-        if (!data) throw new Error(extractErrorMessage(error, 'Cannot load projects'))
-        result.push(...data.items)
-        if (!data.items.length || result.length >= Number(data.totalCount)) return result
-      }
-    },
-  })
+  const projects = useSlaProjects(project)
   const queryKey = ['sla-policies', scope, project ? projectId : null]
   const policy = useQuery({
     queryKey, enabled: !project || !!projectId,

@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 
 export type AppRoute =
   | { page: 'dashboard' }
+  | { page: 'sla' }
   | { page: 'findings' }
   | { page: 'war-room' }
   | { page: 'sprawl' }
@@ -21,6 +22,7 @@ export function parseRoute(pathname: string): AppRoute {
   if (clean === '/' || clean === '/dashboard') {
     return { page: 'dashboard' }
   }
+  if (clean === '/sla') return { page: 'sla' }
   if (clean === '/findings') {
     return { page: 'findings' }
   }

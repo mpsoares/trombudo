@@ -1,3 +1,4 @@
+import { SlaPage } from '@/features/sla/SlaPage'
 import { SlaSettingsPage } from '@/features/sla/SlaSettingsPage'
 import { WarRoomPage } from '@/features/findings/WarRoomPage'
 import { DependencySprawlPage } from '@/features/upgrades/DependencySprawlPage'
@@ -20,6 +21,8 @@ function ActivePage() {
   const { route } = useRouter()
 
   switch (route.page) {
+    case 'sla':
+      return <SlaPage />
     case 'dashboard':
       return <ExecutiveDashboardPage />
     case 'findings':

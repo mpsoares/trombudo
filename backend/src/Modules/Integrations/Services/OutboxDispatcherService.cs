@@ -1,3 +1,4 @@
+using TrombaPortal.Infrastructure.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -47,9 +48,11 @@ public sealed class OutboxDispatcherService(
         {
             try
             {
-                foreach (var handler in handlerList)
+                // SLA states are surfaced in the portal only. Never forward them to external connectors.
+                if (message.EventType is not (DomainEventTypes.SlaAtRisk or DomainEventTypes.SlaBreached))
                 {
-                    await handler.HandleAsync(message, ct);
+                    foreach (var handler in handlerList)
+                        await handler.HandleAsync(message, ct);
                 }
 
                 message.ProcessedAt = DateTimeOffset.UtcNow;

@@ -33,11 +33,26 @@ Use `GET /api/v1/sla-policies` for the organization, `?tier=Tier2` for a tier, o
 
 A stale edit returns HTTP 409. Reload and compare the latest values before reapplying changes. Saving an inherited rule removes the local override. KEV always requires a positive deadline and default reachability behavior.
 
-## Live coverage
+## SLA analytics
 
-The dashboard, global triage, project findings, scan diff, compliance exports and executive digest evaluate current policies on read using `FirstSeenAt`. A policy edit applies on the next read without a worker. The overdue filter streams matching open clock inputs before paging. This adds work on large inventories.
+Open **Posture → SLA Analytics** (`/sla`). Select a UTC period, new or existing episodes, any combination of severities and KEV, and optionally a project. A finding matching both KEV and its severity counts once. Select a total to inspect its episodes, or a daily chart segment to see the records behind that point.
 
-Suppressed findings are excluded from overdue counts. The live view cannot yet reconstruct elapsed pause intervals, earlier escalation deadlines or historical rules. Resolved findings have no live clock. Existing dashboard MTTR remains an estimate. Historical analytics and breach alerts still need persisted episode events.
+* Outside SLA and approaching SLA count active deadlines at the end of the selected period. A deadline is breached only after its due time.
+* Fixed within SLA and fixed after SLA count resolutions during the period. Episodes without a deadline count toward MTTR but neither fixed classification.
+* New only uses the episode opening date. Each reopening starts a separate clock. A later policy change never rewrites an earlier fix.
+* Each day shows the open counts at that day's end and the fixes on that day. Today's cutoff is the current time. History before the first checkpoint is unavailable.
+
+`GET /api/v1/sla/metrics` requires Dev access. Example queries are `?range=90d&severity=Kev,High&issueScope=new` and `?range=custom&from=2026-12-01&to=2026-12-15&status=Breached&day=2026-12-12`. Presets cover 30, 90, 180 and 365 days. Filter by `projectId` using a UUID. The optional `status` and `day` select details, leaving the summary and chart in context. Details use 50 rows per `page`.
+
+## Recording and upgrading
+
+The `AddSlaCheckpoints` migration adds an append-only history linked to each finding. A checkpoint stores the applied rule, the clock including pause and escalation state, the severity and KEV flag, and any known expiration or resolution. The checkpoint and the triggering business change commit in one transaction. Reads derive the status at the requested time, so crossing a deadline or an approval expiring does not require polling. Policy edits recalculate affected active clocks in the settings transaction.
+
+On initial rollout with `Database:AutoMigrate` enabled, the API seeds existing unresolved findings using their first-seen timestamps and current rules. Earlier transitions cannot be reconstructed. Legacy resolved findings without a confirmed resolution timestamp are excluded from MTTR. The first complete baseline scan that confirms absence supplies the fix timestamp. An incomplete assessment retains the episode, and late uploads cannot replace a newer default-branch scan.
+
+Only active portal approvals pause an SLA. CLI suppression remains visible and the SLA continues. A project or global approval can match the advisory ID, exact package name, package name with version, or license for a license finding. Overlapping approvals share one pause. Revocation of the final matching approval resumes the clock immediately. Expiry resumes it at the expiration timestamp even if the worker was offline.
+
+The dashboard, triage, finding details, compliance exports and executive digest read the same clock history. The analytics page displays current warnings and breaches directly. When the existing outbox worker is enabled, it records `SlaAtRisk` and `SlaBreached` at most once per finding, state and UTC day, checking every five minutes. These events stay in the portal and bypass external delivery. No Teams webhook is required.
 
 ## Evaluate a finding
 
@@ -78,11 +93,6 @@ Pass one `SlaIssue` per episode to `SlaMetrics.Calculate(snapshot, from, asOf)`.
 
 MTTR is elapsed wall-clock hours from the original first sighting to actual resolution. Escalations, approved pauses and absent deadlines do not remove time from MTTR. No resolutions yields null. The engine never substitutes the last observation for the resolution date.
 
-## Remaining integration work
+## Verification
 
-1. Persist the timestamped episode transitions or equivalent state. First seen and due date alone cannot reconstruct pauses, escalation caps or historical status. For older data with no known resolution time, flag incomplete MTTR coverage.
-2. Feed actual scan, KEV, suppression and policy changes into the engine. Supply the approved interval union and give policy updates the same validation as the initial snapshot.
-3. Use the same snapshots for the dashboard, findings, SLA endpoints and drill-downs. For daily points, supply the historical snapshot for each day. Avoid projecting today's state backwards.
-4. Connect notifications to the existing outbox with daily per-finding and event-type deduplication. No notifications are sent by this library.
-
-Run the calculation tests from `backend` with `dotnet test tests/TrombaPortal.UnitTests --filter FullyQualifiedName~Sla`.
+Run `dotnet test tests/TrombaPortal.UnitTests --filter FullyQualifiedName~Sla` from `backend`. Run integration tests against disposable PostgreSQL with `dotnet test tests/TrombaPortal.IntegrationTests --filter FullyQualifiedName~FindingReachabilityTests`. The lifecycle tests reuse the scan upload and triage fixtures in that class.

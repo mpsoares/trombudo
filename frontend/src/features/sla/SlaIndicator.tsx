@@ -8,6 +8,8 @@ export function SlaIndicator({ sla }: { sla?: Sla | null }) {
   if (!sla) return null
   if (sla.status === 'NotApplicable') return <span className="text-xs text-muted-foreground">No SLA</span>
   if (sla.status === 'Paused') return <Badge variant="outline">Paused</Badge>
+  if (sla.status === 'FixedWithinSla') return <Badge variant="outline" className="text-emerald-700">Fixed within SLA</Badge>
+  if (sla.status === 'FixedAfterSla') return <Badge variant="outline" className="text-red-700">Fixed after SLA</Badge>
   if (!sla.dueAt) return null
   const hours = Math.ceil(Math.abs(Date.parse(sla.dueAt) - Date.now()) / 3600000)
   const remaining = hours >= 48 ? `${Math.floor(hours / 24)}d` : `${hours}h`
@@ -24,16 +26,19 @@ export function SlaIndicator({ sla }: { sla?: Sla | null }) {
 
 export function SlaDetails({ sla }: { sla?: Sla | null }) {
   const rule = sla?.applied?.rule
-  if (!rule) return null
-  const source = rule.projectId ? 'Project override' : rule.tier ? tierLabel(rule.tier) : 'Organization'
+  if (!sla) return null
+  const source = rule?.projectId ? 'Project override' : rule?.tier ? tierLabel(rule.tier) : 'Organization'
   const hours = sla?.applied?.hours
   return (
     <div className="col-span-2 space-y-1">
       <dt className="text-muted-foreground">Applied SLA policy</dt>
-      <dd>{source} · {rule.condition === 'Kev' ? 'CISA KEV' : rule.condition}
+      {rule && <dd>{source} · {rule.condition === 'Kev' ? 'CISA KEV' : rule.condition}
         {hours != null && ` · ${hours}h`}
         {hours !== rule.remediationHours && (hours == null ? ' · Unreachable excluded' : ' · Unreachable extension')}
-      </dd>
+      </dd>}
+      {sla.episodeOpenedAt && <dd>Episode opened · {new Date(sla.episodeOpenedAt).toLocaleString()}</dd>}
+      {sla.startedAt && sla.startedAt !== sla.episodeOpenedAt && <dd>Clock restarted · {new Date(sla.startedAt).toLocaleString()}</dd>}
+      {sla.resolvedAt && <dd>Resolved · {new Date(sla.resolvedAt).toLocaleString()}</dd>}
       <dd><SlaIndicator sla={sla} /></dd>
     </div>
   )

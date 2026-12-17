@@ -171,8 +171,7 @@ public sealed class Finding
     public DateTimeOffset LastSeenAt { get; set; }
     public string? WorkItemId { get; set; }
 
-    // Static reachability from the latest default-branch scan. Information only: severity, SLA, health score,
-    // alerts and policy never read it, and a KEV finding is never treated as lower risk because of it.
+    // Only an explicit non-KEV SLA rule may use the static reachability verdict.
     public ReachabilityStatus? Reachability { get; set; }
     public ReachabilityLevel? ReachabilityLevel { get; set; }
     public string[]? ReachabilitySymbols { get; set; }

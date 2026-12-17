@@ -92,10 +92,11 @@ public sealed class ScanIngestionService(TrombaDbContext db)
         }
 
         var isDefaultBranch = string.Equals(branch, project.DefaultBranch, StringComparison.Ordinal);
-        var hasPriorDefaultBranchScan = !isNewProject && await db.Scans
-            .AsNoTracking()
-            .AnyAsync(s => s.ProjectId == project.Id && s.Branch == project.DefaultBranch, ct);
-        var shouldUpdateBaseline = isDefaultBranch || !hasPriorDefaultBranchScan;
+        var lastDefault = isNewProject ? null : await db.Scans.AsNoTracking()
+            .Where(s => s.ProjectId == project.Id && s.Branch == project.DefaultBranch)
+            .MaxAsync(s => (DateTimeOffset?)s.ScannedAt, ct);
+        // Keep late uploads in the scan log without reopening or resolving a newer baseline.
+        var shouldUpdateBaseline = lastDefault == null || (isDefaultBranch && scannedAt >= lastDefault);
 
         var scan = new Scan
         {
@@ -272,7 +273,7 @@ public sealed class ScanIngestionService(TrombaDbContext db)
         var summary = BuildSummary(dedupedPackages, dedupedFindings.Values, newFindingsCount, resolvedFindingsCount, unconfirmedFindingsCount);
         scan.SummaryJson = JsonSerializer.Serialize(summary, SummaryJsonOptions);
 
-        await db.SaveChangesAsync(ct);
+        await SlaRecorder.SaveAsync(db, scannedAt, ct);
         await tx.CommitAsync(ct);
 
         var response = new CreateScanResponse(
