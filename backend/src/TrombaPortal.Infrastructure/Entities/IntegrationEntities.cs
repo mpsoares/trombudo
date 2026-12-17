@@ -9,6 +9,7 @@ public static class DomainEventTypes
     public const string SuppressionRequested = "SuppressionRequested";
     public const string SuppressionExpiringSoon = "SuppressionExpiringSoon";
     public const string WeeklyExecutiveDigest = "WeeklyExecutiveDigest";
+    public const string SystemAdvisoryMatched = "SystemAdvisoryMatched";
 }
 
 public sealed class OutboxMessage
