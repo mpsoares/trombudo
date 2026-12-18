@@ -8,6 +8,9 @@
 | :--- | :--- | :--- |
 | `migrations` (`TrombaDbContextModelSnapshot.cs`) | — | — |
 | `openapi-client` (`frontend/src/api/schema.d.ts`) | — | — |
+| `cli-flags` (`cli/`: `ArgParser`, `CliApp`, options, env vars) | — | — |
+| `portal-contract` (`cli/` `PortalClient` + backend scan/policy/reachability DTOs) | — | — |
+| `report-schema` (`cli/`: JSON/SARIF schema and models) | — | — |
 
 ## Key Decisions (2026-12-17)
 
@@ -17,6 +20,7 @@
 * **Branches (`A4`):** Project defines protected branches; client `DefaultBranch` only seeds new projects.
 * **Health (`B5`):** Portal owns package health for stored SBOM.
 * **Licenses (`B2`):** CLI sends `License` per package; portal may enrich on shared package row separately. P4-07 CLI evidence stays frozen.
+* **Repo (`MONO-01`, 2026-12-18):** The CLI is embedded under `cli/` as a one-way pull of `mpsoares/tromba`; no backporting; contract changes go in `contracts/`. Releases stay upstream.
 
 ## Specs Index
 
@@ -32,6 +36,7 @@ A spec's `Status:` header is its only status. See `plan/WORKFLOW.md`.
 * `plan/specs/admin-console.md` — Unified `/admin` area (`ADM-01`).
 * `plan/specs/monitoring.md` — OpenTelemetry, health and redaction (`OBS-01`).
 * `plan/specs/reporting.md` — `/reports` workspace, `ReportModel`, report jobs (`REP-01`).
+* `plan/specs/cli-embedding.md` — The CLI under `cli/`: boundary, import record, pull procedure (`MONO-01`).
 
 ## Active & Next Tasks
 
@@ -44,8 +49,7 @@ A spec's `Status:` header is its only status. See `plan/WORKFLOW.md`.
 | **B3-APP** | `[ ]` | — | — | `package-license-approvals-spec.md` | Bulk/filtered package audit records + deny-list (after CLI reads `blacklistedPackages[]` & per-project license fix) |
 | **P4-09** | `[ ]` | — | — | — | Portal-owned registry package health for stored SBOM (`B5`) |
 | **DOC-01** | `[ ]` | — | — | `docs/README.md` | Backfill the `docs/` pages listed as missing in `docs/README.md` (jobs & outbox, protected branches, Phase 1–3 basics) |
-| **CLI-01** | `[~]` | `feat/portal-integration` | — | `tromba` repo | Rebase & merge `98791db` to `origin/main` (`--portal-strict`, ETag, gzip) |
-| **CLI-02** | `[ ]` | — | — | `tromba` repo | Remaining Wave 2 telemetry (config YAML, `vexKind`, obligations/curation, assessment metadata) |
+| **CLI-02** | `[ ]` | — | — | `cli/` | Send/read `vexKind` (`P4-06`); verify upload parity for assessment metadata, license evidence (`P4-07`, frozen) and the `portal:` config block against the Portal contract |
 
 ## Completed Milestones (Summary)
 
@@ -57,6 +61,7 @@ A spec's `Status:` header is its only status. See `plan/WORKFLOW.md`.
 * `[x]` **SLA (`SLA-01`..`SLA-03`, `SLA-03a`):** Calculation engine, persisted policies, checkpoints & `/sla` analytics, resolution history kept across async reachability updates.
 * `[x]` **Review Fixes (`A1`, `A3`):** `plan/` versioned, WIP committed, compose bound to `127.0.0.1`, bootstrap key gated, JWT audience guard.
 * `[x]` **Ingest, jobs and auth (PRs #4–#8):** `ING-01` protected branches, tolerant reader and persistent reachability; `BG-01` background jobs and hardened Azure DevOps outbox; `AUTH-01` local accounts; `FE-01` API client in sync with `main` (regeneration gives no diff).
+* `[x]` **CLI embedding (`MONO-01`, `CLI-01`, `GH-87`):** CLI embedded under `cli/` at upstream `7ce4d16` (CLI `0.33.1`), with `cli-ci.yml`, `contracts/` and the three CLI locks. `CLI-01` (`--portal-strict`, ETag, gzip) and `GH-87` (`--max-upgrade` bound) were already merged upstream.
 
 ## Frozen / Deferred
 

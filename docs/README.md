@@ -4,6 +4,8 @@ These pages describe how shipped behavior works, for people who use or run the p
 
 Write or update the page for a feature in the same pull request that changes it (`plan/WORKFLOW.md`, "Docs Discipline"). One page per feature; add it to the table below.
 
+The CLI has its own documentation in `cli/docs/` (imported from upstream; see `plan/specs/cli-embedding.md`).
+
 ## Pages
 
 | Page | Covers |

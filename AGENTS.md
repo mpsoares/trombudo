@@ -6,6 +6,11 @@ Rules for every agent and human working in this repository. Process (git, locks,
 Tromba Portal is the centralized web platform for the **Tromba** dependency/license scanner CLI.
 It stores scan results and full package inventories (SBOMs), manages centralized license policies and suppressions, and runs continuous active vulnerability scanning and alerting.
 
+## Repo Boundaries
+- **Portal:** `backend/`, `frontend/`, `deploy/`. **CLI:** `cli/`, the Tromba CLI, embedded as a one-way pull of `mpsoares/tromba` (record and pull procedure: `plan/specs/cli-embedding.md`).
+- Never reference `cli/` projects from `backend/` or `frontend/`, or the reverse. The two sides meet only over HTTP (`POST /api/v1/scans`, `GET /api/v1/policy`, `POST /api/v1/projects/{slug}/reachability`) and the JSON schemas in `cli/schemas/`.
+- Backporting to upstream `mpsoares/tromba` is not our job. When a contract changes, leave a diff note in `contracts/` (rules: `plan/WORKFLOW.md`, section 7).
+
 ## Tech Stack (Strict)
 - **Backend:** ASP.NET Core Web API (.NET 10), Minimal APIs or lightweight endpoints, Entity Framework Core, PostgreSQL.
 - **Frontend:** React, Vite, TypeScript (strict mode), Tailwind CSS, shadcn/ui, TanStack Query.
@@ -36,5 +41,6 @@ When sources disagree, the higher one wins. Fix the lower one in the same change
 ## Verification Required
 - **Backend:** run `dotnet build` and the affected test class (CI runs the full test suite).
 - **Frontend:** run `npm run typecheck` and `npm run build` (regenerate API client only if OpenAPI changed).
+- **CLI (`cli/`):** from `cli/` run `dotnet build -c Release` and the affected tests (`dotnet test -c Release --filter ...`). CI runs the full suite (`.github/workflows/cli-ci.yml`).
 - **Infra/compose:** run `docker compose config -q`.
 - **UAT:** after validated portal changes, run `docker compose up -d --build --wait backend frontend` (preserve data volumes; never `down -v`).
