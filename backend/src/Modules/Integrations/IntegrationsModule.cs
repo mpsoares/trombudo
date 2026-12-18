@@ -44,15 +44,14 @@ public static class IntegrationsModule
         services.AddHttpClient(AzureDevOpsConnector.HttpClientName, client =>
         {
             client.Timeout = TimeSpan.FromSeconds(20);
-        });
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        services.AddSingleton<AzureDevOpsCredentials>();
 
         services.AddScoped<TeamsWebhookConnector>();
         services.AddScoped<AzureDevOpsConnector>();
-        services.AddScoped<IIntegrationEventHandler>(sp => sp.GetRequiredService<TeamsWebhookConnector>());
-        services.AddScoped<IIntegrationEventHandler>(sp => sp.GetRequiredService<AzureDevOpsConnector>());
         services.AddScoped<OutboxDispatcherService>();
         services.AddScoped<ExecutiveDigestService>();
-        services.AddHostedService<OutboxBackgroundService>();
+        services.AddScoped<JobRunner>();
 
         return services;
     }

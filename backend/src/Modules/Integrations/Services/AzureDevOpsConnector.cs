@@ -1,4 +1,6 @@
 using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -10,10 +12,37 @@ namespace TrombaPortal.Modules.Integrations.Services;
 
 public sealed class AzureDevOpsConnector(
     TrombaDbContext db,
+    AzureDevOpsCredentials credentials,
     IHttpClientFactory httpClientFactory)
     : IIntegrationEventHandler
 {
     public const string HttpClientName = "AzureDevOps";
+
+    // Pin automatic work to the approved organization and project, allowing PAT rotation.
+    // Only the route fingerprint is copied into the outbox.
+    private static string RouteKey(Guid id, string url, string project) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{id:N}\n{url.TrimEnd('/')}\n{project}")));
+
+    public static async Task<Dictionary<Guid, string?>> RoutesAsync(TrombaDbContext db, Guid[] projectIds, CancellationToken ct)
+    {
+        var routes = await db.ProjectAzureDevOpsIntegrations.AsNoTracking()
+            .Where(c => c.ProjectId == null || projectIds.Contains(c.ProjectId.Value))
+            .Select(c => new { c.ProjectId, c.Id, c.Enabled, c.AutoCreateEnabled, c.OrganizationUrl, c.AzureProject })
+            .ToListAsync(ct);
+        var fallback = routes.SingleOrDefault(r => r.ProjectId == null);
+        return projectIds.ToDictionary(id => id, id =>
+        {
+            var route = routes.SingleOrDefault(r => r.ProjectId == id) ?? fallback;
+            return route is { Enabled: true, AutoCreateEnabled: true }
+                ? RouteKey(route.Id, route.OrganizationUrl, route.AzureProject) : null;
+        });
+    }
+
+    // Keep manual and queued creation serialized through local persistence, including incidents
+    // that can attach a single remote ticket to multiple findings.
+    internal async Task<SessionLock> AcquireAsync(CancellationToken ct) =>
+        await SessionLock.TryAcquireAsync(db, 728391049L, ct)
+            ?? throw new InvalidOperationException("Another Azure DevOps operation is in progress.");
 
     public async Task HandleAsync(OutboxMessage message, CancellationToken ct)
     {
@@ -32,7 +61,7 @@ public sealed class AzureDevOpsConnector(
         if (!root.TryGetProperty("findingId", out var findingIdProp)
             || !Guid.TryParse(findingIdProp.GetString(), out var findingId))
         {
-            return;
+            throw new InvalidOperationException("Missing finding identifier.");
         }
 
         var finding = await db.Findings
@@ -40,12 +69,16 @@ public sealed class AzureDevOpsConnector(
             .Include(f => f.Package)
             .FirstOrDefaultAsync(f => f.Id == findingId, ct);
 
-        if (finding is null || !string.IsNullOrWhiteSpace(finding.WorkItemId))
+        if (finding is null || finding.ProjectId != message.ProjectId || !string.IsNullOrWhiteSpace(finding.WorkItemId))
         {
             return;
         }
 
         var config = await ResolveConfigAsync(finding.ProjectId, ct);
+        if (root.TryGetProperty("azureRoute", out var route) &&
+            (config is not { Enabled: true, AutoCreateEnabled: true }
+                || route.GetString() != RouteKey(config.Id, config.OrganizationUrl, config.AzureProject)))
+            throw new InvalidOperationException("The Azure DevOps destination changed after enqueue.");
         if (config is null || !config.Enabled || !config.AutoCreateEnabled)
         {
             return;
@@ -68,6 +101,7 @@ public sealed class AzureDevOpsConnector(
         string actor,
         CancellationToken ct)
     {
+        await using var gate = await AcquireAsync(ct);
         var finding = await db.Findings
             .Include(f => f.Project)
             .Include(f => f.Package)
@@ -95,6 +129,7 @@ public sealed class AzureDevOpsConnector(
         }
 
         var response = await CreateAndAttachWorkItemAsync(finding, config, actor, ct);
+        await db.SaveChangesAsync(ct);
         return WorkItemTriggerResult.Succeeded(response);
     }
 
@@ -115,7 +150,7 @@ public sealed class AzureDevOpsConnector(
             .ToString();
 
         var (workItemId, webUrl) = await PostWorkItemAsync(config, title, description,
-            finding.Severity.ToString().ToLowerInvariant(), ct);
+            finding.Severity.ToString().ToLowerInvariant(), $"tromba-finding-{finding.Id:N}", ct);
 
         var now = DateTimeOffset.UtcNow;
         finding.WorkItemId = workItemId;
@@ -139,8 +174,6 @@ public sealed class AzureDevOpsConnector(
             Timestamp = now
         });
 
-        await db.SaveChangesAsync(ct);
-
         return new CreateWorkItemResponse(finding.Id, workItemId, webUrl, AlreadyExisted: false);
     }
 
@@ -160,7 +193,7 @@ public sealed class AzureDevOpsConnector(
         var description = $"<p>Verify exposure to {System.Net.WebUtility.HtmlEncode(notice.Subject)} and review mitigations.</p>" +
             $"<p>{System.Net.WebUtility.HtmlEncode(notice.ProjectSlug)} · {System.Net.WebUtility.HtmlEncode(notice.Owner)} · {notice.Tier}</p>" +
             "<ul>" + string.Concat(notice.Packages.Select(p => $"<li>{System.Net.WebUtility.HtmlEncode(p)}</li>")) + "</ul>";
-        var (id, _) = await PostWorkItemAsync(config, title[..Math.Min(title.Length, 255)], description, "incident", ct);
+        var (id, _) = await PostWorkItemAsync(config, title[..Math.Min(title.Length, 255)], description, "incident", $"tromba-incident-{message.Id:N}", ct);
         foreach (var finding in findings) finding.WorkItemId = id;
         message.PayloadJson = JsonSerializer.Serialize(notice with { WorkItemId = id });
         db.AuditLogs.Add(new AuditLog
@@ -172,13 +205,39 @@ public sealed class AzureDevOpsConnector(
     }
 
     private async Task<(string Id, string Url)> PostWorkItemAsync(ProjectAzureDevOpsIntegration config,
-        string title, string description, string tag, CancellationToken ct)
+        string title, string description, string tag, string marker, CancellationToken ct)
     {
+        var pat = credentials.Read(config);
+        using var client = httpClientFactory.CreateClient(HttpClientName);
+        if (pat is not null)
+        {
+            var token = Convert.ToBase64String(Encoding.UTF8.GetBytes($":{pat}"));
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", token);
+        }
+
+        // Reconcile after a lost response or a crash between POST and SaveChanges. Fail closed
+        // if the lookup fails. Only an internal GUID-based tag is interpolated into WIQL.
+        var orgUrl = config.OrganizationUrl.TrimEnd('/');
+        var projectSegment = Uri.EscapeDataString(config.AzureProject.Trim());
+        var wit = $"{orgUrl}/{projectSegment}/_apis/wit";
+        using var lookup = await client.PostAsJsonAsync($"{wit}/wiql?api-version=7.1", new
+        {
+            query = $"SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project AND [System.Tags] CONTAINS '{marker}'"
+        }, ct);
+        lookup.EnsureSuccessStatusCode();
+        using var results = await lookup.Content.ReadFromJsonAsync<JsonDocument>(ct);
+        var matches = results!.RootElement.GetProperty("workItems");
+        if (matches.GetArrayLength() > 0)
+        {
+            var existing = ReadId(matches.EnumerateArray().Single());
+            return (existing, BuildWorkItemWebUrl(config, existing));
+        }
+
         var ops = new List<object>
         {
             new { op = "add", path = "/fields/System.Title", value = title },
             new { op = "add", path = "/fields/System.Description", value = description },
-            new { op = "add", path = "/fields/System.Tags", value = $"tromba;security;{tag}" }
+            new { op = "add", path = "/fields/System.Tags", value = $"tromba;security;{tag};{marker}" }
         };
 
         if (!string.IsNullOrWhiteSpace(config.AreaPath))
@@ -191,43 +250,27 @@ public sealed class AzureDevOpsConnector(
             ops.Add(new { op = "add", path = "/fields/System.IterationPath", value = config.IterationPath });
         }
 
-        var orgUrl = config.OrganizationUrl.TrimEnd('/');
-        var projectSegment = Uri.EscapeDataString(config.AzureProject.Trim());
         var typeSegment = Uri.EscapeDataString(config.WorkItemType.Trim());
-        var endpoint = $"{orgUrl}/{projectSegment}/_apis/wit/workitems/${typeSegment}?api-version=7.1";
+        var endpoint = $"{wit}/workitems/${typeSegment}?api-version=7.1";
 
         using var req = new HttpRequestMessage(HttpMethod.Post, endpoint)
         {
             Content = new StringContent(JsonSerializer.Serialize(ops), Encoding.UTF8, "application/json-patch+json")
         };
 
-        if (!string.IsNullOrWhiteSpace(config.PersonalAccessToken))
-        {
-            var token = Convert.ToBase64String(Encoding.ASCII.GetBytes($":{config.PersonalAccessToken}"));
-            req.Headers.Authorization = new AuthenticationHeaderValue("Basic", token);
-        }
-
-        var client = httpClientFactory.CreateClient(HttpClientName);
         using var resp = await client.SendAsync(req, ct);
         resp.EnsureSuccessStatusCode();
 
         using var doc = await JsonDocument.ParseAsync(await resp.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
         var root = doc.RootElement;
-        var workItemId = root.TryGetProperty("id", out var idProp)
-            ? idProp.ToString()
-            : throw new InvalidOperationException("Azure DevOps response did not contain a work item 'id'.");
-
-        string? webUrl = null;
-        if (root.TryGetProperty("_links", out var links)
-            && links.TryGetProperty("html", out var html)
-            && html.TryGetProperty("href", out var href))
-        {
-            webUrl = href.GetString();
-        }
-        webUrl ??= BuildWorkItemWebUrl(config, workItemId);
-
-        return (workItemId, webUrl);
+        var workItemId = ReadId(root);
+        return (workItemId, BuildWorkItemWebUrl(config, workItemId));
     }
+
+    private static string ReadId(JsonElement item) =>
+        item.GetProperty("id").TryGetInt32(out var id) && id > 0
+            ? id.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : throw new InvalidOperationException("Invalid Azure DevOps work item ID.");
 
     private async Task<ProjectAzureDevOpsIntegration?> ResolveConfigAsync(Guid projectId, CancellationToken ct)
     {

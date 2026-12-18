@@ -1,11 +1,10 @@
 using TrombaPortal.Infrastructure.Governance;
-using System.Data;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Npgsql;
+using TrombaPortal.Modules.Integrations.Services;
 using TrombaPortal.Infrastructure.Assessments;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
@@ -14,7 +13,8 @@ namespace TrombaPortal.Modules.Scanning.Services;
 
 public sealed class ActiveScanCoordinator(
     TrombaDbContext db,
-    IVulnerabilityFeedClient feedClient,
+    JobRunner jobs,
+    FeedSyncService feeds,
     IOptions<ScanningOptions> options,
     ILogger<ActiveScanCoordinator> logger)
 {
@@ -25,74 +25,47 @@ public sealed class ActiveScanCoordinator(
         Converters = { new JsonStringEnumConverter() }
     };
 
-    public async Task<ActiveScanRunResponse> RunOnceAsync(CancellationToken ct)
-    {
-        var connectionString = db.Database.GetConnectionString()
-            ?? throw new InvalidOperationException("Database connection string is not configured.");
-
-        await using var lockConn = new NpgsqlConnection(connectionString);
-        await lockConn.OpenAsync(ct);
-
-        var acquired = await TryAcquireAdvisoryLockAsync(lockConn, ct);
-        if (!acquired)
-        {
-            logger.LogInformation("Active scan skipped because another instance holds PostgreSQL advisory lock {LockKey}.", AdvisoryLockKey);
-            return new ActiveScanRunResponse(false, 0, 0, 0, 0, 0, DateTimeOffset.UtcNow);
-        }
-
-        try
-        {
-            return await ExecuteLockedAsync(ct);
-        }
-        finally
-        {
-            await ReleaseAdvisoryLockAsync(lockConn);
-        }
-    }
+    public async Task<ActiveScanRunResponse> RunOnceAsync(CancellationToken ct, TimeSpan? cadence = null, string? trigger = null) =>
+        await jobs.RunAsync("ActiveScan", AdvisoryLockKey, cadence, ExecuteLockedAsync, r => r.ProjectsScanned, ct, trigger)
+            ?? new ActiveScanRunResponse(false, 0, 0, 0, 0, 0, DateTimeOffset.UtcNow);
 
     private async Task<ActiveScanRunResponse> ExecuteLockedAsync(CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
         var opts = options.Value;
 
-        var dependencies = await db.ProjectDependencies
-            .AsNoTracking()
-            .Include(d => d.Package)
-            .Include(d => d.Project)
-            .ToListAsync(ct);
-
-        var distinctPackages = dependencies
-            .GroupBy(d => d.PackageId)
-            .Select(g => g.First().Package)
-            .Select(p => new FeedPackageQuery(p.Id, p.Ecosystem, p.Name, p.Version))
-            .ToList();
-
+        var inventory = db.ProjectDependencies.AsNoTracking().Where(d => !d.Project.IsArchived);
+        var packageCount = await inventory.Select(d => d.PackageId).Distinct().CountAsync(ct);
+        var batchSize = Math.Clamp(opts.ProjectBatchSize, 1, 200);
         var newFindingsTotal = 0;
         var updatedFindingsTotal = 0;
         var outboxEventsTotal = 0;
         var projectsScanned = 0;
 
-        if (distinctPackages.Count > 0)
+        Guid? last = null;
+        while (true)
         {
-            var osvResults = await feedClient.QueryOsvAsync(distinctPackages, ct);
-            var kevCves = await feedClient.FetchKevCvesAsync(ct);
+            var projects = db.Projects.Where(p => !p.IsArchived && p.Dependencies.Any());
+            if (last.HasValue) projects = projects.Where(p => p.Id.CompareTo(last.Value) > 0);
+            var ids = await projects.OrderBy(p => p.Id).Take(batchSize).Select(p => p.Id).ToArrayAsync(ct);
+            if (ids.Length == 0) break;
+            last = ids[^1];
+            var dependencies = await inventory.Where(d => ids.Contains(d.ProjectId)).Include(d => d.Package)
+                .ToListAsync(ct);
+            var packages = dependencies.DistinctBy(d => d.PackageId)
+                .Select(d => new FeedPackageQuery(d.PackageId, d.Package.Ecosystem, d.Package.Name, d.Package.Version))
+                .ToArray();
+            var (osvResults, kevCves, epssScores) = await feeds.LoadAsync(packages, ct);
 
-            var cvesToScore = osvResults.Values
-                .SelectMany(list => list)
-                .Select(a => a.CveId ?? a.ExternalId)
-                .Where(id => id.StartsWith("CVE-", StringComparison.OrdinalIgnoreCase))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
-            var epssScores = await feedClient.FetchEpssScoresAsync(cvesToScore, ct);
-
+            var routes = await AzureDevOpsConnector.RoutesAsync(db, ids, ct);
             var depsByProject = dependencies.GroupBy(d => d.ProjectId).ToList();
 
             foreach (var projectGroup in depsByProject)
             {
                 var projectId = projectGroup.Key;
                 var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == projectId, ct);
-                if (project is null) continue;
+                if (project is null || project.IsArchived) continue;
+                var azureRoute = routes[projectId];
 
                 projectsScanned++;
 
@@ -158,9 +131,12 @@ public sealed class ActiveScanCoordinator(
                                 {
                                     Id = Guid.NewGuid(),
                                     EventType = DomainEventTypes.EpssSpike,
+                                    DeduplicationKey = $"EpssSpike:{existing.Id:N}:{now.UtcTicks}",
                                     ProjectId = projectId,
                                     PayloadJson = JsonSerializer.Serialize(new
                                     {
+                                        Destination = azureRoute is null ? "Portal" : "AzureDevOps",
+                                        AzureRoute = azureRoute,
                                         FindingId = existing.Id,
                                         ProjectId = projectId,
                                         ProjectSlug = project.Slug,
@@ -209,9 +185,12 @@ public sealed class ActiveScanCoordinator(
                                 {
                                     Id = Guid.NewGuid(),
                                     EventType = DomainEventTypes.NewCriticalFinding,
+                                    DeduplicationKey = $"NewCriticalFinding:{finding.Id:N}",
                                     ProjectId = projectId,
                                     PayloadJson = JsonSerializer.Serialize(new
                                     {
+                                        Destination = azureRoute is null ? "Portal" : "AzureDevOps",
+                                        AzureRoute = azureRoute,
                                         FindingId = finding.Id,
                                         ProjectId = projectId,
                                         ProjectSlug = project.Slug,
@@ -294,6 +273,8 @@ public sealed class ActiveScanCoordinator(
 
                 project.LastScanAt = now;
             }
+            await SlaRecorder.SaveAsync(db, now, ct);
+            db.ChangeTracker.Clear();
         }
 
         // Enqueue daily reminders for approved suppressions expiring soon.
@@ -350,7 +331,7 @@ public sealed class ActiveScanCoordinator(
 
         logger.LogInformation(
             "Active scan completed: {Packages} distinct packages, {Projects} projects, {New} new findings, {Updated} updated, {Events} outbox events.",
-            distinctPackages.Count,
+            packageCount,
             projectsScanned,
             newFindingsTotal,
             updatedFindingsTotal,
@@ -358,36 +339,11 @@ public sealed class ActiveScanCoordinator(
 
         return new ActiveScanRunResponse(
             LockAcquired: true,
-            DistinctPackagesEvaluated: distinctPackages.Count,
+            DistinctPackagesEvaluated: packageCount,
             ProjectsScanned: projectsScanned,
             NewFindings: newFindingsTotal,
             UpdatedFindings: updatedFindingsTotal,
             OutboxEventsEnqueued: outboxEventsTotal,
             CompletedAt: DateTimeOffset.UtcNow);
-    }
-
-    private static async Task<bool> TryAcquireAdvisoryLockAsync(NpgsqlConnection conn, CancellationToken ct)
-    {
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = "SELECT pg_try_advisory_lock(@key)";
-        cmd.Parameters.AddWithValue("key", AdvisoryLockKey);
-        var result = await cmd.ExecuteScalarAsync(ct);
-        return result is true;
-    }
-
-    private static async Task ReleaseAdvisoryLockAsync(NpgsqlConnection conn)
-    {
-        try
-        {
-            if (conn.State != ConnectionState.Open) return;
-            await using var cmd = conn.CreateCommand();
-            cmd.CommandText = "SELECT pg_advisory_unlock(@key)";
-            cmd.Parameters.AddWithValue("key", AdvisoryLockKey);
-            await cmd.ExecuteScalarAsync(CancellationToken.None);
-        }
-        catch
-        {
-            // Session lock is automatically released when the connection closes.
-        }
     }
 }

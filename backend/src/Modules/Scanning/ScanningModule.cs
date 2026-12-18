@@ -28,8 +28,10 @@ public static class ScanningModule
         });
 
         services.AddScoped<IVulnerabilityFeedClient, HttpVulnerabilityFeedClient>();
+        services.Configure<ScanningOptions>(o => o.ProjectBatchSize =
+            configuration?.GetValue<int?>("BackgroundJobs:ActiveScan:ProjectBatchSize") ?? 20);
+        services.AddScoped<FeedSyncService>();
         services.AddScoped<ActiveScanCoordinator>();
-        services.AddHostedService<ActiveScanBackgroundService>();
 
         return services;
     }

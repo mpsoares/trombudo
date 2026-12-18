@@ -1,0 +1,207 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Persistence;
+using TrombaPortal.Infrastructure.Security;
+using TrombaPortal.Modules.Integrations.Contracts;
+using TrombaPortal.Modules.Integrations.Services;
+using Xunit;
+
+namespace TrombaPortal.IntegrationTests;
+
+// Reuse the isolated Postgres schema and synthetic HTTP providers.
+public sealed partial class AdvisoryFeedsTests
+{
+    private const string Jobs = "/api/v1/admin/jobs";
+    private const string Outbox = "/api/v1/admin/outbox";
+    private const string Azure = "/api/v1/integrations/azure-devops";
+
+    [Fact]
+    public async Task Jobs_ProtectedAsyncTrigger_WithReplicaGuardAndHistory()
+    {
+        var requests = 0;
+        HttpResponseMessage Feed(HttpRequestMessage req)
+        {
+            Interlocked.Increment(ref requests);
+            if (req.RequestUri!.Host == "www.cisa.gov") return Json(new { vulnerabilities = Array.Empty<int>() });
+            return Json(new { results = new[] { new { }, new { } } });
+        }
+        await using var app = Start(Feed, configure: b => b.UseSetting("BackgroundJobs:ActiveScan:ProjectBatchSize", "1"));
+        using var dev = Client(app, AuthRoles.Dev);
+        using var admin = Client(app, AuthRoles.Admin);
+        Assert.Equal(HttpStatusCode.Forbidden, (await dev.GetAsync(Jobs)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await dev.PostAsync(Jobs + "/ActiveScan/run", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsync(Jobs + "/other/run", null)).StatusCode);
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        await SeedIncidentAsync(db);
+        var runner = scope.ServiceProvider.GetRequiredService<JobRunner>();
+        var status = await admin.GetFromJsonAsync<JsonElement>(Jobs);
+        Assert.All(status.GetProperty("jobs").EnumerateArray(), j => Assert.False(j.GetProperty("enabled").GetBoolean()));
+        Assert.Equal(0, requests);
+
+        foreach (var job in new[] { "FeedSync", "ActiveScan", "ReportsDigest" })
+        {
+            Assert.Equal(HttpStatusCode.Accepted, (await admin.PostAsync($"{Jobs}/{job}/run", null)).StatusCode);
+            await WaitForJob(runner, job);
+            var run = await runner.JobRuns.SingleAsync(r => r.JobName == job);
+            Assert.True(run.Status == "Succeeded", $"{job} failed with {run.ErrorMessage}");
+            Assert.NotNull(run.DurationMs);
+            Assert.Equal("Manual", run.Trigger);
+            Assert.Equal(job == "ActiveScan" ? 4 : job == "FeedSync" ? 2 : 1, run.ItemsProcessed);
+        }
+        Assert.Equal(2, requests);
+        Assert.Equal(4, await db.Scans.CountAsync(s => s.Source == ScanSource.ActiveScan));
+        Assert.Single(await db.OutboxMessages.Where(m => m.EventType == DomainEventTypes.WeeklyExecutiveDigest).ToListAsync());
+        var after = await admin.GetFromJsonAsync<JsonElement>(Jobs);
+        Assert.Equal(1, after.GetProperty("outbox").GetProperty("pending").GetInt32());
+
+        void Enable(IWebHostBuilder b) => b.UseSetting("BackgroundJobs:FeedSync:Enabled", "true")
+            .UseSetting("BackgroundJobs:ActiveScan:Enabled", "true");
+        await using var first = Start(Feed, configure: Enable);
+        await WaitForJob(runner, "ActiveScan", "PostFeedSync");
+        await using var second = Start(Feed, configure: Enable);
+        Assert.Single(await runner.JobRuns.Where(r => r.JobName == "FeedSync" && r.Trigger == "Scheduled"
+            && r.Status == "Succeeded").ToListAsync());
+        Assert.Single(await runner.JobRuns.Where(r => r.Trigger == "PostFeedSync" && r.Status == "Succeeded").ToListAsync());
+        Assert.Equal(4, requests);
+    }
+
+    private static async Task WaitForJob(JobRunner runner, string name, string trigger = "Manual")
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        while (!await runner.JobRuns.AnyAsync(r => r.JobName == name && r.Trigger == trigger
+            && r.FinishedAt != null, timeout.Token))
+            await Task.Delay(50, timeout.Token);
+    }
+
+    [Fact]
+    public async Task Jobs_CommittedClaim_DeadLetter_RetryReconcilesLostResponse_AndPatNeverLeaks()
+    {
+        var posts = 0;
+        var checks = 0;
+        var id = Guid.NewGuid();
+        var findingId = Guid.Empty;
+        var auth = new List<string?>();
+        var statuses = new List<string?>();
+        var observedBodies = new List<string>();
+        const string pat = "synthetic-pat";
+        await using var app = Start(req =>
+        {
+            auth.Add(req.Headers.Authorization?.ToString());
+            using var conn = new NpgsqlConnection(connection);
+            conn.Open();
+            using var cmd = new NpgsqlCommand("""
+                SELECT "Status" FROM outbox_messages WHERE "Id" = @id FOR UPDATE NOWAIT
+                """, conn);
+            cmd.Parameters.AddWithValue("id", id);
+            statuses.Add((string?)cmd.ExecuteScalar());
+            observedBodies.Add(req.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+            if (req.RequestUri!.AbsolutePath.EndsWith("/wiql", StringComparison.Ordinal))
+            {
+                checks++;
+                return Json(new { workItems = posts > 0 ? new[] { new { id = 742 } } : [] });
+            }
+            posts++;
+            throw new HttpRequestException("Simulated lost reply with " + pat);
+        }, configure: b => b.UseSetting("BackgroundJobs:OutboxDispatcher:MaxAttempts", "1"));
+        using var admin = Client(app, AuthRoles.Admin);
+        using var dev = Client(app, AuthRoles.Dev);
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        await SeedIncidentAsync(db);
+        var request = new UpsertAzureDevOpsIntegrationRequest(null, true, "https://azure.test", "example",
+            PersonalAccessToken: pat, AutoCreateEnabled: true, AutoCreateMinSeverity: FindingSeverity.Unknown);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync(Azure,
+            request with { OrganizationUrl = "http://azure.test" })).StatusCode);
+        (await admin.PutAsJsonAsync(Azure, request)).EnsureSuccessStatusCode();
+        var saved = (await db.ProjectAzureDevOpsIntegrations.AsNoTracking().SingleAsync()).PersonalAccessToken;
+        Assert.NotNull(saved);
+        Assert.StartsWith("dp:v1:", saved);
+        Assert.DoesNotContain(pat, saved);
+        Assert.DoesNotContain(pat, await admin.GetStringAsync(Azure));
+        Assert.DoesNotContain(saved, await admin.GetStringAsync(Azure));
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync(Azure,
+            request with { OrganizationUrl = "https://other.test", PersonalAccessToken = null })).StatusCode);
+        var finding = await db.Findings.SingleAsync(f => f.Project.Slug == "direct");
+        findingId = finding.Id;
+        db.OutboxMessages.Add(new OutboxMessage { Id = id, EventType = DomainEventTypes.NewCriticalFinding,
+            ProjectId = finding.ProjectId, PayloadJson = JsonSerializer.Serialize(new { findingId }),
+            CreatedAt = DateTimeOffset.UtcNow, NextAttemptAt = DateTimeOffset.UtcNow });
+        await db.SaveChangesAsync();
+
+        (await admin.PostAsync(DispatchPath, null)).EnsureSuccessStatusCode();
+        var retry = $"{Outbox}/{id}/retry";
+        Assert.Equal(HttpStatusCode.Forbidden, (await dev.GetAsync(Outbox + "/dead-letter")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await dev.PostAsync(retry, null)).StatusCode);
+        var page = await admin.GetFromJsonAsync<DeadLetterPage>(Outbox + "/dead-letter?page=1&pageSize=1");
+        var dead = Assert.Single(page!.Items);
+        Assert.Equal("AzureDevOps", dead.Destination);
+        Assert.Equal(id, dead.Id);
+        Assert.Equal("DeadLetter", dead.Status);
+        Assert.Equal(1, dead.AttemptCount);
+        Assert.DoesNotContain(pat, dead.LastError!);
+        Assert.Equal(1, posts);
+        (await admin.PostAsync(DispatchPath, null)).EnsureSuccessStatusCode();
+        Assert.Equal(1, checks);
+        Assert.Equal(HttpStatusCode.Accepted, (await admin.PostAsync(retry, null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsync(retry, null)).StatusCode);
+        Assert.Equal(0, (await db.OutboxMessages.AsNoTracking().SingleAsync()).AttemptCount);
+        (await admin.PostAsync(DispatchPath, null)).EnsureSuccessStatusCode();
+        Assert.Equal(2, checks);
+        Assert.Equal(1, posts);
+        Assert.All(statuses, s => Assert.Equal("Processing", s));
+        Assert.All(auth, a => Assert.Equal("Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes(":" + pat)), a));
+        Assert.All(observedBodies, body => Assert.Contains($"tromba-finding-{findingId:N}", body));
+        Assert.Equal("742", (await db.Findings.AsNoTracking().SingleAsync(f => f.Id == findingId)).WorkItemId);
+        Assert.NotNull((await db.OutboxMessages.AsNoTracking().SingleAsync()).ProcessedAt);
+    }
+
+    [Fact]
+    public async Task Jobs_UpgradeLegacyCredentialsAndRecoverInterruptedClaims_WithScanningDisabled()
+    {
+        const string token = "legacy-synthetic-pat";
+        await using (var seed = Start(_ => throw new InvalidOperationException()))
+        {
+            using var seedScope = seed.Services.CreateScope();
+            var seedDb = seedScope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            await SeedIncidentAsync(seedDb);
+            await seedDb.ProjectAzureDevOpsIntegrations.ExecuteUpdateAsync(b => b.SetProperty(c => c.PersonalAccessToken, token));
+            seedDb.OutboxMessages.Add(new OutboxMessage { Id = Guid.NewGuid(), EventType = DomainEventTypes.SlaAtRisk,
+                CreatedAt = DateTimeOffset.UtcNow, NextAttemptAt = DateTimeOffset.UtcNow });
+            await seedDb.SaveChangesAsync();
+            await seedDb.Database.ExecuteSqlRawAsync("""UPDATE outbox_messages SET "Status" = 'Processing' """);
+        }
+
+        await using var app = Start(_ => throw new HttpRequestException(token), configure: b =>
+            b.UseSetting("BackgroundJobs:OutboxDispatcher:Enabled", "true")
+             .UseSetting("BackgroundJobs:ActiveScan:Enabled", "false"));
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        var runner = scope.ServiceProvider.GetRequiredService<JobRunner>();
+        await WaitForJob(runner, "OutboxDispatcher", "Scheduled");
+        Assert.NotNull((await db.OutboxMessages.SingleAsync()).ProcessedAt);
+        var config = await db.ProjectAzureDevOpsIntegrations.SingleAsync();
+        Assert.DoesNotContain(token, config.PersonalAccessToken!);
+        var credentials = scope.ServiceProvider.GetRequiredService<AzureDevOpsCredentials>();
+        Assert.Equal(token, credentials.Read(config));
+        config.OrganizationUrl = "http://azure.test";
+        Assert.Throws<InvalidOperationException>(() => credentials.Read(config));
+
+        using var admin = Client(app, AuthRoles.Admin);
+        Assert.Equal(HttpStatusCode.Accepted, (await admin.PostAsync(Jobs + "/FeedSync/run", null)).StatusCode);
+        await WaitForJob(runner, "FeedSync");
+        var history = await admin.GetStringAsync(Jobs + "/runs?name=FeedSync");
+        Assert.DoesNotContain(token, history);
+        var failed = Assert.Single(JsonSerializer.Deserialize<JobRun[]>(history, JsonSerializerOptions.Web)!);
+        Assert.Equal("Failed", failed.Status);
+        Assert.Equal("HttpRequestException", failed.ErrorMessage);
+        Assert.False(await runner.JobRuns.AnyAsync(r => r.JobName == "ActiveScan"));
+    }
+}

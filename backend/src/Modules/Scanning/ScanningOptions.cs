@@ -4,8 +4,7 @@ public sealed class ScanningOptions
 {
     public const string SectionName = "Scanning";
 
-    public bool EnableBackgroundWorker { get; set; }
-    public int IntervalMinutes { get; set; } = 360;
+    public int ProjectBatchSize { get; set; } = 20;
     public decimal EpssSpikeDelta { get; set; } = 0.20m;
     public decimal EpssSpikeFloor { get; set; } = 0.50m;
     public int SuppressionExpiryNoticeDays { get; set; } = 7;

@@ -1,0 +1,11 @@
+<RunSettings>
+  <RunConfiguration>
+    <!-- Fixtures drive jobs explicitly and never send test inventory to live feeds. -->
+    <EnvironmentVariables>
+      <BackgroundJobs__FeedSync__Enabled>false</BackgroundJobs__FeedSync__Enabled>
+      <BackgroundJobs__ActiveScan__Enabled>false</BackgroundJobs__ActiveScan__Enabled>
+      <BackgroundJobs__OutboxDispatcher__Enabled>false</BackgroundJobs__OutboxDispatcher__Enabled>
+      <BackgroundJobs__SlaAlerts__Enabled>false</BackgroundJobs__SlaAlerts__Enabled>
+    </EnvironmentVariables>
+  </RunConfiguration>
+</RunSettings>

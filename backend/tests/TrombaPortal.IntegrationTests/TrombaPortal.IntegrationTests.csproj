@@ -3,6 +3,7 @@
     <RootNamespace>TrombaPortal.IntegrationTests</RootNamespace>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <RunSettingsFilePath>$(MSBuildProjectDirectory)/integration.runsettings</RunSettingsFilePath>
   </PropertyGroup>
 
   <ItemGroup>

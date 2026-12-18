@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Hosting;
+using TrombaPortal.Modules.Scanning.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -43,7 +45,8 @@ public sealed partial class AdvisoryFeedsTests(WebApplicationFactory<Program> ro
         await new NpgsqlCommand($"DROP SCHEMA {schema} CASCADE", sql).ExecuteNonQueryAsync();
     }
 
-    private WebApplicationFactory<Program> Start(Func<HttpRequestMessage, HttpResponseMessage> respond, string env = Fallback)
+    private WebApplicationFactory<Program> Start(Func<HttpRequestMessage, HttpResponseMessage> respond, string env = Fallback,
+        Action<IWebHostBuilder>? configure = null)
     {
         var app = root.WithWebHostBuilder(builder =>
         {
@@ -51,10 +54,11 @@ public sealed partial class AdvisoryFeedsTests(WebApplicationFactory<Program> ro
             builder.UseSetting("Database:AutoMigrate", "true");
             builder.UseSetting("DataProtection:KeyDirectory", keys.FullName);
             builder.UseSetting("GITHUB_TOKEN", env);
-            builder.UseSetting("Integrations:EnableOutboxWorker", "false");
+            builder.UseSetting("BackgroundJobs:OutboxDispatcher:Enabled", "false");
+            configure?.Invoke(builder);
             builder.ConfigureServices(services =>
             {
-                foreach (var name in new[] { AdvisoryService.ClientName, TeamsWebhookConnector.HttpClientName, AzureDevOpsConnector.HttpClientName })
+                foreach (var name in new[] { AdvisoryService.ClientName, TeamsWebhookConnector.HttpClientName, AzureDevOpsConnector.HttpClientName, HttpVulnerabilityFeedClient.HttpClientName })
                     services.AddHttpClient(name).ConfigurePrimaryHttpMessageHandler(() => new Stub(respond));
             });
         });
