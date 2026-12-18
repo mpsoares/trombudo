@@ -313,6 +313,45 @@ public sealed class ScanIngestionTests(WebApplicationFactory<Program> factory)
         }
     }
 
+    [Fact]
+    public async Task PostScan_ClampsFutureScannedAtToServerTime_SoBaselineIsNotPinned()
+    {
+        var suffix = Guid.NewGuid().ToString("N")[..10];
+        var slug = $"ingest-clamp-{suffix}";
+        var key = ApiKeyHasher.Generate();
+        var apiKeyId = Guid.NewGuid();
+        Guid? projectId = null;
+
+        await SeedApiKeyAsync(apiKeyId, $"ingest-clamp-{suffix}", key.Prefix, key.Hash, projectId: null);
+
+        try
+        {
+            using var client = factory.CreateClient();
+            CreateScanRequest Scan(string sha, DateTimeOffset at) => new(
+                ProjectSlug: slug, ProjectName: "Clamp", DefaultBranch: "main", RepositoryUrl: null,
+                Branch: "main", CommitSha: sha, Source: ScanSource.CI, ScannedAt: at,
+                Packages: [], Findings: []);
+
+            var beforePost = DateTimeOffset.UtcNow;
+            var future = await PostScanAsync(client, Scan(new string('a', 40), beforePost.AddDays(30)), key.RawKey);
+            Assert.Equal(HttpStatusCode.Created, future.StatusCode);
+            var futureBody = await future.Content.ReadFromJsonAsync<CreateScanResponse>(JsonOptions);
+            Assert.NotNull(futureBody);
+            projectId = futureBody.ProjectId;
+            Assert.True(futureBody.ScannedAt <= DateTimeOffset.UtcNow);
+
+            var next = await PostScanAsync(client, Scan(new string('b', 40), DateTimeOffset.UtcNow), key.RawKey);
+            Assert.Equal(HttpStatusCode.Created, next.StatusCode);
+            var nextBody = await next.Content.ReadFromJsonAsync<CreateScanResponse>(JsonOptions);
+            Assert.NotNull(nextBody);
+            Assert.True(nextBody.DefaultBranchUpdated);
+        }
+        finally
+        {
+            await CleanupAsync(projectId, apiKeyId, []);
+        }
+    }
+
     private static Task<HttpResponseMessage> PostScanAsync(HttpClient client, CreateScanRequest body, string apiKey)
     {
         var req = new HttpRequestMessage(HttpMethod.Post, "/api/v1/scans")

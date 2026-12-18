@@ -28,7 +28,9 @@ public sealed class ScanIngestionService(TrombaDbContext db)
         }
 
         var now = DateTimeOffset.UtcNow;
-        var scannedAt = request.ScannedAt ?? now;
+        // A client-supplied timestamp may backfill the past but never run ahead of the server clock:
+        // a future value would pin the baseline high-water mark and make every later scan look "late".
+        var scannedAt = request.ScannedAt is { } clientScannedAt && clientScannedAt < now ? clientScannedAt : now;
         var slug = request.ProjectSlug.Trim().ToLowerInvariant();
         var branch = request.Branch.Trim();
         var commitSha = request.CommitSha.Trim();
