@@ -1,0 +1,327 @@
+using System.Security.Claims;
+using Microsoft.EntityFrameworkCore;
+using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Persistence;
+using TrombaPortal.Infrastructure.Security;
+
+namespace TrombaPortal.Api.Auth;
+
+/// <summary>A portal account as an admin sees it. The password hash and security stamp are never exposed.</summary>
+public sealed record AdminUserResponse(
+    Guid Id,
+    string Email,
+    string DisplayName,
+    UserAuthProvider AuthProvider,
+    UserRole Role,
+    bool IsActive,
+    bool MustChangePassword,
+    DateTimeOffset? LockoutUntilUtc,
+    DateTimeOffset? LastLoginAtUtc,
+    DateTimeOffset CreatedAtUtc,
+    DateTimeOffset UpdatedAtUtc);
+
+public sealed record CreateAdminUserRequest(
+    string? Email,
+    string? DisplayName,
+    UserRole? Role,
+    string? TemporaryPassword = null);
+
+/// <summary><c>TemporaryPassword</c> is only set when the server generated it. It is shown once and not stored.</summary>
+public sealed record CreateAdminUserResponse(AdminUserResponse User, string? TemporaryPassword);
+
+/// <summary>Every field is optional; only what is sent changes.</summary>
+public sealed record UpdateAdminUserRequest(string? DisplayName = null, UserRole? Role = null, bool? IsActive = null);
+
+public sealed record ResetPasswordRequest(string? TemporaryPassword = null);
+
+public sealed record ResetPasswordResponse(AdminUserResponse User, string? TemporaryPassword);
+
+public static class AdminUserEndpoints
+{
+    public static IEndpointRouteBuilder MapAdminUserEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        var group = endpoints.MapGroup("/api/v1/admin/users")
+            .RequireAuthorization(AuthPolicies.RequireAdmin)
+            .WithTags("Admin");
+
+        group.MapGet("", ListUsersAsync)
+            .WithName("GetAdminUsers")
+            .Produces<IReadOnlyList<AdminUserResponse>>(StatusCodes.Status200OK);
+
+        group.MapPost("", CreateUserAsync)
+            .WithName("CreateAdminUser")
+            .Produces<CreateAdminUserResponse>(StatusCodes.Status201Created)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        group.MapPatch("{id:guid}", UpdateUserAsync)
+            .WithName("UpdateAdminUser")
+            .Produces<AdminUserResponse>(StatusCodes.Status200OK)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        group.MapPost("{id:guid}/reset-password", ResetPasswordAsync)
+            .WithName("ResetAdminUserPassword")
+            .Produces<ResetPasswordResponse>(StatusCodes.Status200OK)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        return endpoints;
+    }
+
+    private static async Task<IResult> ListUsersAsync(TrombaDbContext db, TimeProvider clock, CancellationToken ct)
+    {
+        var rows = await db.Users.AsNoTracking().OrderBy(u => u.Email).ToListAsync(ct);
+        var now = clock.GetUtcNow();
+        return Results.Ok(rows.Select(u => ToResponse(u, now)).ToList());
+    }
+
+    private static async Task<IResult> CreateUserAsync(
+        CreateAdminUserRequest request,
+        ClaimsPrincipal caller,
+        TrombaDbContext db,
+        LocalAccountService accounts,
+        TimeProvider clock,
+        CancellationToken ct)
+    {
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        var email = request.Email is null ? string.Empty : User.NormalizeEmail(request.Email);
+        if (!IsValidEmail(email))
+        {
+            errors["email"] = ["A valid email address (max 320 characters) is required."];
+        }
+
+        var displayName = request.DisplayName?.Trim();
+        if (string.IsNullOrEmpty(displayName) || displayName.Length > 200)
+        {
+            errors["displayName"] = ["Display name is required and must be 200 characters or fewer."];
+        }
+
+        if (request.Role is null)
+        {
+            errors["role"] = ["Role is required (Dev, Auditor or Admin)."];
+        }
+
+        var generated = string.IsNullOrEmpty(request.TemporaryPassword);
+        var password = generated ? LocalPasswordPolicy.GenerateTemporary() : request.TemporaryPassword!;
+        if (!generated && !LocalPasswordPolicy.TryValidate(password, out var passwordError))
+        {
+            errors["temporaryPassword"] = [passwordError];
+        }
+
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        if (await db.Users.AnyAsync(u => u.Email == email, ct))
+        {
+            return Conflict("A user with this email already exists.");
+        }
+
+        var now = clock.GetUtcNow();
+        var user = new User
+        {
+            Id = Guid.NewGuid(),
+            Email = email,
+            DisplayName = displayName!,
+            AuthProvider = UserAuthProvider.Local,
+            Role = request.Role!.Value,
+            IsActive = true,
+            CreatedAtUtc = now
+        };
+        accounts.SetPassword(user, password, mustChange: true, now);
+
+        db.Users.Add(user);
+        AuthAudit.Add(db, Actor(caller), "User.Created", "User", user.Id.ToString(), now,
+            new { user.Email, user.DisplayName, role = user.Role.ToString(), authProvider = user.AuthProvider.ToString(), passwordGenerated = generated });
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // Probably lost a race with another admin creating the same address. Anything else is a real failure.
+            db.ChangeTracker.Clear();
+            if (await db.Users.AsNoTracking().AnyAsync(u => u.Email == email, ct))
+            {
+                return Conflict("A user with this email already exists.");
+            }
+
+            throw;
+        }
+
+        return Results.Created(
+            $"/api/v1/admin/users/{user.Id}",
+            new CreateAdminUserResponse(ToResponse(user, now), generated ? password : null));
+    }
+
+    private static async Task<IResult> UpdateUserAsync(
+        Guid id,
+        UpdateAdminUserRequest request,
+        ClaimsPrincipal caller,
+        TrombaDbContext db,
+        TimeProvider clock,
+        CancellationToken ct)
+    {
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
+        if (user is null)
+        {
+            return NotFound(id);
+        }
+
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        string? displayName = null;
+        if (request.DisplayName is not null)
+        {
+            displayName = request.DisplayName.Trim();
+            if (displayName.Length is 0 or > 200)
+            {
+                errors["displayName"] = ["Display name must be 1 to 200 characters."];
+            }
+        }
+
+        if (request.DisplayName is null && request.Role is null && request.IsActive is null)
+        {
+            errors[""] = ["Nothing to update. Send displayName, role and/or isActive."];
+        }
+
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        var nextRole = request.Role ?? user.Role;
+        var nextActive = request.IsActive ?? user.IsActive;
+
+        // Never remove the last active admin: bootstrap only runs while no Admin exists, so there would be no way back.
+        var losesAdmin = user is { Role: UserRole.Admin, IsActive: true } && (nextRole != UserRole.Admin || !nextActive);
+        if (losesAdmin
+            && !await db.Users.AnyAsync(u => u.Id != id && u.Role == UserRole.Admin && u.IsActive, ct))
+        {
+            return Conflict("At least one active Admin must remain. Create or promote another Admin first.");
+        }
+
+        var now = clock.GetUtcNow();
+        var changes = new Dictionary<string, object?>();
+        var rotateSessions = false;
+
+        if (displayName is not null && displayName != user.DisplayName)
+        {
+            changes["displayName"] = new { from = user.DisplayName, to = displayName };
+            user.DisplayName = displayName;
+        }
+
+        if (nextRole != user.Role)
+        {
+            changes["role"] = new { from = user.Role.ToString(), to = nextRole.ToString() };
+            user.Role = nextRole;
+            rotateSessions = true;
+        }
+
+        var activeChanged = nextActive != user.IsActive;
+        if (activeChanged)
+        {
+            changes["isActive"] = new { from = user.IsActive, to = nextActive };
+            user.IsActive = nextActive;
+            rotateSessions = true;
+            if (nextActive)
+            {
+                // Re-enabling is also how an admin lifts a lockout.
+                user.FailedLoginCount = 0;
+                user.LockoutUntilUtc = null;
+            }
+        }
+
+        if (changes.Count > 0)
+        {
+            if (rotateSessions)
+            {
+                user.SecurityStamp = User.NewSecurityStamp();
+            }
+
+            user.UpdatedAtUtc = now;
+            var action = activeChanged ? (nextActive ? "User.Enabled" : "User.Disabled") : "User.Updated";
+            AuthAudit.Add(db, Actor(caller), action, "User", user.Id.ToString(), now, new { user.Email, changes });
+            await db.SaveChangesAsync(ct);
+        }
+
+        return Results.Ok(ToResponse(user, now));
+    }
+
+    private static async Task<IResult> ResetPasswordAsync(
+        Guid id,
+        ResetPasswordRequest request,
+        ClaimsPrincipal caller,
+        TrombaDbContext db,
+        LocalAccountService accounts,
+        TimeProvider clock,
+        CancellationToken ct)
+    {
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id, ct);
+        if (user is null)
+        {
+            return NotFound(id);
+        }
+
+        if (user.AuthProvider != UserAuthProvider.Local)
+        {
+            return Conflict("Only local accounts have a password to reset.");
+        }
+
+        if (string.Equals(caller.FindFirstValue(ClaimTypes.NameIdentifier), user.Id.ToString(), StringComparison.Ordinal))
+        {
+            return Conflict("Use change-password to change your own password.");
+        }
+
+        var generated = string.IsNullOrEmpty(request.TemporaryPassword);
+        var password = generated ? LocalPasswordPolicy.GenerateTemporary() : request.TemporaryPassword!;
+        if (!generated && !LocalPasswordPolicy.TryValidate(password, out var passwordError))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["temporaryPassword"] = [passwordError] });
+        }
+
+        var now = clock.GetUtcNow();
+        accounts.SetPassword(user, password, mustChange: true, now);
+        AuthAudit.Add(db, Actor(caller), "User.PasswordReset", "User", user.Id.ToString(), now,
+            new { user.Email, passwordGenerated = generated });
+        await db.SaveChangesAsync(ct);
+
+        return Results.Ok(new ResetPasswordResponse(ToResponse(user, now), generated ? password : null));
+    }
+
+    private static AdminUserResponse ToResponse(User u, DateTimeOffset now) => new(
+        u.Id,
+        u.Email,
+        u.DisplayName,
+        u.AuthProvider,
+        u.Role,
+        u.IsActive,
+        u.MustChangePassword,
+        u.LockoutUntilUtc is { } until && until > now ? until : null,
+        u.LastLoginAtUtc,
+        u.CreatedAtUtc,
+        u.UpdatedAtUtc);
+
+    private static bool IsValidEmail(string email)
+    {
+        var at = email.IndexOf('@');
+        return email.Length is > 0 and <= 320
+               && at > 0
+               && at == email.LastIndexOf('@')
+               && at < email.Length - 1
+               && !email.Any(char.IsWhiteSpace);
+    }
+
+    private static string Actor(ClaimsPrincipal caller) =>
+        caller.Identity?.Name ?? caller.FindFirstValue(ClaimTypes.NameIdentifier) ?? "unknown";
+
+    private static IResult Conflict(string detail) =>
+        Results.Problem(title: "Conflict", detail: detail, statusCode: StatusCodes.Status409Conflict);
+
+    private static IResult NotFound(Guid id) =>
+        Results.Problem(title: "User not found", detail: $"User '{id}' was not found.", statusCode: StatusCodes.Status404NotFound);
+}

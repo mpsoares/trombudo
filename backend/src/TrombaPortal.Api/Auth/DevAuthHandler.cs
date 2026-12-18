@@ -9,11 +9,20 @@ namespace TrombaPortal.Api.Auth;
 public sealed class DevAuthHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options,
     ILoggerFactory logger,
-    UrlEncoder encoder)
+    UrlEncoder encoder,
+    IOptions<AuthOptions> authOptions,
+    IHostEnvironment environment)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     protected override Task<AuthenticateResult> HandleAuthenticateAsync()
     {
+        // The header bypass trusts the caller's word for their role. It only exists in Dev mode on the Development environment
+        // (compose publishes the backend on 127.0.0.1 only), so a request that gets here in any other setup is refused outright.
+        if (!authOptions.Value.IsDevAuthActive(environment))
+        {
+            return Task.FromResult(AuthenticateResult.NoResult());
+        }
+
         if (!Request.Headers.TryGetValue(AuthHeaders.DevRole, out var roleHeader))
         {
             return Task.FromResult(AuthenticateResult.NoResult());

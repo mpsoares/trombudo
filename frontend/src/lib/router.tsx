@@ -1,6 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type AnchorHTMLAttributes, type ReactNode } from 'react'
 
 export type AppRoute =
+  | { page: 'login' }
+  | { page: 'change-password' }
+  | { page: 'admin-users' }
   | { page: 'dashboard' }
   | { page: 'sla' }
   | { page: 'findings' }
@@ -19,6 +22,9 @@ export type AppRoute =
 
 export function parseRoute(pathname: string): AppRoute {
   const clean = pathname.replace(/\/+$/, '') || '/'
+  if (clean === '/login') return { page: 'login' }
+  if (clean === '/change-password') return { page: 'change-password' }
+  if (clean === '/admin/users') return { page: 'admin-users' }
   if (clean === '/' || clean === '/dashboard') {
     return { page: 'dashboard' }
   }
@@ -62,7 +68,7 @@ interface RouterContextValue {
   pathname: string
   search: string
   route: AppRoute
-  navigate: (to: string) => void
+  navigate: (to: string, options?: { replace?: boolean }) => void
 }
 
 const RouterContext = createContext<RouterContextValue | null>(null)
@@ -81,13 +87,17 @@ export function RouterProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('popstate', onPopState)
   }, [])
 
-  const navigate = useCallback((to: string) => {
+  const navigate = useCallback((to: string, options?: { replace?: boolean }) => {
     if (typeof window === 'undefined') return
     const url = new URL(to, window.location.origin)
     const nextUrl = `${url.pathname}${url.search}`
     const currentUrl = `${window.location.pathname}${window.location.search}`
     if (currentUrl !== nextUrl) {
-      window.history.pushState(null, '', nextUrl)
+      if (options?.replace) {
+        window.history.replaceState(null, '', nextUrl)
+      } else {
+        window.history.pushState(null, '', nextUrl)
+      }
     }
     setLocationState({ pathname: url.pathname, search: url.search })
     window.scrollTo({ top: 0, behavior: 'instant' })

@@ -1,0 +1,52 @@
+namespace TrombaPortal.Infrastructure.Entities;
+
+public enum UserAuthProvider
+{
+    Local = 0,
+    EntraId = 1
+}
+
+public enum UserRole
+{
+    Dev = 0,
+    Auditor = 1,
+    Admin = 2
+}
+
+/// <summary>
+/// A portal user. Local users authenticate with a password and a cookie session. Entra ID users are linked by
+/// <see cref="ExternalSubject"/> and never hold a password hash.
+/// </summary>
+public sealed class User
+{
+    public Guid Id { get; set; }
+
+    /// <summary>Unique, always stored trimmed and lower-cased.</summary>
+    public string Email { get; set; } = string.Empty;
+
+    public string DisplayName { get; set; } = string.Empty;
+    public UserAuthProvider AuthProvider { get; set; } = UserAuthProvider.Local;
+
+    /// <summary>Entra <c>oid</c>/<c>sub</c>. Null for local users.</summary>
+    public string? ExternalSubject { get; set; }
+
+    /// <summary>ASP.NET Core <c>PasswordHasher</c> output. Null for non-local users. Never returned by the API or logged.</summary>
+    public string? PasswordHash { get; set; }
+
+    public UserRole Role { get; set; } = UserRole.Dev;
+    public bool IsActive { get; set; } = true;
+    public bool MustChangePassword { get; set; }
+    public int FailedLoginCount { get; set; }
+    public DateTimeOffset? LockoutUntilUtc { get; set; }
+
+    /// <summary>Rotated on password change/reset, disable and role change. A session cookie is only valid while its stamp matches.</summary>
+    public string SecurityStamp { get; set; } = string.Empty;
+
+    public DateTimeOffset? LastLoginAtUtc { get; set; }
+    public DateTimeOffset CreatedAtUtc { get; set; }
+    public DateTimeOffset UpdatedAtUtc { get; set; }
+
+    public static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
+
+    public static string NewSecurityStamp() => Guid.NewGuid().ToString("N");
+}

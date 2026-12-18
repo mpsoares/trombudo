@@ -21,6 +21,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAuthConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["Logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/me": {
         parameters: {
             query?: never;
@@ -31,6 +79,22 @@ export interface paths {
         get: operations["GetCurrentUser"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/change-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ChangePassword"];
         delete?: never;
         options?: never;
         head?: never;
@@ -95,6 +159,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["CreateScan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{slug}/reachability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UploadReachability"];
         delete?: never;
         options?: never;
         head?: never;
@@ -728,6 +808,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAdminUsers"];
+        put?: never;
+        post: operations["CreateAdminUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["UpdateAdminUser"];
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ResetAdminUserPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dashboard/overview": {
         parameters: {
             query?: never;
@@ -959,6 +1087,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/outbox/dead-letter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListDeadLetters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/outbox/{id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RetryDeadLetter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/advisory-feeds": {
         parameters: {
             query?: never;
@@ -1023,6 +1183,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListJobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/jobs/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListJobRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/jobs/{jobName}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RunJob"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1041,6 +1249,24 @@ export interface components {
             outboxEventsEnqueued: number | string;
             /** Format: date-time */
             completedAt: string;
+        };
+        AdminUserResponse: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            displayName: string;
+            authProvider: components["schemas"]["UserAuthProvider"];
+            role: components["schemas"]["UserRole"];
+            isActive: boolean;
+            mustChangePassword: boolean;
+            /** Format: date-time */
+            lockoutUntilUtc: null | string;
+            /** Format: date-time */
+            lastLoginAtUtc: null | string;
+            /** Format: date-time */
+            createdAtUtc: string;
+            /** Format: date-time */
+            updatedAtUtc: string;
         };
         AdvisoryDetails: {
             externalId: string;
@@ -1153,6 +1379,16 @@ export interface components {
             /** Format: date-time */
             timestamp: string;
         };
+        AuthConfigResponse: {
+            mode: string;
+            localLoginEnabled: boolean;
+            entraIdEnabled: boolean;
+            devAuthEnabled: boolean;
+            /** Format: int32 */
+            minPasswordLength: number | string;
+            /** Format: int32 */
+            sessionHours: number | string;
+        };
         AzureDevOpsIntegrationResponse: {
             /** Format: uuid */
             id: string;
@@ -1240,6 +1476,20 @@ export interface components {
             /** Format: int32 */
             completionPercent: number | string;
         };
+        ChangePasswordRequest: {
+            currentPassword: null | string;
+            newPassword: null | string;
+        };
+        CreateAdminUserRequest: {
+            email: null | string;
+            displayName: null | string;
+            role: null | components["schemas"]["UserRole"];
+            temporaryPassword?: null | string;
+        };
+        CreateAdminUserResponse: {
+            user: components["schemas"]["AdminUserResponse"];
+            temporaryPassword: null | string;
+        };
         CreateApiKeyRequest: {
             name: string;
             /** Format: uuid */
@@ -1284,6 +1534,7 @@ export interface components {
             ownerEmail?: null | string;
             criticalityTier?: components["schemas"]["ProjectCriticalityTier"];
             tags?: null | string[];
+            protectedBranches?: null | string[];
         };
         CreateScanRequest: {
             projectSlug: string;
@@ -1319,6 +1570,7 @@ export interface components {
              */
             licenseTextsOmitted: number | string;
             assessment?: null | components["schemas"]["AssessmentOutcome"];
+            warnings?: null | string[];
         };
         CreateSuppressionRequest: {
             /** Format: uuid */
@@ -1350,6 +1602,11 @@ export interface components {
             roles: string[];
             authScheme: string;
             devAuthEnabled: boolean;
+            email?: null | string;
+            displayName?: null | string;
+            /** @default false */
+            mustChangePassword: boolean;
+            authMode?: null | string;
         };
         DashboardOverviewResponse: {
             /** Format: date-time */
@@ -1390,6 +1647,34 @@ export interface components {
         };
         /** @enum {unknown} */
         DayOfWeek: "Sunday" | "Monday" | "Tuesday" | "Wednesday" | "Thursday" | "Friday" | "Saturday";
+        DeadLetter: {
+            /** Format: uuid */
+            id: string;
+            eventType: string;
+            /** Format: uuid */
+            projectId: null | string;
+            destination: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int32 */
+            attemptCount: number | string;
+            lastError: null | string;
+            status: string;
+            /** Format: int32 */
+            maxAttempts: number | string;
+            idempotencyKey: string;
+            /** Format: date-time */
+            nextAttemptAt: string;
+        };
+        DeadLetterPage: {
+            items: components["schemas"]["DeadLetter"][];
+            /** Format: int32 */
+            page: number | string;
+            /** Format: int32 */
+            pageSize: number | string;
+            /** Format: int32 */
+            total: number | string;
+        };
         /**
          * @default Production
          * @enum {unknown}
@@ -1513,6 +1798,9 @@ export interface components {
             symbols: string[];
             evidence: string[];
             reason: null | string;
+            /** Format: date-time */
+            analyzedAt?: null | string;
+            sourceRevision?: null | string;
         };
         /** @enum {unknown} */
         FindingSeverity: "Unknown" | "Low" | "Medium" | "High" | "Critical";
@@ -1715,6 +2003,38 @@ export interface components {
             /** Format: int32 */
             unconfirmedFindings: number | string;
         };
+        JobDashboard: {
+            jobs: components["schemas"]["JobSummary"][];
+            outbox: components["schemas"]["OutboxCounts"];
+        };
+        JobRun: {
+            /** Format: uuid */
+            id: string;
+            jobName: string;
+            trigger: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: date-time */
+            finishedAt: null | string;
+            status: string;
+            /** Format: int64 */
+            durationMs: null | number | string;
+            /** Format: int32 */
+            itemsProcessed: number | string;
+            errorMessage: null | string;
+        };
+        JobSummary: {
+            jobName: string;
+            enabled: boolean;
+            interval: string;
+            /** Format: date-time */
+            lastRunAt: null | string;
+            lastStatus: null | string;
+            /** Format: int64 */
+            lastDurationMs: null | number | string;
+            lastError: null | string;
+            isRunning: boolean;
+        };
         LicenseBreakdownItem: {
             spdxId: string;
             /** Format: int32 */
@@ -1854,6 +2174,10 @@ export interface components {
             sizeBytes: number | string;
             content: string;
         };
+        LoginRequest: {
+            email: null | string;
+            password: null | string;
+        };
         OrgLicenseSummaryItem: {
             spdxId: string;
             /** Format: int32 */
@@ -1863,6 +2187,12 @@ export interface components {
             /** Format: int32 */
             openViolations: number | string;
             globalPolicyDecision: null | components["schemas"]["LicenseDecision"];
+        };
+        OutboxCounts: {
+            /** Format: int64 */
+            pending: number | string;
+            /** Format: int64 */
+            deadLetter: number | string;
         };
         OutboxDispatchResponse: {
             /** Format: int32 */
@@ -2073,6 +2403,7 @@ export interface components {
             latestScan: null | components["schemas"]["ScanListItem"];
             licenseBreakdown: components["schemas"]["LicenseBreakdownItem"][];
             assessment?: null | components["schemas"]["ProjectAssessment"];
+            protectedBranches?: null | string[];
         };
         ProjectGroupResponse: {
             /** Format: uuid */
@@ -2119,6 +2450,7 @@ export interface components {
              * @default 0
              */
             unconfirmedFindings: number | string;
+            protectedBranches?: null | string[];
         };
         ProjectOnboardingResponse: {
             /** Format: uuid */
@@ -2157,6 +2489,29 @@ export interface components {
         ReachabilityLevel: "Package" | "Symbol" | null;
         /** @enum {unknown} */
         ReachabilityStatus: "Unreachable" | "Unknown" | "PackageReachable" | "Reachable";
+        ReachabilityUploadItem: {
+            externalId: string;
+            ecosystem: string;
+            packageName: string;
+            version: string;
+            status: string;
+            sourceRevision: string;
+            level?: null | string;
+            symbols?: null | string[];
+            reason?: null | string;
+            callChain?: null | string[];
+        };
+        ReachabilityUploadResponse: {
+            /** Format: int32 */
+            received: number | string;
+            /** Format: int32 */
+            updated: number | string;
+            /** Format: int32 */
+            unmatched: number | string;
+            /** Format: int32 */
+            stale: number | string;
+            warnings: string[];
+        };
         ReportViewInput: {
             kind: string;
             /** Format: int32 */
@@ -2175,6 +2530,13 @@ export interface components {
             justification: string;
             /** Format: date-time */
             expiresAt: null | string;
+        };
+        ResetPasswordRequest: {
+            temporaryPassword?: null | string;
+        };
+        ResetPasswordResponse: {
+            user: components["schemas"]["AdminUserResponse"];
+            temporaryPassword: null | string;
         };
         ReviewSuppressionRequest: {
             decision: components["schemas"]["SuppressionReviewDecision"];
@@ -2573,6 +2935,11 @@ export interface components {
          * @enum {unknown}
          */
         UnreachableBehavior: "Default" | "Extend" | "Exclude";
+        UpdateAdminUserRequest: {
+            displayName?: null | string;
+            role?: null | components["schemas"]["UserRole"];
+            isActive?: null | boolean;
+        };
         UpdateAdvisoryFeed: {
             gitHubToken?: null | string;
             /** @default false */
@@ -2609,6 +2976,7 @@ export interface components {
             ownerEmail?: null | string;
             criticalityTier?: components["schemas"]["ProjectCriticalityTier"];
             tags?: null | string[];
+            protectedBranches?: null | string[];
         };
         UpdateSlaPolicy: {
             /** Format: uuid */
@@ -2703,6 +3071,10 @@ export interface components {
             /** @default true */
             notifyOnSuppressionExpiringSoon: boolean;
         };
+        /** @enum {unknown} */
+        UserAuthProvider: "Local" | "EntraId";
+        /** @enum {unknown} */
+        UserRole: "Dev" | "Auditor" | "Admin";
     };
     responses: never;
     parameters: never;
@@ -2741,6 +3113,104 @@ export interface operations {
             };
         };
     };
+    GetAuthConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthConfigResponse"];
+                };
+            };
+        };
+    };
+    Login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentUserResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    Logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     GetCurrentUser: {
         parameters: {
             query?: never;
@@ -2770,6 +3240,64 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ChangePassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2938,6 +3466,68 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UploadReachability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["ReachabilityUploadItem"][];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReachabilityUploadResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5335,6 +5925,174 @@ export interface operations {
             };
         };
     };
+    GetAdminUsers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserResponse"][];
+                };
+            };
+        };
+    };
+    CreateAdminUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAdminUserRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateAdminUserResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdateAdminUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAdminUserRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ResetAdminUserPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResetPasswordResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     GetDashboardOverview: {
         parameters: {
             query?: {
@@ -6023,6 +6781,58 @@ export interface operations {
             };
         };
     };
+    ListDeadLetters: {
+        parameters: {
+            query?: {
+                page?: number | string;
+                pageSize?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeadLetterPage"];
+                };
+            };
+        };
+    };
+    RetryDeadLetter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     GetAdvisoryFeeds: {
         parameters: {
             query?: never;
@@ -6196,6 +7006,87 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ListJobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobDashboard"];
+                };
+            };
+        };
+    };
+    ListJobRuns: {
+        parameters: {
+            query?: {
+                name?: string;
+                limit?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRun"][];
+                };
+            };
+        };
+    };
+    RunJob: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                jobName: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -9,6 +9,8 @@ import {
   FolderGit2,
   History,
   Inbox,
+  KeyRound,
+  LogOut,
   Layers,
   LayoutDashboard,
   ListChecks,
@@ -16,6 +18,7 @@ import {
   Plug,
   ShieldAlert,
   UserCheck,
+  Users,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Select } from '@/components/ui/select'
@@ -32,6 +35,8 @@ interface NavItem {
   icon: typeof FolderGit2
   auditorOnly?: boolean
   adminOnly?: boolean
+  /** Only shown when the server accepts local sign-in (AUTH_MODE Local or Hybrid). */
+  localAuthOnly?: boolean
 }
 
 const POSTURE_NAV: NavItem[] = [
@@ -127,9 +132,20 @@ const GOVERNANCE_NAV: NavItem[] = [
     icon: Plug,
     adminOnly: true,
   },
+  {
+    label: 'User Accounts',
+    to: '/admin/users',
+    match: (r) => r.page === 'admin-users',
+    icon: Users,
+    adminOnly: true,
+    localAuthOnly: true,
+  },
 ]
 
 const PAGE_TITLES: Record<AppRoute['page'], string> = {
+  login: 'Sign in',
+  'change-password': 'Change password',
+  'admin-users': 'User Accounts',
   dashboard: 'Executive Security Posture',
   sla: 'SLA Analytics',
   findings: 'Findings Triage Inbox',
@@ -150,8 +166,12 @@ const PAGE_TITLES: Record<AppRoute['page'], string> = {
 const DEV_ROLES: DevRole[] = ['Dev', 'Auditor', 'Admin']
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { route } = useRouter()
+  const { route, navigate } = useRouter()
   const auth = useAuth()
+  const isVisible = (item: NavItem) =>
+    (!item.auditorOnly || auth.isAuditor) &&
+    (!item.adminOnly || auth.isAdmin) &&
+    (!item.localAuthOnly || auth.config?.localLoginEnabled === true)
 
   const healthQuery = useQuery({
     queryKey: ['health'],
@@ -166,9 +186,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   })
 
   const renderNavSection = (title: string, items: NavItem[]) => {
-    const visibleItems = items.filter(
-      (item) => (!item.auditorOnly || auth.isAuditor) && (!item.adminOnly || auth.isAdmin),
-    )
+    const visibleItems = items.filter(isVisible)
     return (
       <div className="space-y-1">
         <p className="px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -299,15 +317,33 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </>
               )}
             </div>
+
+            {auth.canSignOut && (
+              <div className="flex items-center gap-1">
+                <Link
+                  to="/change-password"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  Password
+                </Link>
+                <button
+                  type="button"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                  onClick={() => void auth.signOut().then(() => navigate('/login', { replace: true }))}
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Sign out
+                </button>
+              </div>
+            )}
           </div>
         </header>
 
         {/* Mobile navigation strip */}
         <nav className="flex gap-1 overflow-x-auto border-b bg-card px-3 py-2 md:hidden" aria-label="Mobile navigation">
           {[...POSTURE_NAV, ...INVENTORY_NAV, ...GOVERNANCE_NAV]
-            .filter(
-              (item) => (!item.auditorOnly || auth.isAuditor) && (!item.adminOnly || auth.isAdmin),
-            )
+            .filter(isVisible)
             .map((item) => {
               const active = item.match(route)
               return (

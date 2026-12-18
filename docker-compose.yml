@@ -37,6 +37,18 @@ services:
       GITHUB_TOKEN: ${TROMBA_GITHUB_TOKEN:-}
       Auth__EnableDevAuth: ${AUTH_ENABLE_DEV_AUTH:-true}
       Auth__BootstrapApiKey: ${TROMBA_UAT_API_KEY:-trmb_uat_local_dev_key}
+      # Local accounts (AUTH-01). Empty AUTH_MODE keeps today's behaviour: Dev role header on Development, otherwise Entra ID.
+      # AUTH_MODE: Local | EntraId | Hybrid | Dev. Dev only works on the Development environment and only because the
+      # ports below are published on 127.0.0.1.
+      Auth__Mode: ${AUTH_MODE:-}
+      Auth__SessionHours: ${AUTH_SESSION_HOURS:-12}
+      # Plain HTTP on 127.0.0.1 in this compose file, so the cookie cannot be Secure here. Keep true behind HTTPS.
+      Auth__CookieSecure: ${AUTH_COOKIE_SECURE:-false}
+      Auth__LockoutMaxAttempts: ${AUTH_LOCKOUT_MAX_ATTEMPTS:-5}
+      Auth__LockoutMinutes: ${AUTH_LOCKOUT_MINUTES:-15}
+      # First-run Admin, created only while no Admin exists. It must change this password at first sign-in.
+      Auth__BootstrapAdminEmail: ${AUTH_BOOTSTRAP_ADMIN_EMAIL:-}
+      Auth__BootstrapAdminPassword: ${AUTH_BOOTSTRAP_ADMIN_PASSWORD:-}
       Cors__AllowedOrigins__0: http://localhost:${FRONTEND_PORT:-5173}
       Cors__AllowedOrigins__1: http://127.0.0.1:${FRONTEND_PORT:-5173}
       Scanning__EnableBackgroundWorker: ${SCANNING_ENABLE_WORKER:-false}

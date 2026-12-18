@@ -25,9 +25,7 @@ internal static class PolicySyncEndpoints
     public static IEndpointRouteBuilder MapPolicySyncEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGet("/api/v1/policy", GetPolicyAsync)
-            .RequireAuthorization(policy => policy
-                .RequireAuthenticatedUser()
-                .RequireRole(AuthRoles.Pipeline, AuthRoles.Dev, AuthRoles.Auditor, AuthRoles.Admin))
+            .RequireAuthorization(AuthPolicies.RequirePolicyRead)
             .WithName("GetEffectivePolicy")
             .WithTags("Governance")
             .Produces<EffectivePolicyResponse>(StatusCodes.Status200OK)
