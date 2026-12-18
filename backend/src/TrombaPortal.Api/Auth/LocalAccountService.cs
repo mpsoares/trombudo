@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -81,8 +79,9 @@ public sealed class LocalAccountService(
                 action: "Auth.LoginFailed",
                 entityId: user?.Id.ToString() ?? "unknown",
                 now,
-                // For an unknown email only a short hash is kept: people sometimes type a password into the email field.
-                new { reason = failure, lockedOut = locked, remoteIp, attempted = user is null ? ShortHash(normalized) : null });
+                // Nothing the caller typed is kept for an unknown email: people sometimes type a password into the email field,
+                // and even a short hash of it could be cracked by anyone who can read the audit log.
+                new { reason = failure, lockedOut = locked, remoteIp });
             await db.SaveChangesAsync(ct);
             return new LoginResult(LoginOutcome.InvalidCredentials, null);
         }
@@ -166,8 +165,6 @@ public sealed class LocalAccountService(
     public void Audit(string actor, string action, string entityId, DateTimeOffset timestamp, object details) =>
         AuthAudit.Add(db, actor, action, "User", entityId, timestamp, details);
 
-    private static string ShortHash(string value) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)))[..12].ToLowerInvariant();
 }
 
 internal static class AuthAudit

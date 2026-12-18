@@ -30,6 +30,9 @@ public static class AuthPolicies
 {
     /// <summary>Any signed-in portal user, even one who still has to change a temporary password.</summary>
     public const string RequireSession = "RequireSession";
+
+    /// <summary>Policy sync: pipeline API keys or signed-in users (who must not still be on a temporary password).</summary>
+    public const string RequirePolicyRead = "RequirePolicyRead";
     public const string RequireDev = "RequireDev";
     public const string RequireAuditor = "RequireAuditor";
     public const string RequireAdmin = "RequireAdmin";

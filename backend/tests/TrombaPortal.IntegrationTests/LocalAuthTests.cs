@@ -138,6 +138,8 @@ public sealed class LocalAuthTests(WebApplicationFactory<Program> factory)
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/auth/me")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/admin/users")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/projects")).StatusCode);
+        // Policy sync accepts API keys and users, and is not a way around the forced change either.
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/policy")).StatusCode);
 
         var change = await PostJsonAsync(client, "/api/v1/auth/change-password",
             new { currentPassword = "first-run-password-1", newPassword = StrongPassword }, SameOrigin);
@@ -191,6 +193,7 @@ public sealed class LocalAuthTests(WebApplicationFactory<Program> factory)
         await SeedUserAsync(host, "disabled@tromba.test", StrongPassword, UserRole.Dev, isActive: false);
         using var client = host.CreateClient();
 
+        var since = DateTimeOffset.UtcNow.AddSeconds(-1);
         var unknown = await LoginAsync(client, "nobody@tromba.test", StrongPassword);
         var wrong = await LoginAsync(client, "active@tromba.test", "not-the-password-1");
         var disabled = await LoginAsync(client, "disabled@tromba.test", StrongPassword);
@@ -204,6 +207,16 @@ public sealed class LocalAuthTests(WebApplicationFactory<Program> factory)
         Assert.All(bodies, body => Assert.Equal(bodies[0], body));
         Assert.Contains("Invalid credentials", bodies[0]);
         Assert.False(unknown.Headers.Contains("Set-Cookie"));
+
+        // The audit entry for an unknown email must hold nothing derived from what was typed.
+        using var scope = host.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        var failure = await db.AuditLogs.AsNoTracking()
+            .Where(a => a.Action == "Auth.LoginFailed" && a.Timestamp >= since && a.EntityId == "unknown")
+            .SingleAsync();
+        Assert.Equal("anonymous", failure.Actor);
+        Assert.DoesNotContain("nobody", failure.DetailsJson);
+        Assert.DoesNotContain("attempted", failure.DetailsJson);
     }
 
     [Fact]
