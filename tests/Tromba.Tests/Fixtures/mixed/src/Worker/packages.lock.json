@@ -1,0 +1,21 @@
+﻿{
+  "version": 1,
+  "dependencies": {
+    "net8.0": {
+      "Acme.Http": {
+        "type": "Direct",
+        "requested": "[1.0.0, )",
+        "resolved": "1.0.0",
+        "contentHash": "x",
+        "dependencies": {
+          "System.Text.Encodings.Web": "4.5.0"
+        }
+      },
+      "System.Text.Encodings.Web": {
+        "type": "Transitive",
+        "resolved": "4.5.0",
+        "contentHash": "y"
+      }
+    }
+  }
+}

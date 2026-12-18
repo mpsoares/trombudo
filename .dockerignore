@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+.git/
+.github/
+.vs/
+.idea/
+tests/
+artifacts/
+publish/
+ci/
+*.md
+!README.md
+!LICENSES.md

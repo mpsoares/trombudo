@@ -1,0 +1,56 @@
+{
+  "advisories": [
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-67hx-6x53-jw92",
+      "modified": "2024-02-01T00:00:00Z",
+      "published": "2024-01-01T00:00:00Z",
+      "aliases": [
+        "CVE-2023-45133"
+      ],
+      "summary": "Arbitrary code execution when compiling crafted code \u001b[31mred\u001b[0m",
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "npm",
+            "name": "@babel/traverse"
+          },
+          "ranges": [
+            {
+              "type": "SEMVER",
+              "events": [
+                {
+                  "introduced": "0"
+                },
+                {
+                  "fixed": "7.23.2"
+                }
+              ]
+            },
+            {
+              "type": "SEMVER",
+              "events": [
+                {
+                  "introduced": "8.0.0-alpha.0"
+                },
+                {
+                  "fixed": "8.0.0-alpha.4"
+                }
+              ]
+            }
+          ],
+          "versions": []
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://example.invalid/GHSA-67hx-6x53-jw92"
+        }
+      ],
+      "database_specific": {
+        "severity": "CRITICAL"
+      }
+    }
+  ]
+}

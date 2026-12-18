@@ -1,0 +1,9 @@
+{
+  "name": "tromba-site-capture",
+  "private": true,
+  "description": "Regenerates the site screenshots from the demo workspace (see README.md).",
+  "license": "MIT",
+  "devDependencies": {
+    "@xterm/xterm": "5.5.0"
+  }
+}

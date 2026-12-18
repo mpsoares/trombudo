@@ -1,0 +1,1482 @@
+THIRD-PARTY SOFTWARE NOTICES AND INFORMATION
+============================================
+
+Project:   shop
+Generated: 2026-12-14T13:14:35Z (tromba 0.13.0)
+Scope:     all resolved packages (171 third-party packages)
+
+This software incorporates components from the third-party packages listed below.
+
+COMPONENT SUMMARY
+-----------------
+- accepts 1.3.9 (npm) — MIT — https://www.npmjs.com/package/accepts/v/1.3.9
+- ajv 6.15.0 (npm) — MIT — https://www.npmjs.com/package/ajv/v/6.15.0
+- array-flatten 1.1.1 (npm) — MIT — https://www.npmjs.com/package/array-flatten/v/1.1.1
+- asn1 0.2.6 (npm) — MIT — https://www.npmjs.com/package/asn1/v/0.2.6
+- assert-plus 1.0.0 (npm) — MIT — https://www.npmjs.com/package/assert-plus/v/1.0.0
+- asynckit 0.4.0 (npm) — MIT — https://www.npmjs.com/package/asynckit/v/0.4.0
+- aws-sign2 0.7.0 (npm) — Apache-2.0 — https://www.npmjs.com/package/aws-sign2/v/0.7.0
+- aws4 1.13.2 (npm) — MIT — https://www.npmjs.com/package/aws4/v/1.13.2
+- axios 0.27.2 (npm) — MIT — https://www.npmjs.com/package/axios/v/0.27.2
+- Azure.Core 1.34.0 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://github.com/Azure/azure-sdk-for-net/blob/Azure.Core_1.34.0/sdk/core/Azure.Core/README.md
+- Azure.Identity 1.10.0 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://github.com/Azure/azure-sdk-for-net/blob/Azure.Identity_1.10.0/sdk/identity/Azure.Identity/README.md
+- bcrypt-pbkdf 1.0.2 (npm) — BSD-3-Clause — https://www.npmjs.com/package/bcrypt-pbkdf/v/1.0.2
+- body-parser 1.19.0 (npm) — MIT — https://www.npmjs.com/package/body-parser/v/1.19.0
+- buffer-equal-constant-time 1.0.1 (npm) — BSD-3-Clause — https://www.npmjs.com/package/buffer-equal-constant-time/v/1.0.1
+- bytes 3.1.0 (npm) — MIT — https://www.npmjs.com/package/bytes/v/3.1.0
+- call-bind-apply-helpers 1.0.2 (npm) — MIT — https://www.npmjs.com/package/call-bind-apply-helpers/v/1.0.2
+- caseless 0.12.0 (npm) — Apache-2.0 — https://www.npmjs.com/package/caseless/v/0.12.0
+- combined-stream 1.0.8 (npm) — MIT — https://www.npmjs.com/package/combined-stream/v/1.0.8
+- content-disposition 0.5.3 (npm) — MIT — https://www.npmjs.com/package/content-disposition/v/0.5.3
+- content-type 1.0.5 (npm) — MIT — https://www.npmjs.com/package/content-type/v/1.0.5
+- cookie 0.4.0 (npm) — MIT — https://www.npmjs.com/package/cookie/v/0.4.0
+- cookie-signature 1.0.6 (npm) — MIT — https://www.npmjs.com/package/cookie-signature/v/1.0.6
+- core-util-is 1.0.2 (npm) — MIT — https://www.npmjs.com/package/core-util-is/v/1.0.2
+- dashdash 1.14.1 (npm) — MIT — https://www.npmjs.com/package/dashdash/v/1.14.1
+- debug 2.6.9 (npm) — MIT — https://www.npmjs.com/package/debug/v/2.6.9
+- delayed-stream 1.0.0 (npm) — MIT — https://www.npmjs.com/package/delayed-stream/v/1.0.0
+- depd 1.1.2 (npm) — MIT — https://www.npmjs.com/package/depd/v/1.1.2
+- destroy 1.0.4 (npm) — MIT — https://www.npmjs.com/package/destroy/v/1.0.4
+- dunder-proto 1.0.1 (npm) — MIT — https://www.npmjs.com/package/dunder-proto/v/1.0.1
+- ecc-jsbn 0.1.2 (npm) — MIT — https://www.npmjs.com/package/ecc-jsbn/v/0.1.2
+- ecdsa-sig-formatter 1.0.11 (npm) — Apache-2.0 — https://www.npmjs.com/package/ecdsa-sig-formatter/v/1.0.11
+- ee-first 1.1.1 (npm) — MIT — https://www.npmjs.com/package/ee-first/v/1.1.1
+- encodeurl 1.0.4 (npm) — MIT — https://www.npmjs.com/package/encodeurl/v/1.0.4
+- es-define-property 1.0.1 (npm) — MIT — https://www.npmjs.com/package/es-define-property/v/1.0.1
+- es-errors 1.3.0 (npm) — MIT — https://www.npmjs.com/package/es-errors/v/1.3.0
+- es-object-atoms 1.1.2 (npm) — MIT — https://www.npmjs.com/package/es-object-atoms/v/1.1.2
+- es-set-tostringtag 2.1.0 (npm) — MIT — https://www.npmjs.com/package/es-set-tostringtag/v/2.1.0
+- escape-html 1.0.3 (npm) — MIT — https://www.npmjs.com/package/escape-html/v/1.0.3
+- etag 1.8.1 (npm) — MIT — https://www.npmjs.com/package/etag/v/1.8.1
+- express 4.17.1 (npm) — MIT — https://www.npmjs.com/package/express/v/4.17.1
+- extend 3.0.2 (npm) — MIT — https://www.npmjs.com/package/extend/v/3.0.2
+- extsprintf 1.3.0 (npm) — MIT — https://www.npmjs.com/package/extsprintf/v/1.3.0
+- fast-deep-equal 3.1.3 (npm) — MIT — https://www.npmjs.com/package/fast-deep-equal/v/3.1.3
+- fast-json-stable-stringify 2.1.0 (npm) — MIT — https://www.npmjs.com/package/fast-json-stable-stringify/v/2.1.0
+- finalhandler 1.1.2 (npm) — MIT — https://www.npmjs.com/package/finalhandler/v/1.1.2
+- follow-redirects 1.16.3 (npm) — MIT — https://www.npmjs.com/package/follow-redirects/v/1.16.3
+- forever-agent 0.6.1 (npm) — Apache-2.0 — https://www.npmjs.com/package/forever-agent/v/0.6.1
+- form-data 2.3.3 (npm) — MIT — https://www.npmjs.com/package/form-data/v/2.3.3
+- form-data 4.0.7 (npm) — MIT — https://www.npmjs.com/package/form-data/v/4.0.7
+- forwarded 0.2.0 (npm) — MIT — https://www.npmjs.com/package/forwarded/v/0.2.0
+- fresh 0.5.2 (npm) — MIT — https://www.npmjs.com/package/fresh/v/0.5.2
+- function-bind 1.1.2 (npm) — MIT — https://www.npmjs.com/package/function-bind/v/1.1.2
+- get-intrinsic 1.3.0 (npm) — MIT — https://www.npmjs.com/package/get-intrinsic/v/1.3.0
+- get-proto 1.0.1 (npm) — MIT — https://www.npmjs.com/package/get-proto/v/1.0.1
+- getpass 0.1.7 (npm) — MIT — https://www.npmjs.com/package/getpass/v/0.1.7
+- gopd 1.2.0 (npm) — MIT — https://www.npmjs.com/package/gopd/v/1.2.0
+- har-schema 2.0.0 (npm) — ISC — https://www.npmjs.com/package/har-schema/v/2.0.0
+- har-validator 5.1.5 (npm) — MIT — https://www.npmjs.com/package/har-validator/v/5.1.5
+- has-symbols 1.1.0 (npm) — MIT — https://www.npmjs.com/package/has-symbols/v/1.1.0
+- has-tostringtag 1.0.2 (npm) — MIT — https://www.npmjs.com/package/has-tostringtag/v/1.0.2
+- hasown 2.0.4 (npm) — MIT — https://www.npmjs.com/package/hasown/v/2.0.4
+- http-errors 1.7.2 (npm) — MIT — https://www.npmjs.com/package/http-errors/v/1.7.2
+- http-signature 1.2.0 (npm) — MIT — https://www.npmjs.com/package/http-signature/v/1.2.0
+- iconv-lite 0.4.24 (npm) — MIT — https://www.npmjs.com/package/iconv-lite/v/0.4.24
+- inherits 2.0.3 (npm) — ISC — https://www.npmjs.com/package/inherits/v/2.0.3
+- ipaddr.js 1.9.1 (npm) — MIT — https://www.npmjs.com/package/ipaddr.js/v/1.9.1
+- is-typedarray 1.0.0 (npm) — MIT — https://www.npmjs.com/package/is-typedarray/v/1.0.0
+- isstream 0.1.2 (npm) — MIT — https://www.npmjs.com/package/isstream/v/0.1.2
+- jsbn 0.1.1 (npm) — MIT — https://www.npmjs.com/package/jsbn/v/0.1.1
+- json-schema 0.4.0 (npm) — (AFL-2.1 OR BSD-3-Clause) — https://www.npmjs.com/package/json-schema/v/0.4.0
+- json-schema-traverse 0.4.1 (npm) — MIT — https://www.npmjs.com/package/json-schema-traverse/v/0.4.1
+- json-stringify-safe 5.0.1 (npm) — ISC — https://www.npmjs.com/package/json-stringify-safe/v/5.0.1
+- jsonwebtoken 8.5.1 (npm) — MIT — https://www.npmjs.com/package/jsonwebtoken/v/8.5.1
+- jsprim 1.4.2 (npm) — MIT — https://www.npmjs.com/package/jsprim/v/1.4.2
+- jwa 1.4.2 (npm) — MIT — https://www.npmjs.com/package/jwa/v/1.4.2
+- jws 3.2.3 (npm) — MIT — https://www.npmjs.com/package/jws/v/3.2.3
+- lodash 4.17.15 (npm) — MIT — https://www.npmjs.com/package/lodash/v/4.17.15
+- lodash.includes 4.3.0 (npm) — MIT — https://www.npmjs.com/package/lodash.includes/v/4.3.0
+- lodash.isboolean 3.0.3 (npm) — MIT — https://www.npmjs.com/package/lodash.isboolean/v/3.0.3
+- lodash.isinteger 4.0.4 (npm) — MIT — https://www.npmjs.com/package/lodash.isinteger/v/4.0.4
+- lodash.isnumber 3.0.3 (npm) — MIT — https://www.npmjs.com/package/lodash.isnumber/v/3.0.3
+- lodash.isplainobject 4.0.6 (npm) — MIT — https://www.npmjs.com/package/lodash.isplainobject/v/4.0.6
+- lodash.isstring 4.0.1 (npm) — MIT — https://www.npmjs.com/package/lodash.isstring/v/4.0.1
+- lodash.once 4.1.1 (npm) — MIT — https://www.npmjs.com/package/lodash.once/v/4.1.1
+- math-intrinsics 1.1.0 (npm) — MIT — https://www.npmjs.com/package/math-intrinsics/v/1.1.0
+- media-typer 0.3.0 (npm) — MIT — https://www.npmjs.com/package/media-typer/v/0.3.0
+- merge-descriptors 1.0.1 (npm) — MIT — https://www.npmjs.com/package/merge-descriptors/v/1.0.1
+- methods 1.1.2 (npm) — MIT — https://www.npmjs.com/package/methods/v/1.1.2
+- Microsoft.Bcl.AsyncInterfaces 1.1.1 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://github.com/dotnet/corefx
+- Microsoft.CodeCoverage 17.10.0 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://github.com/microsoft/vstest
+- Microsoft.Data.SqlClient 5.1.0 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://aka.ms/sqlclientproject
+- Microsoft.Data.SqlClient.SNI.runtime 5.1.0 (NuGet) — SEE LICENSE IN LICENSE.txt — © Microsoft Corporation. All rights reserved. — https://aka.ms/sqlclientproject
+- Microsoft.Identity.Client 4.54.1 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://go.microsoft.com/fwlink/?linkid=844761
+- Microsoft.Identity.Client.Extensions.Msal 2.31.0 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://github.com/AzureAD/microsoft-authentication-extensions-for-dotnet
+- Microsoft.IdentityModel.Abstractions 6.24.0 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet
+- Microsoft.IdentityModel.JsonWebTokens 6.24.0 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet
+- Microsoft.IdentityModel.Logging 6.24.0 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet
+- Microsoft.IdentityModel.Protocols 6.24.0 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet
+- Microsoft.IdentityModel.Protocols.OpenIdConnect 6.24.0 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet
+- Microsoft.IdentityModel.Tokens 6.24.0 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet
+- Microsoft.NET.Test.Sdk 17.10.0 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://github.com/microsoft/vstest
+- Microsoft.NETCore.Platforms 1.1.0 (NuGet) — MS-NET-LIBRARY — © Microsoft Corporation.  All rights reserved. — https://dot.net/
+- Microsoft.NETCore.Platforms 3.1.0 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://github.com/dotnet/corefx
+- Microsoft.SqlServer.Server 1.0.0 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://aka.ms/sqlclientproject
+- Microsoft.TestPlatform.ObjectModel 17.10.0 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://github.com/microsoft/vstest
+- Microsoft.TestPlatform.TestHost 17.10.0 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://github.com/microsoft/vstest
+- Microsoft.Win32.SystemEvents 4.7.0 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://github.com/dotnet/corefx
+- Microsoft.Win32.SystemEvents 6.0.0 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://dot.net/
+- mime 1.6.0 (npm) — MIT — https://www.npmjs.com/package/mime/v/1.6.0
+- mime-db 1.52.0 (npm) — MIT — https://www.npmjs.com/package/mime-db/v/1.52.0
+- mime-types 2.1.35 (npm) — MIT — https://www.npmjs.com/package/mime-types/v/2.1.35
+- minimist 1.2.5 (npm) — MIT — https://www.npmjs.com/package/minimist/v/1.2.5
+- ms 2.0.0 (npm) — MIT — https://www.npmjs.com/package/ms/v/2.0.0
+- ms 2.1.1 (npm) — MIT — https://www.npmjs.com/package/ms/v/2.1.1
+- ms 2.1.3 (npm) — MIT — https://www.npmjs.com/package/ms/v/2.1.3
+- negotiator 0.6.5 (npm) — MIT — https://www.npmjs.com/package/negotiator/v/0.6.5
+- NETStandard.Library 1.6.1 (NuGet) — MS-NET-LIBRARY — © Microsoft Corporation.  All rights reserved. — https://dot.net/
+- Newtonsoft.Json 12.0.1 (NuGet) — MIT — Copyright © James Newton-King 2008 — https://www.newtonsoft.com/json
+- Newtonsoft.Json 13.0.1 (NuGet) — MIT — Copyright © James Newton-King 2008 — https://www.newtonsoft.com/json
+- node-fetch 2.6.0 (npm) — MIT — https://www.npmjs.com/package/node-fetch/v/2.6.0
+- oauth-sign 0.9.0 (npm) — Apache-2.0 — https://www.npmjs.com/package/oauth-sign/v/0.9.0
+- on-finished 2.3.0 (npm) — MIT — https://www.npmjs.com/package/on-finished/v/2.3.0
+- parseurl 1.3.3 (npm) — MIT — https://www.npmjs.com/package/parseurl/v/1.3.3
+- path-to-regexp 0.1.7 (npm) — MIT — https://www.npmjs.com/package/path-to-regexp/v/0.1.7
+- performance-now 2.1.0 (npm) — MIT — https://www.npmjs.com/package/performance-now/v/2.1.0
+- proxy-addr 2.0.8 (npm) — MIT — https://www.npmjs.com/package/proxy-addr/v/2.0.8
+- psl 1.15.0 (npm) — MIT — https://www.npmjs.com/package/psl/v/1.15.0
+- punycode 2.3.1 (npm) — MIT — https://www.npmjs.com/package/punycode/v/2.3.1
+- qs 6.5.6 (npm) — BSD-3-Clause — https://www.npmjs.com/package/qs/v/6.5.6
+- qs 6.7.0 (npm) — BSD-3-Clause — https://www.npmjs.com/package/qs/v/6.7.0
+- range-parser 1.2.1 (npm) — MIT — https://www.npmjs.com/package/range-parser/v/1.2.1
+- raw-body 2.4.0 (npm) — MIT — https://www.npmjs.com/package/raw-body/v/2.4.0
+- request 2.88.2 (npm) — Apache-2.0 — https://www.npmjs.com/package/request/v/2.88.2
+- safe-buffer 5.1.2 (npm) — MIT — https://www.npmjs.com/package/safe-buffer/v/5.1.2
+- safer-buffer 2.1.2 (npm) — MIT — https://www.npmjs.com/package/safer-buffer/v/2.1.2
+- semver 5.7.3 (npm) — ISC — https://www.npmjs.com/package/semver/v/5.7.3
+- send 0.17.1 (npm) — MIT — https://www.npmjs.com/package/send/v/0.17.1
+- Serilog 4.0.0 (NuGet) — Apache-2.0 — Copyright © 2013-24 Serilog Contributors — https://serilog.net/
+- serve-static 1.14.1 (npm) — MIT — https://www.npmjs.com/package/serve-static/v/1.14.1
+- setprototypeof 1.1.1 (npm) — ISC — https://www.npmjs.com/package/setprototypeof/v/1.1.1
+- SixLabors.ImageSharp 3.1.0 (NuGet) — SEE LICENSE IN LICENSE — Copyright © Six Labors — https://github.com/SixLabors/ImageSharp
+- sshpk 1.18.0 (npm) — MIT — https://www.npmjs.com/package/sshpk/v/1.18.0
+- statuses 1.5.0 (npm) — MIT — https://www.npmjs.com/package/statuses/v/1.5.0
+- System.Configuration.ConfigurationManager 6.0.1 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://dot.net/
+- System.Drawing.Common 4.7.0 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://github.com/dotnet/corefx
+- System.Drawing.Common 6.0.0 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://dot.net/
+- System.IdentityModel.Tokens.Jwt 6.24.0 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet
+- System.IO.FileSystem.AccessControl 5.0.0 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://github.com/dotnet/runtime
+- System.Memory.Data 1.0.2 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://github.com/Azure/azure-sdk-for-net/blob/System.Memory.Data_1.0.2/sdk/core/System.Memory.Data/README.md
+- System.Runtime.Caching 6.0.0 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://dot.net/
+- System.Security.Cryptography.ProtectedData 6.0.0 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://dot.net/
+- System.Security.Permissions 6.0.0 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://dot.net/
+- System.Windows.Extensions 6.0.0 (NuGet) — MIT — © Microsoft Corporation. All rights reserved. — https://dot.net/
+- toidentifier 1.0.0 (npm) — MIT — https://www.npmjs.com/package/toidentifier/v/1.0.0
+- tough-cookie 2.5.0 (npm) — BSD-3-Clause — https://www.npmjs.com/package/tough-cookie/v/2.5.0
+- tunnel-agent 0.6.0 (npm) — Apache-2.0 — https://www.npmjs.com/package/tunnel-agent/v/0.6.0
+- tweetnacl 0.14.5 (npm) — Unlicense — https://www.npmjs.com/package/tweetnacl/v/0.14.5
+- type-is 1.6.18 (npm) — MIT — https://www.npmjs.com/package/type-is/v/1.6.18
+- unpipe 1.0.0 (npm) — MIT — https://www.npmjs.com/package/unpipe/v/1.0.0
+- uri-js 4.4.1 (npm) — BSD-2-Clause — https://www.npmjs.com/package/uri-js/v/4.4.1
+- utils-merge 1.0.1 (npm) — MIT — https://www.npmjs.com/package/utils-merge/v/1.0.1
+- uuid 3.4.0 (npm) — MIT — https://www.npmjs.com/package/uuid/v/3.4.0
+- vary 1.1.2 (npm) — MIT — https://www.npmjs.com/package/vary/v/1.1.2
+- verror 1.10.0 (npm) — MIT — https://www.npmjs.com/package/verror/v/1.10.0
+- xunit 2.4.1 (NuGet) — UNKNOWN — James Newkirk,Brad Wilson — https://github.com/xunit/xunit
+- xunit.abstractions 2.0.3 (NuGet) — UNKNOWN — James Newkirk,Brad Wilson — https://github.com/xunit/xunit
+- xunit.analyzers 0.10.0 (NuGet) — UNKNOWN — Marcin Dobosz — https://github.com/xunit/xunit.analyzers
+- xunit.assert 2.4.1 (NuGet) — UNKNOWN — James Newkirk,Brad Wilson — https://github.com/xunit/xunit
+- xunit.core 2.4.1 (NuGet) — UNKNOWN — James Newkirk,Brad Wilson — https://github.com/xunit/xunit
+- xunit.extensibility.core 2.4.1 (NuGet) — UNKNOWN — James Newkirk,Brad Wilson — https://github.com/xunit/xunit
+- xunit.extensibility.execution 2.4.1 (NuGet) — UNKNOWN — James Newkirk,Brad Wilson — https://github.com/xunit/xunit
+
+COMPONENT DETAILS
+-----------------
+
+Package:    accepts 1.3.9 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/accepts/v/1.3.9
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    ajv 6.15.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/ajv/v/6.15.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    array-flatten 1.1.1 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/array-flatten/v/1.1.1
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    asn1 0.2.6 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/asn1/v/0.2.6
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    assert-plus 1.0.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/assert-plus/v/1.0.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    asynckit 0.4.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/asynckit/v/0.4.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    aws-sign2 0.7.0 (npm)
+License:    Apache-2.0
+URL:        https://www.npmjs.com/package/aws-sign2/v/0.7.0
+LicenseURL: https://spdx.org/licenses/Apache-2.0.html
+Obligations: include-notice, attribution
+
+Package:    aws4 1.13.2 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/aws4/v/1.13.2
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    axios 0.27.2 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/axios/v/0.27.2
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    Azure.Core 1.34.0 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://github.com/Azure/azure-sdk-for-net/blob/Azure.Core_1.34.0/sdk/core/Azure.Core/README.md
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+
+Package:    Azure.Identity 1.10.0 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://github.com/Azure/azure-sdk-for-net/blob/Azure.Identity_1.10.0/sdk/identity/Azure.Identity/README.md
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+
+Package:    bcrypt-pbkdf 1.0.2 (npm)
+License:    BSD-3-Clause
+URL:        https://www.npmjs.com/package/bcrypt-pbkdf/v/1.0.2
+LicenseURL: https://spdx.org/licenses/BSD-3-Clause.html
+Obligations: attribution
+
+Package:    body-parser 1.19.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/body-parser/v/1.19.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    buffer-equal-constant-time 1.0.1 (npm)
+License:    BSD-3-Clause
+URL:        https://www.npmjs.com/package/buffer-equal-constant-time/v/1.0.1
+LicenseURL: https://spdx.org/licenses/BSD-3-Clause.html
+Obligations: attribution
+
+Package:    bytes 3.1.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/bytes/v/3.1.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    call-bind-apply-helpers 1.0.2 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/call-bind-apply-helpers/v/1.0.2
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    caseless 0.12.0 (npm)
+License:    Apache-2.0
+URL:        https://www.npmjs.com/package/caseless/v/0.12.0
+LicenseURL: https://spdx.org/licenses/Apache-2.0.html
+Obligations: include-notice, attribution
+
+Package:    combined-stream 1.0.8 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/combined-stream/v/1.0.8
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    content-disposition 0.5.3 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/content-disposition/v/0.5.3
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    content-type 1.0.5 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/content-type/v/1.0.5
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    cookie 0.4.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/cookie/v/0.4.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    cookie-signature 1.0.6 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/cookie-signature/v/1.0.6
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    core-util-is 1.0.2 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/core-util-is/v/1.0.2
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    dashdash 1.14.1 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/dashdash/v/1.14.1
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    debug 2.6.9 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/debug/v/2.6.9
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    delayed-stream 1.0.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/delayed-stream/v/1.0.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    depd 1.1.2 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/depd/v/1.1.2
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    destroy 1.0.4 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/destroy/v/1.0.4
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    dunder-proto 1.0.1 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/dunder-proto/v/1.0.1
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    ecc-jsbn 0.1.2 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/ecc-jsbn/v/0.1.2
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    ecdsa-sig-formatter 1.0.11 (npm)
+License:    Apache-2.0
+URL:        https://www.npmjs.com/package/ecdsa-sig-formatter/v/1.0.11
+LicenseURL: https://spdx.org/licenses/Apache-2.0.html
+Obligations: include-notice, attribution
+
+Package:    ee-first 1.1.1 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/ee-first/v/1.1.1
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    encodeurl 1.0.4 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/encodeurl/v/1.0.4
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    es-define-property 1.0.1 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/es-define-property/v/1.0.1
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    es-errors 1.3.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/es-errors/v/1.3.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    es-object-atoms 1.1.2 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/es-object-atoms/v/1.1.2
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    es-set-tostringtag 2.1.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/es-set-tostringtag/v/2.1.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    escape-html 1.0.3 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/escape-html/v/1.0.3
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    etag 1.8.1 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/etag/v/1.8.1
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    express 4.17.1 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/express/v/4.17.1
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    extend 3.0.2 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/extend/v/3.0.2
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    extsprintf 1.3.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/extsprintf/v/1.3.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    fast-deep-equal 3.1.3 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/fast-deep-equal/v/3.1.3
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    fast-json-stable-stringify 2.1.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/fast-json-stable-stringify/v/2.1.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    finalhandler 1.1.2 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/finalhandler/v/1.1.2
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    follow-redirects 1.16.3 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/follow-redirects/v/1.16.3
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    forever-agent 0.6.1 (npm)
+License:    Apache-2.0
+URL:        https://www.npmjs.com/package/forever-agent/v/0.6.1
+LicenseURL: https://spdx.org/licenses/Apache-2.0.html
+Obligations: include-notice, attribution
+
+Package:    form-data 2.3.3 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/form-data/v/2.3.3
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    form-data 4.0.7 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/form-data/v/4.0.7
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    forwarded 0.2.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/forwarded/v/0.2.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    fresh 0.5.2 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/fresh/v/0.5.2
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    function-bind 1.1.2 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/function-bind/v/1.1.2
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    get-intrinsic 1.3.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/get-intrinsic/v/1.3.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    get-proto 1.0.1 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/get-proto/v/1.0.1
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    getpass 0.1.7 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/getpass/v/0.1.7
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    gopd 1.2.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/gopd/v/1.2.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    har-schema 2.0.0 (npm)
+License:    ISC
+URL:        https://www.npmjs.com/package/har-schema/v/2.0.0
+LicenseURL: https://spdx.org/licenses/ISC.html
+Obligations: attribution
+
+Package:    har-validator 5.1.5 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/har-validator/v/5.1.5
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    has-symbols 1.1.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/has-symbols/v/1.1.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    has-tostringtag 1.0.2 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/has-tostringtag/v/1.0.2
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    hasown 2.0.4 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/hasown/v/2.0.4
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    http-errors 1.7.2 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/http-errors/v/1.7.2
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    http-signature 1.2.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/http-signature/v/1.2.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    iconv-lite 0.4.24 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/iconv-lite/v/0.4.24
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    inherits 2.0.3 (npm)
+License:    ISC
+URL:        https://www.npmjs.com/package/inherits/v/2.0.3
+LicenseURL: https://spdx.org/licenses/ISC.html
+Obligations: attribution
+
+Package:    ipaddr.js 1.9.1 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/ipaddr.js/v/1.9.1
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    is-typedarray 1.0.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/is-typedarray/v/1.0.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    isstream 0.1.2 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/isstream/v/0.1.2
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    jsbn 0.1.1 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/jsbn/v/0.1.1
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    json-schema 0.4.0 (npm)
+License:    (AFL-2.1 OR BSD-3-Clause)
+URL:        https://www.npmjs.com/package/json-schema/v/0.4.0
+Obligations: attribution
+
+Package:    json-schema-traverse 0.4.1 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/json-schema-traverse/v/0.4.1
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    json-stringify-safe 5.0.1 (npm)
+License:    ISC
+URL:        https://www.npmjs.com/package/json-stringify-safe/v/5.0.1
+LicenseURL: https://spdx.org/licenses/ISC.html
+Obligations: attribution
+
+Package:    jsonwebtoken 8.5.1 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/jsonwebtoken/v/8.5.1
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    jsprim 1.4.2 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/jsprim/v/1.4.2
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    jwa 1.4.2 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/jwa/v/1.4.2
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    jws 3.2.3 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/jws/v/3.2.3
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    lodash 4.17.15 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/lodash/v/4.17.15
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    lodash.includes 4.3.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/lodash.includes/v/4.3.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    lodash.isboolean 3.0.3 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/lodash.isboolean/v/3.0.3
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    lodash.isinteger 4.0.4 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/lodash.isinteger/v/4.0.4
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    lodash.isnumber 3.0.3 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/lodash.isnumber/v/3.0.3
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    lodash.isplainobject 4.0.6 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/lodash.isplainobject/v/4.0.6
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    lodash.isstring 4.0.1 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/lodash.isstring/v/4.0.1
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    lodash.once 4.1.1 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/lodash.once/v/4.1.1
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    math-intrinsics 1.1.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/math-intrinsics/v/1.1.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    media-typer 0.3.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/media-typer/v/0.3.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    merge-descriptors 1.0.1 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/merge-descriptors/v/1.0.1
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    methods 1.1.2 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/methods/v/1.1.2
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    Microsoft.Bcl.AsyncInterfaces 1.1.1 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://github.com/dotnet/corefx
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+LicenseText: See Appendix License Text #1
+
+Package:    Microsoft.CodeCoverage 17.10.0 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://github.com/microsoft/vstest
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+
+Package:    Microsoft.Data.SqlClient 5.1.0 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://aka.ms/sqlclientproject
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+
+Package:    Microsoft.Data.SqlClient.SNI.runtime 5.1.0 (NuGet)
+License:    SEE LICENSE IN LICENSE.txt
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://aka.ms/sqlclientproject
+LicenseURL: https://aka.ms/deprecateLicenseUrl
+Obligations: commercial-review, manual-review
+LicenseText: See Appendix License Text #2
+
+Package:    Microsoft.Identity.Client 4.54.1 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://go.microsoft.com/fwlink/?linkid=844761
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+
+Package:    Microsoft.Identity.Client.Extensions.Msal 2.31.0 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://github.com/AzureAD/microsoft-authentication-extensions-for-dotnet
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+
+Package:    Microsoft.IdentityModel.Abstractions 6.24.0 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+
+Package:    Microsoft.IdentityModel.JsonWebTokens 6.24.0 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+
+Package:    Microsoft.IdentityModel.Logging 6.24.0 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+
+Package:    Microsoft.IdentityModel.Protocols 6.24.0 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+
+Package:    Microsoft.IdentityModel.Protocols.OpenIdConnect 6.24.0 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+
+Package:    Microsoft.IdentityModel.Tokens 6.24.0 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+
+Package:    Microsoft.NET.Test.Sdk 17.10.0 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://github.com/microsoft/vstest
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+
+Package:    Microsoft.NETCore.Platforms 1.1.0 (NuGet)
+License:    MS-NET-LIBRARY
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation.  All rights reserved.
+URL:        https://dot.net/
+LicenseURL: http://go.microsoft.com/fwlink/?LinkId=329770
+Obligations: commercial-review, attribution
+
+Package:    Microsoft.NETCore.Platforms 3.1.0 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://github.com/dotnet/corefx
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+LicenseText: See Appendix License Text #1
+
+Package:    Microsoft.SqlServer.Server 1.0.0 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://aka.ms/sqlclientproject
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+
+Package:    Microsoft.TestPlatform.ObjectModel 17.10.0 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://github.com/microsoft/vstest
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+
+Package:    Microsoft.TestPlatform.TestHost 17.10.0 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://github.com/microsoft/vstest
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+
+Package:    Microsoft.Win32.SystemEvents 4.7.0 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://github.com/dotnet/corefx
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+LicenseText: See Appendix License Text #1
+
+Package:    Microsoft.Win32.SystemEvents 6.0.0 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://dot.net/
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+LicenseText: See Appendix License Text #1
+
+Package:    mime 1.6.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/mime/v/1.6.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    mime-db 1.52.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/mime-db/v/1.52.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    mime-types 2.1.35 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/mime-types/v/2.1.35
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    minimist 1.2.5 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/minimist/v/1.2.5
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    ms 2.0.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/ms/v/2.0.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    ms 2.1.1 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/ms/v/2.1.1
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    ms 2.1.3 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/ms/v/2.1.3
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    negotiator 0.6.5 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/negotiator/v/0.6.5
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    NETStandard.Library 1.6.1 (NuGet)
+License:    MS-NET-LIBRARY
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation.  All rights reserved.
+URL:        https://dot.net/
+LicenseURL: http://go.microsoft.com/fwlink/?LinkId=329770
+Obligations: commercial-review, attribution
+
+Package:    Newtonsoft.Json 12.0.1 (NuGet)
+License:    MIT
+Author(s):  James Newton-King
+Copyright:  Copyright © James Newton-King 2008
+URL:        https://www.newtonsoft.com/json
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+LicenseText: See Appendix License Text #3
+
+Package:    Newtonsoft.Json 13.0.1 (NuGet)
+License:    MIT
+Author(s):  James Newton-King
+Copyright:  Copyright © James Newton-King 2008
+URL:        https://www.newtonsoft.com/json
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+LicenseText: See Appendix License Text #3
+
+Package:    node-fetch 2.6.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/node-fetch/v/2.6.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    oauth-sign 0.9.0 (npm)
+License:    Apache-2.0
+URL:        https://www.npmjs.com/package/oauth-sign/v/0.9.0
+LicenseURL: https://spdx.org/licenses/Apache-2.0.html
+Obligations: include-notice, attribution
+
+Package:    on-finished 2.3.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/on-finished/v/2.3.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    parseurl 1.3.3 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/parseurl/v/1.3.3
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    path-to-regexp 0.1.7 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/path-to-regexp/v/0.1.7
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    performance-now 2.1.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/performance-now/v/2.1.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    proxy-addr 2.0.8 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/proxy-addr/v/2.0.8
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    psl 1.15.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/psl/v/1.15.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    punycode 2.3.1 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/punycode/v/2.3.1
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    qs 6.5.6 (npm)
+License:    BSD-3-Clause
+URL:        https://www.npmjs.com/package/qs/v/6.5.6
+LicenseURL: https://spdx.org/licenses/BSD-3-Clause.html
+Obligations: attribution
+
+Package:    qs 6.7.0 (npm)
+License:    BSD-3-Clause
+URL:        https://www.npmjs.com/package/qs/v/6.7.0
+LicenseURL: https://spdx.org/licenses/BSD-3-Clause.html
+Obligations: attribution
+
+Package:    range-parser 1.2.1 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/range-parser/v/1.2.1
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    raw-body 2.4.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/raw-body/v/2.4.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    request 2.88.2 (npm)
+License:    Apache-2.0
+URL:        https://www.npmjs.com/package/request/v/2.88.2
+LicenseURL: https://spdx.org/licenses/Apache-2.0.html
+Obligations: include-notice, attribution
+
+Package:    safe-buffer 5.1.2 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/safe-buffer/v/5.1.2
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    safer-buffer 2.1.2 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/safer-buffer/v/2.1.2
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    semver 5.7.3 (npm)
+License:    ISC
+URL:        https://www.npmjs.com/package/semver/v/5.7.3
+LicenseURL: https://spdx.org/licenses/ISC.html
+Obligations: attribution
+
+Package:    send 0.17.1 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/send/v/0.17.1
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    Serilog 4.0.0 (NuGet)
+License:    Apache-2.0
+Author(s):  Serilog Contributors
+Copyright:  Copyright © 2013-24 Serilog Contributors
+URL:        https://serilog.net/
+LicenseURL: https://licenses.nuget.org/Apache-2.0
+Obligations: include-notice, attribution
+
+Package:    serve-static 1.14.1 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/serve-static/v/1.14.1
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    setprototypeof 1.1.1 (npm)
+License:    ISC
+URL:        https://www.npmjs.com/package/setprototypeof/v/1.1.1
+LicenseURL: https://spdx.org/licenses/ISC.html
+Obligations: attribution
+
+Package:    SixLabors.ImageSharp 3.1.0 (NuGet)
+License:    SEE LICENSE IN LICENSE
+Author(s):  Six Labors and contributors
+Copyright:  Copyright © Six Labors
+URL:        https://github.com/SixLabors/ImageSharp
+LicenseURL: https://aka.ms/deprecateLicenseUrl
+Obligations: commercial-review, manual-review
+LicenseText: See Appendix License Text #4
+
+Package:    sshpk 1.18.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/sshpk/v/1.18.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    statuses 1.5.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/statuses/v/1.5.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    System.Configuration.ConfigurationManager 6.0.1 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://dot.net/
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+LicenseText: See Appendix License Text #1
+
+Package:    System.Drawing.Common 4.7.0 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://github.com/dotnet/corefx
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+LicenseText: See Appendix License Text #1
+
+Package:    System.Drawing.Common 6.0.0 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://dot.net/
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+LicenseText: See Appendix License Text #1
+
+Package:    System.IdentityModel.Tokens.Jwt 6.24.0 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+
+Package:    System.IO.FileSystem.AccessControl 5.0.0 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://github.com/dotnet/runtime
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+LicenseText: See Appendix License Text #1
+
+Package:    System.Memory.Data 1.0.2 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://github.com/Azure/azure-sdk-for-net/blob/System.Memory.Data_1.0.2/sdk/core/System.Memory.Data/README.md
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+
+Package:    System.Runtime.Caching 6.0.0 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://dot.net/
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+LicenseText: See Appendix License Text #1
+
+Package:    System.Security.Cryptography.ProtectedData 6.0.0 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://dot.net/
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+LicenseText: See Appendix License Text #1
+
+Package:    System.Security.Permissions 6.0.0 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://dot.net/
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+LicenseText: See Appendix License Text #1
+
+Package:    System.Windows.Extensions 6.0.0 (NuGet)
+License:    MIT
+Author(s):  Microsoft
+Copyright:  © Microsoft Corporation. All rights reserved.
+URL:        https://dot.net/
+LicenseURL: https://licenses.nuget.org/MIT
+Obligations: attribution
+LicenseText: See Appendix License Text #1
+
+Package:    toidentifier 1.0.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/toidentifier/v/1.0.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    tough-cookie 2.5.0 (npm)
+License:    BSD-3-Clause
+URL:        https://www.npmjs.com/package/tough-cookie/v/2.5.0
+LicenseURL: https://spdx.org/licenses/BSD-3-Clause.html
+Obligations: attribution
+
+Package:    tunnel-agent 0.6.0 (npm)
+License:    Apache-2.0
+URL:        https://www.npmjs.com/package/tunnel-agent/v/0.6.0
+LicenseURL: https://spdx.org/licenses/Apache-2.0.html
+Obligations: include-notice, attribution
+
+Package:    tweetnacl 0.14.5 (npm)
+License:    Unlicense
+URL:        https://www.npmjs.com/package/tweetnacl/v/0.14.5
+LicenseURL: https://spdx.org/licenses/Unlicense.html
+
+Package:    type-is 1.6.18 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/type-is/v/1.6.18
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    unpipe 1.0.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/unpipe/v/1.0.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    uri-js 4.4.1 (npm)
+License:    BSD-2-Clause
+URL:        https://www.npmjs.com/package/uri-js/v/4.4.1
+LicenseURL: https://spdx.org/licenses/BSD-2-Clause.html
+Obligations: attribution
+
+Package:    utils-merge 1.0.1 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/utils-merge/v/1.0.1
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    uuid 3.4.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/uuid/v/3.4.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    vary 1.1.2 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/vary/v/1.1.2
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    verror 1.10.0 (npm)
+License:    MIT
+URL:        https://www.npmjs.com/package/verror/v/1.10.0
+LicenseURL: https://spdx.org/licenses/MIT.html
+Obligations: attribution
+
+Package:    xunit 2.4.1 (NuGet)
+License:    UNKNOWN
+Author(s):  James Newkirk,Brad Wilson
+URL:        https://github.com/xunit/xunit
+LicenseURL: https://raw.githubusercontent.com/xunit/xunit/master/license.txt
+Obligations: manual-review
+
+Package:    xunit.abstractions 2.0.3 (NuGet)
+License:    UNKNOWN
+Author(s):  James Newkirk,Brad Wilson
+URL:        https://github.com/xunit/xunit
+LicenseURL: https://raw.githubusercontent.com/xunit/xunit/master/license.txt
+Obligations: manual-review
+
+Package:    xunit.analyzers 0.10.0 (NuGet)
+License:    UNKNOWN
+Author(s):  Marcin Dobosz
+URL:        https://github.com/xunit/xunit.analyzers
+LicenseURL: https://raw.githubusercontent.com/xunit/xunit.analyzers/master/LICENSE
+Obligations: manual-review
+
+Package:    xunit.assert 2.4.1 (NuGet)
+License:    UNKNOWN
+Author(s):  James Newkirk,Brad Wilson
+URL:        https://github.com/xunit/xunit
+LicenseURL: https://raw.githubusercontent.com/xunit/xunit/master/license.txt
+Obligations: manual-review
+
+Package:    xunit.core 2.4.1 (NuGet)
+License:    UNKNOWN
+Author(s):  James Newkirk,Brad Wilson
+URL:        https://github.com/xunit/xunit
+LicenseURL: https://raw.githubusercontent.com/xunit/xunit/master/license.txt
+Obligations: manual-review
+
+Package:    xunit.extensibility.core 2.4.1 (NuGet)
+License:    UNKNOWN
+Author(s):  James Newkirk,Brad Wilson
+URL:        https://github.com/xunit/xunit
+LicenseURL: https://raw.githubusercontent.com/xunit/xunit/master/license.txt
+Obligations: manual-review
+
+Package:    xunit.extensibility.execution 2.4.1 (NuGet)
+License:    UNKNOWN
+Author(s):  James Newkirk,Brad Wilson
+URL:        https://github.com/xunit/xunit
+LicenseURL: https://raw.githubusercontent.com/xunit/xunit/master/license.txt
+Obligations: manual-review
+
+============================================
+APPENDIX: LICENSE TEXTS
+============================================
+
+--- License Text #1 (MIT) ---
+
+The MIT License (MIT)
+
+Copyright (c) .NET Foundation and Contributors
+
+All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--- License Text #2 (SEE LICENSE IN LICENSE.txt) ---
+
+MICROSOFT SOFTWARE LICENSE TERMS
+
+MICROSOFT.DATA.SQLCLIENT.SNI LIBRARY
+
+These license terms are an agreement between you and Microsoft Corporation (or based on where you live, one of its affiliates). They apply to the software named above. The terms also apply to any Microsoft services or updates for the software, except to the extent those have different terms.
+
+IF YOU COMPLY WITH THESE LICENSE TERMS, YOU HAVE THE RIGHTS BELOW.
+
+1.  INSTALLATION AND USE RIGHTS.
+    You may install and use any number of copies of the software to develop and test your applications. 
+2.  THIRD PARTY COMPONENTS. The software may include third party components with separate legal notices or governed by other agreements, as may be described in the ThirdPartyNotices file(s) accompanying the software.
+3.  ADDITIONAL LICENSING REQUIREMENTS AND/OR USE RIGHTS.
+    a. DISTRIBUTABLE CODE.  The software is comprised of Distributable Code. "Distributable Code" is code that you are permitted to distribute in applications you develop if you comply with the terms below.
+       i. Right to Use and Distribute.
+          * You may copy and distribute the object code form of the software.
+          * Third Party Distribution. You may permit distributors of your applications to copy and distribute the Distributable Code as part of those applications.
+      ii. Distribution Requirements. For any Distributable Code you distribute, you must
+          * use the Distributable Code in your applications and not as a standalone distribution;
+          * require distributors and external end users to agree to terms that protect it at least as much as this agreement; and
+          * indemnify, defend, and hold harmless Microsoft from any claims, including attorneys' fees, related to the distribution or use of your applications, except to the extent that any claim is based solely on the unmodified Distributable Code.
+     iii. Distribution Restrictions. You may not
+          * use Microsoft's trademarks in your applications' names or in a way that suggests your applications come from or are endorsed by Microsoft; or
+          * modify or distribute the source code of any Distributable Code so that any part of it becomes subject to an Excluded License. An "Excluded License" is one that requires, as a condition of use, modification or distribution of code, that (i) it be disclosed or distributed in source code form; or (ii) others have the right to modify it.
+4.  DATA.
+    a. Data Collection. Some features in the software may enable collection of data from users of your applications that access or use the software. If you use these features to enable data collection in your applications, you must comply with applicable law, including getting any required user consent, and maintain a prominent privacy policy that accurately informs users about how you use, collect, and share their data. You agree to comply with all applicable provisions of the Microsoft Privacy Statement at [https://go.microsoft.com/fwlink/?LinkId=521839].
+5.  SCOPE OF LICENSE. The software is licensed, not sold. This agreement only gives you some rights to use the software. Microsoft reserves all other rights. Unless applicable law gives you more rights despite this limitation, you may use the software only as expressly permitted in this agreement. In doing so, you must comply with any technical limitations in the software that only allow you to use it in certain ways. You may not
+    * work around any technical limitations in the software;
+    * reverse engineer, decompile or disassemble the software, or otherwise attempt to derive the source code for the software, except and to the extent required by third party licensing terms governing use of certain open source components that may be included in the software;
+    * remove, minimize, block or modify any notices of Microsoft or its suppliers in the software;
+    * use the software in any way that is against the law; or
+    * share, publish, rent or lease the software, provide the software as a stand-alone offering for others to use, or transfer the software or this agreement to any third party.
+6.  EXPORT RESTRICTIONS. You must comply with all domestic and international export laws and regulations that apply to the software, which include restrictions on destinations, end users, and end use. For further information on export restrictions, visit www.microsoft.com/exporting.  
+7.  SUPPORT SERVICES. Because this software is "as is," we may not provide support services for it.
+8.  ENTIRE AGREEMENT. This agreement, and the terms for supplements, updates, Internet-based services and support services that you use, are the entire agreement for the software and support services.
+9.  APPLICABLE LAW.  If you acquired the software in the United States, Washington law applies to interpretation of and claims for breach of this agreement, and the laws of the state where you live apply to all other claims. If you acquired the software in any other country, its laws apply.
+10. CONSUMER RIGHTS; REGIONAL VARIATIONS. This agreement describes certain legal rights. You may have other rights, including consumer rights, under the laws of your state or country. Separate and apart from your relationship with Microsoft, you may also have rights with respect to the party from which you acquired the software. This agreement does not change those other rights if the laws of your state or country do not permit it to do so. For example, if you acquired the software in one of the below regions, or mandatory country law applies, then the following provisions apply to you:
+    a) Australia. You have statutory guarantees under the Australian Consumer Law and nothing in this agreement is intended to affect those rights.
+    b) Canada. If you acquired this software in Canada, you may stop receiving updates by turning off the automatic update feature, disconnecting your device from the Internet (if and when you re-connect to the Internet, however, the software will resume checking for and installing updates), or uninstalling the software. The product documentation, if any, may also specify how to turn off updates for your specific device or software.
+    c) Germany and Austria.
+       (i) Warranty. The software will perform substantially as described in any Microsoft materials that accompany it. However, Microsoft gives no contractual guarantee in relation to the software.
+       (ii) Limitation of Liability. In case of intentional conduct, gross negligence, claims based on the Product Liability Act, as well as in case of death or personal or physical injury, Microsoft is liable according to the statutory law.
+    Subject to the foregoing clause (ii), Microsoft will only be liable for slight negligence if Microsoft is in breach of such material contractual obligations, the fulfillment of which facilitate the due performance of this agreement, the breach of which would endanger the purpose of this agreement and the compliance with which a party may constantly trust in (so-called "cardinal obligations"). In other cases of slight negligence, Microsoft will not be liable for slight negligence
+11. DISCLAIMER OF WARRANTY. THE SOFTWARE IS LICENSED "AS-IS." YOU BEAR THE RISK OF USING IT. MICROSOFT GIVES NO EXPRESS WARRANTIES, GUARANTEES OR CONDITIONS. TO THE EXTENT PERMITTED UNDER YOUR LOCAL LAWS, MICROSOFT EXCLUDES THE IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT.
+12. LIMITATION ON AND EXCLUSION OF REMEDIES AND DAMAGES. YOU CAN RECOVER FROM MICROSOFT AND ITS SUPPLIERS ONLY DIRECT DAMAGES UP TO U.S. $5.00. YOU CANNOT RECOVER ANY OTHER DAMAGES, INCLUDING CONSEQUENTIAL, LOST PROFITS, SPECIAL, INDIRECT OR INCIDENTAL DAMAGES.
+    This limitation applies to (a) anything related to the software, services, content (including code) on third party Internet sites, or third party applications; and (b) claims for breach of contract, breach of warranty, guarantee or condition, strict liability, negligence, or other tort to the extent permitted by applicable law.
+    It also applies even if Microsoft knew or should have known about the possibility of the damages. The above limitation or exclusion may not apply to you because your state or country may not allow the exclusion or limitation of incidental, consequential or other damages.
+
+--- License Text #3 (MIT) ---
+
+The MIT License (MIT)
+
+Copyright (c) 2007 James Newton-King
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+--- License Text #4 (SEE LICENSE IN LICENSE) ---
+
+Six Labors Split License
+Version 1.0, June 2022
+Copyright (c) Six Labors
+
+TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+
+1. Definitions.
+
+   "You" (or "Your") shall mean an individual or Legal Entity exercising permissions granted by this License.
+
+   "Source" form shall mean the preferred form for making modifications, including but not limited to software source
+    code, documentation source, and configuration files.
+
+   "Object" form shall mean any form resulting from mechanical transformation or translation of a Source form, including
+    but not limited to compiled object code, generated documentation, and conversions to other media types.
+
+   "Work" (or "Works") shall mean any Six Labors software made available under the License, as indicated by a
+   copyright notice that is included in or attached to the work.
+
+   "Direct Package Dependency" shall mean any Work in Source or Object form that is installed directly by You.
+
+   "Transitive Package Dependency" shall mean any Work in Object form that is installed indirectly by a third party
+    dependency unrelated to Six Labors.
+
+2. License
+
+   Works in Source or Object form are split licensed and may be licensed under the Apache License, Version 2.0 or a
+   Six Labors Commercial Use License.
+
+   Licenses are granted based upon You meeting the qualified criteria as stated. Once granted,
+   You must reference the granted license only in all documentation.
+
+   Works in Source or Object form are licensed to You under the Apache License, Version 2.0 if.
+
+   - You are consuming the Work in for use in software licensed under an Open Source or Source Available license.
+   - You are consuming the Work as a Transitive Package Dependency.
+   - You are consuming the Work as a Direct Package Dependency in the capacity of a For-profit company/individual with
+     less than 1M USD annual gross revenue.
+   - You are consuming the Work as a Direct Package Dependency in the capacity of a Non-profit organization
+     or Registered Charity.
+
+   For all other scenarios, Works in Source or Object form are licensed to You under the Six Labors Commercial License
+   which may be purchased by visiting https://sixlabors.com/pricing/.
+
+============================================
+APPENDIX: STANDARD LICENSE REFERENCES
+============================================
+Full license texts were not present on disk for the following packages (run 'npm install' / 'dotnet restore' before generating notices to embed upstream LICENSE files verbatim):
+
+- Apache-2.0: https://spdx.org/licenses/Apache-2.0.html
+  Packages (7): aws-sign2@0.7.0, caseless@0.12.0, ecdsa-sig-formatter@1.0.11, forever-agent@0.6.1, oauth-sign@0.9.0, request@2.88.2, tunnel-agent@0.6.0
+- Apache-2.0: https://licenses.nuget.org/Apache-2.0
+  Packages (1): Serilog@4.0.0
+- BSD-2-Clause: https://spdx.org/licenses/BSD-2-Clause.html
+  Packages (1): uri-js@4.4.1
+- BSD-3-Clause: https://spdx.org/licenses/BSD-3-Clause.html
+  Packages (5): bcrypt-pbkdf@1.0.2, buffer-equal-constant-time@1.0.1, qs@6.5.6, qs@6.7.0, tough-cookie@2.5.0
+- ISC: https://spdx.org/licenses/ISC.html
+  Packages (5): har-schema@2.0.0, inherits@2.0.3, json-stringify-safe@5.0.1, semver@5.7.3, setprototypeof@1.1.1
+- MIT: https://spdx.org/licenses/MIT.html
+  Packages (107): accepts@1.3.9, ajv@6.15.0, array-flatten@1.1.1, asn1@0.2.6, assert-plus@1.0.0, asynckit@0.4.0, aws4@1.13.2, axios@0.27.2, body-parser@1.19.0, bytes@3.1.0, call-bind-apply-helpers@1.0.2, combined-stream@1.0.8, content-disposition@0.5.3, content-type@1.0.5, cookie@0.4.0, cookie-signature@1.0.6, core-util-is@1.0.2, dashdash@1.14.1, debug@2.6.9, delayed-stream@1.0.0, depd@1.1.2, destroy@1.0.4, dunder-proto@1.0.1, ecc-jsbn@0.1.2, ee-first@1.1.1, encodeurl@1.0.4, es-define-property@1.0.1, es-errors@1.3.0, es-object-atoms@1.1.2, es-set-tostringtag@2.1.0, escape-html@1.0.3, etag@1.8.1, express@4.17.1, extend@3.0.2, extsprintf@1.3.0, fast-deep-equal@3.1.3, fast-json-stable-stringify@2.1.0, finalhandler@1.1.2, follow-redirects@1.16.3, form-data@2.3.3, form-data@4.0.7, forwarded@0.2.0, fresh@0.5.2, function-bind@1.1.2, get-intrinsic@1.3.0, get-proto@1.0.1, getpass@0.1.7, gopd@1.2.0, har-validator@5.1.5, has-symbols@1.1.0, has-tostringtag@1.0.2, hasown@2.0.4, http-errors@1.7.2, http-signature@1.2.0, iconv-lite@0.4.24, ipaddr.js@1.9.1, is-typedarray@1.0.0, isstream@0.1.2, jsbn@0.1.1, json-schema-traverse@0.4.1, jsonwebtoken@8.5.1, jsprim@1.4.2, jwa@1.4.2, jws@3.2.3, lodash@4.17.15, lodash.includes@4.3.0, lodash.isboolean@3.0.3, lodash.isinteger@4.0.4, lodash.isnumber@3.0.3, lodash.isplainobject@4.0.6, lodash.isstring@4.0.1, lodash.once@4.1.1, math-intrinsics@1.1.0, media-typer@0.3.0, merge-descriptors@1.0.1, methods@1.1.2, mime@1.6.0, mime-db@1.52.0, mime-types@2.1.35, minimist@1.2.5, ms@2.0.0, ms@2.1.1, ms@2.1.3, negotiator@0.6.5, node-fetch@2.6.0, on-finished@2.3.0, parseurl@1.3.3, path-to-regexp@0.1.7, performance-now@2.1.0, proxy-addr@2.0.8, psl@1.15.0, punycode@2.3.1, range-parser@1.2.1, raw-body@2.4.0, safe-buffer@5.1.2, safer-buffer@2.1.2, send@0.17.1, serve-static@1.14.1, sshpk@1.18.0, statuses@1.5.0, toidentifier@1.0.0, type-is@1.6.18, unpipe@1.0.0, utils-merge@1.0.1, uuid@3.4.0, vary@1.1.2, verror@1.10.0
+- MIT: https://licenses.nuget.org/MIT
+  Packages (18): Azure.Core@1.34.0, Azure.Identity@1.10.0, Microsoft.CodeCoverage@17.10.0, Microsoft.Data.SqlClient@5.1.0, Microsoft.Identity.Client@4.54.1, Microsoft.Identity.Client.Extensions.Msal@2.31.0, Microsoft.IdentityModel.Abstractions@6.24.0, Microsoft.IdentityModel.JsonWebTokens@6.24.0, Microsoft.IdentityModel.Logging@6.24.0, Microsoft.IdentityModel.Protocols@6.24.0, Microsoft.IdentityModel.Protocols.OpenIdConnect@6.24.0, Microsoft.IdentityModel.Tokens@6.24.0, Microsoft.NET.Test.Sdk@17.10.0, Microsoft.SqlServer.Server@1.0.0, Microsoft.TestPlatform.ObjectModel@17.10.0, Microsoft.TestPlatform.TestHost@17.10.0, System.IdentityModel.Tokens.Jwt@6.24.0, System.Memory.Data@1.0.2
+- MS-NET-LIBRARY: http://go.microsoft.com/fwlink/?LinkId=329770
+  Packages (2): Microsoft.NETCore.Platforms@1.1.0, NETStandard.Library@1.6.1
+- UNKNOWN: https://raw.githubusercontent.com/xunit/xunit/master/license.txt
+  Packages (6): xunit@2.4.1, xunit.abstractions@2.0.3, xunit.assert@2.4.1, xunit.core@2.4.1, xunit.extensibility.core@2.4.1, xunit.extensibility.execution@2.4.1
+- UNKNOWN: https://raw.githubusercontent.com/xunit/xunit.analyzers/master/LICENSE
+  Packages (1): xunit.analyzers@0.10.0
+- Unlicense: https://spdx.org/licenses/Unlicense.html
+  Packages (1): tweetnacl@0.14.5

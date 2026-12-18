@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Tromba.Cli/Tromba.Cli.csproj" />
+    <Project Path="src/Tromba.Core/Tromba.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Tromba.Tests/Tromba.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,3996 @@
+{
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "tromba",
+          "version": "0.13.0",
+          "semanticVersion": "0.13.0",
+          "informationUri": "https://github.com/mpsoares/tromba",
+          "rules": [
+            {
+              "id": "GHSA-27r3-jxmh-p828",
+              "name": "GHSA-27r3-jxmh-p828",
+              "shortDescription": {
+                "text": "body-parser vulnerable to Denial of Service via trailing bytes after a compressed request body"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-111181",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-111181"
+                ],
+                "precision": "high",
+                "security-severity": "7.5",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-29mw-wpgm-hmr9",
+              "name": "GHSA-29mw-wpgm-hmr9",
+              "shortDescription": {
+                "text": "Regular Expression Denial of Service (ReDoS) in lodash"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2020-28500",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2020-28500"
+                ],
+                "precision": "high",
+                "security-severity": "5.3",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-2cmq-823j-5qj8",
+              "name": "GHSA-2cmq-823j-5qj8",
+              "shortDescription": {
+                "text": "Out-of-bounds Write in SixLabors ImageSharp"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2025-27598",
+              "properties": {
+                "tags": [
+                  "security",
+                  "NuGet",
+                  "CVE-2025-27598"
+                ],
+                "precision": "high",
+                "security-severity": "7.5",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-35jh-r3h4-6jhm",
+              "name": "GHSA-35jh-r3h4-6jhm",
+              "shortDescription": {
+                "text": "Command Injection in lodash"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2021-23337",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2021-23337"
+                ],
+                "precision": "high",
+                "security-severity": "7.2",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-37ch-88jc-xwx2",
+              "name": "GHSA-37ch-88jc-xwx2",
+              "shortDescription": {
+                "text": "path-to-regexp vulnerable to Regular Expression Denial of Service via multiple route parameters"
+              },
+              "helpUri": "https://github.com/advisories/GHSA-9wv6-86v2-598j",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2024-45296",
+                  "CVE-2026-4867",
+                  "GHSA-9wv6-86v2-598j"
+                ],
+                "precision": "high",
+                "security-severity": "7.5",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-3g43-6gmg-66jw",
+              "name": "GHSA-3g43-6gmg-66jw",
+              "shortDescription": {
+                "text": "axios Vulnerable to Credential Theft and Response Hijacking via Prototype Pollution Gadget in Config Merge"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-44495",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-44495"
+                ],
+                "precision": "high",
+                "security-severity": "7.0",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-3p68-rc4w-qgx5",
+              "name": "GHSA-3p68-rc4w-qgx5",
+              "shortDescription": {
+                "text": "Axios has a NO_PROXY Hostname Normalization Bypass that Leads to SSRF"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2025-62718",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2025-62718"
+                ],
+                "precision": "high",
+                "security-severity": "6.3",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-43fc-jf86-j433",
+              "name": "GHSA-43fc-jf86-j433",
+              "shortDescription": {
+                "text": "Axios is Vulnerable to Denial of Service via __proto__ Key in mergeConfig"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-25639",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-25639"
+                ],
+                "precision": "high",
+                "security-severity": "7.5",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-4mjr-xmp4-gh2g",
+              "name": "GHSA-4mjr-xmp4-gh2g",
+              "shortDescription": {
+                "text": "qs: Denial of Service via Attacker Controlled isBuffer"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-82417",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-82417"
+                ],
+                "precision": "high",
+                "security-severity": "6.3",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-59j7-ghrg-fj52",
+              "name": "GHSA-59j7-ghrg-fj52",
+              "shortDescription": {
+                "text": "Microsoft ASP.NET Core project templates vulnerable to denial of service"
+              },
+              "helpUri": "https://github.com/AzureAD/azure-activedirectory-identitymodel-extensions-for-dotnet/security/advisories/GHSA-8g9c-28fc-mcx2",
+              "properties": {
+                "tags": [
+                  "security",
+                  "NuGet",
+                  "BIT-dotnet-2024-21319",
+                  "BIT-dotnet-sdk-2024-21319",
+                  "CVE-2024-21319"
+                ],
+                "precision": "high",
+                "security-severity": "6.8",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-5c9x-8gcm-mpgx",
+              "name": "GHSA-5c9x-8gcm-mpgx",
+              "shortDescription": {
+                "text": "Axios' HTTP adapter-streamed uploads bypass maxBodyLength when maxRedirects: 0"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-42034",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-42034"
+                ],
+                "precision": "high",
+                "security-severity": "5.3",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-5crp-9r3c-p9vr",
+              "name": "GHSA-5crp-9r3c-p9vr",
+              "shortDescription": {
+                "text": "Improper Handling of Exceptional Conditions in Newtonsoft.Json"
+              },
+              "helpUri": "https://github.com/advisories/GHSA-5crp-9r3c-p9vr",
+              "properties": {
+                "tags": [
+                  "security",
+                  "NuGet",
+                  "CVE-2024-21907"
+                ],
+                "precision": "high",
+                "security-severity": "7.5",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-5mfx-4wcx-rv27",
+              "name": "GHSA-5mfx-4wcx-rv27",
+              "shortDescription": {
+                "text": "Azure Identity SDK Remote Code Execution Vulnerability"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2023-36414",
+              "properties": {
+                "tags": [
+                  "security",
+                  "NuGet",
+                  "CVE-2023-36414"
+                ],
+                "precision": "high",
+                "security-severity": "8.8",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-5x7m-6737-26cr",
+              "name": "GHSA-5x7m-6737-26cr",
+              "shortDescription": {
+                "text": "SixLabors.ImageSharp vulnerable to data leakage"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2024-32036",
+              "properties": {
+                "tags": [
+                  "security",
+                  "NuGet",
+                  "CVE-2024-32036"
+                ],
+                "precision": "high",
+                "security-severity": "5.3",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-62hf-57xw-28j9",
+              "name": "GHSA-62hf-57xw-28j9",
+              "shortDescription": {
+                "text": "Axios: unbounded recursion in toFormData causes DoS via deeply nested request data"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-42039",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-42039"
+                ],
+                "precision": "high",
+                "security-severity": "7.5",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-63p8-c4ww-9cg7",
+              "name": "GHSA-63p8-c4ww-9cg7",
+              "shortDescription": {
+                "text": "SixLabors ImageSharp Out-of-bounds Write"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2024-41131",
+              "properties": {
+                "tags": [
+                  "security",
+                  "NuGet",
+                  "CVE-2024-41131"
+                ],
+                "precision": "high",
+                "security-severity": "8.7",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-65x7-c272-7g7r",
+              "name": "GHSA-65x7-c272-7g7r",
+              "shortDescription": {
+                "text": "Use After Free in SixLabors.ImageSharp"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2024-27929",
+              "properties": {
+                "tags": [
+                  "security",
+                  "NuGet",
+                  "CVE-2024-27929"
+                ],
+                "precision": "high",
+                "security-severity": "7.1",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-6chq-wfr3-2hj9",
+              "name": "GHSA-6chq-wfr3-2hj9",
+              "shortDescription": {
+                "text": "Axios: Header Injection via Prototype Pollution"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-42035",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-42035"
+                ],
+                "precision": "high",
+                "security-severity": "7.4",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-6pq8-jhm2-2vcw",
+              "name": "GHSA-6pq8-jhm2-2vcw",
+              "shortDescription": {
+                "text": "qs : qs.stringify with arrayFormat 'comma' throws an uncaught TypeError on array elements carrying a non-callable own toString (DoS)"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-110816",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-110816"
+                ],
+                "precision": "high",
+                "security-severity": "6.3",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-6rw7-vpxm-498p",
+              "name": "GHSA-6rw7-vpxm-498p",
+              "shortDescription": {
+                "text": "qs's arrayLimit bypass in its bracket notation allows DoS via memory exhaustion"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2025-15284",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2025-15284"
+                ],
+                "precision": "high",
+                "security-severity": "6.3",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-72xf-g2v4-qvf3",
+              "name": "GHSA-72xf-g2v4-qvf3",
+              "shortDescription": {
+                "text": "tough-cookie Prototype Pollution vulnerability"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2023-26136",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2023-26136"
+                ],
+                "precision": "high",
+                "security-severity": "6.5",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-7q8q-rj6j-mhjq",
+              "name": "GHSA-7q8q-rj6j-mhjq",
+              "shortDescription": {
+                "text": "Axios: Nested axios option objects can consume polluted prototype values"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-67319",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-67319"
+                ],
+                "precision": "high",
+                "security-severity": "6.3",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-898c-q2cr-xwhg",
+              "name": "GHSA-898c-q2cr-xwhg",
+              "shortDescription": {
+                "text": "axios has DoS & Header Injection via Prototype Pollution Read-Side Gadgets in axios merge functions"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2018-16487",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-44490"
+                ],
+                "precision": "high",
+                "security-severity": "4.8",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-8cf7-32gw-wr33",
+              "name": "GHSA-8cf7-32gw-wr33",
+              "shortDescription": {
+                "text": "jsonwebtoken unrestricted key type could lead to legacy keys usage"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2022-23539",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2022-23539"
+                ],
+                "precision": "high",
+                "security-severity": "8.1",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-98g6-xh36-x2p7",
+              "name": "GHSA-98g6-xh36-x2p7",
+              "shortDescription": {
+                "text": "Microsoft.Data.SqlClient and System.Data.SqlClient vulnerable to SQL Data Provider Security Feature Bypass"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2024-0056",
+              "properties": {
+                "tags": [
+                  "security",
+                  "NuGet",
+                  "BIT-dotnet-2024-0056",
+                  "BIT-dotnet-sdk-2024-0056",
+                  "CVE-2024-0056"
+                ],
+                "precision": "high",
+                "security-severity": "8.7",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-9fr6-4gfg-395g",
+              "name": "GHSA-9fr6-4gfg-395g",
+              "shortDescription": {
+                "text": "Axios: Prototype-Pollution Gadget in the Default Instance Allows Inherited Object.prototype.method to Override HTTP Method"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-101902",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-101902"
+                ],
+                "precision": "high",
+                "security-severity": "6.9",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-cm22-4g7w-348p",
+              "name": "GHSA-cm22-4g7w-348p",
+              "shortDescription": {
+                "text": "serve-static vulnerable to template injection that can lead to XSS"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2024-43800",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2024-43800"
+                ],
+                "precision": "high",
+                "security-severity": "5.0",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-fjxv-7rqg-78g4",
+              "name": "GHSA-fjxv-7rqg-78g4",
+              "shortDescription": {
+                "text": "form-data uses unsafe random function in form-data for choosing boundary"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2025-7783",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2025-7783"
+                ],
+                "precision": "high",
+                "security-severity": "9.4",
+                "normalized-severity": "critical"
+              }
+            },
+            {
+              "id": "GHSA-fvcv-3m26-pcqx",
+              "name": "GHSA-fvcv-3m26-pcqx",
+              "shortDescription": {
+                "text": "Axios has Unrestricted Cloud Metadata Exfiltration via Header Injection Chain"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-40175",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-40175"
+                ],
+                "precision": "high",
+                "security-severity": "4.8",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-g85r-6x2q-45w7",
+              "name": "GHSA-g85r-6x2q-45w7",
+              "shortDescription": {
+                "text": "SixLabors.ImageSharp vulnerable to Memory Allocation with Excessive Size Value"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2024-32035",
+              "properties": {
+                "tags": [
+                  "security",
+                  "NuGet",
+                  "CVE-2024-32035"
+                ],
+                "precision": "high",
+                "security-severity": "5.3",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-gwg2-r3hj-4w44",
+              "name": "GHSA-gwg2-r3hj-4w44",
+              "shortDescription": {
+                "text": "ImageSharp: ICC CLUT parsing allocates from unvalidated channel and grid dimensions"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-106114",
+              "properties": {
+                "tags": [
+                  "security",
+                  "NuGet",
+                  "CVE-2026-106114"
+                ],
+                "precision": "high",
+                "security-severity": "5.3",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-hfxv-24rg-xrqf",
+              "name": "GHSA-hfxv-24rg-xrqf",
+              "shortDescription": {
+                "text": "Axios: Regular Expression Denial of Service (ReDoS) via Cookie Name Injection"
+              },
+              "helpUri": "https://github.com/axios/axios/security/advisories/GHSA-hfxv-24rg-xrqf",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-44496"
+                ],
+                "precision": "high",
+                "security-severity": "7.5",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-hjrf-2m68-5959",
+              "name": "GHSA-hjrf-2m68-5959",
+              "shortDescription": {
+                "text": "jsonwebtoken's insecure implementation of key retrieval function could lead to Forgeable Public/Private Tokens from RSA to HMAC"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2022-23541",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2022-23541"
+                ],
+                "precision": "high",
+                "security-severity": "5.0",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-hmw2-7cc7-3qxx",
+              "name": "GHSA-hmw2-7cc7-3qxx",
+              "shortDescription": {
+                "text": "form-data: CRLF injection in form-data via unescaped multipart field names and filenames"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-12143",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-12143"
+                ],
+                "precision": "high",
+                "security-severity": "8.7",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-hrpp-h998-j3pp",
+              "name": "GHSA-hrpp-h998-j3pp",
+              "shortDescription": {
+                "text": "qs vulnerable to Prototype Pollution"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2022-24999",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2022-24999"
+                ],
+                "precision": "high",
+                "security-severity": "7.5",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-j3p4-wp97-rph4",
+              "name": "GHSA-j3p4-wp97-rph4",
+              "shortDescription": {
+                "text": "ImageSharp: HistogramEqualization uses an unvalidated luminance as an unchecked histogram index"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-106113",
+              "properties": {
+                "tags": [
+                  "security",
+                  "NuGet",
+                  "CVE-2026-106113"
+                ],
+                "precision": "high",
+                "security-severity": "7.5",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-j5f8-grm9-p9fc",
+              "name": "GHSA-j5f8-grm9-p9fc",
+              "shortDescription": {
+                "text": "Axios: Proxy-Authorization header leaks to redirect target when proxy is re-evaluated to direct connection"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-44486",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-44486"
+                ],
+                "precision": "high",
+                "security-severity": "7.5",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-j9gm-c75j-xc9q",
+              "name": "GHSA-j9gm-c75j-xc9q",
+              "shortDescription": {
+                "text": "ImageSharp: TIFF CCITT T4 encoder can write past its compressed output buffer"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-106110",
+              "properties": {
+                "tags": [
+                  "security",
+                  "NuGet",
+                  "CVE-2026-106110"
+                ],
+                "precision": "high",
+                "security-severity": "7.5",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-jjfr-hcj7-qf5w",
+              "name": "GHSA-jjfr-hcj7-qf5w",
+              "shortDescription": {
+                "text": "ImageSharp: TIFF CCITT T6 encoder writes beyond an undersized output buffer"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-106115",
+              "properties": {
+                "tags": [
+                  "security",
+                  "NuGet",
+                  "CVE-2026-106115"
+                ],
+                "precision": "high",
+                "security-severity": "7.5",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-jr5f-v2jv-69x6",
+              "name": "GHSA-jr5f-v2jv-69x6",
+              "shortDescription": {
+                "text": "axios Requests Vulnerable To Possible SSRF and Credential Leakage via Absolute URL"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2025-27152",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2025-27152"
+                ],
+                "precision": "high",
+                "security-severity": "7.7",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-m5vv-6r4h-3vj9",
+              "name": "GHSA-m5vv-6r4h-3vj9",
+              "shortDescription": {
+                "text": "Azure Identity Libraries and Microsoft Authentication Library Elevation of Privilege Vulnerability"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2024-35255",
+              "properties": {
+                "tags": [
+                  "security",
+                  "NuGet",
+                  "CVE-2024-35255",
+                  "GO-2024-2918",
+                  "PYSEC-2026-1209"
+                ],
+                "precision": "high",
+                "security-severity": "6.8",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-m6fv-jmcg-4jfg",
+              "name": "GHSA-m6fv-jmcg-4jfg",
+              "shortDescription": {
+                "text": "send vulnerable to template injection that can lead to XSS"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2024-43799",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2024-43799"
+                ],
+                "precision": "high",
+                "security-severity": "5.0",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-m7pr-hjqh-92cm",
+              "name": "GHSA-m7pr-hjqh-92cm",
+              "shortDescription": {
+                "text": "Axios: no_proxy bypass via IP alias allows SSRF"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-42038",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-42038"
+                ],
+                "precision": "high",
+                "security-severity": "6.8",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-mmx7-hfxf-jppx",
+              "name": "GHSA-mmx7-hfxf-jppx",
+              "shortDescription": {
+                "text": "Axios: Prototype pollution gadgets can alter axios request construction"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-67316",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-67316"
+                ],
+                "precision": "high",
+                "security-severity": "6.3",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-p6mc-m468-83gw",
+              "name": "GHSA-p6mc-m468-83gw",
+              "shortDescription": {
+                "text": "Prototype Pollution in lodash"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2020-8203",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2020-8203"
+                ],
+                "precision": "high",
+                "security-severity": "7.4",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-p8p7-x288-28g6",
+              "name": "GHSA-p8p7-x288-28g6",
+              "shortDescription": {
+                "text": "Server-Side Request Forgery in Request"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2023-28155",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2023-28155"
+                ],
+                "precision": "high",
+                "security-severity": "6.1",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-p92q-9vqr-4j8v",
+              "name": "GHSA-p92q-9vqr-4j8v",
+              "shortDescription": {
+                "text": "Axios: Proxy-Authorization Credential Leak to Origin Server Across HTTP-to-HTTPS Redirect in Axios Node.js HTTP Adapter"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-44487",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-44487"
+                ],
+                "precision": "high",
+                "security-severity": "8.2",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-pf86-5x62-jrwf",
+              "name": "GHSA-pf86-5x62-jrwf",
+              "shortDescription": {
+                "text": "Axios: Prototype Pollution Gadgets - Response Tampering, Data Exfiltration, and Request Hijacking"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-42033",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-42033"
+                ],
+                "precision": "high",
+                "security-severity": "7.4",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-pjwm-pj3p-43mv",
+              "name": "GHSA-pjwm-pj3p-43mv",
+              "shortDescription": {
+                "text": "axios's shouldBypassProxy does not recognize IPv4-mapped IPv6 addresses, allowing NO_PROXY bypass (incomplete fix for CVE-2025-62718)"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2025-62718",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-44492"
+                ],
+                "precision": "high",
+                "security-severity": "8.6",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-pmwg-cvhr-8vh7",
+              "name": "GHSA-pmwg-cvhr-8vh7",
+              "shortDescription": {
+                "text": "Axios: Incomplete Fix for CVE-2025-62718 — NO_PROXY Protection Bypassed via RFC 1122 Loopback Subnet (127.0.0.0/8) in Axios 1.15.0"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-42043",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-42043"
+                ],
+                "precision": "high",
+                "security-severity": "7.2",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-pxg6-pf52-xh8x",
+              "name": "GHSA-pxg6-pf52-xh8x",
+              "shortDescription": {
+                "text": "cookie accepts cookie name, path, and domain with out of bounds characters"
+              },
+              "helpUri": "https://github.com/jshttp/cookie/security/advisories/GHSA-pxg6-pf52-xh8x",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2024-47764"
+                ],
+                "precision": "high",
+                "security-severity": "2.5",
+                "normalized-severity": "low"
+              }
+            },
+            {
+              "id": "GHSA-qw6h-vgh9-j6wx",
+              "name": "GHSA-qw6h-vgh9-j6wx",
+              "shortDescription": {
+                "text": "express vulnerable to XSS via response.redirect()"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2024-43796",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2024-43796"
+                ],
+                "precision": "high",
+                "security-severity": "5.0",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-qwcr-r2fm-qrc7",
+              "name": "GHSA-qwcr-r2fm-qrc7",
+              "shortDescription": {
+                "text": "body-parser vulnerable to denial of service when url encoding is enabled"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2024-45590",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2024-45590"
+                ],
+                "precision": "high",
+                "security-severity": "8.7",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-qwph-4952-7xr6",
+              "name": "GHSA-qwph-4952-7xr6",
+              "shortDescription": {
+                "text": "jsonwebtoken vulnerable to signature validation bypass due to insecure default algorithm in jwt.verify()"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2022-23540",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2022-23540"
+                ],
+                "precision": "high",
+                "security-severity": "6.4",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-qxrv-gp6x-rc23",
+              "name": "GHSA-qxrv-gp6x-rc23",
+              "shortDescription": {
+                "text": "SixLabors ImageSharp has Excessive Memory Allocation in Gif Decoder"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2024-41132",
+              "properties": {
+                "tags": [
+                  "security",
+                  "NuGet",
+                  "CVE-2024-41132"
+                ],
+                "precision": "high",
+                "security-severity": "6.9",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-r5fr-rjxr-66jc",
+              "name": "GHSA-r5fr-rjxr-66jc",
+              "shortDescription": {
+                "text": "lodash vulnerable to Code Injection via `_.template` imports key names"
+              },
+              "helpUri": "https://github.com/advisories/GHSA-35jh-r3h4-6jhm",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-4800"
+                ],
+                "precision": "high",
+                "security-severity": "8.1",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-r683-j2x4-v87g",
+              "name": "GHSA-r683-j2x4-v87g",
+              "shortDescription": {
+                "text": "node-fetch forwards secure headers to untrusted sites"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2022-0235",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2022-0235"
+                ],
+                "precision": "high",
+                "security-severity": "8.8",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-rhx6-c78j-4q9w",
+              "name": "GHSA-rhx6-c78j-4q9w",
+              "shortDescription": {
+                "text": "path-to-regexp contains a ReDoS"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2024-52798",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2024-52798"
+                ],
+                "precision": "high",
+                "security-severity": "7.7",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-rv95-896h-c2vc",
+              "name": "GHSA-rv95-896h-c2vc",
+              "shortDescription": {
+                "text": "Express.js Open Redirect in malformed URLs"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2024-29041",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2024-29041"
+                ],
+                "precision": "high",
+                "security-severity": "6.1",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-rxg9-xrhp-64gj",
+              "name": "GHSA-rxg9-xrhp-64gj",
+              "shortDescription": {
+                "text": ".NET Core Remote Code Execution Vulnerability"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2021-24112",
+              "properties": {
+                "tags": [
+                  "security",
+                  "NuGet",
+                  "BIT-dotnet-2021-24112",
+                  "BIT-dotnet-sdk-2021-24112",
+                  "CVE-2021-24112"
+                ],
+                "precision": "high",
+                "security-severity": "9.8",
+                "normalized-severity": "critical"
+              }
+            },
+            {
+              "id": "GHSA-rxmq-m78w-7wmc",
+              "name": "GHSA-rxmq-m78w-7wmc",
+              "shortDescription": {
+                "text": "SixLabors ImageSharp Has Infinite Loop in GIF Decoder When Skipping Malformed Comment Extension Blocks"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2025-54575",
+              "properties": {
+                "tags": [
+                  "security",
+                  "NuGet",
+                  "CVE-2025-54575"
+                ],
+                "precision": "high",
+                "security-severity": "5.3",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-v422-hmwv-36x6",
+              "name": "GHSA-v422-hmwv-36x6",
+              "shortDescription": {
+                "text": "body-parser vulnerable to denial of service when invalid limit value silently disables size enforcement"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-12590",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-12590"
+                ],
+                "precision": "high",
+                "security-severity": "3.7",
+                "normalized-severity": "low"
+              }
+            },
+            {
+              "id": "GHSA-v76p-62qx-wwq2",
+              "name": "GHSA-v76p-62qx-wwq2",
+              "shortDescription": {
+                "text": "ImageSharp: Tiled fax TIFF: tile buffer sized by TileWidth but fax decompressor writes scanlines of ImageWidth — heap OOB write"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-106118",
+              "properties": {
+                "tags": [
+                  "security",
+                  "NuGet",
+                  "CVE-2026-106118"
+                ],
+                "precision": "high",
+                "security-severity": "7.5",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-vf2m-468p-8v99",
+              "name": "GHSA-vf2m-468p-8v99",
+              "shortDescription": {
+                "text": "Axios: HTTP adapter streamed responses bypass maxContentLength"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-42036",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-42036"
+                ],
+                "precision": "high",
+                "security-severity": "5.3",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-w5hq-g745-h8pq",
+              "name": "GHSA-w5hq-g745-h8pq",
+              "shortDescription": {
+                "text": "uuid: Missing buffer bounds check in v3/v5/v6 when buf is provided"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-41907",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-41907",
+                  "CVE-2026-41988"
+                ],
+                "precision": "high",
+                "security-severity": "7.5",
+                "normalized-severity": "high"
+              }
+            },
+            {
+              "id": "GHSA-w7fw-mjwx-w883",
+              "name": "GHSA-w7fw-mjwx-w883",
+              "shortDescription": {
+                "text": "qs's arrayLimit bypass in comma parsing allows denial of service"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-2391",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-2391"
+                ],
+                "precision": "high",
+                "security-severity": "3.7",
+                "normalized-severity": "low"
+              }
+            },
+            {
+              "id": "GHSA-w7rc-rwvf-8q5r",
+              "name": "GHSA-w7rc-rwvf-8q5r",
+              "shortDescription": {
+                "text": "The `size` option isn't honored after following a redirect in node-fetch"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2020-15168",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2020-15168"
+                ],
+                "precision": "high",
+                "security-severity": "2.6",
+                "normalized-severity": "low"
+              }
+            },
+            {
+              "id": "GHSA-w9j2-pvgh-6h63",
+              "name": "GHSA-w9j2-pvgh-6h63",
+              "shortDescription": {
+                "text": "Axios: Authentication Bypass via Prototype Pollution Gadget in `validateStatus` Merge Strategy"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-42041",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-42041"
+                ],
+                "precision": "high",
+                "security-severity": "4.8",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-wf5p-g6vw-rhxx",
+              "name": "GHSA-wf5p-g6vw-rhxx",
+              "shortDescription": {
+                "text": "Axios Cross-Site Request Forgery Vulnerability"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2023-45857",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2023-45857"
+                ],
+                "precision": "high",
+                "security-severity": "6.5",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-wmxv-xphr-5c9g",
+              "name": "GHSA-wmxv-xphr-5c9g",
+              "shortDescription": {
+                "text": "ImageSharp: BigTIFF IFD count can keep a decoder thread in a non-progressing loop"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-106116",
+              "properties": {
+                "tags": [
+                  "security",
+                  "NuGet",
+                  "CVE-2026-106116"
+                ],
+                "precision": "high",
+                "security-severity": "5.3",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-wvxc-855f-jvrv",
+              "name": "GHSA-wvxc-855f-jvrv",
+              "shortDescription": {
+                "text": "Azure Identity Library for .NET Information Disclosure Vulnerability"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2024-29992",
+              "properties": {
+                "tags": [
+                  "security",
+                  "NuGet",
+                  "CVE-2024-29992"
+                ],
+                "precision": "high",
+                "security-severity": "5.5",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-x674-v45j-fwxw",
+              "name": "GHSA-x674-v45j-fwxw",
+              "shortDescription": {
+                "text": "MSAL.NET applications targeting Xamarin Android and .NET Android (MAUI) susceptible to local denial of service"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2024-27086",
+              "properties": {
+                "tags": [
+                  "security",
+                  "NuGet",
+                  "CVE-2024-27086"
+                ],
+                "precision": "high",
+                "security-severity": "3.9",
+                "normalized-severity": "low"
+              }
+            },
+            {
+              "id": "GHSA-xhjh-pmcv-23jw",
+              "name": "GHSA-xhjh-pmcv-23jw",
+              "shortDescription": {
+                "text": "Axios: Null Byte Injection via Reverse-Encoding in AxiosURLSearchParams"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-42040",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-42040"
+                ],
+                "precision": "high",
+                "security-severity": "3.7",
+                "normalized-severity": "low"
+              }
+            },
+            {
+              "id": "GHSA-xvch-5gv4-984h",
+              "name": "GHSA-xvch-5gv4-984h",
+              "shortDescription": {
+                "text": "Prototype Pollution in minimist"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2021-44906",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2021-44906"
+                ],
+                "precision": "high",
+                "security-severity": "9.8",
+                "normalized-severity": "critical"
+              }
+            },
+            {
+              "id": "GHSA-xx6v-rp6x-q39c",
+              "name": "GHSA-xx6v-rp6x-q39c",
+              "shortDescription": {
+                "text": "Axios: XSRF Token Cross-Origin Leakage via Prototype Pollution Gadget in `withXSRFToken` Boolean Coercion"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2026-42042",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2026-42042"
+                ],
+                "precision": "high",
+                "security-severity": "5.4",
+                "normalized-severity": "medium"
+              }
+            },
+            {
+              "id": "GHSA-xxjr-mmjv-4gpg",
+              "name": "GHSA-xxjr-mmjv-4gpg",
+              "shortDescription": {
+                "text": "Lodash has Prototype Pollution Vulnerability in `_.unset`, `_.omit`, and `_.pullAt` functions"
+              },
+              "helpUri": "https://nvd.nist.gov/vuln/detail/CVE-2025-13465",
+              "properties": {
+                "tags": [
+                  "security",
+                  "npm",
+                  "CVE-2025-13465"
+                ],
+                "precision": "high",
+                "security-severity": "6.9",
+                "normalized-severity": "medium"
+              }
+            }
+          ]
+        }
+      },
+      "artifacts": [
+        {
+          "location": {
+            "uri": "src/Shop.Api/obj/project.assets.json"
+          },
+          "hashes": {
+            "sha-256": "891533a2c4dc1da4ff397f40aa8e8b426395b518d30e47930c1fc5db4053985e"
+          }
+        },
+        {
+          "location": {
+            "uri": "src/Shop.Worker/obj/project.assets.json"
+          },
+          "hashes": {
+            "sha-256": "9821d3ccb4a231745069e761e1e1161ac990903f2ef8075d6cbc45ba42c736ab"
+          }
+        },
+        {
+          "location": {
+            "uri": "tests/Shop.Api.Tests/obj/project.assets.json"
+          },
+          "hashes": {
+            "sha-256": "29eb9b3b3fc78e0b714ee5a3d829a5fbc0202f7be3b58b48b6bc220fe39a5f2d"
+          }
+        },
+        {
+          "location": {
+            "uri": "web/package-lock.json"
+          },
+          "hashes": {
+            "sha-256": "61f78fa40e0385ca9d4e9579e4d91082a3d6140fe883354a7b4161d05128690d"
+          }
+        }
+      ],
+      "results": [
+        {
+          "ruleId": "GHSA-rxg9-xrhp-64gj",
+          "ruleIndex": 59,
+          "level": "error",
+          "message": {
+            "text": "NuGet package System.Drawing.Common@4.7.0 matches advisory GHSA-rxg9-xrhp-64gj (CRITICAL). Recommended upgrade: >= 4.7.2. .NET Core Remote Code Execution Vulnerability"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Directory.Packages.props"
+                },
+                "region": {
+                  "startLine": 11
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-rxg9-xrhp-64gj|NuGet|System.Drawing.Common|4.7.0"
+          },
+          "properties": {
+            "ecosystem": "NuGet",
+            "package": "System.Drawing.Common",
+            "resolvedVersion": "4.7.0",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "4.7.2"
+          }
+        },
+        {
+          "ruleId": "GHSA-xvch-5gv4-984h",
+          "ruleIndex": 73,
+          "level": "error",
+          "message": {
+            "text": "npm package minimist@1.2.5 matches advisory GHSA-xvch-5gv4-984h (CRITICAL). Recommended upgrade: >= 1.2.6. Prototype Pollution in minimist"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 15
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-xvch-5gv4-984h|npm|minimist|1.2.5"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "minimist",
+            "resolvedVersion": "1.2.5",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "1.2.6",
+            "isDev": true
+          }
+        },
+        {
+          "ruleId": "GHSA-fjxv-7rqg-78g4",
+          "ruleIndex": 27,
+          "level": "error",
+          "message": {
+            "text": "npm package form-data@2.3.3 matches advisory GHSA-fjxv-7rqg-78g4 (CRITICAL). Recommended upgrade: >= 2.5.4. form-data uses unsafe random function in form-data for choosing boundary"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package-lock.json"
+                },
+                "region": {
+                  "startLine": 493
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-fjxv-7rqg-78g4|npm|form-data|2.3.3"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "form-data",
+            "resolvedVersion": "2.3.3",
+            "relationship": "transitive",
+            "isFixable": true,
+            "recommendedFix": "2.5.4",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-5mfx-4wcx-rv27",
+          "ruleIndex": 12,
+          "level": "error",
+          "message": {
+            "text": "NuGet package Azure.Identity@1.10.0 matches advisory GHSA-5mfx-4wcx-rv27 (HIGH). Recommended upgrade: >= 1.10.2. Azure Identity SDK Remote Code Execution Vulnerability"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Directory.Packages.props"
+                },
+                "region": {
+                  "startLine": 9
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-5mfx-4wcx-rv27|NuGet|Azure.Identity|1.10.0"
+          },
+          "properties": {
+            "ecosystem": "NuGet",
+            "package": "Azure.Identity",
+            "resolvedVersion": "1.10.0",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "1.10.2"
+          }
+        },
+        {
+          "ruleId": "GHSA-r683-j2x4-v87g",
+          "ruleIndex": 56,
+          "level": "error",
+          "message": {
+            "text": "npm package node-fetch@2.6.0 matches advisory GHSA-r683-j2x4-v87g (HIGH). Recommended upgrade: >= 2.6.7. node-fetch forwards secure headers to untrusted sites"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 11
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-r683-j2x4-v87g|npm|node-fetch|2.6.0"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "node-fetch",
+            "resolvedVersion": "2.6.0",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "2.6.7",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-98g6-xh36-x2p7",
+          "ruleIndex": 24,
+          "level": "error",
+          "message": {
+            "text": "NuGet package Microsoft.Data.SqlClient@5.1.0 matches advisory GHSA-98g6-xh36-x2p7 (HIGH). Recommended upgrade: >= 5.1.3. Microsoft.Data.SqlClient and System.Data.SqlClient vulnerable to SQL Data Provider Security Feature Bypass"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Directory.Packages.props"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-98g6-xh36-x2p7|NuGet|Microsoft.Data.SqlClient|5.1.0"
+          },
+          "properties": {
+            "ecosystem": "NuGet",
+            "package": "Microsoft.Data.SqlClient",
+            "resolvedVersion": "5.1.0",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "5.1.3"
+          }
+        },
+        {
+          "ruleId": "GHSA-63p8-c4ww-9cg7",
+          "ruleIndex": 15,
+          "level": "error",
+          "message": {
+            "text": "NuGet package SixLabors.ImageSharp@3.1.0 matches advisory GHSA-63p8-c4ww-9cg7 (HIGH). Recommended upgrade: >= 3.1.5. SixLabors ImageSharp Out-of-bounds Write"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Directory.Packages.props"
+                },
+                "region": {
+                  "startLine": 10
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-63p8-c4ww-9cg7|NuGet|SixLabors.ImageSharp|3.1.0"
+          },
+          "properties": {
+            "ecosystem": "NuGet",
+            "package": "SixLabors.ImageSharp",
+            "resolvedVersion": "3.1.0",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "3.1.5"
+          }
+        },
+        {
+          "ruleId": "GHSA-qwcr-r2fm-qrc7",
+          "ruleIndex": 52,
+          "level": "error",
+          "message": {
+            "text": "npm package body-parser@1.19.0 matches advisory GHSA-qwcr-r2fm-qrc7 (HIGH). Recommended upgrade: >= 1.20.3. body-parser vulnerable to denial of service when url encoding is enabled"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package-lock.json"
+                },
+                "region": {
+                  "startLine": 116
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-qwcr-r2fm-qrc7|npm|body-parser|1.19.0"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "body-parser",
+            "resolvedVersion": "1.19.0",
+            "relationship": "transitive",
+            "isFixable": true,
+            "recommendedFix": "1.20.3",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-hmw2-7cc7-3qxx",
+          "ruleIndex": 33,
+          "level": "error",
+          "message": {
+            "text": "npm package form-data@2.3.3 matches advisory GHSA-hmw2-7cc7-3qxx (HIGH). Recommended upgrade: >= 2.5.6. form-data: CRLF injection in form-data via unescaped multipart field names and filenames"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package-lock.json"
+                },
+                "region": {
+                  "startLine": 493
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-hmw2-7cc7-3qxx|npm|form-data|2.3.3"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "form-data",
+            "resolvedVersion": "2.3.3",
+            "relationship": "transitive",
+            "isFixable": true,
+            "recommendedFix": "2.5.6",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-pjwm-pj3p-43mv",
+          "ruleIndex": 48,
+          "level": "error",
+          "message": {
+            "text": "npm package axios@0.27.2 matches advisory GHSA-pjwm-pj3p-43mv (HIGH). Recommended upgrade: >= 0.32.0. axios's shouldBypassProxy does not recognize IPv4-mapped IPv6 addresses, allowing NO_PROXY bypass (incomplete fix for CVE-2025-62718)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-pjwm-pj3p-43mv|npm|axios|0.27.2"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "axios",
+            "resolvedVersion": "0.27.2",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "0.32.0",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-p92q-9vqr-4j8v",
+          "ruleIndex": 46,
+          "level": "error",
+          "message": {
+            "text": "npm package axios@0.27.2 matches advisory GHSA-p92q-9vqr-4j8v (HIGH). Recommended upgrade: >= 0.32.0. Axios: Proxy-Authorization Credential Leak to Origin Server Across HTTP-to-HTTPS Redirect in Axios Node.js HTTP Adapter"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-p92q-9vqr-4j8v|npm|axios|0.27.2"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "axios",
+            "resolvedVersion": "0.27.2",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "0.32.0",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-8cf7-32gw-wr33",
+          "ruleIndex": 23,
+          "level": "error",
+          "message": {
+            "text": "npm package jsonwebtoken@8.5.1 matches advisory GHSA-8cf7-32gw-wr33 (HIGH). Recommended upgrade: >= 9.0.0. jsonwebtoken unrestricted key type could lead to legacy keys usage"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 9
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-8cf7-32gw-wr33|npm|jsonwebtoken|8.5.1"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "jsonwebtoken",
+            "resolvedVersion": "8.5.1",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "9.0.0",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-r5fr-rjxr-66jc",
+          "ruleIndex": 55,
+          "level": "error",
+          "message": {
+            "text": "npm package lodash@4.17.15 matches advisory GHSA-r5fr-rjxr-66jc (HIGH). Recommended upgrade: >= 4.18.0. lodash vulnerable to Code Injection via `_.template` imports key names"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 10
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-r5fr-rjxr-66jc|npm|lodash|4.17.15"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "lodash",
+            "resolvedVersion": "4.17.15",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "4.18.0",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-jr5f-v2jv-69x6",
+          "ruleIndex": 39,
+          "level": "error",
+          "message": {
+            "text": "npm package axios@0.27.2 matches advisory GHSA-jr5f-v2jv-69x6 (HIGH). Recommended upgrade: >= 0.30.0. axios Requests Vulnerable To Possible SSRF and Credential Leakage via Absolute URL"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-jr5f-v2jv-69x6|npm|axios|0.27.2"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "axios",
+            "resolvedVersion": "0.27.2",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "0.30.0",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-rhx6-c78j-4q9w",
+          "ruleIndex": 57,
+          "level": "error",
+          "message": {
+            "text": "npm package path-to-regexp@0.1.7 matches advisory GHSA-rhx6-c78j-4q9w (HIGH). Recommended upgrade: >= 0.1.12. path-to-regexp contains a ReDoS"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package-lock.json"
+                },
+                "region": {
+                  "startLine": 989
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-rhx6-c78j-4q9w|npm|path-to-regexp|0.1.7"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "path-to-regexp",
+            "resolvedVersion": "0.1.7",
+            "relationship": "transitive",
+            "isFixable": true,
+            "recommendedFix": "0.1.12",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-5crp-9r3c-p9vr",
+          "ruleIndex": 11,
+          "level": "error",
+          "message": {
+            "text": "NuGet package Newtonsoft.Json@12.0.1 matches advisory GHSA-5crp-9r3c-p9vr (HIGH). Recommended upgrade: >= 13.0.1. Improper Handling of Exceptional Conditions in Newtonsoft.Json"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Directory.Packages.props"
+                },
+                "region": {
+                  "startLine": 6
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-5crp-9r3c-p9vr|NuGet|Newtonsoft.Json|12.0.1"
+          },
+          "properties": {
+            "ecosystem": "NuGet",
+            "package": "Newtonsoft.Json",
+            "resolvedVersion": "12.0.1",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "13.0.1"
+          }
+        },
+        {
+          "ruleId": "GHSA-2cmq-823j-5qj8",
+          "ruleIndex": 2,
+          "level": "error",
+          "message": {
+            "text": "NuGet package SixLabors.ImageSharp@3.1.0 matches advisory GHSA-2cmq-823j-5qj8 (HIGH). Recommended upgrade: >= 3.1.7. Out-of-bounds Write in SixLabors ImageSharp"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Directory.Packages.props"
+                },
+                "region": {
+                  "startLine": 10
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-2cmq-823j-5qj8|NuGet|SixLabors.ImageSharp|3.1.0"
+          },
+          "properties": {
+            "ecosystem": "NuGet",
+            "package": "SixLabors.ImageSharp",
+            "resolvedVersion": "3.1.0",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "3.1.7"
+          }
+        },
+        {
+          "ruleId": "GHSA-j3p4-wp97-rph4",
+          "ruleIndex": 35,
+          "level": "error",
+          "message": {
+            "text": "NuGet package SixLabors.ImageSharp@3.1.0 matches advisory GHSA-j3p4-wp97-rph4 (HIGH). Recommended upgrade: >= 3.2.0. ImageSharp: HistogramEqualization uses an unvalidated luminance as an unchecked histogram index"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Directory.Packages.props"
+                },
+                "region": {
+                  "startLine": 10
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-j3p4-wp97-rph4|NuGet|SixLabors.ImageSharp|3.1.0"
+          },
+          "properties": {
+            "ecosystem": "NuGet",
+            "package": "SixLabors.ImageSharp",
+            "resolvedVersion": "3.1.0",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "3.2.0"
+          }
+        },
+        {
+          "ruleId": "GHSA-j9gm-c75j-xc9q",
+          "ruleIndex": 37,
+          "level": "error",
+          "message": {
+            "text": "NuGet package SixLabors.ImageSharp@3.1.0 matches advisory GHSA-j9gm-c75j-xc9q (HIGH). Recommended upgrade: >= 3.2.0. ImageSharp: TIFF CCITT T4 encoder can write past its compressed output buffer"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Directory.Packages.props"
+                },
+                "region": {
+                  "startLine": 10
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-j9gm-c75j-xc9q|NuGet|SixLabors.ImageSharp|3.1.0"
+          },
+          "properties": {
+            "ecosystem": "NuGet",
+            "package": "SixLabors.ImageSharp",
+            "resolvedVersion": "3.1.0",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "3.2.0"
+          }
+        },
+        {
+          "ruleId": "GHSA-jjfr-hcj7-qf5w",
+          "ruleIndex": 38,
+          "level": "error",
+          "message": {
+            "text": "NuGet package SixLabors.ImageSharp@3.1.0 matches advisory GHSA-jjfr-hcj7-qf5w (HIGH). Recommended upgrade: >= 3.2.0. ImageSharp: TIFF CCITT T6 encoder writes beyond an undersized output buffer"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Directory.Packages.props"
+                },
+                "region": {
+                  "startLine": 10
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-jjfr-hcj7-qf5w|NuGet|SixLabors.ImageSharp|3.1.0"
+          },
+          "properties": {
+            "ecosystem": "NuGet",
+            "package": "SixLabors.ImageSharp",
+            "resolvedVersion": "3.1.0",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "3.2.0"
+          }
+        },
+        {
+          "ruleId": "GHSA-v76p-62qx-wwq2",
+          "ruleIndex": 62,
+          "level": "error",
+          "message": {
+            "text": "NuGet package SixLabors.ImageSharp@3.1.0 matches advisory GHSA-v76p-62qx-wwq2 (HIGH). Recommended upgrade: >= 3.2.0. ImageSharp: Tiled fax TIFF: tile buffer sized by TileWidth but fax decompressor writes scanlines of ImageWidth — heap OOB write"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Directory.Packages.props"
+                },
+                "region": {
+                  "startLine": 10
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-v76p-62qx-wwq2|NuGet|SixLabors.ImageSharp|3.1.0"
+          },
+          "properties": {
+            "ecosystem": "NuGet",
+            "package": "SixLabors.ImageSharp",
+            "resolvedVersion": "3.1.0",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "3.2.0"
+          }
+        },
+        {
+          "ruleId": "GHSA-43fc-jf86-j433",
+          "ruleIndex": 7,
+          "level": "error",
+          "message": {
+            "text": "npm package axios@0.27.2 matches advisory GHSA-43fc-jf86-j433 (HIGH). Recommended upgrade: >= 0.30.3. Axios is Vulnerable to Denial of Service via __proto__ Key in mergeConfig"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-43fc-jf86-j433|npm|axios|0.27.2"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "axios",
+            "resolvedVersion": "0.27.2",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "0.30.3",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-62hf-57xw-28j9",
+          "ruleIndex": 14,
+          "level": "error",
+          "message": {
+            "text": "npm package axios@0.27.2 matches advisory GHSA-62hf-57xw-28j9 (HIGH). Recommended upgrade: >= 0.31.1. Axios: unbounded recursion in toFormData causes DoS via deeply nested request data"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-62hf-57xw-28j9|npm|axios|0.27.2"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "axios",
+            "resolvedVersion": "0.27.2",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "0.31.1",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-hfxv-24rg-xrqf",
+          "ruleIndex": 31,
+          "level": "error",
+          "message": {
+            "text": "npm package axios@0.27.2 matches advisory GHSA-hfxv-24rg-xrqf (HIGH). Recommended upgrade: >= 0.32.0. Axios: Regular Expression Denial of Service (ReDoS) via Cookie Name Injection"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-hfxv-24rg-xrqf|npm|axios|0.27.2"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "axios",
+            "resolvedVersion": "0.27.2",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "0.32.0",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-j5f8-grm9-p9fc",
+          "ruleIndex": 36,
+          "level": "error",
+          "message": {
+            "text": "npm package axios@0.27.2 matches advisory GHSA-j5f8-grm9-p9fc (HIGH). Recommended upgrade: >= 0.32.0. Axios: Proxy-Authorization header leaks to redirect target when proxy is re-evaluated to direct connection"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-j5f8-grm9-p9fc|npm|axios|0.27.2"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "axios",
+            "resolvedVersion": "0.27.2",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "0.32.0",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-27r3-jxmh-p828",
+          "ruleIndex": 0,
+          "level": "error",
+          "message": {
+            "text": "npm package body-parser@1.19.0 matches advisory GHSA-27r3-jxmh-p828 (HIGH). Recommended upgrade: >= 1.20.9. body-parser vulnerable to Denial of Service via trailing bytes after a compressed request body"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package-lock.json"
+                },
+                "region": {
+                  "startLine": 116
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-27r3-jxmh-p828|npm|body-parser|1.19.0"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "body-parser",
+            "resolvedVersion": "1.19.0",
+            "relationship": "transitive",
+            "isFixable": true,
+            "recommendedFix": "1.20.9",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-37ch-88jc-xwx2",
+          "ruleIndex": 4,
+          "level": "error",
+          "message": {
+            "text": "npm package path-to-regexp@0.1.7 matches advisory GHSA-37ch-88jc-xwx2 (HIGH). Recommended upgrade: >= 0.1.13. path-to-regexp vulnerable to Regular Expression Denial of Service via multiple route parameters"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package-lock.json"
+                },
+                "region": {
+                  "startLine": 989
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-37ch-88jc-xwx2|npm|path-to-regexp|0.1.7"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "path-to-regexp",
+            "resolvedVersion": "0.1.7",
+            "relationship": "transitive",
+            "isFixable": true,
+            "recommendedFix": "0.1.13",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-hrpp-h998-j3pp",
+          "ruleIndex": 34,
+          "level": "error",
+          "message": {
+            "text": "npm package qs@6.7.0 matches advisory GHSA-hrpp-h998-j3pp (HIGH). Recommended upgrade: >= 6.7.3. qs vulnerable to Prototype Pollution"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package-lock.json"
+                },
+                "region": {
+                  "startLine": 1039
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-hrpp-h998-j3pp|npm|qs|6.7.0"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "qs",
+            "resolvedVersion": "6.7.0",
+            "relationship": "transitive",
+            "isFixable": true,
+            "recommendedFix": "6.7.3",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-w5hq-g745-h8pq",
+          "ruleIndex": 64,
+          "level": "error",
+          "message": {
+            "text": "npm package uuid@3.4.0 matches advisory GHSA-w5hq-g745-h8pq (HIGH). Recommended upgrade: >= 11.1.1. uuid: Missing buffer bounds check in v3/v5/v6 when buf is provided"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package-lock.json"
+                },
+                "region": {
+                  "startLine": 1313
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-w5hq-g745-h8pq|npm|uuid|3.4.0"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "uuid",
+            "resolvedVersion": "3.4.0",
+            "relationship": "transitive",
+            "isFixable": true,
+            "recommendedFix": "11.1.1",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-6chq-wfr3-2hj9",
+          "ruleIndex": 17,
+          "level": "error",
+          "message": {
+            "text": "npm package axios@0.27.2 matches advisory GHSA-6chq-wfr3-2hj9 (HIGH). Recommended upgrade: >= 0.31.1. Axios: Header Injection via Prototype Pollution"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-6chq-wfr3-2hj9|npm|axios|0.27.2"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "axios",
+            "resolvedVersion": "0.27.2",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "0.31.1",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-pf86-5x62-jrwf",
+          "ruleIndex": 47,
+          "level": "error",
+          "message": {
+            "text": "npm package axios@0.27.2 matches advisory GHSA-pf86-5x62-jrwf (HIGH). Recommended upgrade: >= 0.31.1. Axios: Prototype Pollution Gadgets - Response Tampering, Data Exfiltration, and Request Hijacking"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-pf86-5x62-jrwf|npm|axios|0.27.2"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "axios",
+            "resolvedVersion": "0.27.2",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "0.31.1",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-p6mc-m468-83gw",
+          "ruleIndex": 44,
+          "level": "error",
+          "message": {
+            "text": "npm package lodash@4.17.15 matches advisory GHSA-p6mc-m468-83gw (HIGH). Recommended upgrade: >= 4.17.19. Prototype Pollution in lodash"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 10
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-p6mc-m468-83gw|npm|lodash|4.17.15"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "lodash",
+            "resolvedVersion": "4.17.15",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "4.17.19",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-pmwg-cvhr-8vh7",
+          "ruleIndex": 49,
+          "level": "error",
+          "message": {
+            "text": "npm package axios@0.27.2 matches advisory GHSA-pmwg-cvhr-8vh7 (HIGH). Recommended upgrade: >= 0.31.1. Axios: Incomplete Fix for CVE-2025-62718 — NO_PROXY Protection Bypassed via RFC 1122 Loopback Subnet (127.0.0.0/8) in Axios 1.15.0"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-pmwg-cvhr-8vh7|npm|axios|0.27.2"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "axios",
+            "resolvedVersion": "0.27.2",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "0.31.1",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-35jh-r3h4-6jhm",
+          "ruleIndex": 3,
+          "level": "error",
+          "message": {
+            "text": "npm package lodash@4.17.15 matches advisory GHSA-35jh-r3h4-6jhm (HIGH). Recommended upgrade: >= 4.17.21. Command Injection in lodash"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 10
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-35jh-r3h4-6jhm|npm|lodash|4.17.15"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "lodash",
+            "resolvedVersion": "4.17.15",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "4.17.21",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-65x7-c272-7g7r",
+          "ruleIndex": 16,
+          "level": "error",
+          "message": {
+            "text": "NuGet package SixLabors.ImageSharp@3.1.0 matches advisory GHSA-65x7-c272-7g7r (HIGH). Recommended upgrade: >= 3.1.3. Use After Free in SixLabors.ImageSharp"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Directory.Packages.props"
+                },
+                "region": {
+                  "startLine": 10
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-65x7-c272-7g7r|NuGet|SixLabors.ImageSharp|3.1.0"
+          },
+          "properties": {
+            "ecosystem": "NuGet",
+            "package": "SixLabors.ImageSharp",
+            "resolvedVersion": "3.1.0",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "3.1.3"
+          }
+        },
+        {
+          "ruleId": "GHSA-3g43-6gmg-66jw",
+          "ruleIndex": 5,
+          "level": "error",
+          "message": {
+            "text": "npm package axios@0.27.2 matches advisory GHSA-3g43-6gmg-66jw (HIGH). Recommended upgrade: >= 0.31.1. axios Vulnerable to Credential Theft and Response Hijacking via Prototype Pollution Gadget in Config Merge"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-3g43-6gmg-66jw|npm|axios|0.27.2"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "axios",
+            "resolvedVersion": "0.27.2",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "0.31.1",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-qxrv-gp6x-rc23",
+          "ruleIndex": 54,
+          "level": "warning",
+          "message": {
+            "text": "NuGet package SixLabors.ImageSharp@3.1.0 matches advisory GHSA-qxrv-gp6x-rc23 (MEDIUM). Recommended upgrade: >= 3.1.5. SixLabors ImageSharp has Excessive Memory Allocation in Gif Decoder"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Directory.Packages.props"
+                },
+                "region": {
+                  "startLine": 10
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-qxrv-gp6x-rc23|NuGet|SixLabors.ImageSharp|3.1.0"
+          },
+          "properties": {
+            "ecosystem": "NuGet",
+            "package": "SixLabors.ImageSharp",
+            "resolvedVersion": "3.1.0",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "3.1.5"
+          }
+        },
+        {
+          "ruleId": "GHSA-9fr6-4gfg-395g",
+          "ruleIndex": 25,
+          "level": "warning",
+          "message": {
+            "text": "npm package axios@0.27.2 matches advisory GHSA-9fr6-4gfg-395g (MEDIUM). Recommended upgrade: >= 0.34.0. Axios: Prototype-Pollution Gadget in the Default Instance Allows Inherited Object.prototype.method to Override HTTP Method"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-9fr6-4gfg-395g|npm|axios|0.27.2"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "axios",
+            "resolvedVersion": "0.27.2",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "0.34.0",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-xxjr-mmjv-4gpg",
+          "ruleIndex": 75,
+          "level": "warning",
+          "message": {
+            "text": "npm package lodash@4.17.15 matches advisory GHSA-xxjr-mmjv-4gpg (MEDIUM). Recommended upgrade: >= 4.17.23. Lodash has Prototype Pollution Vulnerability in `_.unset`, `_.omit`, and `_.pullAt` functions"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 10
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-xxjr-mmjv-4gpg|npm|lodash|4.17.15"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "lodash",
+            "resolvedVersion": "4.17.15",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "4.17.23",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-m5vv-6r4h-3vj9",
+          "ruleIndex": 40,
+          "level": "warning",
+          "message": {
+            "text": "NuGet package Azure.Identity@1.10.0 matches advisory GHSA-m5vv-6r4h-3vj9 (MEDIUM). Recommended upgrade: >= 1.11.4. Azure Identity Libraries and Microsoft Authentication Library Elevation of Privilege Vulnerability"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Directory.Packages.props"
+                },
+                "region": {
+                  "startLine": 9
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-m5vv-6r4h-3vj9|NuGet|Azure.Identity|1.10.0"
+          },
+          "properties": {
+            "ecosystem": "NuGet",
+            "package": "Azure.Identity",
+            "resolvedVersion": "1.10.0",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "1.11.4"
+          }
+        },
+        {
+          "ruleId": "GHSA-m5vv-6r4h-3vj9",
+          "ruleIndex": 40,
+          "level": "warning",
+          "message": {
+            "text": "NuGet package Microsoft.Identity.Client@4.54.1 matches advisory GHSA-m5vv-6r4h-3vj9 (MEDIUM). Recommended upgrade: >= 4.60.4. Azure Identity Libraries and Microsoft Authentication Library Elevation of Privilege Vulnerability"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/Shop.Api/Shop.Api.csproj"
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "tests/Shop.Api.Tests/Shop.Api.Tests.csproj"
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-m5vv-6r4h-3vj9|NuGet|Microsoft.Identity.Client|4.54.1"
+          },
+          "properties": {
+            "ecosystem": "NuGet",
+            "package": "Microsoft.Identity.Client",
+            "resolvedVersion": "4.54.1",
+            "relationship": "transitive",
+            "isFixable": true,
+            "recommendedFix": "4.60.4"
+          }
+        },
+        {
+          "ruleId": "GHSA-59j7-ghrg-fj52",
+          "ruleIndex": 9,
+          "level": "warning",
+          "message": {
+            "text": "NuGet package Microsoft.IdentityModel.JsonWebTokens@6.24.0 matches advisory GHSA-59j7-ghrg-fj52 (MEDIUM). Recommended upgrade: >= 6.34.0. Microsoft ASP.NET Core project templates vulnerable to denial of service"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/Shop.Api/Shop.Api.csproj"
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "tests/Shop.Api.Tests/Shop.Api.Tests.csproj"
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-59j7-ghrg-fj52|NuGet|Microsoft.IdentityModel.JsonWebTokens|6.24.0"
+          },
+          "properties": {
+            "ecosystem": "NuGet",
+            "package": "Microsoft.IdentityModel.JsonWebTokens",
+            "resolvedVersion": "6.24.0",
+            "relationship": "transitive",
+            "isFixable": true,
+            "recommendedFix": "6.34.0"
+          }
+        },
+        {
+          "ruleId": "GHSA-59j7-ghrg-fj52",
+          "ruleIndex": 9,
+          "level": "warning",
+          "message": {
+            "text": "NuGet package System.IdentityModel.Tokens.Jwt@6.24.0 matches advisory GHSA-59j7-ghrg-fj52 (MEDIUM). Recommended upgrade: >= 6.34.0. Microsoft ASP.NET Core project templates vulnerable to denial of service"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Directory.Packages.props"
+                },
+                "region": {
+                  "startLine": 8
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-59j7-ghrg-fj52|NuGet|System.IdentityModel.Tokens.Jwt|6.24.0"
+          },
+          "properties": {
+            "ecosystem": "NuGet",
+            "package": "System.IdentityModel.Tokens.Jwt",
+            "resolvedVersion": "6.24.0",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "6.34.0"
+          }
+        },
+        {
+          "ruleId": "GHSA-m7pr-hjqh-92cm",
+          "ruleIndex": 42,
+          "level": "warning",
+          "message": {
+            "text": "npm package axios@0.27.2 matches advisory GHSA-m7pr-hjqh-92cm (MEDIUM). Recommended upgrade: >= 0.31.1. Axios: no_proxy bypass via IP alias allows SSRF"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-m7pr-hjqh-92cm|npm|axios|0.27.2"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "axios",
+            "resolvedVersion": "0.27.2",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "0.31.1",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-wf5p-g6vw-rhxx",
+          "ruleIndex": 68,
+          "level": "warning",
+          "message": {
+            "text": "npm package axios@0.27.2 matches advisory GHSA-wf5p-g6vw-rhxx (MEDIUM). Recommended upgrade: >= 0.28.0. Axios Cross-Site Request Forgery Vulnerability"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-wf5p-g6vw-rhxx|npm|axios|0.27.2"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "axios",
+            "resolvedVersion": "0.27.2",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "0.28.0",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-72xf-g2v4-qvf3",
+          "ruleIndex": 20,
+          "level": "warning",
+          "message": {
+            "text": "npm package tough-cookie@2.5.0 matches advisory GHSA-72xf-g2v4-qvf3 (MEDIUM). Recommended upgrade: >= 4.1.3. tough-cookie Prototype Pollution vulnerability"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package-lock.json"
+                },
+                "region": {
+                  "startLine": 1242
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-72xf-g2v4-qvf3|npm|tough-cookie|2.5.0"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "tough-cookie",
+            "resolvedVersion": "2.5.0",
+            "relationship": "transitive",
+            "isFixable": true,
+            "recommendedFix": "4.1.3",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-qwph-4952-7xr6",
+          "ruleIndex": 53,
+          "level": "warning",
+          "message": {
+            "text": "npm package jsonwebtoken@8.5.1 matches advisory GHSA-qwph-4952-7xr6 (MEDIUM). Recommended upgrade: >= 9.0.0. jsonwebtoken vulnerable to signature validation bypass due to insecure default algorithm in jwt.verify()"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 9
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-qwph-4952-7xr6|npm|jsonwebtoken|8.5.1"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "jsonwebtoken",
+            "resolvedVersion": "8.5.1",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "9.0.0",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-3p68-rc4w-qgx5",
+          "ruleIndex": 6,
+          "level": "warning",
+          "message": {
+            "text": "npm package axios@0.27.2 matches advisory GHSA-3p68-rc4w-qgx5 (MEDIUM). Recommended upgrade: >= 0.31.0. Axios has a NO_PROXY Hostname Normalization Bypass that Leads to SSRF"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-3p68-rc4w-qgx5|npm|axios|0.27.2"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "axios",
+            "resolvedVersion": "0.27.2",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "0.31.0",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-7q8q-rj6j-mhjq",
+          "ruleIndex": 21,
+          "level": "warning",
+          "message": {
+            "text": "npm package axios@0.27.2 matches advisory GHSA-7q8q-rj6j-mhjq (MEDIUM). Recommended upgrade: >= 0.33.0. Axios: Nested axios option objects can consume polluted prototype values"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-7q8q-rj6j-mhjq|npm|axios|0.27.2"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "axios",
+            "resolvedVersion": "0.27.2",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "0.33.0",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-mmx7-hfxf-jppx",
+          "ruleIndex": 43,
+          "level": "warning",
+          "message": {
+            "text": "npm package axios@0.27.2 matches advisory GHSA-mmx7-hfxf-jppx (MEDIUM). Recommended upgrade: >= 0.33.0. Axios: Prototype pollution gadgets can alter axios request construction"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-mmx7-hfxf-jppx|npm|axios|0.27.2"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "axios",
+            "resolvedVersion": "0.27.2",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "0.33.0",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-4mjr-xmp4-gh2g",
+          "ruleIndex": 8,
+          "level": "warning",
+          "message": {
+            "text": "npm package qs@6.5.6 matches advisory GHSA-4mjr-xmp4-gh2g (MEDIUM). Recommended upgrade: >= 6.16.0. qs: Denial of Service via Attacker Controlled isBuffer"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package-lock.json"
+                },
+                "region": {
+                  "startLine": 1039
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-4mjr-xmp4-gh2g|npm|qs|6.5.6"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "qs",
+            "resolvedVersion": "6.5.6",
+            "relationship": "transitive",
+            "isFixable": true,
+            "recommendedFix": "6.16.0",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-6rw7-vpxm-498p",
+          "ruleIndex": 19,
+          "level": "warning",
+          "message": {
+            "text": "npm package qs@6.5.6 matches advisory GHSA-6rw7-vpxm-498p (MEDIUM). Recommended upgrade: >= 6.14.1. qs's arrayLimit bypass in its bracket notation allows DoS via memory exhaustion"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package-lock.json"
+                },
+                "region": {
+                  "startLine": 1039
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-6rw7-vpxm-498p|npm|qs|6.5.6"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "qs",
+            "resolvedVersion": "6.5.6",
+            "relationship": "transitive",
+            "isFixable": true,
+            "recommendedFix": "6.14.1",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-4mjr-xmp4-gh2g",
+          "ruleIndex": 8,
+          "level": "warning",
+          "message": {
+            "text": "npm package qs@6.7.0 matches advisory GHSA-4mjr-xmp4-gh2g (MEDIUM). Recommended upgrade: >= 6.16.0. qs: Denial of Service via Attacker Controlled isBuffer"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package-lock.json"
+                },
+                "region": {
+                  "startLine": 1039
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-4mjr-xmp4-gh2g|npm|qs|6.7.0"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "qs",
+            "resolvedVersion": "6.7.0",
+            "relationship": "transitive",
+            "isFixable": true,
+            "recommendedFix": "6.16.0",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-6pq8-jhm2-2vcw",
+          "ruleIndex": 18,
+          "level": "warning",
+          "message": {
+            "text": "npm package qs@6.7.0 matches advisory GHSA-6pq8-jhm2-2vcw (MEDIUM). Recommended upgrade: >= 6.16.1. qs : qs.stringify with arrayFormat 'comma' throws an uncaught TypeError on array elements carrying a non-callable own toString (DoS)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package-lock.json"
+                },
+                "region": {
+                  "startLine": 1039
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-6pq8-jhm2-2vcw|npm|qs|6.7.0"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "qs",
+            "resolvedVersion": "6.7.0",
+            "relationship": "transitive",
+            "isFixable": true,
+            "recommendedFix": "6.16.1",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-6rw7-vpxm-498p",
+          "ruleIndex": 19,
+          "level": "warning",
+          "message": {
+            "text": "npm package qs@6.7.0 matches advisory GHSA-6rw7-vpxm-498p (MEDIUM). Recommended upgrade: >= 6.14.1. qs's arrayLimit bypass in its bracket notation allows DoS via memory exhaustion"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package-lock.json"
+                },
+                "region": {
+                  "startLine": 1039
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-6rw7-vpxm-498p|npm|qs|6.7.0"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "qs",
+            "resolvedVersion": "6.7.0",
+            "relationship": "transitive",
+            "isFixable": true,
+            "recommendedFix": "6.14.1",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-rv95-896h-c2vc",
+          "ruleIndex": 58,
+          "level": "warning",
+          "message": {
+            "text": "npm package express@4.17.1 matches advisory GHSA-rv95-896h-c2vc (MEDIUM). Recommended upgrade: >= 4.19.2. Express.js Open Redirect in malformed URLs"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 8
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-rv95-896h-c2vc|npm|express|4.17.1"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "express",
+            "resolvedVersion": "4.17.1",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "4.19.2",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-p8p7-x288-28g6",
+          "ruleIndex": 45,
+          "level": "warning",
+          "message": {
+            "text": "npm package request@2.88.2 matches advisory GHSA-p8p7-x288-28g6 (MEDIUM) Server-Side Request Forgery in Request"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 12
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-p8p7-x288-28g6|npm|request|2.88.2"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "request",
+            "resolvedVersion": "2.88.2",
+            "relationship": "direct",
+            "isFixable": false,
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-wvxc-855f-jvrv",
+          "ruleIndex": 70,
+          "level": "warning",
+          "message": {
+            "text": "NuGet package Azure.Identity@1.10.0 matches advisory GHSA-wvxc-855f-jvrv (MEDIUM). Recommended upgrade: >= 1.11.0. Azure Identity Library for .NET Information Disclosure Vulnerability"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Directory.Packages.props"
+                },
+                "region": {
+                  "startLine": 9
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-wvxc-855f-jvrv|NuGet|Azure.Identity|1.10.0"
+          },
+          "properties": {
+            "ecosystem": "NuGet",
+            "package": "Azure.Identity",
+            "resolvedVersion": "1.10.0",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "1.11.0"
+          }
+        },
+        {
+          "ruleId": "GHSA-xx6v-rp6x-q39c",
+          "ruleIndex": 74,
+          "level": "warning",
+          "message": {
+            "text": "npm package axios@0.27.2 matches advisory GHSA-xx6v-rp6x-q39c (MEDIUM). Recommended upgrade: >= 0.31.1. Axios: XSRF Token Cross-Origin Leakage via Prototype Pollution Gadget in `withXSRFToken` Boolean Coercion"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-xx6v-rp6x-q39c|npm|axios|0.27.2"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "axios",
+            "resolvedVersion": "0.27.2",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "0.31.1",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-5x7m-6737-26cr",
+          "ruleIndex": 13,
+          "level": "warning",
+          "message": {
+            "text": "NuGet package SixLabors.ImageSharp@3.1.0 matches advisory GHSA-5x7m-6737-26cr (MEDIUM). Recommended upgrade: >= 3.1.4. SixLabors.ImageSharp vulnerable to data leakage"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Directory.Packages.props"
+                },
+                "region": {
+                  "startLine": 10
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-5x7m-6737-26cr|NuGet|SixLabors.ImageSharp|3.1.0"
+          },
+          "properties": {
+            "ecosystem": "NuGet",
+            "package": "SixLabors.ImageSharp",
+            "resolvedVersion": "3.1.0",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "3.1.4"
+          }
+        },
+        {
+          "ruleId": "GHSA-g85r-6x2q-45w7",
+          "ruleIndex": 29,
+          "level": "warning",
+          "message": {
+            "text": "NuGet package SixLabors.ImageSharp@3.1.0 matches advisory GHSA-g85r-6x2q-45w7 (MEDIUM). Recommended upgrade: >= 3.1.4. SixLabors.ImageSharp vulnerable to Memory Allocation with Excessive Size Value"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Directory.Packages.props"
+                },
+                "region": {
+                  "startLine": 10
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-g85r-6x2q-45w7|NuGet|SixLabors.ImageSharp|3.1.0"
+          },
+          "properties": {
+            "ecosystem": "NuGet",
+            "package": "SixLabors.ImageSharp",
+            "resolvedVersion": "3.1.0",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "3.1.4"
+          }
+        },
+        {
+          "ruleId": "GHSA-gwg2-r3hj-4w44",
+          "ruleIndex": 30,
+          "level": "warning",
+          "message": {
+            "text": "NuGet package SixLabors.ImageSharp@3.1.0 matches advisory GHSA-gwg2-r3hj-4w44 (MEDIUM). Recommended upgrade: >= 3.2.0. ImageSharp: ICC CLUT parsing allocates from unvalidated channel and grid dimensions"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Directory.Packages.props"
+                },
+                "region": {
+                  "startLine": 10
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-gwg2-r3hj-4w44|NuGet|SixLabors.ImageSharp|3.1.0"
+          },
+          "properties": {
+            "ecosystem": "NuGet",
+            "package": "SixLabors.ImageSharp",
+            "resolvedVersion": "3.1.0",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "3.2.0"
+          }
+        },
+        {
+          "ruleId": "GHSA-rxmq-m78w-7wmc",
+          "ruleIndex": 60,
+          "level": "warning",
+          "message": {
+            "text": "NuGet package SixLabors.ImageSharp@3.1.0 matches advisory GHSA-rxmq-m78w-7wmc (MEDIUM). Recommended upgrade: >= 3.1.11. SixLabors ImageSharp Has Infinite Loop in GIF Decoder When Skipping Malformed Comment Extension Blocks"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Directory.Packages.props"
+                },
+                "region": {
+                  "startLine": 10
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-rxmq-m78w-7wmc|NuGet|SixLabors.ImageSharp|3.1.0"
+          },
+          "properties": {
+            "ecosystem": "NuGet",
+            "package": "SixLabors.ImageSharp",
+            "resolvedVersion": "3.1.0",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "3.1.11"
+          }
+        },
+        {
+          "ruleId": "GHSA-wmxv-xphr-5c9g",
+          "ruleIndex": 69,
+          "level": "warning",
+          "message": {
+            "text": "NuGet package SixLabors.ImageSharp@3.1.0 matches advisory GHSA-wmxv-xphr-5c9g (MEDIUM). Recommended upgrade: >= 3.2.0. ImageSharp: BigTIFF IFD count can keep a decoder thread in a non-progressing loop"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "Directory.Packages.props"
+                },
+                "region": {
+                  "startLine": 10
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-wmxv-xphr-5c9g|NuGet|SixLabors.ImageSharp|3.1.0"
+          },
+          "properties": {
+            "ecosystem": "NuGet",
+            "package": "SixLabors.ImageSharp",
+            "resolvedVersion": "3.1.0",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "3.2.0"
+          }
+        },
+        {
+          "ruleId": "GHSA-5c9x-8gcm-mpgx",
+          "ruleIndex": 10,
+          "level": "warning",
+          "message": {
+            "text": "npm package axios@0.27.2 matches advisory GHSA-5c9x-8gcm-mpgx (MEDIUM). Recommended upgrade: >= 0.31.1. Axios' HTTP adapter-streamed uploads bypass maxBodyLength when maxRedirects: 0"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-5c9x-8gcm-mpgx|npm|axios|0.27.2"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "axios",
+            "resolvedVersion": "0.27.2",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "0.31.1",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-vf2m-468p-8v99",
+          "ruleIndex": 63,
+          "level": "warning",
+          "message": {
+            "text": "npm package axios@0.27.2 matches advisory GHSA-vf2m-468p-8v99 (MEDIUM). Recommended upgrade: >= 0.31.1. Axios: HTTP adapter streamed responses bypass maxContentLength"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-vf2m-468p-8v99|npm|axios|0.27.2"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "axios",
+            "resolvedVersion": "0.27.2",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "0.31.1",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-29mw-wpgm-hmr9",
+          "ruleIndex": 1,
+          "level": "warning",
+          "message": {
+            "text": "npm package lodash@4.17.15 matches advisory GHSA-29mw-wpgm-hmr9 (MEDIUM). Recommended upgrade: >= 4.17.21. Regular Expression Denial of Service (ReDoS) in lodash"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 10
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-29mw-wpgm-hmr9|npm|lodash|4.17.15"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "lodash",
+            "resolvedVersion": "4.17.15",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "4.17.21",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-qw6h-vgh9-j6wx",
+          "ruleIndex": 51,
+          "level": "warning",
+          "message": {
+            "text": "npm package express@4.17.1 matches advisory GHSA-qw6h-vgh9-j6wx (MEDIUM). Recommended upgrade: >= 4.20.0. express vulnerable to XSS via response.redirect()"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 8
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-qw6h-vgh9-j6wx|npm|express|4.17.1"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "express",
+            "resolvedVersion": "4.17.1",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "4.20.0",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-hjrf-2m68-5959",
+          "ruleIndex": 32,
+          "level": "warning",
+          "message": {
+            "text": "npm package jsonwebtoken@8.5.1 matches advisory GHSA-hjrf-2m68-5959 (MEDIUM). Recommended upgrade: >= 9.0.0. jsonwebtoken's insecure implementation of key retrieval function could lead to Forgeable Public/Private Tokens from RSA to HMAC"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 9
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-hjrf-2m68-5959|npm|jsonwebtoken|8.5.1"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "jsonwebtoken",
+            "resolvedVersion": "8.5.1",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "9.0.0",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-m6fv-jmcg-4jfg",
+          "ruleIndex": 41,
+          "level": "warning",
+          "message": {
+            "text": "npm package send@0.17.1 matches advisory GHSA-m6fv-jmcg-4jfg (MEDIUM). Recommended upgrade: >= 0.19.0. send vulnerable to template injection that can lead to XSS"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package-lock.json"
+                },
+                "region": {
+                  "startLine": 1148
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-m6fv-jmcg-4jfg|npm|send|0.17.1"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "send",
+            "resolvedVersion": "0.17.1",
+            "relationship": "transitive",
+            "isFixable": true,
+            "recommendedFix": "0.19.0",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-cm22-4g7w-348p",
+          "ruleIndex": 26,
+          "level": "warning",
+          "message": {
+            "text": "npm package serve-static@1.14.1 matches advisory GHSA-cm22-4g7w-348p (MEDIUM). Recommended upgrade: >= 1.16.0. serve-static vulnerable to template injection that can lead to XSS"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package-lock.json"
+                },
+                "region": {
+                  "startLine": 1178
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-cm22-4g7w-348p|npm|serve-static|1.14.1"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "serve-static",
+            "resolvedVersion": "1.14.1",
+            "relationship": "transitive",
+            "isFixable": true,
+            "recommendedFix": "1.16.0",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-898c-q2cr-xwhg",
+          "ruleIndex": 22,
+          "level": "warning",
+          "message": {
+            "text": "npm package axios@0.27.2 matches advisory GHSA-898c-q2cr-xwhg (MEDIUM). Recommended upgrade: >= 0.32.0. axios has DoS & Header Injection via Prototype Pollution Read-Side Gadgets in axios merge functions"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-898c-q2cr-xwhg|npm|axios|0.27.2"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "axios",
+            "resolvedVersion": "0.27.2",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "0.32.0",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-fvcv-3m26-pcqx",
+          "ruleIndex": 28,
+          "level": "warning",
+          "message": {
+            "text": "npm package axios@0.27.2 matches advisory GHSA-fvcv-3m26-pcqx (MEDIUM). Recommended upgrade: >= 0.31.0. Axios has Unrestricted Cloud Metadata Exfiltration via Header Injection Chain"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-fvcv-3m26-pcqx|npm|axios|0.27.2"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "axios",
+            "resolvedVersion": "0.27.2",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "0.31.0",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-w9j2-pvgh-6h63",
+          "ruleIndex": 67,
+          "level": "warning",
+          "message": {
+            "text": "npm package axios@0.27.2 matches advisory GHSA-w9j2-pvgh-6h63 (MEDIUM). Recommended upgrade: >= 0.31.1. Axios: Authentication Bypass via Prototype Pollution Gadget in `validateStatus` Merge Strategy"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-w9j2-pvgh-6h63|npm|axios|0.27.2"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "axios",
+            "resolvedVersion": "0.27.2",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "0.31.1",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-x674-v45j-fwxw",
+          "ruleIndex": 71,
+          "level": "note",
+          "message": {
+            "text": "NuGet package Microsoft.Identity.Client@4.54.1 matches advisory GHSA-x674-v45j-fwxw (LOW). Recommended upgrade: >= 4.59.1. MSAL.NET applications targeting Xamarin Android and .NET Android (MAUI) susceptible to local denial of service"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/Shop.Api/Shop.Api.csproj"
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "tests/Shop.Api.Tests/Shop.Api.Tests.csproj"
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-x674-v45j-fwxw|NuGet|Microsoft.Identity.Client|4.54.1"
+          },
+          "properties": {
+            "ecosystem": "NuGet",
+            "package": "Microsoft.Identity.Client",
+            "resolvedVersion": "4.54.1",
+            "relationship": "transitive",
+            "isFixable": true,
+            "recommendedFix": "4.59.1"
+          }
+        },
+        {
+          "ruleId": "GHSA-xhjh-pmcv-23jw",
+          "ruleIndex": 72,
+          "level": "note",
+          "message": {
+            "text": "npm package axios@0.27.2 matches advisory GHSA-xhjh-pmcv-23jw (LOW). Recommended upgrade: >= 0.31.1. Axios: Null Byte Injection via Reverse-Encoding in AxiosURLSearchParams"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-xhjh-pmcv-23jw|npm|axios|0.27.2"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "axios",
+            "resolvedVersion": "0.27.2",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "0.31.1",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-v422-hmwv-36x6",
+          "ruleIndex": 61,
+          "level": "note",
+          "message": {
+            "text": "npm package body-parser@1.19.0 matches advisory GHSA-v422-hmwv-36x6 (LOW). Recommended upgrade: >= 1.20.6. body-parser vulnerable to denial of service when invalid limit value silently disables size enforcement"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package-lock.json"
+                },
+                "region": {
+                  "startLine": 116
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-v422-hmwv-36x6|npm|body-parser|1.19.0"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "body-parser",
+            "resolvedVersion": "1.19.0",
+            "relationship": "transitive",
+            "isFixable": true,
+            "recommendedFix": "1.20.6",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-w7fw-mjwx-w883",
+          "ruleIndex": 65,
+          "level": "note",
+          "message": {
+            "text": "npm package qs@6.7.0 matches advisory GHSA-w7fw-mjwx-w883 (LOW). Recommended upgrade: >= 6.14.2. qs's arrayLimit bypass in comma parsing allows denial of service"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package-lock.json"
+                },
+                "region": {
+                  "startLine": 1039
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-w7fw-mjwx-w883|npm|qs|6.7.0"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "qs",
+            "resolvedVersion": "6.7.0",
+            "relationship": "transitive",
+            "isFixable": true,
+            "recommendedFix": "6.14.2",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-w7rc-rwvf-8q5r",
+          "ruleIndex": 66,
+          "level": "note",
+          "message": {
+            "text": "npm package node-fetch@2.6.0 matches advisory GHSA-w7rc-rwvf-8q5r (LOW). Recommended upgrade: >= 2.6.1. The `size` option isn't honored after following a redirect in node-fetch"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package.json"
+                },
+                "region": {
+                  "startLine": 11
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-w7rc-rwvf-8q5r|npm|node-fetch|2.6.0"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "node-fetch",
+            "resolvedVersion": "2.6.0",
+            "relationship": "direct",
+            "isFixable": true,
+            "recommendedFix": "2.6.1",
+            "isDev": false
+          }
+        },
+        {
+          "ruleId": "GHSA-pxg6-pf52-xh8x",
+          "ruleIndex": 50,
+          "level": "note",
+          "message": {
+            "text": "npm package cookie@0.4.0 matches advisory GHSA-pxg6-pf52-xh8x (LOW). Recommended upgrade: >= 0.7.0. cookie accepts cookie name, path, and domain with out of bounds characters"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "web/package-lock.json"
+                },
+                "region": {
+                  "startLine": 204
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "trombaFinding/v1": "GHSA-pxg6-pf52-xh8x|npm|cookie|0.4.0"
+          },
+          "properties": {
+            "ecosystem": "npm",
+            "package": "cookie",
+            "resolvedVersion": "0.4.0",
+            "relationship": "transitive",
+            "isFixable": true,
+            "recommendedFix": "0.7.0",
+            "isDev": false
+          }
+        }
+      ],
+      "properties": {
+        "assessmentStatus": "complete",
+        "policyStatus": "fail",
+        "assessmentId": "2026-12-14T13:14:34Z/d85fc2ff050c36bad423992a",
+        "reportKind": "full",
+        "totalFindings": 80,
+        "visibleFindings": 80,
+        "filters": [],
+        "policyScope": "all-active",
+        "scanTimestamp": "2026-12-14T13:14:34Z",
+        "targetPath": "/tmp/demo/repos\\shop",
+        "advisorySource": "Local (/tmp/demo/osv-snapshot)",
+        "coveragePercent": 100,
+        "operationalErrors": 0
+      }
+    }
+  ]
+}

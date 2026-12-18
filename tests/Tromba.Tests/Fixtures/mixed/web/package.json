@@ -1,0 +1,15 @@
+{
+  "name": "web-root",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "dependencies": {
+    "lodash": "^4.17.20",
+    "my-lodash": "npm:lodash@4.17.20",
+    "gitdep": "git+https://github.com/acme/gitdep.git"
+  },
+  "devDependencies": {
+    "@babel/core": "7.22.0"
+  }
+}
