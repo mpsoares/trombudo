@@ -11,7 +11,12 @@ public static class SlaRecorder
         bool refresh = false, Guid? projectId = null, bool initialize = false)
     {
         var changed = db.ChangeTracker.Entries<Finding>()
-            .Where(e => e.State is EntityState.Added or EntityState.Modified).Select(e => e.Entity.Id).ToArray();
+            .Where(e => e.State is EntityState.Added or EntityState.Modified)
+            // Reachability can be updated after closure. Only a transition into Resolved
+            // supplies a fix timestamp, including when a legacy row has no checkpoints.
+            .Where(e => e.Entity.Status != FindingStatus.Resolved ||
+                (e.State == EntityState.Modified && e.Property(f => f.Status).OriginalValue != FindingStatus.Resolved))
+            .Select(e => e.Entity.Id).ToArray();
         if (!refresh && !initialize && changed.Length == 0)
         {
             await db.SaveChangesAsync(ct);

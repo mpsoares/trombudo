@@ -1,5 +1,7 @@
 # Spec: SLA Policies, Tracking & MTTR
 
+Status: built
+
 ## 1. Objective
 
 Allow security and management teams to configure SLA policies by severity, CISA KEV status, and project criticality tier, with consistent `SlaDueAt` calculation, real **MTTR** tracking, a dedicated SLA analytics view, and breach / at-risk alerts — removing hardcoded thresholds from `PostureCalculator`.
@@ -13,7 +15,8 @@ Allow security and management teams to configure SLA policies by severity, CISA 
   * If a finding is escalated (e.g., `Medium` → `Critical` or added to `CISA KEV`), recalculate `SlaDueAt` from the escalation timestamp using `min(existing SlaDueAt, new deadline)` so an escalation never extends the due date.
 * **Clock pause:**
   * Findings with an `Approved` suppression are paused and excluded from `Breached` / `Overdue` counts while the suppression is valid.
-  * When a suppression expires or is rejected, the clock resumes and the status is recalculated.
+  * When the final matching approval expires or is revoked, the clock resumes. CLI-only suppression does not pause it.
+  * Only a baseline scan that confirms absence can resolve an episode. Separate reachability uploads can update an open deadline but never create a resolution or change historical MTTR.
 * **Reachability (aligned with `P4-05`):**
   * `unreachable` findings may use an optional separate rule (longer deadline or excluded from `Breached`), **except `KEV`**, which is never exempt.
 
@@ -38,7 +41,7 @@ Allow security and management teams to configure SLA policies by severity, CISA 
   * `WarningBeforePercent (int, e.g., 80)`
   * `UnreachableBehavior (Default | Extend | Exclude)` — ignored for `KEV`.
   * `UpdatedBy`, `UpdatedAt`
-* **`Findings` (additional fields):**
+* **`sla_checkpoints`** stores the clock, policy and transitions for each finding. Read APIs derive the following values at the requested time.
   * `SlaStartedAt (datetime)`
   * `SlaDueAt (datetime, nullable)`
   * `SlaStatus (OnTrack | AtRisk | Breached | Paused | NotApplicable | FixedWithinSla | FixedAfterSla)`
@@ -47,10 +50,10 @@ Allow security and management teams to configure SLA policies by severity, CISA 
 ## 5. Endpoints & Integrations
 
 * `GET /api/v1/sla-policies` (`RequireDev`) — returns effective policies and defaults.
-* `PUT /api/v1/sla-policies` (`RequireAdmin` / `RequireAuditor`) — updates rules, logs changes to `AuditLogs`, and triggers a background recalculation of `SlaDueAt` for open findings.
+* `PUT /api/v1/sla-policies` (`RequireAdmin` / `RequireAuditor`) — updates rules, logs changes to `AuditLogs`, and recalculates affected open deadlines in the same transaction.
 * `GET /api/v1/sla/metrics` (`RequireDev`) — returns aggregated SLA counters and time-series data supporting filters: `range` (`30d|90d|180d|365d|custom`), `from`/`to`, `issueScope` (`all|new`), `severity`, and `projectId`.
 * **Outbox / Notifications (reuses Phase 2):**
-  * New domain events: `SlaAtRisk` (reached `WarningBeforePercent` of the window while unresolved) and `SlaBreached` (passed `SlaDueAt`), dispatched to Microsoft Teams via Webhook with daily deduplication.
+  * The `SlaAlerts` job records `SlaAtRisk` and `SlaBreached` once per finding, state and UTC day. Both use the Portal destination and stay out of external connectors.
 
 ## 6. UI / Frontend Requirements
 

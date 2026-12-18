@@ -8,8 +8,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
+using TrombaPortal.Modules.Governance.Contracts;
+using TrombaPortal.Modules.Governance.Endpoints;
 using TrombaPortal.Modules.Ingestion.Contracts;
 using Xunit;
 
@@ -392,6 +395,59 @@ public sealed class IngestIntegrityTests(WebApplicationFactory<Program> root)
             Finding("CVE-A", new ReachabilityInput("unreachable"))));
         var replaced = (await FindingsAsync(h, first.ProjectId)).Single().Reachability!;
         Assert.Equal((ReachabilityStatus.Unreachable, Sha('4')), (replaced.Status, replaced.SourceRevision));
+    }
+
+    [Fact]
+    public async Task PostReachability_DoesNotInventResolutionTimesForLegacyFindings()
+    {
+        var h = await StartAsync();
+        await using var app = h.App;
+        var now = DateTimeOffset.UtcNow;
+        var scan = await UploadAsync(h, Scan("legacy-sla", "main", Sha('a'), now.AddDays(-4), "main",
+            Finding("CVE-LEGACY"), Finding("CVE-FIXED"), Finding("CVE-LIVE")));
+        await UploadAsync(h, Scan("legacy-sla", "main", Sha('b'), now.AddDays(-2), "main", Finding("CVE-LIVE")));
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        // Recreate a pre-checkpoint resolution in this test's disposable schema.
+        var legacy = await db.Findings.SingleAsync(f => f.ExternalId == "CVE-LEGACY");
+        Assert.Equal(FindingStatus.Resolved, legacy.Status);
+        await db.Set<SlaCheckpoint>().Where(c => c.FindingId == legacy.Id).ExecuteDeleteAsync();
+        var metrics = $"/api/v1/sla/metrics?projectId={scan.ProjectId}";
+        var before = (await h.Admin.GetFromJsonAsync<SlaReport>(metrics, Json))!;
+        Assert.Equal(1, before.Summary.ResolvedCount);
+
+        var upload = await PostReachabilityAsync(h, "legacy-sla",
+            new[] { Verdict("CVE-LEGACY", Sha('b')), Verdict("CVE-FIXED", Sha('b')), Verdict("CVE-LIVE", Sha('b')) });
+        upload.EnsureSuccessStatusCode();
+        var after = (await h.Admin.GetFromJsonAsync<SlaReport>(metrics, Json))!;
+        Assert.Equal(before.Summary.ResolvedCount, after.Summary.ResolvedCount);
+        Assert.Equal(before.Summary.MttrHours, after.Summary.MttrHours);
+        Assert.False(await db.Set<SlaCheckpoint>().AnyAsync(c => c.FindingId == legacy.Id));
+        Assert.Equal("CVE-FIXED", Assert.Single(after.Items).Advisory);
+    }
+
+    [Fact]
+    public async Task PostReachability_UpdatesOpenDeadlines_AndKeepsKevEnforced()
+    {
+        var h = await StartAsync();
+        await using var app = h.App;
+        var now = DateTimeOffset.UtcNow;
+        var scan = await UploadAsync(h, Scan("async-sla", "main", Sha('a'), now.AddDays(-50), "main",
+            Finding("CVE-A"), Finding("CVE-KEV", kev: true)));
+        const string policies = "/api/v1/sla-policies";
+        var view = (await h.Admin.GetFromJsonAsync<SlaPolicyView>($"{policies}?projectId={scan.ProjectId}", Json))!;
+        var edit = new SlaRuleEdit(SlaCondition.High, false, 1080, 80, UnreachableBehavior.Extend, 1440);
+        (await h.Admin.PutAsJsonAsync(policies,
+            new UpdateSlaPolicy(scan.ProjectId, null, view.Revision, [edit]), Json)).EnsureSuccessStatusCode();
+        var before = (await FindingsAsync(h, scan.ProjectId)).ToDictionary(f => f.ExternalId);
+        Assert.All(before.Values, f => Assert.Equal(SlaStatus.Breached, f.Sla!.Status));
+        (await PostReachabilityAsync(h, "async-sla",
+            new[] { Verdict("CVE-A", Sha('a'), "unreachable"), Verdict("CVE-KEV", Sha('a'), "unreachable") })).EnsureSuccessStatusCode();
+        var after = (await FindingsAsync(h, scan.ProjectId)).ToDictionary(f => f.ExternalId);
+        Assert.Equal(SlaStatus.AtRisk, after["CVE-A"].Sla!.Status);
+        Assert.Equal(after["CVE-A"].FirstSeenAt.AddHours(1440), after["CVE-A"].SlaDueAt);
+        Assert.Equal(before["CVE-KEV"].SlaDueAt, after["CVE-KEV"].SlaDueAt);
+        Assert.Equal(SlaStatus.Breached, after["CVE-KEV"].Sla!.Status);
     }
 
     [Fact]
