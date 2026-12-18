@@ -19,12 +19,28 @@ public sealed class ScanIngestionService(TrombaDbContext db)
     public async Task<ScanIngestionResult> IngestAsync(
         CreateScanRequest request,
         Guid? scopedProjectId,
-        CancellationToken ct)
+        CancellationToken ct,
+        ScanReadNotes? readNotes = null)
     {
         var errors = ValidateRequest(request);
         if (errors.Count > 0)
         {
             return ScanIngestionResult.ValidationFailed(errors);
+        }
+
+        var warnings = new List<string>(readNotes?.Warnings ?? []);
+
+        // The reader marks values it cannot read as anything safe. Those are left out, never stored under a guessed meaning.
+        var findingInputs = (request.Findings ?? []).Where(f => Enum.IsDefined(f.Type)).ToList();
+        var skippedFindings = (request.Findings?.Count ?? 0) - findingInputs.Count;
+        var localSuppressionInputs = (request.LocalSuppressions ?? []).Where(l => Enum.IsDefined(l.TargetType)).ToList();
+        if (skippedFindings > 0)
+        {
+            warnings.Add($"{skippedFindings} finding(s) with an unrecognised type were left out. Findings this scan did not list are held open until a scan lists them.");
+        }
+        if (localSuppressionInputs.Count < (request.LocalSuppressions?.Count ?? 0))
+        {
+            warnings.Add($"{(request.LocalSuppressions?.Count ?? 0) - localSuppressionInputs.Count} local suppression(s) with an unrecognised target type were not imported.");
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -39,7 +55,7 @@ public sealed class ScanIngestionService(TrombaDbContext db)
         var repositoryUrl = string.IsNullOrWhiteSpace(request.RepositoryUrl) ? null : request.RepositoryUrl.Trim();
 
         var dedupedPackages = DeduplicatePackages(request.Packages);
-        var dedupedFindings = DeduplicateFindings(request.Findings);
+        var dedupedFindings = DeduplicateFindings(findingInputs);
         var assessment = AssessmentEvidence.Normalize(request.Assessment);
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -64,6 +80,7 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                 Slug = slug,
                 Name = projectName ?? slug,
                 DefaultBranch = requestedDefaultBranch ?? "main",
+                ProtectedBranches = [requestedDefaultBranch ?? "main"],
                 RepositoryUrl = repositoryUrl,
                 LastScanAt = scannedAt,
                 CreatedAt = now
@@ -77,9 +94,10 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                 project.Name = projectName;
             }
 
-            if (requestedDefaultBranch is not null)
+            // The client only seeds a project's default branch. Changing it, or what is protected, is done in project setup.
+            if (requestedDefaultBranch is not null && !string.Equals(requestedDefaultBranch, project.DefaultBranch, StringComparison.Ordinal))
             {
-                project.DefaultBranch = requestedDefaultBranch;
+                warnings.Add($"DefaultBranch '{requestedDefaultBranch}' was ignored: this project's default branch is '{project.DefaultBranch}'. Branches are set in project setup.");
             }
 
             if (repositoryUrl is not null)
@@ -93,12 +111,18 @@ public sealed class ScanIngestionService(TrombaDbContext db)
             }
         }
 
-        var isDefaultBranch = string.Equals(branch, project.DefaultBranch, StringComparison.Ordinal);
-        var lastDefault = isNewProject ? null : await db.Scans.AsNoTracking()
-            .Where(s => s.ProjectId == project.Id && s.Branch == project.DefaultBranch)
+        // Only a protected branch may move the baseline, and the newest protected scan (of any protected branch) is the high-water mark.
+        var protectedBranches = project.EffectiveProtectedBranches();
+        var isProtectedBranch = project.IsProtectedBranch(branch);
+        var lastBaselineScan = isNewProject ? null : await db.Scans.AsNoTracking()
+            .Where(s => s.ProjectId == project.Id && protectedBranches.Contains(s.Branch))
             .MaxAsync(s => (DateTimeOffset?)s.ScannedAt, ct);
         // Keep late uploads in the scan log without reopening or resolving a newer baseline.
-        var shouldUpdateBaseline = lastDefault == null || (isDefaultBranch && scannedAt >= lastDefault);
+        var shouldUpdateBaseline = isProtectedBranch && (lastBaselineScan == null || scannedAt >= lastBaselineScan);
+        if (!isProtectedBranch && lastBaselineScan == null)
+        {
+            warnings.Add($"This project has no baseline yet and branch '{branch}' is not protected ({string.Join(", ", protectedBranches)}), so the scan was recorded without a dependency list or findings.");
+        }
 
         var scan = new Scan
         {
@@ -140,6 +164,8 @@ public sealed class ScanIngestionService(TrombaDbContext db)
 
         var licenseTextsOmitted = 0;
         var incomplete = assessment?.Incomplete ?? false;
+        // A finding left out of the upload is not a finding the scan showed to be fixed, so it cannot resolve anything either.
+        var holdUnlisted = incomplete || skippedFindings > 0;
 
         // A failed assessment cannot describe the inventory, so the previous dependency list (and everything on it) stays.
         var inventoryKept = shouldUpdateBaseline && (assessment?.KeepsInventory ?? false);
@@ -202,7 +228,7 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                     existing.FixedVersion = incoming.FixedVersion;
                     existing.EpssScore = incoming.EpssScore;
                     existing.IsKev = incoming.IsKev;
-                    ApplyReachability(existing, incoming.Reachability);
+                    ApplyReachability(existing, incoming.Reachability, commitSha, scannedAt);
                     existing.LastSeenAt = scannedAt;
                     existing.IsUnconfirmed = false;
 
@@ -232,7 +258,7 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                         FirstSeenAt = scannedAt,
                         LastSeenAt = scannedAt
                     };
-                    ApplyReachability(created, incoming.Reachability);
+                    ApplyReachability(created, incoming.Reachability, commitSha, scannedAt);
                     db.Findings.Add(created);
                     newFindingsCount++;
                 }
@@ -249,10 +275,10 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                 {
                     existing.IsUnconfirmed = false;
                 }
-                else if (incomplete)
+                else if (holdUnlisted)
                 {
-                    // The assessment could not look at everything (or left findings out of this view on purpose), so a finding
-                    // missing from it has not been shown to be fixed. Keep it open and say so.
+                    // The assessment could not look at everything (or left findings out of this view or out of the upload), so a
+                    // finding missing from it has not been shown to be fixed. Keep it open and say so.
                     existing.IsUnconfirmed = true;
                     unconfirmedFindingsCount++;
                 }
@@ -266,9 +292,9 @@ public sealed class ScanIngestionService(TrombaDbContext db)
 
             // Surface local .tromba/suppressions.yaml rules as Pending suppression requests for Auditor review
             // (deduplicated against existing Pending/Approved suppressions; never auto-approved).
-            if (request.LocalSuppressions is { Count: > 0 })
+            if (localSuppressionInputs.Count > 0)
             {
-                await ImportLocalSuppressionsAsPendingAsync(project, request.LocalSuppressions, now, ct);
+                await ImportLocalSuppressionsAsPendingAsync(project, localSuppressionInputs, now, ct);
             }
         }
 
@@ -291,7 +317,8 @@ public sealed class ScanIngestionService(TrombaDbContext db)
             LicenseTextsOmitted: licenseTextsOmitted,
             Assessment: assessment is null
                 ? null
-                : new AssessmentOutcome(assessment.Status, assessment.ViewKind, incomplete, inventoryKept, unconfirmedFindingsCount));
+                : new AssessmentOutcome(assessment.Status, assessment.ViewKind, incomplete, inventoryKept, unconfirmedFindingsCount),
+            Warnings: warnings);
 
         return ScanIngestionResult.Succeeded(response);
     }
@@ -603,10 +630,7 @@ public sealed class ScanIngestionService(TrombaDbContext db)
 
         foreach (var pkg in packages)
         {
-            var key = new PackageKey(
-                pkg.Ecosystem.Trim().ToLowerInvariant(),
-                pkg.Name.Trim(),
-                pkg.Version.Trim());
+            var key = PackageKey.Normalize(pkg.Ecosystem, pkg.Name, pkg.Version);
             var license = string.IsNullOrWhiteSpace(pkg.License) ? null : pkg.License.Trim();
             if (license is not null && license.Length > 200)
             {
@@ -632,16 +656,19 @@ public sealed class ScanIngestionService(TrombaDbContext db)
     }
 
     /// <summary>
-    /// Each default-branch scan replaces the stored verdict. A scan that did not run reachability clears it, because a
+    /// A baseline scan that brings a verdict replaces the stored one. One that does not (reachability runs apart from scans, see
+    /// <c>POST /api/v1/projects/{slug}/reachability</c>) keeps a verdict reached on this same commit and clears any other, because a
     /// verdict from an older commit must not keep showing as current. Nothing else reads these columns.
     /// </summary>
-    private static void ApplyReachability(Finding finding, NormalizedReachability? reachability)
+    private static void ApplyReachability(Finding finding, NormalizedReachability? reachability, string revision, DateTimeOffset analyzedAt)
     {
-        finding.Reachability = reachability?.Status;
-        finding.ReachabilityLevel = reachability?.Level;
-        finding.ReachabilitySymbols = reachability is { Symbols.Length: > 0 } ? reachability.Symbols : null;
-        finding.ReachabilityEvidence = reachability is { Evidence.Length: > 0 } ? reachability.Evidence : null;
-        finding.ReachabilityReason = reachability?.Reason;
+        if (reachability is null)
+        {
+            ReachabilityRollup.KeepOrClear(finding, revision);
+            return;
+        }
+
+        ReachabilityRollup.Store(finding, reachability, revision, analyzedAt);
     }
 
     private static Dictionary<(PackageKey PackageKey, string ExternalId), NormalizedFinding> DeduplicateFindings(
@@ -655,10 +682,7 @@ public sealed class ScanIngestionService(TrombaDbContext db)
 
         foreach (var finding in findings)
         {
-            var pkgKey = new PackageKey(
-                finding.Ecosystem.Trim().ToLowerInvariant(),
-                finding.PackageName.Trim(),
-                finding.PackageVersion.Trim());
+            var pkgKey = PackageKey.Normalize(finding.Ecosystem, finding.PackageName, finding.PackageVersion);
             var externalId = finding.ExternalId.Trim();
             var fixedVersion = string.IsNullOrWhiteSpace(finding.FixedVersion) ? null : finding.FixedVersion.Trim();
             var compositeKey = (pkgKey, externalId);
@@ -926,8 +950,6 @@ public sealed class ScanIngestionService(TrombaDbContext db)
 
         return errors.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.ToArray(), StringComparer.Ordinal);
     }
-
-    private readonly record struct PackageKey(string Ecosystem, string Name, string Version);
 
     private readonly record struct NormalizedPackageInfo(
         bool IsTransitive,

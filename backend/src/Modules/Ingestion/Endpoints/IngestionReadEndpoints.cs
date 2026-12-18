@@ -220,7 +220,8 @@ internal static class IngestionReadEndpoints
             AssessmentStatus: p.BaselineAssessmentStatus,
             AssessmentReportView: p.BaselineReportView,
             AssessmentIncomplete: AssessmentRules.IsIncomplete(p.BaselineAssessmentStatus, p.BaselineReportView),
-            UnconfirmedFindings: unconfirmedByProject.GetValueOrDefault(p.Id, 0))).ToList();
+            UnconfirmedFindings: unconfirmedByProject.GetValueOrDefault(p.Id, 0),
+            ProtectedBranches: p.EffectiveProtectedBranches())).ToList();
 
         return Results.Ok(new PagedResponse<ProjectListItem>(items, totalCount, currentPage, currentPageSize));
     }
@@ -330,7 +331,8 @@ internal static class IngestionReadEndpoints
             OpenFindings: openFindings,
             LatestScan: latestScan is null ? null : ToScanListItem(latestScan),
             LicenseBreakdown: licenseBreakdown,
-            Assessment: assessment);
+            Assessment: assessment,
+            ProtectedBranches: project.EffectiveProtectedBranches());
 
         return Results.Ok(response);
     }
@@ -674,7 +676,9 @@ internal static class IngestionReadEndpoints
                 f.ReachabilityLevel,
                 f.ReachabilitySymbols,
                 f.ReachabilityEvidence,
-                f.ReachabilityReason
+                f.ReachabilityReason,
+                f.ReachabilitySourceRevision,
+                f.ReachabilityAnalyzedAt
             })
             .ToListAsync(ct);
 
@@ -683,7 +687,7 @@ internal static class IngestionReadEndpoints
         var introducedItems = introduced.Select(f => new FindingListItem(
             f.Id, f.ProjectId, f.PackageId, f.Ecosystem, f.PackageName, f.PackageVersion, f.Type, f.ExternalId,
             f.Severity, f.FixedVersion, f.EpssScore, f.IsKev, f.Status, f.FirstSeenAt, f.LastSeenAt, f.WorkItemId,
-            ReachabilityRollup.ToContract(f.Reachability, f.ReachabilityLevel, f.ReachabilitySymbols, f.ReachabilityEvidence, f.ReachabilityReason),
+            ReachabilityRollup.ToContract(f.Reachability, f.ReachabilityLevel, f.ReachabilitySymbols, f.ReachabilityEvidence, f.ReachabilityReason, f.ReachabilitySourceRevision, f.ReachabilityAnalyzedAt),
             Sla: policies.Evaluate(f.Id, f.ProjectId, f.CriticalityTier, f.Severity, f.IsKev, f.Reachability, f.Status, f.FirstSeenAt, now)))
             .ToList();
 
@@ -807,6 +811,8 @@ internal static class IngestionReadEndpoints
                 f.ReachabilitySymbols,
                 f.ReachabilityEvidence,
                 f.ReachabilityReason,
+                f.ReachabilitySourceRevision,
+                f.ReachabilityAnalyzedAt,
                 f.IsUnconfirmed
             })
             .ToListAsync(ct);
@@ -821,7 +827,7 @@ internal static class IngestionReadEndpoints
             return new FindingListItem(
                 f.Id, f.ProjectId, f.PackageId, f.Ecosystem, f.PackageName, f.PackageVersion, f.Type, f.ExternalId,
                 f.Severity, f.FixedVersion, f.EpssScore, f.IsKev, f.Status, f.FirstSeenAt, f.LastSeenAt, f.WorkItemId,
-                ReachabilityRollup.ToContract(f.Reachability, f.ReachabilityLevel, f.ReachabilitySymbols, f.ReachabilityEvidence, f.ReachabilityReason),
+                ReachabilityRollup.ToContract(f.Reachability, f.ReachabilityLevel, f.ReachabilitySymbols, f.ReachabilityEvidence, f.ReachabilityReason, f.ReachabilitySourceRevision, f.ReachabilityAnalyzedAt),
                 entry.Scope, entry.Excluded, f.IsUnconfirmed,
                 Sla: policies.Evaluate(f.Id, f.ProjectId, f.CriticalityTier, f.Severity, f.IsKev, f.Reachability, f.Status, f.FirstSeenAt, now));
         }).ToList();

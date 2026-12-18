@@ -30,6 +30,7 @@ public sealed class ProjectConfiguration : IEntityTypeConfiguration<Project>
         builder.Property(x => x.Slug).HasMaxLength(150).IsRequired();
         builder.Property(x => x.Name).HasMaxLength(200).IsRequired();
         builder.Property(x => x.DefaultBranch).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.ProtectedBranches).HasColumnType("text[]").IsRequired();
         builder.Property(x => x.RepositoryUrl).HasMaxLength(500);
         builder.Property(x => x.OwnerTeam).HasMaxLength(150);
         builder.Property(x => x.OwnerEmail).HasMaxLength(200);
@@ -173,7 +174,7 @@ public sealed class FindingConfiguration : IEntityTypeConfiguration<Finding>
         builder.Property(x => x.Reachability).HasConversion<string>().HasMaxLength(32);
         builder.Property(x => x.ReachabilityLevel).HasConversion<string>().HasMaxLength(16);
         builder.Property(x => x.ReachabilityReason).HasMaxLength(500);
-
+        builder.Property(x => x.ReachabilitySourceRevision).HasMaxLength(64);
 
         builder.HasOne(x => x.Project)
             .WithMany(p => p.Findings)

@@ -210,6 +210,9 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
+                    b.Property<DateTimeOffset?>("ReachabilityAnalyzedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.PrimitiveCollection<string[]>("ReachabilityEvidence")
                         .HasColumnType("text[]");
 
@@ -220,6 +223,10 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Property<string>("ReachabilityReason")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
+
+                    b.Property<string>("ReachabilitySourceRevision")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.PrimitiveCollection<string[]>("ReachabilitySymbols")
                         .HasColumnType("text[]");
@@ -456,6 +463,10 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Property<string>("OwnerTeam")
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
+
+                    b.PrimitiveCollection<string[]>("ProtectedBranches")
+                        .IsRequired()
+                        .HasColumnType("text[]");
 
                     b.Property<string>("RepositoryUrl")
                         .HasMaxLength(500)

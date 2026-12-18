@@ -116,7 +116,39 @@ public sealed record FindingReachability(
     ReachabilityLevel? Level,
     IReadOnlyList<string> Symbols,
     IReadOnlyList<string> Evidence,
-    string? Reason);
+    string? Reason,
+    DateTimeOffset? AnalyzedAt = null,
+    string? SourceRevision = null);
+
+/// <summary>
+/// One verdict from the asynchronous reachability job (<c>POST /api/v1/projects/{slug}/reachability</c>). It names a finding the
+/// way a scan does (<see cref="ExternalId"/> plus the package) and carries the same verdict a scan's <see cref="ReachabilityInput"/>
+/// does, with <see cref="CallChain"/> as the evidence. <see cref="SourceRevision"/> is the commit the analysis ran on: the
+/// verdict is kept until a scan of another commit arrives, and is refused outright if it is not the project's current baseline.
+/// </summary>
+public sealed record ReachabilityUploadItem(
+    string ExternalId,
+    string Ecosystem,
+    string PackageName,
+    string Version,
+    string Status,
+    string SourceRevision,
+    string? Level = null,
+    IReadOnlyList<string>? Symbols = null,
+    string? Reason = null,
+    IReadOnlyList<string>? CallChain = null);
+
+/// <summary>
+/// What the portal did with an upload. <see cref="Unmatched"/> verdicts named no finding of the project. <see cref="Stale"/> ones
+/// were reached on a commit that is not the project's current baseline. Neither is stored; both are explained in
+/// <see cref="Warnings"/>.
+/// </summary>
+public sealed record ReachabilityUploadResponse(
+    int Received,
+    int Updated,
+    int Unmatched,
+    int Stale,
+    IReadOnlyList<string> Warnings);
 
 /// <summary>
 /// A suppression the CLI found in the repository's own config. State the reason either as the portal's
@@ -193,7 +225,8 @@ public sealed record CreateScanResponse(
     bool DefaultBranchUpdated,
     ScanSummary Summary,
     int LicenseTextsOmitted = 0,
-    AssessmentOutcome? Assessment = null);
+    AssessmentOutcome? Assessment = null,
+    IReadOnlyList<string>? Warnings = null);
 
 public sealed record PagedResponse<T>(
     IReadOnlyList<T> Items,
@@ -248,7 +281,8 @@ public sealed record CreateProjectRequest(
     string? OwnerTeam = null,
     string? OwnerEmail = null,
     ProjectCriticalityTier CriticalityTier = ProjectCriticalityTier.Tier2,
-    IReadOnlyList<string>? Tags = null);
+    IReadOnlyList<string>? Tags = null,
+    IReadOnlyList<string>? ProtectedBranches = null);
 
 public sealed record UpdateProjectRequest(
     string Name,
@@ -258,7 +292,8 @@ public sealed record UpdateProjectRequest(
     string? OwnerTeam = null,
     string? OwnerEmail = null,
     ProjectCriticalityTier CriticalityTier = ProjectCriticalityTier.Tier2,
-    IReadOnlyList<string>? Tags = null);
+    IReadOnlyList<string>? Tags = null,
+    IReadOnlyList<string>? ProtectedBranches = null);
 
 public sealed record ArchiveProjectRequest(bool Archived);
 
@@ -284,7 +319,8 @@ public sealed record ProjectListItem(
     AssessmentStatus? AssessmentStatus = null,
     string? AssessmentReportView = null,
     bool AssessmentIncomplete = false,
-    int UnconfirmedFindings = 0);
+    int UnconfirmedFindings = 0,
+    IReadOnlyList<string>? ProtectedBranches = null);
 
 public sealed record LicenseBreakdownItem(
     string SpdxId,
@@ -313,7 +349,8 @@ public sealed record ProjectDetailResponse(
     FindingSeverityCounts OpenFindings,
     ScanListItem? LatestScan,
     IReadOnlyList<LicenseBreakdownItem> LicenseBreakdown,
-    ProjectAssessment? Assessment = null);
+    ProjectAssessment? Assessment = null,
+    IReadOnlyList<string>? ProtectedBranches = null);
 
 /// <summary>Packages in a project's current dependency list by where they are used. Excluded is counted on top, not instead.</summary>
 public sealed record DependencyScopeCounts(int Production, int Dev, int Test, int Excluded)

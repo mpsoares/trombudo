@@ -11,12 +11,14 @@ public static class IngestionModule
     {
         services.AddMemoryCache();
         services.AddScoped<ScanIngestionService>();
+        services.AddScoped<ReachabilityIngestionService>();
         return services;
     }
 
     public static IEndpointRouteBuilder MapIngestionEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapScanIngestionEndpoints();
+        endpoints.MapReachabilityUploadEndpoints();
         endpoints.MapIngestionReadEndpoints();
         endpoints.MapProjectManagementEndpoints();
         endpoints.MapDashboardAndTriageEndpoints();

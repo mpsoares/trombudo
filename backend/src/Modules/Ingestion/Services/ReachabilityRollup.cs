@@ -98,8 +98,57 @@ public static class ReachabilityRollup
     private static readonly NormalizedReachability Unanalysed = new(ReachabilityStatus.Unknown, null, [], [], null);
 
     public static FindingReachability? ToContract(
-        ReachabilityStatus? status, ReachabilityLevel? level, string[]? symbols, string[]? evidence, string? reason) =>
-        status is null ? null : new FindingReachability(status.Value, level, symbols ?? [], evidence ?? [], reason);
+        ReachabilityStatus? status, ReachabilityLevel? level, string[]? symbols, string[]? evidence, string? reason,
+        string? sourceRevision = null, DateTimeOffset? analyzedAt = null) =>
+        status is null ? null : new FindingReachability(status.Value, level, symbols ?? [], evidence ?? [], reason, analyzedAt, sourceRevision);
+
+    // The one place a verdict is written to a finding. A baseline scan and the reachability upload both go through it, so the
+    // two can never store the same verdict differently.
+
+    /// <summary>Stores the verdict a scan or an upload reached on <paramref name="revision"/>, replacing whatever was there.</summary>
+    public static void Store(Finding finding, NormalizedReachability verdict, string revision, DateTimeOffset analyzedAt)
+    {
+        finding.Reachability = verdict.Status;
+        finding.ReachabilityLevel = verdict.Level;
+        finding.ReachabilitySymbols = verdict.Symbols.Length > 0 ? verdict.Symbols : null;
+        finding.ReachabilityEvidence = verdict.Evidence.Length > 0 ? verdict.Evidence : null;
+        finding.ReachabilityReason = verdict.Reason;
+        finding.ReachabilitySourceRevision = revision;
+        finding.ReachabilityAnalyzedAt = analyzedAt;
+    }
+
+    public static void Clear(Finding finding)
+    {
+        finding.Reachability = null;
+        finding.ReachabilityLevel = null;
+        finding.ReachabilitySymbols = null;
+        finding.ReachabilityEvidence = null;
+        finding.ReachabilityReason = null;
+        finding.ReachabilitySourceRevision = null;
+        finding.ReachabilityAnalyzedAt = null;
+    }
+
+    /// <summary>
+    /// A baseline scan that brought no verdict (reachability runs apart from scans). A verdict reached on this same commit still
+    /// describes the code, so it stays. One from another commit, or from before revisions were recorded, would show as current
+    /// when it is not, so it goes.
+    /// </summary>
+    public static void KeepOrClear(Finding finding, string scanRevision)
+    {
+        if (finding.Reachability is null || SameRevision(finding.ReachabilitySourceRevision, scanRevision)) return;
+        Clear(finding);
+    }
+
+    /// <summary>Equal, or one is an abbreviation (at least 7 characters) of the other: a CLI may report a short commit id.</summary>
+    public static bool SameRevision(string? first, string? second)
+    {
+        if (string.IsNullOrWhiteSpace(first) || string.IsNullOrWhiteSpace(second)) return false;
+        var (a, b) = (first.Trim(), second.Trim());
+        var (shorter, longer) = a.Length <= b.Length ? (a, b) : (b, a);
+        return shorter.Length == longer.Length
+            ? string.Equals(a, b, StringComparison.OrdinalIgnoreCase)
+            : shorter.Length >= 7 && longer.StartsWith(shorter, StringComparison.OrdinalIgnoreCase);
+    }
 
     private static string Squash(string? text) =>
         string.IsNullOrWhiteSpace(text) ? "" : text.Trim().Replace("-", "").Replace("_", "").Replace(" ", "").ToLowerInvariant();

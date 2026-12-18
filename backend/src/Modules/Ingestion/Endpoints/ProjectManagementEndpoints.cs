@@ -10,6 +10,7 @@ using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Ingestion.Contracts;
+using TrombaPortal.Modules.Ingestion.Services;
 
 namespace TrombaPortal.Modules.Ingestion.Endpoints;
 
@@ -224,6 +225,10 @@ internal static class ProjectManagementEndpoints
         {
             errors[nameof(request.DefaultBranch)] = ["DefaultBranch is required and must be 200 characters or fewer."];
         }
+        if (ProtectedBranches.Validate(request.ProtectedBranches) is { } protectedBranchesError)
+        {
+            errors[nameof(request.ProtectedBranches)] = [protectedBranchesError];
+        }
 
         string? groupName = null;
         if (request.GroupId is not null)
@@ -262,6 +267,7 @@ internal static class ProjectManagementEndpoints
             Slug = slug,
             Name = request.Name.Trim(),
             DefaultBranch = request.DefaultBranch.Trim(),
+            ProtectedBranches = ProtectedBranches.Normalize(request.DefaultBranch, request.ProtectedBranches),
             RepositoryUrl = string.IsNullOrWhiteSpace(request.RepositoryUrl) ? null : request.RepositoryUrl.Trim(),
             GroupId = request.GroupId,
             OwnerTeam = string.IsNullOrWhiteSpace(request.OwnerTeam) ? null : request.OwnerTeam.Trim(),
@@ -277,6 +283,7 @@ internal static class ProjectManagementEndpoints
             entity.Slug,
             entity.Name,
             entity.DefaultBranch,
+            entity.ProtectedBranches,
             entity.GroupId,
             entity.OwnerTeam,
             entity.CriticalityTier,
@@ -311,7 +318,8 @@ internal static class ProjectManagementEndpoints
             DependencyCount: 0,
             OpenFindings: FindingSeverityCounts.Empty,
             LatestScan: null,
-            LicenseBreakdown: []));
+            LicenseBreakdown: [],
+            ProtectedBranches: entity.EffectiveProtectedBranches()));
     }
 
     private static async Task<IResult> UpdateProjectAsync(
@@ -336,6 +344,10 @@ internal static class ProjectManagementEndpoints
         {
             errors[nameof(request.DefaultBranch)] = ["DefaultBranch is required and must be 200 characters or fewer."];
         }
+        if (ProtectedBranches.Validate(request.ProtectedBranches) is { } protectedBranchesError)
+        {
+            errors[nameof(request.ProtectedBranches)] = [protectedBranchesError];
+        }
         if (request.GroupId is not null && !await db.ProjectGroups.AsNoTracking().AnyAsync(g => g.Id == request.GroupId.Value, ct))
         {
             errors[nameof(request.GroupId)] = [$"Project group '{request.GroupId}' does not exist."];
@@ -351,6 +363,8 @@ internal static class ProjectManagementEndpoints
 
         entity.Name = request.Name.Trim();
         entity.DefaultBranch = request.DefaultBranch.Trim();
+        // Not sent keeps the current list; the default branch is always part of it.
+        entity.ProtectedBranches = ProtectedBranches.Normalize(entity.DefaultBranch, request.ProtectedBranches ?? entity.ProtectedBranches);
         entity.RepositoryUrl = string.IsNullOrWhiteSpace(request.RepositoryUrl) ? null : request.RepositoryUrl.Trim();
         entity.GroupId = request.GroupId;
         entity.OwnerTeam = string.IsNullOrWhiteSpace(request.OwnerTeam) ? null : request.OwnerTeam.Trim();
@@ -364,6 +378,7 @@ internal static class ProjectManagementEndpoints
             entity.Slug,
             entity.Name,
             entity.DefaultBranch,
+            entity.ProtectedBranches,
             entity.GroupId,
             entity.OwnerTeam,
             entity.OwnerEmail,
