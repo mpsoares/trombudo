@@ -31,6 +31,7 @@
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **ING-01** | `[x]` | `feat/ing-01-ingest-integrity` | `claude-1` | `architecture-alignment.md`, `reachability.md` | **A4** protected branches (migration), **A5** tolerant enum reader + `warnings[]`, **B1** keep reachability until revision changes + `POST /api/v1/projects/{slug}/reachability` |
 | **BG-01** | `[x]` | `feat/bg-01-background-jobs` | `claude-2` | `background-jobs.md` | Cadenced loops + `pg_try_advisory_lock`, `JobRuns` + Admin endpoints, **A6** Outbox 1-row-per-dest (no Teams) + HTTP outside tx + `DeadLetter`/retry, **A7** encrypt AzDO PAT (HTTPS only) |
+| **SLA-03a** | `[x]` | `feat/sla-03-reachability-history` | `codex` | `sla-policies-metrics-spec.md` | Preserve resolution history on asynchronous reachability updates and verify policy recalculation |
 | **FE-01** | `[ ]` | — | — | `openapi-client-regeneration.md` | Regenerate `frontend/src/api/schema.d.ts` from `main` (`ING-01` + `BG-01` additions, additive diff); claim/release `openapi-client` lock; `npm run typecheck` + `npm run build` pass; no UI changes |
 | **P4-10** | `[~]` | `codex/phase-4-reference-links` | — | `P4-10` | Schema/matcher already in `main`; add feed sync (`B4`), endpoints, Outbox hook & `/watchlist` UI |
 | **B3-APP** | `[ ]` | — | — | `package-license-approvals.md` | Bulk/filtered package audit records + deny-list (after CLI reads `blacklistedPackages[]` & per-project license fix) |
