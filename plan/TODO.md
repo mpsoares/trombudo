@@ -4,8 +4,8 @@
 
 ## Active Locks
 
-* `migrations` (`TrombaDbContextModelSnapshot.cs`): `AUTH-01` (`feat/auth-01-local-auth`, `claude-auth-01`)
-* `openapi-client`: `AUTH-01` (`feat/auth-01-local-auth`, `claude-auth-01`)
+* `migrations` (`TrombaDbContextModelSnapshot.cs`): (none)
+* `openapi-client`: (none)
 
 ## Key Decisions (2026-12-17)
 
