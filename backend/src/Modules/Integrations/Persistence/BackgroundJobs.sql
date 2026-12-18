@@ -1,0 +1,39 @@
+-- Run once per schema under Database:AutoMigrate or apply directly before a managed deployment.
+BEGIN;
+SELECT pg_advisory_xact_lock(728391050);
+CREATE TABLE IF NOT EXISTS job_runs (
+    "Id" uuid PRIMARY KEY,
+    "JobName" text NOT NULL,
+    "Trigger" text NOT NULL,
+    "StartedAt" timestamptz NOT NULL,
+    "FinishedAt" timestamptz,
+    "Status" text NOT NULL,
+    "DurationMs" bigint,
+    "ItemsProcessed" integer NOT NULL DEFAULT 0,
+    "ErrorMessage" text
+);
+CREATE INDEX IF NOT EXISTS ix_job_runs_started ON job_runs ("StartedAt" DESC);
+CREATE INDEX IF NOT EXISTS ix_job_runs_name_started ON job_runs ("JobName", "StartedAt" DESC);
+
+-- Existing producers supply one event type per route and keep writing through TrombaDbContext.
+-- The database supplies routing and identity for both existing rows and new transactions.
+ALTER TABLE outbox_messages
+    ADD COLUMN IF NOT EXISTS "Destination" text GENERATED ALWAYS AS (
+        CASE WHEN "EventType" IN ('NewCriticalFinding', 'EpssSpike') AND "PayloadJson"->>'destination' = 'Portal' THEN 'Portal'
+             WHEN "EventType" IN ('IncidentTicket', 'NewCriticalFinding', 'EpssSpike') THEN 'AzureDevOps'
+             WHEN "EventType" IN ('SlaAtRisk', 'SlaBreached', 'SuppressionRequested', 'SuppressionExpiringSoon',
+                                   'WeeklyExecutiveDigest', 'SystemAdvisoryMatched') THEN 'Portal'
+             ELSE 'Unsupported' END
+    ) STORED,
+    ADD COLUMN IF NOT EXISTS "IdempotencyKey" text GENERATED ALWAYS AS (
+        COALESCE("DeduplicationKey", "Id"::text)
+    ) STORED,
+    ADD COLUMN IF NOT EXISTS "MaxAttempts" integer NOT NULL DEFAULT 5,
+    ADD COLUMN IF NOT EXISTS "Status" text NOT NULL DEFAULT 'Pending'
+        CHECK ("Status" IN ('Pending','Processing','Sent','DeadLetter'));
+CREATE UNIQUE INDEX IF NOT EXISTS ix_outbox_destination_key ON outbox_messages ("Destination", "IdempotencyKey");
+CREATE INDEX IF NOT EXISTS ix_outbox_status_due ON outbox_messages ("Status", "NextAttemptAt");
+UPDATE outbox_messages SET "Status" = 'Sent' WHERE "ProcessedAt" IS NOT NULL AND "Status" <> 'Sent';
+UPDATE outbox_messages SET "Status" = 'DeadLetter', "LastError" = 'Previous attempts exhausted'
+    WHERE "Status" = 'Pending' AND "AttemptCount" >= "MaxAttempts";
+COMMIT;

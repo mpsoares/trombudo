@@ -263,7 +263,6 @@ public sealed class ExecutiveDigestService(TrombaDbContext db)
 
     public async Task<SendExecutiveDigestResponse> SendNowAsync(
         string actor,
-        OutboxDispatcherService dispatcher,
         CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
@@ -301,21 +300,10 @@ public sealed class ExecutiveDigestService(TrombaDbContext db)
 
         await db.SaveChangesAsync(ct);
 
-        var dispatchResult = await dispatcher.DispatchBatchAsync(ct);
-        var hasGlobalTeams = await db.ProjectTeamsIntegrations
-            .AsNoTracking()
-            .AnyAsync(t => t.ProjectId == null && t.Enabled && t.WebhookUrl != "", ct);
-
-        var message = !hasGlobalTeams
-            ? "Executive digest snapshot generated and recorded. Configure an enabled Global Teams webhook under Integrations to deliver cards automatically."
-            : dispatchResult.Failed > 0
-                ? "Executive digest queued, but Teams webhook delivery failed; retry scheduled automatically."
-                : "Executive digest delivered to Global Teams webhook.";
-
         return new SendExecutiveDigestResponse(
             OutboxMessageId: outboxId,
-            Dispatched: dispatchResult.Failed == 0 && hasGlobalTeams,
-            Message: message,
+            Dispatched: false,
+            Message: "Executive digest snapshot recorded in the portal.",
             Snapshot: snapshot);
     }
 }

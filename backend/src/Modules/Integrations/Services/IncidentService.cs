@@ -1,14 +1,13 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Modules.Integrations.Contracts;
 
 namespace TrombaPortal.Modules.Integrations.Services;
 
-internal sealed class IncidentService(TrombaDbContext db, AdvisoryService advisories, IOptions<IntegrationsOptions> options)
+internal sealed class IncidentService(TrombaDbContext db, AdvisoryService advisories)
 {
     internal async Task<(IncidentPreview Preview, List<OutboxMessage> Pending)> PrepareAsync(IncidentQuery query, CancellationToken ct)
     {
@@ -63,16 +62,13 @@ internal sealed class IncidentService(TrombaDbContext db, AdvisoryService adviso
             .GroupBy(d => new { d.ProjectId, d.Slug, d.OwnerTeam, d.CriticalityTier }).ToList();
 
         var projectIds = groups.Select(g => g.Key.ProjectId).ToArray();
-        var teams = await db.ProjectTeamsIntegrations.AsNoTracking()
-            .Where(c => c.ProjectId == null || projectIds.Contains(c.ProjectId.Value))
-            .Select(c => new Route(c.Id, c.ProjectId, c.Enabled && c.WebhookUrl != "", c.UpdatedAt)).ToListAsync(ct);
         var azure = await db.ProjectAzureDevOpsIntegrations.AsNoTracking()
             .Where(c => c.ProjectId == null || projectIds.Contains(c.ProjectId.Value))
             .Select(c => new Route(c.Id, c.ProjectId, c.Enabled, c.UpdatedAt)).ToListAsync(ct);
-        var prior = await db.OutboxMessages.AsNoTracking()
-            .Where(m => m.ProjectId != null && projectIds.Contains(m.ProjectId.Value) && m.DeduplicationKey != null &&
-                (m.EventType == DomainEventTypes.IncidentTicket || m.EventType == DomainEventTypes.IncidentAlert))
-            .ToDictionaryAsync(m => m.DeduplicationKey!, ct);
+        var prior = await db.Database.SqlQuery<PreviousTicket>($"""
+            SELECT "DeduplicationKey", "Status", "PayloadJson"::text AS "PayloadJson" FROM outbox_messages
+            WHERE "ProjectId" = ANY({projectIds}) AND "DeduplicationKey" IS NOT NULL AND "EventType" = 'IncidentTicket'
+            """).ToDictionaryAsync(m => m.DeduplicationKey, ct);
 
         var canonical = subjects.Select(s => s.ToUpperInvariant()).Order(StringComparer.Ordinal).FirstOrDefault() ?? query.Subject;
         var pending = new List<OutboxMessage>();
@@ -90,25 +86,23 @@ internal sealed class IncidentService(TrombaDbContext db, AdvisoryService adviso
                 !r.Findings.Any(f => !string.IsNullOrEmpty(f.WorkItemId))).ToArray();
             var scope = Hash(new { canonical, project.ProjectId, Packages = active.Select(p => p.PackageId).Order() });
             string? existingTicket = null;
-            var ticketStatus = Plan(DomainEventTypes.IncidentTicket, azure, needsTicket);
-            var alertStatus = Plan(DomainEventTypes.IncidentAlert, teams, active);
+            var ticketStatus = PlanTicket(needsTicket);
+            var alertStatus = active.Length == 0 ? "Suppressed" : "Not configured";
             projects.Add(new(project.ProjectId, project.Slug, project.OwnerTeam, project.CriticalityTier, rows,
                 ticketStatus, existingTicket, alertStatus));
 
-            string Plan(string type, List<Route> routes, IncidentPackage[] targets)
+            string PlanTicket(IncidentPackage[] targets)
             {
                 if (active.Length == 0) return "Suppressed";
-                var key = type + ":" + scope;
+                var key = DomainEventTypes.IncidentTicket + ":" + scope;
                 if (prior.TryGetValue(key, out var previous))
                 {
-                    if (previous.ProcessedAt is null)
-                        return previous.AttemptCount >= Math.Max(1, options.Value.MaxAttempts) ? "Failed" : "Queued";
-                    if (type == DomainEventTypes.IncidentTicket)
-                        existingTicket = JsonSerializer.Deserialize<IncidentNotice>(previous.PayloadJson)?.WorkItemId;
+                    if (previous.Status != "Sent") return previous.Status == "DeadLetter" ? "Failed" : "Queued";
+                    existingTicket = JsonSerializer.Deserialize<IncidentNotice>(previous.PayloadJson)?.WorkItemId;
                     return "Sent";
                 }
                 if (targets.Length == 0) return "Already linked";
-                var route = routes.FirstOrDefault(c => c.ProjectId == project.ProjectId) ?? routes.FirstOrDefault(c => c.ProjectId is null);
+                var route = azure.FirstOrDefault(c => c.ProjectId == project.ProjectId) ?? azure.FirstOrDefault(c => c.ProjectId is null);
                 if (route is not { Enabled: true }) return "Not configured";
                 var notice = new IncidentNotice(query.Subject, project.Slug, project.OwnerTeam ?? "Unassigned",
                     project.CriticalityTier.ToString(), targets.Select(p => $"{p.Ecosystem}:{p.Name}@{p.Version}").ToArray(),
@@ -117,7 +111,7 @@ internal sealed class IncidentService(TrombaDbContext db, AdvisoryService adviso
                         : [], route.Id, route.UpdatedAt);
                 pending.Add(new OutboxMessage
                 {
-                    Id = Guid.NewGuid(), ProjectId = project.ProjectId, EventType = type, DeduplicationKey = key,
+                    Id = Guid.NewGuid(), ProjectId = project.ProjectId, EventType = DomainEventTypes.IncidentTicket, DeduplicationKey = key,
                     PayloadJson = JsonSerializer.Serialize(notice), CreatedAt = now, NextAttemptAt = now
                 });
                 return "Ready";
@@ -125,9 +119,8 @@ internal sealed class IncidentService(TrombaDbContext db, AdvisoryService adviso
         }
 
         var previewId = Hash(new { query.Subject, aliases, projects, Messages = pending.Select(m => m.PayloadJson) });
-        var tickets = pending.Count(m => m.EventType == DomainEventTypes.IncidentTicket);
         return (new IncidentPreview(query.Subject, previewId, aliases, warnings.ToArray(), projects.ToArray(),
-            tickets, pending.Count - tickets), pending);
+            pending.Count, 0), pending);
     }
 
     internal static async Task<IncidentNotice> ReadCurrentNoticeAsync(TrombaDbContext db, OutboxMessage message, CancellationToken ct)
@@ -144,5 +137,6 @@ internal sealed class IncidentService(TrombaDbContext db, AdvisoryService adviso
     }
 
     private static string Hash(object data) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(data)));
+    private sealed record PreviousTicket(string DeduplicationKey, string Status, string PayloadJson);
     private sealed record Route(Guid Id, Guid? ProjectId, bool Enabled, DateTimeOffset UpdatedAt);
 }

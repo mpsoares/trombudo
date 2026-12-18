@@ -70,6 +70,8 @@ public sealed partial class AdvisoryFeedsTests
             "api.github.com" => Json(new { ghsa_id = Ghsa, cve_id = Cve, vulnerabilities = new[] {
                 new { package = new { ecosystem = "npm", name = "@team/lib" }, vulnerable_version_range = ">= 1.0, < 1.10.0" } } }),
             "teams.test" => Json(new { sent = ++cards }),
+            "azure.test" when request.RequestUri.AbsolutePath.EndsWith("/wiql", StringComparison.Ordinal)
+                => Json(new { workItems = Array.Empty<int>() }),
             "azure.test" => Json(new { id = 1000 + ++tickets }),
             _ => throw new InvalidOperationException("Unexpected destination")
         });
@@ -90,7 +92,7 @@ public sealed partial class AdvisoryFeedsTests
         Assert.Empty(Assert.Single(inventory.Packages).Findings);
         Assert.Equal("Not configured", inventory.TeamsStatus);
         Assert.Equal(2, preview.TicketsToQueue);
-        Assert.Equal(2, preview.AlertsToQueue);
+        Assert.Equal(0, preview.AlertsToQueue);
         var command = new IncidentRequest(Cve, preview.PreviewId);
         foreach (var client in new[] { dev, auditor })
             Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(RespondPath, command)).StatusCode);
@@ -99,14 +101,14 @@ public sealed partial class AdvisoryFeedsTests
         Assert.False(await db.OutboxMessages.AnyAsync());
         Assert.Equal(HttpStatusCode.Accepted, (await admin.PostAsJsonAsync(RespondPath, command)).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync(RespondPath, command)).StatusCode);
-        Assert.Equal(4, await db.OutboxMessages.CountAsync());
+        Assert.Equal(2, await db.OutboxMessages.CountAsync());
         Assert.Single(await db.AuditLogs.Where(a => a.Action == "Incident.ResponseQueued").ToListAsync());
         Assert.Equal(0, tickets + cards);
         var dispatch = await admin.PostAsync(DispatchPath, null);
-        Assert.Equal(new OutboxDispatchResponse(4, 4, 0), await dispatch.Content.ReadFromJsonAsync<OutboxDispatchResponse>());
+        Assert.Equal(new OutboxDispatchResponse(2, 2, 0), await dispatch.Content.ReadFromJsonAsync<OutboxDispatchResponse>());
         (await admin.PostAsync(DispatchPath, null)).EnsureSuccessStatusCode();
         Assert.Equal(2, tickets);
-        Assert.Equal(2, cards);
+        Assert.Equal(0, cards);
         var after = await Preview(admin, Cve);
         Assert.Equal(0, after.TicketsToQueue + after.AlertsToQueue);
         Assert.NotNull(after.Projects.Single(p => p.ProjectSlug == "inventory").IncidentTicket);

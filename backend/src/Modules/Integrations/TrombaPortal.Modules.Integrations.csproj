@@ -4,6 +4,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Persistence/BackgroundJobs.sql" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\..\TrombaPortal.Infrastructure\TrombaPortal.Infrastructure.csproj" />
   </ItemGroup>
