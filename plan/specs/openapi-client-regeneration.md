@@ -1,6 +1,6 @@
 # Spec: Regenerate the Frontend API Client (`FE-01`)
 
-> **Status:** `planned`
+Status: built
 
 ## 1. Objective
 
