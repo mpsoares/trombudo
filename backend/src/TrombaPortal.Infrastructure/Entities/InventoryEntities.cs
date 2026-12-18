@@ -17,6 +17,13 @@ public sealed class Project
     public string Slug { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string DefaultBranch { get; set; } = "main";
+
+    /// <summary>
+    /// Branches whose scans may move this project's baseline (its dependency list, findings and assessment). Set in project setup;
+    /// a client never changes it. <see cref="DefaultBranch"/> is always protected, whether or not it is listed here.
+    /// </summary>
+    public string[] ProtectedBranches { get; set; } = [];
+
     public string? RepositoryUrl { get; set; }
     public Guid? GroupId { get; set; }
     public string? OwnerTeam { get; set; }
@@ -40,6 +47,13 @@ public sealed class Project
     public ICollection<Scan> Scans { get; set; } = [];
     public ICollection<ProjectDependency> Dependencies { get; set; } = [];
     public ICollection<Finding> Findings { get; set; } = [];
+
+    /// <summary>The default branch first, then the other protected branches, without duplicates.</summary>
+    public string[] EffectiveProtectedBranches() =>
+        [DefaultBranch, .. ProtectedBranches.Where(b => !string.Equals(b, DefaultBranch, StringComparison.Ordinal))];
+
+    public bool IsProtectedBranch(string branch) =>
+        string.Equals(branch, DefaultBranch, StringComparison.Ordinal) || Array.IndexOf(ProtectedBranches, branch) >= 0;
 }
 
 public sealed class Scan
@@ -178,6 +192,9 @@ public sealed class Finding
     /// <summary>Human-readable evidence from the CLI, for example the call chain from first-party code.</summary>
     public string[]? ReachabilityEvidence { get; set; }
     public string? ReachabilityReason { get; set; }
+    /// <summary>The commit the verdict was reached on. A later scan of a different commit that brings no verdict clears the verdict.</summary>
+    public string? ReachabilitySourceRevision { get; set; }
+    public DateTimeOffset? ReachabilityAnalyzedAt { get; set; }
 
     /// <summary>
     /// True while the latest default-branch assessment was incomplete and did not list this finding. It is held open rather than

@@ -643,6 +643,8 @@ public static class DashboardAndTriageEndpoints
                 f.ReachabilitySymbols,
                 f.ReachabilityEvidence,
                 f.ReachabilityReason,
+                f.ReachabilitySourceRevision,
+                f.ReachabilityAnalyzedAt,
                 f.IsUnconfirmed,
             })
             .ToListAsync(ct);
@@ -684,7 +686,7 @@ public static class DashboardAndTriageEndpoints
                 SlaDueAt: sla?.DueAt,
                 IsOverdueSla: sla?.Status == SlaStatus.Breached,
                 AgeDays: ageDays,
-                Reachability: ReachabilityRollup.ToContract(r.Reachability, r.ReachabilityLevel, r.ReachabilitySymbols, r.ReachabilityEvidence, r.ReachabilityReason),
+                Reachability: ReachabilityRollup.ToContract(r.Reachability, r.ReachabilityLevel, r.ReachabilitySymbols, r.ReachabilityEvidence, r.ReachabilityReason, r.ReachabilitySourceRevision, r.ReachabilityAnalyzedAt),
                 Scope: scopeEntry.Scope,
                 IsExcluded: scopeEntry.Excluded,
                 IsUnconfirmed: r.IsUnconfirmed,
