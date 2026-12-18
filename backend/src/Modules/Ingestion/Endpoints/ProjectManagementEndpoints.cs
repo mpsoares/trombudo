@@ -1,3 +1,4 @@
+using TrombaPortal.Infrastructure.Governance;
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
@@ -354,6 +355,7 @@ internal static class ProjectManagementEndpoints
         entity.GroupId = request.GroupId;
         entity.OwnerTeam = string.IsNullOrWhiteSpace(request.OwnerTeam) ? null : request.OwnerTeam.Trim();
         entity.OwnerEmail = string.IsNullOrWhiteSpace(request.OwnerEmail) ? null : request.OwnerEmail.Trim();
+        var tierChanged = entity.CriticalityTier != request.CriticalityTier;
         entity.CriticalityTier = request.CriticalityTier;
         entity.TagsJson = JsonSerializer.Serialize(tags);
 
@@ -369,7 +371,7 @@ internal static class ProjectManagementEndpoints
             Tags = tags
         }, now);
 
-        await db.SaveChangesAsync(ct);
+        await SlaRecorder.SaveAsync(db, now, ct, refresh: tierChanged, projectId: id);
 
         return await IngestionReadEndpoints.GetProjectDetailResultAsync(id, db, ct);
     }

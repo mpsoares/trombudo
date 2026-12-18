@@ -284,7 +284,10 @@ export function ExecutiveDashboardPage() {
             {/* 3. SLA Overdue & MTTR */}
             <Card>
               <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardDescription>SLA Overdue / MTTR</CardDescription>
+                <CardDescription className="flex items-center justify-between">
+                  SLA Overdue / MTTR
+                  <button type="button" className="text-primary hover:underline" onClick={() => navigate('/sla')}>View SLA history</button>
+                </CardDescription>
                 <Clock className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent className="space-y-1.5">

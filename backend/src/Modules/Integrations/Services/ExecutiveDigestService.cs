@@ -106,6 +106,7 @@ public sealed class ExecutiveDigestService(TrombaDbContext db)
                 .Where(f => projectIds.Contains(f.ProjectId))
                 .Select(f => new
                 {
+                    f.Id,
                     f.ProjectId,
                     f.Type,
                     f.Severity,
@@ -164,12 +165,12 @@ public sealed class ExecutiveDigestService(TrombaDbContext db)
             _ => "F"
         };
 
-        var policies = await SlaPolicyEntry.LoadAsync(db, ct);
-        var overdueSla = openFindings.Count(f => policies.Evaluate(f.ProjectId, f.CriticalityTier,
+        var policies = await SlaHistory.LoadAsync(db, ct, findings.Select(f => f.Id).ToArray());
+        var overdueSla = findings.Count(f => f.Status != FindingStatus.Resolved && policies.Evaluate(f.Id, f.ProjectId, f.CriticalityTier,
             f.Severity, f.IsKev, f.Reachability, f.Status, f.FirstSeenAt, now)?.Status == SlaStatus.Breached);
 
         var last7Days = now.AddDays(-7);
-        var resolvedLast7 = findings.Count(f => f.Status == FindingStatus.Resolved && f.LastSeenAt >= last7Days);
+        var resolvedLast7 = (await SlaHistory.ResolutionsAsync(db, projectIds.ToArray(), last7Days, now, ct)).Count;
 
         var staleCutoff = now.AddDays(-Math.Clamp(staleDaysThreshold, 1, 365));
         var staleCount = projects.Count(p => p.LastScanAt == null || p.LastScanAt.Value < staleCutoff);

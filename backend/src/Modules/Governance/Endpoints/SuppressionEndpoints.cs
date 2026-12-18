@@ -335,7 +335,7 @@ internal static class SuppressionEndpoints
             },
             timestamp: now);
 
-        await db.SaveChangesAsync(ct);
+        await SlaRecorder.SaveAsync(db, now, ct, refresh: true, projectId: entity.ProjectId);
         policyCache.Invalidate();
 
         var response = new SuppressionResponse(
@@ -446,7 +446,7 @@ internal static class SuppressionEndpoints
             },
             timestamp: now);
 
-        await db.SaveChangesAsync(ct);
+        await SlaRecorder.SaveAsync(db, now, ct, refresh: true, projectId: entity.ProjectId);
         policyCache.Invalidate();
 
         return Results.Ok(new SuppressionResponse(
@@ -674,7 +674,7 @@ internal static class SuppressionEndpoints
             },
             timestamp: now);
 
-        await db.SaveChangesAsync(ct);
+        await SlaRecorder.SaveAsync(db, now, ct, refresh: true, projectId: entity.ProjectId);
 
         if (approved)
         {
@@ -734,7 +734,7 @@ internal static class SuppressionEndpoints
             },
             timestamp: now);
 
-        await db.SaveChangesAsync(ct);
+        await SlaRecorder.SaveAsync(db, now, ct, refresh: true, projectId: entity.ProjectId);
         policyCache.Invalidate();
 
         return Results.NoContent();

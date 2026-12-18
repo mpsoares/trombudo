@@ -1,3 +1,4 @@
+using TrombaPortal.Infrastructure.Governance;
 using System.Data;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -345,7 +346,7 @@ public sealed class ActiveScanCoordinator(
             }
         }
 
-        await db.SaveChangesAsync(ct);
+        await SlaRecorder.SaveAsync(db, now, ct);
 
         logger.LogInformation(
             "Active scan completed: {Packages} distinct packages, {Projects} projects, {New} new findings, {Updated} updated, {Events} outbox events.",

@@ -1138,6 +1138,47 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.ToTable("watchlist_rules", (string)null);
                 });
 
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Governance.SlaCheckpoint", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Clock")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.Property<Guid>("FindingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsKev")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("PauseUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Severity")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ResolvedAt");
+
+                    b.HasIndex("FindingId", "At", "Id");
+
+                    b.ToTable("sla_checkpoints", (string)null);
+                });
+
             modelBuilder.Entity("TrombaPortal.Infrastructure.Governance.SlaPolicyEntry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1341,6 +1382,17 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("MatchedRule");
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Governance.SlaCheckpoint", b =>
+                {
+                    b.HasOne("TrombaPortal.Infrastructure.Entities.Finding", "Finding")
+                        .WithMany()
+                        .HasForeignKey("FindingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Finding");
                 });
 
             modelBuilder.Entity("TrombaPortal.Infrastructure.Governance.SlaPolicyEntry", b =>

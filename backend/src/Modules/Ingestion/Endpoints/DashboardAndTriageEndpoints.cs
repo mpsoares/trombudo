@@ -103,7 +103,7 @@ public static class DashboardAndTriageEndpoints
                 PendingSuppressionsCount: 0,
                 ExpiringSuppressionsCount: 0,
                 SlaMetrics: emptySla,
-                Trend: BuildTrendPoints([], windowDays, now),
+                Trend: BuildTrendPoints([], [], windowDays, now),
                 QuickWins: [],
                 BlastRadiusHotspots: [],
                 StaleProjects: [],
@@ -167,10 +167,13 @@ public static class DashboardAndTriageEndpoints
         var openFindings = findings.Where(f => f.Status == FindingStatus.Open).ToList();
         var openByProject = openFindings.GroupBy(f => f.ProjectId).ToDictionary(g => g.Key, g => g.ToList());
 
-        var policies = await SlaPolicyEntry.LoadAsync(db, ct);
+        var policies = await SlaHistory.LoadAsync(db, ct, findings.Select(f => f.Id).ToArray());
         var tiers = projects.ToDictionary(p => p.Id, p => p.CriticalityTier);
-        bool Overdue(FindingSnapshot f) => policies.Evaluate(f.ProjectId, tiers[f.ProjectId],
+        bool Overdue(FindingSnapshot f) => policies.Evaluate(f.Id, f.ProjectId, tiers[f.ProjectId],
             f.Severity, f.IsKev, f.Reachability, f.Status, f.FirstSeenAt, now)?.Status == SlaStatus.Breached;
+
+        var overdueFindings = findings.Where(f => f.Status != FindingStatus.Resolved && Overdue(f)).ToList();
+        var overdueByProject = overdueFindings.CountBy(f => f.ProjectId).ToDictionary();
 
         var projectMetrics = new List<(Project Project, int Score, string Grade, FindingSeverityCounts Counts, int KevCount, int OverdueCount)>(projects.Count);
 
@@ -182,7 +185,7 @@ public static class DashboardAndTriageEndpoints
             var nonKevCrit = projOpen.Count(f => !f.IsKev && f.Severity == FindingSeverity.Critical);
             var nonKevHigh = projOpen.Count(f => !f.IsKev && f.Severity == FindingSeverity.High);
             var licenseOpen = projOpen.Count(f => f.Type == FindingType.License);
-            var overdueCount = projOpen.Count(Overdue);
+            var overdueCount = overdueByProject.GetValueOrDefault(project.Id);
 
             var score = PostureCalculator.ComputeProjectHealthScore(
                 openKev: kevCount,
@@ -203,14 +206,8 @@ public static class DashboardAndTriageEndpoints
         var fixableOpenCount = openFindings.Count(f => !string.IsNullOrWhiteSpace(f.FixedVersion));
 
         // 5. SLA & MTTR metrics
-        var overdueFindings = openFindings
-            .Where(Overdue)
-            .ToList();
-
         var windowStart = now.AddDays(-windowDays);
-        var resolvedInWindow = findings
-            .Where(f => f.Status == FindingStatus.Resolved && f.LastSeenAt >= windowStart)
-            .ToList();
+        var resolvedInWindow = await SlaHistory.ResolutionsAsync(db, projectIds.ToArray(), windowStart, now, ct);
 
         var slaMetrics = new SlaMetricsSummary(
             OverdueTotal: overdueFindings.Count,
@@ -226,7 +223,7 @@ public static class DashboardAndTriageEndpoints
             LowMttrHours: AverageMttrHours(resolvedInWindow.Where(f => f.Severity == FindingSeverity.Low)));
 
         // 6. Time-series burn-down trend
-        var trend = BuildTrendPoints(findings, windowDays, now);
+        var trend = BuildTrendPoints(findings, resolvedInWindow, windowDays, now);
 
         // 7. Quick-Win Remediation Leaderboard (top 10 fixable packages)
         var quickWins = openFindings
@@ -586,17 +583,18 @@ public static class DashboardAndTriageEndpoints
                 EF.Functions.ILike(f.Project.Slug, pattern));
         }
 
-        var policies = await SlaPolicyEntry.LoadAsync(db, ct);
+        SlaHistory? policies = null;
         if (overdueSlaOnly == true)
         {
-            // Filter before counting and paging. Stream just the clock inputs until episode clocks are stored.
-            var candidates = query.Where(f => f.Status == FindingStatus.Open)
+            // CLI suppression alone does not suspend an obligation.
+            var candidates = await query.Where(f => f.Status != FindingStatus.Resolved)
                 .Select(f => new { f.Id, f.ProjectId, f.Project.CriticalityTier, f.Severity, f.IsKev,
-                    f.Reachability, f.Status, f.FirstSeenAt });
+                    f.Reachability, f.Status, f.FirstSeenAt }).ToListAsync(ct);
             var overdue = new List<Guid>();
-            await foreach (var f in candidates.AsAsyncEnumerable().WithCancellation(ct))
+            policies = await SlaHistory.LoadAsync(db, ct, candidates.Select(f => f.Id).ToArray());
+            foreach (var f in candidates)
             {
-                if (policies.Evaluate(f.ProjectId, f.CriticalityTier, f.Severity, f.IsKev,
+                if (policies.Evaluate(f.Id, f.ProjectId, f.CriticalityTier, f.Severity, f.IsKev,
                     f.Reachability, f.Status, f.FirstSeenAt, now)?.Status == SlaStatus.Breached)
                     overdue.Add(f.Id);
             }
@@ -649,13 +647,14 @@ public static class DashboardAndTriageEndpoints
             })
             .ToListAsync(ct);
 
+        policies ??= await SlaHistory.LoadAsync(db, ct, rows.Select(f => f.Id).ToArray());
         var scopes = await DependencyScopeLookup.LoadAsync(
             db, rows.Select(r => r.ProjectId).ToArray(), rows.Select(r => r.PackageId).ToArray(), ct);
 
         var items = rows.Select(r =>
         {
             var scopeEntry = DependencyScopeLookup.Get(scopes, r.ProjectId, r.PackageId);
-            var sla = policies.Evaluate(r.ProjectId, r.ProjectCriticalityTier, r.Severity, r.IsKev,
+            var sla = policies.Evaluate(r.Id, r.ProjectId, r.ProjectCriticalityTier, r.Severity, r.IsKev,
                 r.Reachability, r.Status, r.FirstSeenAt, now);
             var ageDays = Math.Max(0, (int)Math.Floor((now - r.FirstSeenAt).TotalDays));
 
@@ -792,10 +791,10 @@ public static class DashboardAndTriageEndpoints
             Unknown: unk);
     }
 
-    private static double? AverageMttrHours(IEnumerable<FindingSnapshot> resolved)
+    private static double? AverageMttrHours(IEnumerable<SlaIssue> resolved)
     {
         var durations = resolved
-            .Select(f => Math.Max(0.0, (f.LastSeenAt - f.FirstSeenAt).TotalHours))
+            .Select(f => Math.Max(0.0, (f.Clock.ResolvedAt!.Value - f.Clock.FirstSeenAt).TotalHours))
             .ToList();
 
         return durations.Count == 0 ? null : Math.Round(durations.Average(), 1);
@@ -803,6 +802,7 @@ public static class DashboardAndTriageEndpoints
 
     private static IReadOnlyList<BurnDownTrendPoint> BuildTrendPoints(
         IReadOnlyList<FindingSnapshot> findings,
+        IReadOnlyList<SlaIssue> resolutions,
         int windowDays,
         DateTimeOffset now)
     {
@@ -816,6 +816,7 @@ public static class DashboardAndTriageEndpoints
         var todayStart = new DateTimeOffset(now.Year, now.Month, now.Day, 0, 0, 0, TimeSpan.Zero);
         var startDay = todayStart.AddDays(-(windowDays - 1));
         var points = new List<BurnDownTrendPoint>();
+        var fixes = resolutions.GroupBy(r => r.FindingId).ToDictionary(g => g.Key, g => g.Max(r => r.Clock.ResolvedAt));
 
         for (var cursor = startDay; cursor <= todayStart; cursor = cursor.AddDays(stepDays))
         {
@@ -826,7 +827,8 @@ public static class DashboardAndTriageEndpoints
             }
 
             int crit = 0, high = 0, med = 0, low = 0, unk = 0;
-            int newCount = 0, resolvedCount = 0;
+            var newCount = 0;
+            var resolvedCount = resolutions.Count(r => r.Clock.ResolvedAt >= cursor && r.Clock.ResolvedAt < bucketEnd);
 
             foreach (var f in findings)
             {
@@ -835,14 +837,9 @@ public static class DashboardAndTriageEndpoints
                     newCount++;
                 }
 
-                if (f.Status == FindingStatus.Resolved && f.LastSeenAt >= cursor && f.LastSeenAt < bucketEnd)
-                {
-                    resolvedCount++;
-                }
-
                 var wasActiveAtEnd = f.FirstSeenAt < bucketEnd &&
                     (f.Status == FindingStatus.Open ||
-                     (f.Status == FindingStatus.Resolved && f.LastSeenAt >= bucketEnd));
+                     (f.Status == FindingStatus.Resolved && fixes.GetValueOrDefault(f.Id) >= bucketEnd));
 
                 if (!wasActiveAtEnd)
                 {

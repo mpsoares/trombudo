@@ -310,10 +310,10 @@ public static class ComplianceReportEndpoints
             })
             .ToListAsync(ct);
 
-        var policies = await SlaPolicyEntry.LoadAsync(db, ct);
+        var policies = await SlaHistory.LoadAsync(db, ct, rows.Select(f => f.Id).ToArray());
         var items = rows.Select(r =>
         {
-            var sla = policies.Evaluate(r.ProjectId, r.ProjectCriticalityTier, r.Severity, r.IsKev,
+            var sla = policies.Evaluate(r.Id, r.ProjectId, r.ProjectCriticalityTier, r.Severity, r.IsKev,
                 r.Reachability, r.Status, r.FirstSeenAt, now);
             return new GlobalFindingListItem(
                 Id: r.Id,

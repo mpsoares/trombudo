@@ -1,3 +1,4 @@
+using TrombaPortal.Infrastructure.Governance;
 using System.Security.Claims;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
@@ -52,9 +53,17 @@ if (builder.Configuration.GetValue<bool>("Database:AutoMigrate"))
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
     await db.Database.MigrateAsync();
+    await SlaRecorder.SaveAsync(db, DateTimeOffset.UtcNow, CancellationToken.None, initialize: true);
 }
 
+// The bootstrap key is a known, global, non-expiring pipeline key for local UAT. It is only honoured in Development.
 var bootstrapApiKey = builder.Configuration["Auth:BootstrapApiKey"]?.Trim();
+if (!string.IsNullOrWhiteSpace(bootstrapApiKey) && !app.Environment.IsDevelopment())
+{
+    app.Logger.LogWarning("Auth:BootstrapApiKey is set but ignored because the environment is {Environment}, not Development.", app.Environment.EnvironmentName);
+    bootstrapApiKey = null;
+}
+
 if (!string.IsNullOrWhiteSpace(bootstrapApiKey))
 {
     using var scope = app.Services.CreateScope();

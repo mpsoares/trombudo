@@ -424,6 +424,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/sla/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetSlaMetrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/suppressions": {
         parameters: {
             query?: never;
@@ -1521,6 +1537,12 @@ export interface components {
             warningAt: null | string;
             status: components["schemas"]["SlaStatus"];
             applied: null | components["schemas"]["AppliedSla"];
+            /** Format: date-time */
+            startedAt?: null | string;
+            /** Format: date-time */
+            resolvedAt?: null | string;
+            /** Format: date-time */
+            episodeOpenedAt?: null | string;
         };
         /** @enum {unknown} */
         FindingStatus: "Open" | "Suppressed" | "Resolved";
@@ -2334,6 +2356,47 @@ export interface components {
         };
         /** @enum {unknown} */
         SlaCondition: "Kev" | "Critical" | "High" | "Medium" | "Low";
+        SlaDay: {
+            /** Format: date */
+            day: string;
+            /** Format: int32 */
+            breached: number | string;
+            /** Format: int32 */
+            atRisk: number | string;
+            /** Format: int32 */
+            fixedWithinSla: number | string;
+            /** Format: int32 */
+            fixedAfterSla: number | string;
+        };
+        SlaDetail: {
+            /** Format: uuid */
+            findingId: string;
+            /** Format: uuid */
+            projectId: string;
+            project: string;
+            advisory: string;
+            package: string;
+            severity: components["schemas"]["FindingSeverity"];
+            isKev: boolean;
+            sla: components["schemas"]["FindingSla"];
+        };
+        SlaMetrics: {
+            /** Format: int32 */
+            breached: number | string;
+            /** Format: int32 */
+            atRisk: number | string;
+            /** Format: int32 */
+            fixedWithinSla: number | string;
+            /** Format: int32 */
+            fixedAfterSla: number | string;
+            /** Format: int32 */
+            resolvedCount: number | string;
+            /** Format: double */
+            mttrHours: null | number | string;
+            mttrHoursBySeverity: {
+                [key: string]: number | string;
+            };
+        };
         SlaMetricsSummary: {
             /** Format: int32 */
             overdueTotal: number | string;
@@ -2364,6 +2427,25 @@ export interface components {
             tier: null | components["schemas"]["ProjectCriticalityTier"];
             revision: string;
             rules: components["schemas"]["SlaRuleRow"][];
+        };
+        SlaReport: {
+            /** Format: date-time */
+            from: string;
+            /** Format: date-time */
+            until: string;
+            /** Format: date-time */
+            historyFrom: null | string;
+            summary: components["schemas"]["SlaMetrics"];
+            /** Format: int32 */
+            onTrack: number | string;
+            /** Format: int32 */
+            paused: number | string;
+            /** Format: int32 */
+            noSla: number | string;
+            days: components["schemas"]["SlaDay"][];
+            items: components["schemas"]["SlaDetail"][];
+            /** Format: int32 */
+            totalCount: number | string;
         };
         SlaRule: {
             condition: components["schemas"]["SlaCondition"];
@@ -4145,6 +4227,45 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetSlaMetrics: {
+        parameters: {
+            query?: {
+                range?: string;
+                from?: string;
+                to?: string;
+                issueScope?: string;
+                severity?: string;
+                projectId?: string;
+                status?: components["schemas"]["SlaStatus"];
+                day?: string;
+                page?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlaReport"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

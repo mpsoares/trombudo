@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace TrombaPortal.Infrastructure.Governance;
 
 public enum SlaStatus { OnTrack, AtRisk, Breached, Paused, NotApplicable, FixedWithinSla, FixedAfterSla }
@@ -8,17 +10,31 @@ public enum SlaStatus { OnTrack, AtRisk, Breached, Paused, NotApplicable, FixedW
 /// </summary>
 public sealed record SlaClock
 {
-    public DateTimeOffset FirstSeenAt { get; }
+    [JsonInclude]
+    public DateTimeOffset FirstSeenAt { get; private init; }
+    [JsonInclude]
     public DateTimeOffset StartedAt { get; private init; }
+    [JsonInclude]
     public DateTimeOffset? DueAt { get; private init; }
+    [JsonInclude]
     public DateTimeOffset? WarningAt { get; private init; }
+    [JsonInclude]
     public DateTimeOffset? PausedAt { get; private init; }
+    [JsonInclude]
     public DateTimeOffset? ResolvedAt { get; private init; }
+    [JsonInclude]
     public AppliedSla? Applied { get; private init; }
-    private DateTimeOffset LastEventAt { get; init; }
+    [JsonInclude]
+    internal DateTimeOffset LastEventAt { get; init; }
+    [JsonInclude]
     private TimeSpan PausedSinceStart { get; init; }
+    [JsonInclude]
     private DateTimeOffset? EscalationCap { get; init; }
+    [JsonInclude]
     private DateTimeOffset? WarningCap { get; init; }
+
+    [JsonConstructor]
+    private SlaClock() { }
 
     public SlaClock(DateTimeOffset firstSeenAt, AppliedSla? applied)
     {

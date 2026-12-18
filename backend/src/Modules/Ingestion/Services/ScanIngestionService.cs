@@ -28,7 +28,9 @@ public sealed class ScanIngestionService(TrombaDbContext db)
         }
 
         var now = DateTimeOffset.UtcNow;
-        var scannedAt = request.ScannedAt ?? now;
+        // A client-supplied timestamp may backfill the past but never run ahead of the server clock:
+        // a future value would pin the baseline high-water mark and make every later scan look "late".
+        var scannedAt = request.ScannedAt is { } clientScannedAt && clientScannedAt < now ? clientScannedAt : now;
         var slug = request.ProjectSlug.Trim().ToLowerInvariant();
         var branch = request.Branch.Trim();
         var commitSha = request.CommitSha.Trim();
@@ -92,10 +94,11 @@ public sealed class ScanIngestionService(TrombaDbContext db)
         }
 
         var isDefaultBranch = string.Equals(branch, project.DefaultBranch, StringComparison.Ordinal);
-        var hasPriorDefaultBranchScan = !isNewProject && await db.Scans
-            .AsNoTracking()
-            .AnyAsync(s => s.ProjectId == project.Id && s.Branch == project.DefaultBranch, ct);
-        var shouldUpdateBaseline = isDefaultBranch || !hasPriorDefaultBranchScan;
+        var lastDefault = isNewProject ? null : await db.Scans.AsNoTracking()
+            .Where(s => s.ProjectId == project.Id && s.Branch == project.DefaultBranch)
+            .MaxAsync(s => (DateTimeOffset?)s.ScannedAt, ct);
+        // Keep late uploads in the scan log without reopening or resolving a newer baseline.
+        var shouldUpdateBaseline = lastDefault == null || (isDefaultBranch && scannedAt >= lastDefault);
 
         var scan = new Scan
         {
@@ -272,7 +275,7 @@ public sealed class ScanIngestionService(TrombaDbContext db)
         var summary = BuildSummary(dedupedPackages, dedupedFindings.Values, newFindingsCount, resolvedFindingsCount, unconfirmedFindingsCount);
         scan.SummaryJson = JsonSerializer.Serialize(summary, SummaryJsonOptions);
 
-        await db.SaveChangesAsync(ct);
+        await SlaRecorder.SaveAsync(db, scannedAt, ct);
         await tx.CommitAsync(ct);
 
         var response = new CreateScanResponse(

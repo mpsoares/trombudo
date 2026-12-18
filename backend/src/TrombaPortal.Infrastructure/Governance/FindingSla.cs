@@ -2,8 +2,14 @@ using TrombaPortal.Infrastructure.Entities;
 
 namespace TrombaPortal.Infrastructure.Governance;
 
-/// <summary>Live projection only. Closed findings need their historical policy and resolution time.</summary>
-public sealed record FindingSla(DateTimeOffset? DueAt, DateTimeOffset? WarningAt, SlaStatus Status, AppliedSla? Applied);
+/// <summary>The applied rule and timestamps for one finding episode.</summary>
+public sealed record FindingSla(DateTimeOffset? DueAt, DateTimeOffset? WarningAt, SlaStatus Status, AppliedSla? Applied,
+    DateTimeOffset? StartedAt = null, DateTimeOffset? ResolvedAt = null, DateTimeOffset? EpisodeOpenedAt = null)
+{
+    public static FindingSla From(SlaClock clock, DateTimeOffset now) =>
+        new(clock.DueAt, clock.WarningAt, clock.StatusAt(now < clock.LastEventAt ? clock.LastEventAt : now),
+            clock.Applied, clock.StartedAt, clock.ResolvedAt, clock.FirstSeenAt);
+}
 
 public static class SlaProjection
 {
@@ -15,7 +21,6 @@ public static class SlaProjection
         var applied = policy.Resolve(project, tier, severity, isKev, reachability);
         var clock = new SlaClock(firstSeen, applied);
         var at = now < firstSeen ? firstSeen : now;
-        if (status == FindingStatus.Suppressed) clock = clock.Pause(at);
         return new(clock.DueAt, clock.WarningAt, clock.StatusAt(at), applied);
     }
 }

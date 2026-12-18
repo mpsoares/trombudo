@@ -678,13 +678,13 @@ internal static class IngestionReadEndpoints
             })
             .ToListAsync(ct);
 
-        var policies = await SlaPolicyEntry.LoadAsync(db, ct);
+        var policies = await SlaHistory.LoadAsync(db, ct, introduced.Select(f => f.Id).ToArray());
         var now = DateTimeOffset.UtcNow;
         var introducedItems = introduced.Select(f => new FindingListItem(
             f.Id, f.ProjectId, f.PackageId, f.Ecosystem, f.PackageName, f.PackageVersion, f.Type, f.ExternalId,
             f.Severity, f.FixedVersion, f.EpssScore, f.IsKev, f.Status, f.FirstSeenAt, f.LastSeenAt, f.WorkItemId,
             ReachabilityRollup.ToContract(f.Reachability, f.ReachabilityLevel, f.ReachabilitySymbols, f.ReachabilityEvidence, f.ReachabilityReason),
-            Sla: policies.Evaluate(f.ProjectId, f.CriticalityTier, f.Severity, f.IsKev, f.Reachability, f.Status, f.FirstSeenAt, now)))
+            Sla: policies.Evaluate(f.Id, f.ProjectId, f.CriticalityTier, f.Severity, f.IsKev, f.Reachability, f.Status, f.FirstSeenAt, now)))
             .ToList();
 
         return Results.Ok(new ScanDiffResponse(currentItem, baselineItem, delta, introducedItems));
@@ -811,7 +811,7 @@ internal static class IngestionReadEndpoints
             })
             .ToListAsync(ct);
 
-        var policies = await SlaPolicyEntry.LoadAsync(db, ct);
+        var policies = await SlaHistory.LoadAsync(db, ct, rows.Select(f => f.Id).ToArray());
         var now = DateTimeOffset.UtcNow;
         var scopes = await DependencyScopeLookup.LoadAsync(db, [id], rows.Select(r => r.PackageId).ToArray(), ct);
 
@@ -823,7 +823,7 @@ internal static class IngestionReadEndpoints
                 f.Severity, f.FixedVersion, f.EpssScore, f.IsKev, f.Status, f.FirstSeenAt, f.LastSeenAt, f.WorkItemId,
                 ReachabilityRollup.ToContract(f.Reachability, f.ReachabilityLevel, f.ReachabilitySymbols, f.ReachabilityEvidence, f.ReachabilityReason),
                 entry.Scope, entry.Excluded, f.IsUnconfirmed,
-                Sla: policies.Evaluate(f.ProjectId, f.CriticalityTier, f.Severity, f.IsKev, f.Reachability, f.Status, f.FirstSeenAt, now));
+                Sla: policies.Evaluate(f.Id, f.ProjectId, f.CriticalityTier, f.Severity, f.IsKev, f.Reachability, f.Status, f.FirstSeenAt, now));
         }).ToList();
 
         return Results.Ok(new PagedResponse<FindingListItem>(items, totalCount, currentPage, currentPageSize));

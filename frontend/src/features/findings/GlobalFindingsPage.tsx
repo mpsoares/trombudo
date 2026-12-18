@@ -157,6 +157,7 @@ export function GlobalFindingsPage() {
         setIsKev(true)
         break
       case 'overdue':
+        setStatus('')
         setOverdueSlaOnly(true)
         break
       case 'no-ticket':

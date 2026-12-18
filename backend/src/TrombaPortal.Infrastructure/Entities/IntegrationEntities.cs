@@ -9,6 +9,8 @@ public static class DomainEventTypes
     public const string SuppressionRequested = "SuppressionRequested";
     public const string SuppressionExpiringSoon = "SuppressionExpiringSoon";
     public const string WeeklyExecutiveDigest = "WeeklyExecutiveDigest";
+    public const string SlaAtRisk = "SlaAtRisk";
+    public const string SlaBreached = "SlaBreached";
     public const string SystemAdvisoryMatched = "SystemAdvisoryMatched";
 }
 

@@ -96,7 +96,7 @@ internal static class SlaPolicyEndpoints
             AuditLogger.AddEntry(db, user, "SlaPolicy.Updated", "SlaPolicy", entry!.Id,
                 new { Before = before, After = after }, now);
         }
-        await db.SaveChangesAsync(ct);
+        await SlaRecorder.SaveAsync(db, now, ct, refresh: true, projectId: project);
         var updated = await LoadAsync(db, project, tier, ct);
         await tx.CommitAsync(ct);
         return Results.Ok(updated!.View);

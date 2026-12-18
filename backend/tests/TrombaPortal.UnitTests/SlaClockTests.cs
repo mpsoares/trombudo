@@ -1,3 +1,4 @@
+using System.Text.Json;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Governance;
 using Xunit;
@@ -14,6 +15,21 @@ public sealed class SlaClockTests
     private static AppliedSla Rule(FindingSeverity severity, bool kev = false) =>
         Policy.Resolve(Project, ProjectCriticalityTier.Tier1, severity, kev)!;
     private static DateTimeOffset Hour(double hours) => Start.AddHours(hours);
+
+    [Fact]
+    public void PersistedClock_RetainsPauseTimeAndEscalationCapsOnPolicyRefresh()
+    {
+        static SlaClock Reload(SlaClock clock) => JsonSerializer.Deserialize<SlaClock>(JsonSerializer.Serialize(clock))!;
+        var clock = new SlaClock(Start, Rule(FindingSeverity.Critical)).Pause(Hour(10)).Resume(Hour(15));
+        var resumed = Reload(clock);
+        Assert.Equal(clock, resumed);
+        Assert.Equal(Hour(173), resumed.Recalculate(Hour(20), Rule(FindingSeverity.Critical)).DueAt);
+        var escalated = Reload(resumed.Escalate(Hour(165), Kev));
+        var changed = escalated.Recalculate(Hour(166), Kev);
+        Assert.Equal(Hour(173), changed.DueAt);
+        Assert.Equal(clock.WarningAt, changed.WarningAt);
+        Assert.Throws<ArgumentOutOfRangeException>(() => escalated.Resolve(Hour(160)));
+    }
 
     [Fact]
     public void WarningStartsAtThreshold_BreachOnlyAfterDeadline()
