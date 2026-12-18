@@ -23,6 +23,7 @@ Define a lightweight, reliable background execution model in .NET 10 using nativ
 | `ActiveScan` | `6h` (and after `FeedSync`) | `1002` | Re-evaluates stored protected-branch `ProjectDependencies` against current feeds; updates findings, risk enrichment, and package health when enabled. |
 | `OutboxDispatcher` | `30s` | Per-batch claim (`SKIP LOCKED`) | Delivers pending work-item events to **Azure DevOps** independently (one row per destination, retry-safe). |
 | `ReportsDigest` | `168h` (weekly, disabled by default) | `1003` | Generates scheduled executive digests/reports and persists them for portal access. |
+| `SlaAlerts` | `5m` (`BackgroundJobs:SlaAlerts:IntervalMinutes`) | own advisory lock | Added by `SLA-03`: records `SlaAtRisk` / `SlaBreached` portal events once per finding, state and UTC day (see `docs/sla-engine.md`). Not triggerable via `POST .../run`. |
 
 ## 4. Configuration (`appsettings.json`)
 
@@ -104,6 +105,8 @@ All endpoints require `Admin` role (`RequireAdmin`):
 
 * `GET /api/v1/admin/jobs`
   * Returns current status per job: `jobName`, `enabled`, `interval`, `lastRunAt`, `lastStatus`, `lastDurationMs`, `lastError`, `isRunning`, plus summary counts of `Outbox` (`pending`, `deadLetter`).
+* `GET /api/v1/admin/jobs/runs?name=&limit=`
+  * Run history from `JobRuns`, newest first (`limit` 1–200, default 50).
 * `POST /api/v1/admin/jobs/{jobName}/run`
   * Triggers an immediate asynchronous execution (non-blocking `202 Accepted`) for `FeedSync`, `ActiveScan`, or `ReportsDigest`. Respects the same PostgreSQL advisory lock so concurrent manual + scheduled runs never overlap.
 * `GET /api/v1/admin/outbox/dead-letter`
