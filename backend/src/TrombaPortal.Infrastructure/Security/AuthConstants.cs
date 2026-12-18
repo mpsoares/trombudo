@@ -21,10 +21,15 @@ public static class AuthSchemes
     public const string Bearer = "Bearer";
     public const string DevAuth = "DevAuth";
     public const string ApiKey = "ApiKey";
+
+    /// <summary>Cookie session issued by <c>POST /api/v1/auth/login</c> (local accounts).</summary>
+    public const string Session = "TrombaSession";
 }
 
 public static class AuthPolicies
 {
+    /// <summary>Any signed-in portal user, even one who still has to change a temporary password.</summary>
+    public const string RequireSession = "RequireSession";
     public const string RequireDev = "RequireDev";
     public const string RequireAuditor = "RequireAuditor";
     public const string RequireAdmin = "RequireAdmin";
@@ -43,4 +48,7 @@ public static class AuthClaimTypes
     public const string ApiKeyId = "tromba:api_key_id";
     public const string ScopedProjectId = "tromba:project_id";
     public const string AuthScheme = "tromba:auth_scheme";
+    public const string SecurityStamp = "tromba:security_stamp";
+    public const string MustChangePassword = "tromba:must_change_password";
+    public const string DisplayName = "tromba:display_name";
 }

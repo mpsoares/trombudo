@@ -1,6 +1,12 @@
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Security;
 
 namespace TrombaPortal.Api.Auth;
@@ -12,10 +18,21 @@ public static class AuthExtensions
         IConfiguration configuration,
         IHostEnvironment environment)
     {
-        var authOptions = configuration.GetSection(AuthOptions.SectionName).Get<AuthOptions>() ?? new AuthOptions();
-        var devAuthEnabled = environment.IsDevelopment() && authOptions.EnableDevAuth;
+        var authOptions = AuthOptions.Load(configuration);
 
-        services.Configure<AuthOptions>(configuration.GetSection(AuthOptions.SectionName));
+        // Everything below that reads configuration now (the Entra guard, JWT settings) sees what the host was started with.
+        // Settings the request path needs (mode, cookie, lockout) are read from IOptions<AuthOptions> at runtime instead.
+        AuthOptionsValidator.ThrowIfInvalid(authOptions, environment);
+
+        services.AddSingleton<IConfigureOptions<AuthOptions>>(new AuthOptionsSetup(configuration));
+        services.AddSingleton<IValidateOptions<AuthOptions>>(new AuthOptionsValidator(environment));
+        services.AddOptionsWithValidateOnStart<AuthOptions>();
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
+        services.AddScoped<LocalAccountService>();
+        services.AddSingleton<IConfigureOptions<CookieAuthenticationOptions>, SessionCookieSetup>();
+        services.AddSingleton<IAuthorizationHandler, PasswordChangeCompletedHandler>();
 
         // A tenant without an audience would accept any token the tenant issued for any app. Fail at startup instead.
         var configuredAudience = !string.IsNullOrWhiteSpace(authOptions.EntraId.Audience)
@@ -27,7 +44,7 @@ public static class AuthExtensions
                 "Auth:EntraId:TenantId is set but neither Auth:EntraId:Audience nor Auth:EntraId:ClientId is. Set one so tokens issued for other apps are rejected.");
         }
 
-        var authBuilder = services
+        services
             .AddAuthentication(options =>
             {
                 options.DefaultScheme = AuthSchemes.PolicySelector;
@@ -35,26 +52,7 @@ public static class AuthExtensions
             })
             .AddPolicyScheme(AuthSchemes.PolicySelector, "Tromba Auth Selector", options =>
             {
-                options.ForwardDefaultSelector = context =>
-                {
-                    if (context.Request.Headers.ContainsKey(AuthHeaders.ApiKey))
-                    {
-                        return AuthSchemes.ApiKey;
-                    }
-
-                    var authorization = context.Request.Headers.Authorization.ToString();
-                    if (authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
-                    {
-                        return JwtBearerDefaults.AuthenticationScheme;
-                    }
-
-                    if (devAuthEnabled && context.Request.Headers.ContainsKey(AuthHeaders.DevRole))
-                    {
-                        return AuthSchemes.DevAuth;
-                    }
-
-                    return JwtBearerDefaults.AuthenticationScheme;
-                };
+                options.ForwardDefaultSelector = SelectScheme;
             })
             .AddJwtBearer(JwtBearerDefaults.AuthenticationScheme, options =>
             {
@@ -81,30 +79,69 @@ public static class AuthExtensions
             })
             .AddScheme<AuthenticationSchemeOptions, ApiKeyAuthenticationHandler>(
                 AuthSchemes.ApiKey,
-                _ => { });
-
-        if (devAuthEnabled)
-        {
-            authBuilder.AddScheme<AuthenticationSchemeOptions, DevAuthHandler>(
+                _ => { })
+            // Cookie settings come from SessionCookieSetup (IOptions<AuthOptions>), not from here.
+            .AddCookie(AuthSchemes.Session, _ => { })
+            // Always registered, but it only authenticates in Dev mode on the Development environment (see DevAuthHandler).
+            .AddScheme<AuthenticationSchemeOptions, DevAuthHandler>(
                 AuthSchemes.DevAuth,
                 _ => { });
-        }
 
         services.AddAuthorizationBuilder()
-            .AddPolicy(AuthPolicies.RequireDev, policy =>
+            .AddPolicy(AuthPolicies.RequireSession, policy =>
                 policy.RequireAuthenticatedUser()
                     .RequireRole(AuthRoles.Dev, AuthRoles.Auditor, AuthRoles.Admin))
+            .AddPolicy(AuthPolicies.RequireDev, policy =>
+                policy.RequireAuthenticatedUser()
+                    .RequireRole(AuthRoles.Dev, AuthRoles.Auditor, AuthRoles.Admin)
+                    .AddRequirements(new PasswordChangeCompletedRequirement()))
             .AddPolicy(AuthPolicies.RequireAuditor, policy =>
                 policy.RequireAuthenticatedUser()
-                    .RequireRole(AuthRoles.Auditor, AuthRoles.Admin))
+                    .RequireRole(AuthRoles.Auditor, AuthRoles.Admin)
+                    .AddRequirements(new PasswordChangeCompletedRequirement()))
             .AddPolicy(AuthPolicies.RequireAdmin, policy =>
                 policy.RequireAuthenticatedUser()
-                    .RequireRole(AuthRoles.Admin))
+                    .RequireRole(AuthRoles.Admin)
+                    .AddRequirements(new PasswordChangeCompletedRequirement()))
             .AddPolicy(AuthPolicies.RequirePipeline, policy =>
                 policy.AddAuthenticationSchemes(AuthSchemes.ApiKey)
                     .RequireAuthenticatedUser()
                     .RequireRole(AuthRoles.Pipeline));
 
         return services;
+    }
+
+    /// <summary>
+    /// Credentials that name themselves win in a fixed order: API key, bearer token, dev header (Dev mode only),
+    /// then the session cookie (Local/Hybrid only). Anything else falls through to bearer so the caller gets a 401.
+    /// </summary>
+    private static string SelectScheme(HttpContext context)
+    {
+        var request = context.Request;
+        if (request.Headers.ContainsKey(AuthHeaders.ApiKey))
+        {
+            return AuthSchemes.ApiKey;
+        }
+
+        var authorization = request.Headers.Authorization.ToString();
+        if (authorization.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        {
+            return JwtBearerDefaults.AuthenticationScheme;
+        }
+
+        var options = context.RequestServices.GetRequiredService<IOptions<AuthOptions>>().Value;
+        var environment = context.RequestServices.GetRequiredService<IHostEnvironment>();
+
+        if (request.Headers.ContainsKey(AuthHeaders.DevRole) && options.IsDevAuthActive(environment))
+        {
+            return AuthSchemes.DevAuth;
+        }
+
+        if (request.Cookies.ContainsKey(SessionCookie.Name) && options.IsLocalLoginEnabled(environment))
+        {
+            return AuthSchemes.Session;
+        }
+
+        return JwtBearerDefaults.AuthenticationScheme;
     }
 }

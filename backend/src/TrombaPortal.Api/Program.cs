@@ -1,8 +1,6 @@
 using TrombaPortal.Infrastructure.Governance;
-using System.Security.Claims;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 using TrombaPortal.Api;
 using TrombaPortal.Api.Auth;
 using TrombaPortal.Modules.Integrations.Services;
@@ -33,9 +31,11 @@ builder.Services.AddCors(options =>
     {
         if (allowedOrigins.Length > 0)
         {
+            // Credentials: the SPA served from another port (Vite dev) sends the session cookie. Origins are explicit, never "*".
             policy.WithOrigins(allowedOrigins)
                 .AllowAnyHeader()
-                .AllowAnyMethod();
+                .AllowAnyMethod()
+                .AllowCredentials();
         }
     });
 });
@@ -92,11 +92,14 @@ if (!string.IsNullOrWhiteSpace(bootstrapApiKey))
     }
 }
 
+await LocalUserBootstrapper.RunAsync(app.Services, CancellationToken.None);
+
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseRequestDecompression();
 app.UseCors();
 app.UseAuthentication();
+app.UseMiddleware<SessionCsrfMiddleware>();
 app.UseAuthorization();
 
 app.MapOpenApi("/openapi/{documentName}.json");
@@ -123,31 +126,8 @@ app.MapGet("/health", async (TrombaDbContext db, CancellationToken ct) =>
 .Produces<HealthResponse>(StatusCodes.Status200OK)
 .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
-app.MapGet("/api/v1/auth/me", (ClaimsPrincipal user, IOptions<AuthOptions> authOptions, IHostEnvironment env) =>
-{
-    var name = user.Identity?.Name ?? user.FindFirstValue(ClaimTypes.NameIdentifier) ?? "unknown";
-    var roles = user.FindAll(ClaimTypes.Role)
-        .Concat(user.FindAll("roles"))
-        .Select(c => c.Value)
-        .Distinct(StringComparer.OrdinalIgnoreCase)
-        .ToArray();
-    var authScheme = user.FindFirstValue(AuthClaimTypes.AuthScheme)
-        ?? user.Identity?.AuthenticationType
-        ?? "Unknown";
-
-    return Results.Ok(new CurrentUserResponse(
-        User: name,
-        Roles: roles,
-        AuthScheme: authScheme,
-        DevAuthEnabled: env.IsDevelopment() && authOptions.Value.EnableDevAuth));
-})
-.RequireAuthorization(AuthPolicies.RequireDev)
-.WithName("GetCurrentUser")
-.WithTags("Auth")
-.Produces<CurrentUserResponse>(StatusCodes.Status200OK)
-.ProducesProblem(StatusCodes.Status401Unauthorized)
-.ProducesProblem(StatusCodes.Status403Forbidden);
-
+app.MapAuthEndpoints();
+app.MapAdminUserEndpoints();
 app.MapApiKeyEndpoints();
 app.MapIngestionEndpoints();
 app.MapGovernanceEndpoints();
@@ -158,11 +138,5 @@ PortalJobs.Map(app);
 app.Run();
 
 public sealed record HealthResponse(string Status, string Database);
-
-public sealed record CurrentUserResponse(
-    string User,
-    IReadOnlyList<string> Roles,
-    string AuthScheme,
-    bool DevAuthEnabled);
 
 public partial class Program;
