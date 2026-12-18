@@ -60,7 +60,8 @@ public static class AuthEndpoints
             .Produces(StatusCodes.Status204NoContent)
             .ProducesValidationProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status403Forbidden);
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         return endpoints;
     }
@@ -188,6 +189,14 @@ public static class AuthEndpoints
         }
 
         var outcome = await accounts.ChangePasswordAsync(userId, request.CurrentPassword!, request.NewPassword!, RemoteIp(http), ct);
+        if (outcome == ChangePasswordOutcome.LockedOut)
+        {
+            return Results.Problem(
+                title: "Too many attempts",
+                detail: "This account is temporarily locked after repeated failed attempts. Try again later.",
+                statusCode: StatusCodes.Status429TooManyRequests);
+        }
+
         if (outcome != ChangePasswordOutcome.Succeeded)
         {
             return Results.ValidationProblem(new Dictionary<string, string[]>

@@ -23,7 +23,10 @@ public enum ChangePasswordOutcome
 {
     Succeeded,
     WrongCurrentPassword,
-    NotLocalAccount
+    NotLocalAccount,
+
+    /// <summary>The account is locked out. The current password is not even checked, so a hijacked session cannot keep guessing.</summary>
+    LockedOut
 }
 
 /// <summary>Password verification, lockout and the audit trail for local accounts. Never logs or audits a secret.</summary>
@@ -103,6 +106,13 @@ public sealed class LocalAccountService(
         if (user.AuthProvider != UserAuthProvider.Local || string.IsNullOrEmpty(user.PasswordHash))
         {
             return ChangePasswordOutcome.NotLocalAccount;
+        }
+
+        if (user.LockoutUntilUtc is { } lockedUntil && lockedUntil > now)
+        {
+            Audit(user.Email, "Auth.PasswordChangeFailed", user.Id.ToString(), now, new { reason = "LockedOut", remoteIp });
+            await db.SaveChangesAsync(ct);
+            return ChangePasswordOutcome.LockedOut;
         }
 
         if (hasher.VerifyHashedPassword(user, user.PasswordHash, currentPassword) == PasswordVerificationResult.Failed)
