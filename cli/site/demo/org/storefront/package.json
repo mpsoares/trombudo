@@ -1,0 +1,11 @@
+{
+  "name": "storefront",
+  "version": "2.3.0",
+  "private": true,
+  "license": "MIT",
+  "dependencies": {
+    "axios": "0.27.2",
+    "lodash": "4.17.15",
+    "express": "4.17.1"
+  }
+}

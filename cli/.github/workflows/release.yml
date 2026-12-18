@@ -1,0 +1,365 @@
+name: release
+
+# Every push to main is released: ci/next-version.sh picks the next SemVer from the latest vX.Y.Z tag and the
+# Conventional Commits since it (feat -> minor, breaking -> minor while 0.x, else patch), then the workflow builds,
+# tests, self-scans, attests, and publishes GitHub release vX.Y.Z (creating the tag with GITHUB_TOKEN).
+# [skip release] in the head commit skips a push. A manually pushed vX.Y.Z[-pre] tag still releases that version.
+# workflow_dispatch: bump=dry-run (default) builds and uploads artifacts only; auto|patch|minor|major releases now.
+# Registry publishing stays opt-in per channel:
+#   NuGet.org  : repository variable NUGET_PUBLISH=true + environment "nuget-org" + secret NUGET_USER (trusted publishing, no API key)
+#   ghcr.io    : repository variable CONTAINER_PUBLISH=true (GITHUB_TOKEN, packages: write)
+#   Scoop/Homebrew: always, for stable releases (manifests committed to main: bucket/, Formula/)
+#   winget     : repository variable WINGET_PUBLISH=true + secret WINGET_TOKEN (classic PAT, public_repo)
+
+on:
+  push:
+    branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: dry-run builds artifacts only; the others publish a release now
+        type: choice
+        options: [dry-run, auto, patch, minor, major]
+        default: dry-run
+
+permissions:
+  contents: read
+
+# One release at a time, in push order, so each run sees the tag the previous one created.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      release: ${{ steps.version.outputs.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0     # tags and history for the version calculation
+      - name: Next version
+        id: version
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          BUMP: ${{ inputs.bump }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          ci/next-version.sh | tee -a "$GITHUB_OUTPUT"
+          { echo "### Release decision"; echo; ci/next-version.sh | sed 's/^/- /'; } >> "$GITHUB_STEP_SUMMARY"
+
+  # NativeAOT cannot cross-compile across operating systems, so the Windows binaries are built on Windows
+  # (win-arm64 is cross-compiled with the MSVC ARM64 tools on the x64 runner) and handed to the build job.
+  windows-binaries:
+    needs: version
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          global-json-file: global.json
+      - name: NativeAOT binaries
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          New-Item -ItemType Directory -Force dist/bin | Out-Null
+          foreach ($rid in 'win-x64', 'win-arm64') {
+            dotnet publish src/Tromba.Cli -c Release -r $rid -p:PublishAot=true -p:Version="$env:VERSION" -p:DebugType=none -o "out/$rid" -warnaserror
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Compress-Archive -Path "out/$rid/tromba.exe" -DestinationPath "dist/bin/tromba-$env:VERSION-$rid.zip"
+          }
+          $v = & out/win-x64/tromba.exe --version
+          if ($v -ne "tromba $env:VERSION") { Write-Error "unexpected version output: $v"; exit 1 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-binaries
+          path: dist/bin/
+          if-no-files-found: error
+
+  build:
+    needs: [version, windows-binaries]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write        # Sigstore signing for attestations
+      attestations: write
+    outputs:
+      version: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          global-json-file: global.json
+
+      - name: Build and test
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          dotnet build -c Release -p:Version="$VERSION"
+          dotnet test -c Release --no-build
+
+      - name: Pack dotnet tool
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: dotnet pack src/Tromba.Cli -c Release --no-build -p:Version="$VERSION" -o dist/nuget
+
+      - name: Linux NativeAOT binaries (glibc 2.27 sysroot, so they run on older distros than the runner)
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q clang lld llvm   # llvm-objcopy strips arm64 binaries
+          mkdir -p dist/bin
+          for arch in x64 arm64; do
+            ci/aot-sysroot.sh "$arch"
+            dotnet publish src/Tromba.Cli -c Release -r "linux-$arch" -p:PublishAot=true -p:SysRoot="/crossrootfs/$arch" -p:LinkerFlavor=lld \
+              -p:Version="$VERSION" -p:DebugType=none -o "out/linux-$arch" -warnaserror
+            tar -C "out/linux-$arch" --owner=0 --group=0 --numeric-owner -czf "dist/bin/tromba-$VERSION-linux-$arch.tar.gz" tromba
+          done
+          "out/linux-x64/tromba" --version | grep -qx "tromba $VERSION"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: windows-binaries
+          path: dist/bin
+
+      - name: Self-scan gate and SBOM (Tromba scans its own inventory)
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          mkdir -p dist/sbom
+          # Fails the release on high/critical advisories or a partial assessment of Tromba's own dependencies.
+          out/linux-x64/tromba scan src --no-tui --source osv --enrich kev --fail-on high --fail-on-kev \
+            --format json --output dist/sbom/tromba-$VERSION.self-scan.json \
+            --emit "cyclonedx-json=dist/sbom/tromba-$VERSION.cdx.json"
+          # Bare file names, matching the release asset names, so `sha256sum -c SHA256SUMS` works on the downloads.
+          (cd dist && find nuget bin sbom -type f | sort | xargs sha256sum | sed -E 's#^([0-9a-f]+  )[^ ]*/#\1#' > SHA256SUMS)
+
+      - name: Validate SBOM (attestation consumers require bomFormat, specVersion and serialNumber)
+        shell: bash
+        env:
+          SBOM: dist/sbom/tromba-${{ needs.version.outputs.version }}.cdx.json
+        run: |
+          jq -e '.bomFormat == "CycloneDX" and (.specVersion | type == "string")
+            and (.serialNumber | test("^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"))' "$SBOM" > /dev/null \
+            || { echo "::error::$SBOM is not an attestable CycloneDX document"; exit 1; }
+
+      - name: Attest build provenance
+        if: needs.version.outputs.release == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: |
+            dist/nuget/*.nupkg
+            dist/bin/*
+
+      - name: Attest SBOM
+        if: needs.version.outputs.release == 'true'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: dist/nuget/*.nupkg
+          sbom-path: dist/sbom/tromba-${{ needs.version.outputs.version }}.cdx.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  github-release:
+    needs: [version, build]
+    if: needs.version.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # creates the vX.Y.Z tag (GITHUB_TOKEN tag pushes do not re-trigger workflows)
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: dist
+          path: dist
+      - name: Publish GitHub release (creates the tag on this commit unless it was pushed)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          flags=(--generate-notes --title "Tromba $VERSION")
+          case "$VERSION" in *-*) flags+=(--prerelease) ;; *) flags+=(--latest) ;; esac
+          if [ "$REF_TYPE" = "tag" ]; then flags+=(--verify-tag); else flags+=(--target "$GITHUB_SHA"); fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "${flags[@]}" dist/nuget/* dist/bin/* dist/sbom/* dist/SHA256SUMS
+
+  nuget:
+    needs: [version, build]
+    if: needs.version.outputs.release == 'true' && vars.NUGET_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    environment: nuget-org   # add required reviewers to make every push a manual approval
+    permissions:
+      id-token: write        # NuGet.org trusted publishing (OIDC -> 1 h API key)
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: dist
+          path: dist
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: 10.0.x
+      - name: NuGet login (OIDC)
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
+        with:
+          user: ${{ secrets.NUGET_USER }}
+      - name: Push
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "dist/nuget/*.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+  container:
+    needs: [version, build]
+    if: needs.version.outputs.release == 'true' && vars.CONTAINER_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}},value=${{ needs.version.outputs.tag }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ needs.version.outputs.tag }}
+      - id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: VERSION=${{ needs.build.outputs.version }}
+          provenance: mode=max   # SLSA provenance stored with the image index
+          sbom: true             # BuildKit SPDX SBOM (OS packages + binary) stored with the image index
+      - name: Attest image provenance (GitHub attestation, verifiable with gh attestation verify)
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-name: ghcr.io/${{ github.repository }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+  # Package-manager manifests for stable releases (ci/package-manifests.sh, docs/releasing.md#package-managers).
+  # Scoop and Homebrew read this repository directly (bucket/, Formula/), so their manifests are committed to main
+  # with GITHUB_TOKEN: such pushes start no workflow, and [skip release] keeps it that way if that ever changes.
+  # The winget manifests go to the winget job, which submits them to microsoft/winget-pkgs.
+  packages:
+    needs: [version, github-release]
+    if: needs.version.outputs.release == 'true' && !contains(needs.version.outputs.version, '-')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # commits bucket/ and Formula/ to main
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: dist
+          path: dist
+      - name: Generate manifests
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: ci/package-manifests.sh "$VERSION" dist/SHA256SUMS out dist/winget
+      - name: Commit Scoop and Homebrew manifests to main (only when this is the newest stable version)
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          current=$(jq -r '.version // "0.0.0"' bucket/tromba.json 2>/dev/null || echo 0.0.0)
+          newest=$(printf '%s\n%s\n' "$current" "$VERSION" | sort -V | tail -1)
+          if [ "$current" = "$VERSION" ] || [ "$newest" != "$VERSION" ]; then
+            echo "bucket is at $current; not replacing it with $VERSION"; exit 0
+          fi
+          cp out/bucket/tromba.json bucket/tromba.json
+          cp out/Formula/tromba.rb Formula/tromba.rb
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add bucket/tromba.json Formula/tromba.rb
+          git commit -m "chore(packaging): Scoop and Homebrew manifests for $VERSION [skip release]"
+          for i in 1 2 3 4; do
+            git push origin HEAD:main && exit 0
+            sleep $((i * 5)); git pull --rebase origin main
+          done
+          echo "::error::could not push the manifests to main"; exit 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: winget-manifests
+          path: dist/winget/
+          if-no-files-found: error
+
+  # Opens the winget-pkgs PR for this version (the first one adds the package and needs a Microsoft moderator).
+  # Opt-in: variable WINGET_PUBLISH=true + secret WINGET_TOKEN, a classic PAT with public_repo (wingetcreate forks
+  # microsoft/winget-pkgs into the token owner's account and opens the PR from there).
+  winget:
+    needs: [version, packages]
+    if: vars.WINGET_PUBLISH == 'true'
+    runs-on: windows-latest
+    permissions: {}
+    steps:
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: 9.0.x   # wingetcreate targets net9.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: winget-manifests
+          path: winget
+      - name: Submit to microsoft/winget-pkgs
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          if (-not $env:WINGET_TOKEN) { Write-Error "WINGET_PUBLISH is true but the WINGET_TOKEN secret is not set"; exit 1 }
+          # One submission at a time: while an earlier mpsoares.Tromba PR is still open (the first one waits for a moderator),
+          # a second PR would duplicate it and both would need review. Skip; the next release after it merges submits again.
+          $env:GH_TOKEN = $env:WINGET_TOKEN
+          $open = gh api -X GET search/issues -f q='repo:microsoft/winget-pkgs is:pr is:open "mpsoares.Tromba" in:title' --jq '.items[] | "#\(.number) \(.title)"'
+          if ($LASTEXITCODE -ne 0) { Write-Error "could not check microsoft/winget-pkgs for open mpsoares.Tromba PRs"; exit 1 }
+          if ($open) {
+            Write-Output "::notice title=winget submission skipped::open mpsoares.Tromba PR(s) in microsoft/winget-pkgs: $($open -join '; ')"
+            "### winget`n`nSkipped $env:VERSION: an earlier submission is still open: $($open -join '; ')" >> $env:GITHUB_STEP_SUMMARY
+            exit 0
+          }
+          Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
+          .\wingetcreate.exe submit --no-open --prtitle "New version: mpsoares.Tromba version $env:VERSION" --token $env:WINGET_TOKEN winget
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

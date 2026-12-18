@@ -1,0 +1,281 @@
+# Tromba dependency scan for Azure Pipelines (steps template).
+#
+# One scan produces a full JSON report and the selected view for SARIF, PR comments and HTML.
+# Order: install -> (restore) -> scan (exit code captured, never fails here) -> publish reports/SARIF -> PR comment/status -> gate.
+# The gate runs last, so SARIF and the PR comment are published even when the policy fails.
+#
+# Usage (from another repository):
+#   resources:
+#     repositories:
+#       - repository: tromba
+#         type: github
+#         endpoint: <GitHub service connection>
+#         name: mpsoares/tromba
+#         ref: refs/tags/vX.Y.Z          # pin a release tag; never track main
+#   steps:
+#     - checkout: self
+#     # (download the vX.Y.Z native binary to $(Agent.TempDirectory)/tromba-bin, see docs/azure-devops.md)
+#     - template: ci/azure-pipelines/tromba-scan.yml@tromba
+#       parameters:
+#         toolPath: $(Agent.TempDirectory)/tromba-bin/tromba   # or toolVersion: X.Y.Z + toolFeed: <your feed>
+#
+# Parameters are passed to scripts through environment variables only (no template expansion inside script bodies),
+# so values containing quotes, $() or ; cannot inject commands.
+
+parameters:
+  # --- tool installation ---
+  - name: toolVersion          # Tromba package version (required unless toolPath is set). Not on NuGet.org yet: set toolFeed too.
+    type: string
+    default: ''
+  - name: toolFeed             # NuGet feed URL with the Tromba package. Empty = nuget.org. Azure Artifacts feeds are authenticated via NuGetAuthenticate@1.
+    type: string
+    default: ''
+  - name: toolPath             # Use an existing tromba executable (e.g. a single-file binary from a pipeline artifact) instead of installing.
+    type: string
+    default: ''
+  - name: installDotnet        # UseDotNet@2 with .NET 10 (the dotnet tool needs the .NET 10 runtime; restore needs the SDK).
+    type: boolean
+    default: true
+
+  # --- inventory ---
+  - name: target               # Directory to scan. Keep the repository root so SARIF paths are repository-relative.
+    type: string
+    default: $(Build.SourcesDirectory)
+  - name: restoreProjects      # dotnet restore these (solution/project paths or globs, one per item) before scanning.
+    type: object               # NuGet inventories come from obj/project.assets.json (or packages.lock.json).
+    default: []
+  - name: preScanSteps         # Arbitrary steps run before the scan (download a baseline, npm ci --ignore-scripts, ...).
+    type: stepList
+    default: []
+
+  # --- scan ---
+  - name: sources              # osv | ghsa | local:<path>, comma-separated
+    type: string
+    default: osv
+  - name: enrich               # none | kev | epss | all
+    type: string
+    default: all
+  - name: failOn               # low | medium | high | critical | none
+    type: string
+    default: high
+  - name: baseline             # Path to a previous JSON report: adds new/resolved delta; with failOnNewOnly gates only new findings.
+    type: string
+    default: ''
+  - name: failOnNewOnly
+    type: boolean
+    default: false
+  - name: extraArgs            # Additional scan arguments, one per item, e.g. [--licenses, --fail-on-license, strong-copyleft]
+    type: object
+    default: []
+  - name: githubToken          # Optional, for --source ghsa rate limits: pass a secret macro, e.g. $(GHSA_TOKEN)
+    type: string
+    default: ''
+  - name: cache                # Persist the advisory cache between runs with Cache@2 (entries still expire after --cache-ttl).
+    type: boolean
+    default: true
+
+  # --- outputs ---
+  - name: commentFormat        # Body of the PR comment and build summary: pr-comment or markdown
+    type: string
+    default: pr-comment
+    values: [pr-comment, markdown, action-md]
+  - name: publishSarif         # artifact: CodeAnalysisLogs build artifact (SARIF SAST Scans Tab extension)
+    type: string               # advancedSecurity: AdvancedSecurity-Publish@1 (GitHub Advanced Security for Azure DevOps)
+    default: artifact
+    values: [artifact, advancedSecurity, both, none]
+  - name: sarifCategory
+    type: string
+    default: tromba
+  - name: reportArtifact       # Pipeline artifact with tromba.json / .sarif / .html / comment; empty disables
+    type: string
+    default: tromba
+  - name: buildSummary         # Attach the comment body to the run's Extensions tab
+    type: boolean
+    default: true
+
+  # --- pull request ---
+  - name: prComment            # Upsert one PR comment thread (PR builds on Azure Repos only)
+    type: boolean
+    default: true
+  - name: prStatus             # Also post PR status <statusGenre>/<statusName> (pair with a "Require status check" policy)
+    type: boolean
+    default: false
+  - name: commentKey           # One key per template instance when a pipeline scans several targets
+    type: string
+    default: default
+  - name: statusGenre
+    type: string
+    default: tromba
+  - name: statusName
+    type: string
+    default: scan
+
+  # --- gate ---
+  - name: gate                 # fail: exit 1/2 fail the job | warn: SucceededWithIssues | none: report only
+    type: string
+    default: fail
+    values: [fail, warn, none]
+
+steps:
+  - ${{ if eq(parameters.installDotnet, true) }}:
+      - task: UseDotNet@2
+        displayName: 'Tromba: use .NET 10 SDK'
+        inputs:
+          packageType: sdk
+          version: 10.0.x
+
+  - ${{ if and(eq(parameters.toolPath, ''), ne(parameters.toolFeed, '')) }}:
+      - task: NuGetAuthenticate@1
+        displayName: 'Tromba: authenticate tool feed'
+
+  - pwsh: |
+      $ErrorActionPreference = 'Stop'
+      # Not ".../tromba": that is where callers typically unpack the single-file binary (toolPath).
+      $out = Join-Path $env:AGENT_TEMPDIRECTORY 'tromba-reports'
+      New-Item -ItemType Directory -Force -Path $out, (Join-Path $out 'sarif') | Out-Null
+      if (-not (Test-Path -LiteralPath (Join-Path $out 'sarif') -PathType Container)) {
+        throw "cannot create report directory $out (a file with that name exists?)"
+      }
+      if ($env:TROMBA_TOOL_PATH) {
+        $exe = (Resolve-Path $env:TROMBA_TOOL_PATH).Path
+      } else {
+        if (-not $env:TROMBA_TOOL_VERSION) { throw "toolVersion is required (pin the Tromba version) unless toolPath is set" }
+        $toolDir = Join-Path $env:AGENT_TEMPDIRECTORY 'tromba-tool'
+        $installArgs = @('tool', 'install', 'Tromba', '--tool-path', $toolDir, '--version', $env:TROMBA_TOOL_VERSION)
+        if ($env:TROMBA_TOOL_FEED) { $installArgs += @('--add-source', $env:TROMBA_TOOL_FEED) }
+        & dotnet @installArgs
+        if ($LASTEXITCODE -ne 0) { throw "dotnet tool install failed ($LASTEXITCODE)" }
+        $exe = Join-Path $toolDir ($IsWindows ? 'tromba.exe' : 'tromba')
+      }
+      & $exe --version
+      if ($LASTEXITCODE -ne 0) { throw "tromba --version failed" }
+      Write-Host "##vso[task.setvariable variable=TROMBA_EXE]$exe"
+      Write-Host "##vso[task.setvariable variable=TROMBA_OUT]$out"
+    displayName: 'Tromba: install'
+    env:
+      TROMBA_TOOL_VERSION: ${{ parameters.toolVersion }}
+      TROMBA_TOOL_FEED: ${{ parameters.toolFeed }}
+      TROMBA_TOOL_PATH: ${{ parameters.toolPath }}
+
+  - ${{ each project in parameters.restoreProjects }}:
+      - task: DotNetCoreCLI@2
+        displayName: 'Tromba: dotnet restore ${{ project }}'
+        inputs:
+          command: restore
+          projects: ${{ project }}
+
+  - ${{ parameters.preScanSteps }}
+
+  - ${{ if eq(parameters.cache, true) }}:
+      - task: Cache@2
+        displayName: 'Tromba: advisory cache'
+        continueOnError: true
+        inputs:
+          # A fresh key per run always saves the newest cache; restoreKeys picks the latest previous one.
+          key: '"tromba-advisories" | "$(Agent.OS)" | "$(Build.BuildId)"'
+          restoreKeys: |
+            "tromba-advisories" | "$(Agent.OS)"
+          path: $(Pipeline.Workspace)/.tromba-cache
+
+  - pwsh: |
+      $ErrorActionPreference = 'Stop'
+      $out = $env:TROMBA_OUT
+      $scan = @('scan', $env:TROMBA_TARGET, '--no-tui', '--no-color',
+        '--source', $env:TROMBA_SOURCES, '--enrich', $env:TROMBA_ENRICH, '--fail-on', $env:TROMBA_FAIL_ON,
+        '--format', 'html', '--output', (Join-Path $out 'tromba.html'),
+        '--emit', ('sarif=' + (Join-Path $out 'sarif/tromba.sarif')),
+        '--emit', ($env:TROMBA_COMMENT_FORMAT + '=' + (Join-Path $out 'comment.md')),
+        '--emit', ('full:json=' + (Join-Path $out 'tromba.json')))
+      if ($env:TROMBA_CACHE -eq 'True') { $scan += @('--cache-dir', (Join-Path $env:PIPELINE_WORKSPACE '.tromba-cache')) }
+      if ($env:TROMBA_BASELINE) {
+        if (Test-Path -LiteralPath $env:TROMBA_BASELINE -PathType Leaf) {
+          $scan += @('--baseline', $env:TROMBA_BASELINE)
+          if ($env:TROMBA_NEW_ONLY -eq 'True') { $scan += '--fail-on-new-only' }
+        } else {
+          Write-Host "##vso[task.logissue type=warning]Tromba baseline '$($env:TROMBA_BASELINE)' not found; scanning without it."
+        }
+      }
+      $extra = ConvertFrom-Json -InputObject $env:TROMBA_EXTRA_ARGS -NoEnumerate
+      if ($extra) { $scan += @($extra | ForEach-Object { [string]$_ }) }
+      & $env:TROMBA_EXE @scan
+      $code = $LASTEXITCODE
+      Write-Host "tromba exit code: $code (0 pass, 1 policy fail, 2 partial/failed assessment)"
+      if (-not (Test-Path (Join-Path $out 'tromba.json'))) {
+        # Usage/target errors write no report: fail here; later steps are skipped (TROMBA_EXIT_CODE stays unset).
+        Write-Host "##vso[task.logissue type=error]Tromba produced no report (exit $code); see the log above."
+        exit 2
+      }
+      Write-Host "##vso[task.setvariable variable=TROMBA_EXIT_CODE]$code"
+      exit 0
+    displayName: 'Tromba: scan'
+    env:
+      TROMBA_TARGET: ${{ parameters.target }}
+      TROMBA_SOURCES: ${{ parameters.sources }}
+      TROMBA_ENRICH: ${{ parameters.enrich }}
+      TROMBA_FAIL_ON: ${{ parameters.failOn }}
+      TROMBA_BASELINE: ${{ parameters.baseline }}
+      TROMBA_NEW_ONLY: ${{ parameters.failOnNewOnly }}
+      TROMBA_CACHE: ${{ parameters.cache }}
+      TROMBA_COMMENT_FORMAT: ${{ parameters.commentFormat }}
+      TROMBA_EXTRA_ARGS: ${{ convertToJson(parameters.extraArgs) }}
+      ${{ if ne(parameters.githubToken, '') }}:
+        GITHUB_TOKEN: ${{ parameters.githubToken }}
+
+  - ${{ if eq(parameters.buildSummary, true) }}:
+      - pwsh: |
+          $summary = Join-Path $env:TROMBA_OUT 'comment.md'
+          Write-Host "##vso[task.uploadsummary]$summary"
+        displayName: 'Tromba: build summary'
+        condition: and(succeededOrFailed(), ne(coalesce(variables['TROMBA_EXIT_CODE'], ''), ''))
+
+  - ${{ if ne(parameters.reportArtifact, '') }}:
+      - publish: $(TROMBA_OUT)
+        artifact: ${{ parameters.reportArtifact }}
+        displayName: 'Tromba: publish reports'
+        condition: and(succeededOrFailed(), ne(coalesce(variables['TROMBA_EXIT_CODE'], ''), ''))
+
+  - ${{ if in(parameters.publishSarif, 'artifact', 'both') }}:
+      - task: PublishBuildArtifacts@1
+        displayName: 'Tromba: SARIF -> CodeAnalysisLogs'
+        condition: and(succeededOrFailed(), ne(coalesce(variables['TROMBA_EXIT_CODE'], ''), ''))
+        inputs:
+          PathtoPublish: $(TROMBA_OUT)/sarif
+          ArtifactName: CodeAnalysisLogs
+
+  - ${{ if in(parameters.publishSarif, 'advancedSecurity', 'both') }}:
+      - task: AdvancedSecurity-Publish@1
+        displayName: 'Tromba: SARIF -> Advanced Security'
+        condition: and(succeededOrFailed(), ne(coalesce(variables['TROMBA_EXIT_CODE'], ''), ''))
+        inputs:
+          SarifsInputDirectory: $(TROMBA_OUT)/sarif
+          Category: ${{ parameters.sarifCategory }}
+
+  - ${{ if eq(parameters.prComment, true) }}:
+      - pwsh: |
+          $cmd = @('ado', 'pr-comment', '--body', (Join-Path $env:TROMBA_OUT 'comment.md'), '--report', (Join-Path $env:TROMBA_OUT 'tromba.json'), '--key', $env:TROMBA_KEY)
+          if ($env:TROMBA_PR_STATUS -eq 'True') { $cmd += @('--status', '--status-genre', $env:TROMBA_GENRE, '--status-name', $env:TROMBA_STATUS_NAME) }
+          & $env:TROMBA_EXE @cmd
+          exit $LASTEXITCODE
+        displayName: 'Tromba: PR comment'
+        condition: and(succeededOrFailed(), eq(variables['Build.Reason'], 'PullRequest'), ne(coalesce(variables['TROMBA_EXIT_CODE'], ''), ''))
+        continueOnError: true   # a missing permission must not hide the scan result; the gate below decides
+        env:
+          SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+          TROMBA_KEY: ${{ parameters.commentKey }}
+          TROMBA_PR_STATUS: ${{ parameters.prStatus }}
+          TROMBA_GENRE: ${{ parameters.statusGenre }}
+          TROMBA_STATUS_NAME: ${{ parameters.statusName }}
+
+  - pwsh: |
+      $code = $env:TROMBA_EXIT_CODE
+      $why = switch ($code) { '0' { 'policy passed' } '1' { 'policy failed' } default { 'assessment partial or failed (exit 2)' } }
+      if ($code -eq '0') { Write-Host "Tromba: $why"; exit 0 }
+      switch ($env:TROMBA_GATE) {
+        'fail' { Write-Host "##vso[task.logissue type=error]Tromba: $why. See the PR comment, build summary or the report artifact."; exit 1 }
+        'warn' { Write-Host "##vso[task.logissue type=warning]Tromba: $why."; Write-Host "##vso[task.complete result=SucceededWithIssues;]Tromba: $why"; exit 0 }
+        default { Write-Host "Tromba: $why (gate: none)"; exit 0 }
+      }
+    displayName: 'Tromba: gate'
+    condition: and(succeededOrFailed(), ne(coalesce(variables['TROMBA_EXIT_CODE'], ''), ''))
+    env:
+      TROMBA_GATE: ${{ parameters.gate }}

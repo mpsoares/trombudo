@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>tromba</AssemblyName>
+    <RootNamespace>Tromba.Cli</RootNamespace>
+    <IsAotCompatible>true</IsAotCompatible>
+    <!-- dotnet tool distribution -->
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>tromba</ToolCommandName>
+    <PackageId>Tromba</PackageId>
+    <Description>Offline-capable NuGet and npm dependency vulnerability scanner (CLI/TUI).</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
+    <PackageTags>security;vulnerability;sca;nuget;npm;osv;sbom</PackageTags>
+    <!-- Release binaries are NativeAOT (PublishAot=true per RID, see CONTRIBUTING.md); the tool package stays framework-dependent.
+         Report every trim/AOT warning at its call site instead of one per assembly. -->
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- LibraryImport stubs for the Windows console-mode calls (VT processing) -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Tromba.Core\Tromba.Core.csproj" />
+    <InternalsVisibleTo Include="Tromba.Tests" />
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\LICENSES.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\assets\brand\tromba-icon-128.png" Pack="true" PackagePath="\icon.png" Visible="false" />
+  </ItemGroup>
+</Project>

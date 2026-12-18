@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.6.0",
+  "id": "GHSA-5crp-9r3c-p9vr",
+  "modified": "2024-02-01T00:00:00Z",
+  "published": "2024-01-01T00:00:00Z",
+  "aliases": [
+    "CVE-2024-21907"
+  ],
+  "summary": "Improper handling of exceptional conditions in Newtonsoft.Json",
+  "affected": [
+    {
+      "package": {
+        "ecosystem": "NuGet",
+        "name": "newtonsoft.json"
+      },
+      "ranges": [
+        {
+          "type": "ECOSYSTEM",
+          "events": [
+            {
+              "introduced": "0"
+            },
+            {
+              "fixed": "13.0.1"
+            }
+          ]
+        }
+      ],
+      "versions": []
+    }
+  ],
+  "references": [
+    {
+      "type": "ADVISORY",
+      "url": "https://example.invalid/GHSA-5crp-9r3c-p9vr"
+    }
+  ],
+  "severity": [
+    {
+      "type": "CVSS_V3",
+      "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tromba Security Remediation Plan — docs-site</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiMwZjE3MmEiLz48cGF0aCBkPSJNMzIgNiA1NCAxM3YxN2MwIDE0LTEwIDIzLTIyIDI4QzIwIDUzIDEwIDQ0IDEwIDMwVjEzeiIgZmlsbD0iIzE0YjhhNiIvPjxnIGZpbGw9IiMwZjE3MmEiPjxlbGxpcHNlIGN4PSIyMC41IiBjeT0iMjciIHJ4PSI3LjUiIHJ5PSI5Ii8+PGVsbGlwc2UgY3g9IjQzLjUiIGN5PSIyNyIgcng9IjcuNSIgcnk9IjkiLz48L2c+PGNpcmNsZSBjeD0iMzIiIGN5PSIyNSIgcj0iOS41IiBmaWxsPSIjMGYxNzJhIiBzdHJva2U9IiMxNGI4YTYiIHN0cm9rZS13aWR0aD0iMi4yIi8+PHBhdGggZD0iTTMyIDMwdjExYzAgNiA2LjUgNiA2LjUgMSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMGYxNzJhIiBzdHJva2Utd2lkdGg9IjYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxnIGZpbGw9IiMxNGI4YTYiPjxjaXJjbGUgY3g9IjI4LjYiIGN5PSIyMy41IiByPSIxLjYiLz48Y2lyY2xlIGN4PSIzNS40IiBjeT0iMjMuNSIgcj0iMS42Ii8+PC9nPjwvc3ZnPg==">
+<style>
+body {line-height:1.5;overflow-wrap:anywhere}
+table[role=presentation] {table-layout:fixed}
+@media screen and (max-width:760px) {
+  table[role=presentation] tr {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+}
+.section {margin:16px 0;border:1px solid #dbe3ee;border-radius:8px;background:white}
+summary {cursor:pointer;padding:12px 14px;font-weight:650;font-size:15px;color:#0f2744;background:#f4f7fb;border-radius:7px}
+.curation {max-width:225px;margin-top:5px}
+.curation summary {font-size:12px;padding:5px 7px}
+.curation dl {width:190px;max-width:100%;margin:4px 0;padding:0 6px;overflow-wrap:anywhere}
+.curation dt {font-weight:600;color:#475569;margin-top:6px}
+.curation dd {margin:0}
+summary:hover {background:#e8f1fc}
+:focus-visible {outline:3px solid #1565c0;outline-offset:2px}
+.section-body {padding:10px;overflow-x:auto}
+.section-body table {min-width:600px}
+.section-body tbody tr:hover {background:#f1f7ff}
+[hidden] {display:none!important}
+.audit {margin:0;background:#f1f5f9;color:#243750;font:14px/1.5 system-ui,sans-serif}
+.audit main {max-width:1180px;margin:20px auto;background:white}
+.audit header,.audit article {padding:24px}
+.audit header {background:#0f2039;color:white}
+.audit h1 {display:flex;align-items:center;margin:0 0 8px;gap:10px;font-size:23px}
+.audit table {width:100%;border-collapse:collapse;text-align:left}
+.audit th,.audit td {padding:9px;vertical-align:top;border-bottom:1px solid #e2e8f0}
+.audit td:first-child {width:42%}
+.audit .evidence {border-top:1px solid #cbd5e1;padding-top:10px}
+.warning,.due {color:#92400e;background:#fff7ed;font-weight:600}
+.cards,.fields,.actions {display:flex;flex-wrap:wrap;gap:10px}
+.cards>div {flex:1 1 115px;background:#eff6ff;color:#18478b;padding:12px;border-radius:8px}
+.cards strong {display:block;font-size:22px}
+#tools {padding:16px;margin:18px 0;background:#f6f9fd;border:1px solid #d5e0ee;border-radius:10px;font-size:13px;color:#183150}
+.fields label {font-weight:600;flex:1 1 130px;min-width:0}
+.fields input,.fields select,.actions button {display:block;box-sizing:border-box;width:100%;font:inherit;font-weight:400;background:white;color:#183150;border:1px solid #aec1d9;border-radius:6px;padding:7px;margin-top:4px}
+.actions button {width:auto;margin-top:14px;cursor:pointer}
+.actions button:hover {background:#e2edfa}
+#tools p {margin:10px 0 0;font-weight:600}
+.link-button {background:transparent;color:inherit;font:inherit;border:0;text-align:inherit;width:100%;padding:0;cursor:pointer}
+.link-button:hover {text-decoration:underline}
+th button:after {content:" ↕"}
+[aria-sort=ascending] button:after {content:" ↑"}
+[aria-sort=descending] button:after {content:" ↓"}
+@media print {
+  .fields,.actions,th button:after {display:none!important}
+  .audit main,.audit article {margin:0;padding:0}
+  .audit th:first-child {width:42%}
+  .cards {display:grid;grid-template-columns:repeat(3,1fr)}
+  .cards>div {padding:6px}
+  .audit header {background:white;color:black}
+  body * {print-color-adjust:exact}
+  details::details-content {display:block!important;content-visibility:visible!important}
+  .section-body,pre {overflow:visible!important}
+  .section-body table {min-width:0;table-layout:fixed;font-size:8pt!important}
+  table[role=presentation] td,.section-body td,.section-body th {padding:3px!important}
+  .section-body td * {white-space:normal!important;overflow-wrap:anywhere;font-size:inherit!important}
+  table[role=presentation] td * {font-size:9pt!important}
+  pre {white-space:pre-wrap}
+  summary,tr {break-inside:avoid}
+  summary {break-after:avoid}
+}
+</style></head>
+<body style="margin:0;padding:20px;background-color:#f4f6f8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1f2937;font-size:14px;line-height:1.5;">
+<div style="max-width:960px;margin:0 auto;background:#ffffff;border:1px solid #d1d5db;border-radius:8px;overflow:hidden;">
+<div style="background:#0f172a;color:#f8fafc;padding:20px 24px;"><h1 style="margin:0 0 6px 0;font-size:20px;font-weight:700;display:flex;align-items:center;"><svg width="32" height="32" aria-hidden="true" focusable="false" style="vertical-align:middle;margin-right:10px;flex:none;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0f172a"/><path d="M32 6 54 13v17c0 14-10 23-22 28C20 53 10 44 10 30V13z" fill="#14b8a6"/><g fill="#0f172a"><ellipse cx="20.5" cy="27" rx="7.5" ry="9"/><ellipse cx="43.5" cy="27" rx="7.5" ry="9"/></g><circle cx="32" cy="25" r="9.5" fill="#0f172a" stroke="#14b8a6" stroke-width="2.2"/><path d="M32 30v11c0 6 6.5 6 6.5 1" fill="none" stroke="#0f172a" stroke-width="6" stroke-linecap="round"/><g fill="#14b8a6"><circle cx="28.6" cy="23.5" r="1.6"/><circle cx="35.4" cy="23.5" r="1.6"/></g></svg><span>tromba Security Remediation Plan — docs-site</span></h1><div style="font-size:13px;color:#cbd5e1;">Scope: <code style="background:#1e293b;padding:2px 6px;border-radius:4px;color:#f1f5f9;">/tmp/demo/repos/docs-site</code> &nbsp;|&nbsp; Scanned: 2026-12-14T13:14:48Z &nbsp;|&nbsp; Source: Local (/tmp/demo/osv-snapshot) &nbsp;|&nbsp; tromba 0.13.0</div><div style="font-size:12px;color:#94a3b8;margin-top:4px;">Assessment: <strong>complete</strong> &nbsp;|&nbsp; Policy: <strong>pass</strong> (fail-on high)</div></div><div style="padding:20px 24px;"><div style="border-left:3px solid #64748b;padding:4px 12px;color:#334155;line-height:1.55;overflow-wrap:anywhere;margin-bottom:16px;"><div>Full view &#183; 0 of 0 active findings</div><div>Policy pass &#183; all active findings &#183; 0 blocking out of 0 findings evaluated</div><div>Local (/tmp/demo/osv-snapshot) &#183; complete &#183; 2026-12-14T13:14:48Z</div><div>Assessment ID 2026-12-14T13:14:48Z/9e8702be2ca6ebc34a2c7d6a</div></div><div style="background:#eff6ff;border-left:4px solid #2563eb;padding:10px 14px;margin-bottom:16px;border-radius:4px;color:#1e40af;font-size:13px;"><strong>Baseline Diff (/tmp/demo/org-report\repos\docs-site\last-complete-report.json):</strong> <strong>0</strong> New &nbsp;|&nbsp; <strong>0</strong> Existing &nbsp;|&nbsp; <strong>0</strong> Resolved</div><table role="presentation" width="100%" cellpadding="0" cellspacing="8" style="border-collapse:separate;margin:0 -8px 18px -8px;"><tr><td data-filter='severity' data-value='critical' style="background:#fef2f2;border:1px solid #e5e7eb;border-radius:6px;padding:10px 12px;text-align:center;"><div style="font-size:11px;text-transform:uppercase;letter-spacing:0.04em;color:#64748b;font-weight:600;">Critical</div><div style="font-size:18px;font-weight:700;color:#dc2626;margin-top:2px;">0</div></td><td data-filter='severity' data-value='high' style="background:#fff7ed;border:1px solid #e5e7eb;border-radius:6px;padding:10px 12px;text-align:center;"><div style="font-size:11px;text-transform:uppercase;letter-spacing:0.04em;color:#64748b;font-weight:600;">High</div><div style="font-size:18px;font-weight:700;color:#ea580c;margin-top:2px;">0</div></td><td data-filter='kev' data-value='Listed' style="background:#fef2f2;border:1px solid #e5e7eb;border-radius:6px;padding:10px 12px;text-align:center;"><div style="font-size:11px;text-transform:uppercase;letter-spacing:0.04em;color:#64748b;font-weight:600;">CISA KEV</div><div style="font-size:18px;font-weight:700;color:#991b1b;margin-top:2px;">0</div></td><td data-filter='change' data-value='Quick win' style="background:#f0fdf4;border:1px solid #e5e7eb;border-radius:6px;padding:10px 12px;text-align:center;"><div style="font-size:11px;text-transform:uppercase;letter-spacing:0.04em;color:#64748b;font-weight:600;">Quick Wins</div><div style="font-size:18px;font-weight:700;color:#15803d;margin-top:2px;">0 pkgs</div></td><td data-filter='change' data-value='Major upgrade' style="background:#eff6ff;border:1px solid #e5e7eb;border-radius:6px;padding:10px 12px;text-align:center;"><div style="font-size:11px;text-transform:uppercase;letter-spacing:0.04em;color:#64748b;font-weight:600;">Major Upgrades</div><div style="font-size:18px;font-weight:700;color:#1d4ed8;margin-top:2px;">0 pkgs</div></td><td data-filter='change' data-value='No fix' style="background:#faf5ff;border:1px solid #e5e7eb;border-radius:6px;padding:10px 12px;text-align:center;"><div style="font-size:11px;text-transform:uppercase;letter-spacing:0.04em;color:#64748b;font-weight:600;">No Fix</div><div style="font-size:18px;font-weight:700;color:#6b21a8;margin-top:2px;">0 pkgs</div></td><td  style="background:#f8fafc;border:1px solid #e5e7eb;border-radius:6px;padding:10px 12px;text-align:center;"><div style="font-size:11px;text-transform:uppercase;letter-spacing:0.04em;color:#64748b;font-weight:600;">Coverage</div><div style="font-size:18px;font-weight:700;color:#334155;margin-top:2px;">100.0%</div></td></tr></table><div style="background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;padding:14px 16px;border-radius:6px;margin-bottom:16px;"><strong>No actionable vulnerabilities found</strong> within scanned scope (1 assessed inventories) as of 2026-12-14T13:14:48Z.</div><div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:14px 16px;margin-top:16px;"><h3 style="margin:0 0 8px 0;font-size:15px;color:#0f172a;">Definition of Done</h3><ul style="margin:0 0 10px 0;padding-left:20px;"><li>Update affected package references and regenerate lockfiles/assets (<code>dotnet restore</code> / <code>npm install</code>).</li><li>Verify build and automated tests pass.</li><li>Re-run <code>tromba</code> to confirm exit code <code>0</code>:</li></ul><pre style="margin:0;padding:10px 12px;background:#0f172a;color:#e2e8f0;border-radius:4px;font-family:Consolas,Monaco,monospace;font-size:12px;overflow-x:auto;">tromba scan &quot;/tmp/demo/repos/docs-site&quot; --fail-on high --no-tui</pre></div><div style="margin-top:18px;padding-top:12px;border-top:1px solid #e5e7eb;font-size:12px;color:#6b7280;">Results apply strictly to the assessed local dependency inventories listed in this report, queried against the configured advisory source at the scan timestamp. Excluded, unassessed, unsupported, failed, and unresolved items are outside scanned coverage.<br>A finding indicates that an exact resolved package version matches a published advisory. Code reachability was not evaluated for this scan (enable with --reachability). Tromba does not evaluate exploitability or upgrade compatibility.</div></div></div></body></html>

@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/mpsoares/tromba/main/schemas/licenses.v1.schema.json",
+  "title": "Tromba .tromba/licenses.yaml",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "tiers": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "enum": [
+          "permissive",
+          "weak-copyleft",
+          "strong-copyleft",
+          "proprietary",
+          "unknown"
+        ]
+      }
+    },
+    "overrides": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "package",
+          "license",
+          "reason"
+        ],
+        "properties": {
+          "package": {
+            "type": "string",
+            "pattern": "^(nuget|npm):\\S+$"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^([^*?\\s]+|[0-9]+(\\.[0-9]+)*\\.\\*)$"
+          },
+          "license": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9.+-]*$"
+          },
+          "when": {
+            "enum": [
+              "unknown-only",
+              "always"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "author": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "review_by": {
+            "type": "string",
+            "format": "date"
+          },
+          "expires": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "if": {
+          "required": [
+            "when"
+          ],
+          "properties": {
+            "when": {
+              "const": "always"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "version",
+            "author",
+            "reference"
+          ],
+          "properties": {
+            "package": {
+              "pattern": "^[^*?]+$"
+            },
+            "version": {
+              "pattern": "^[^*?]+$"
+            }
+          }
+        }
+      }
+    }
+  }
+}

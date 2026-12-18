@@ -1,0 +1,382 @@
+{
+  "$version": "2026.12.13",
+  "$note": "Curated vulnerable .NET symbols per advisory. Used only to raise a finding to reachable (symbol); never lowers a verdict. 'basis' = the advisory text the symbols come from.",
+  "GHSA-6588-8gv4-xfgh": {
+    "symbols": [
+      "System.Security.Cryptography.Xml.EncryptedXml"
+    ],
+    "source": "https://github.com/advisories/GHSA-6588-8gv4-xfgh",
+    "basis": "advisory: vulnerability in the XML encryption implementation (EncryptedXml)"
+  },
+  "GHSA-mmjf-rqrv-855v": {
+    "symbols": [
+      "System.Security.Cryptography.Xml.EncryptedXml"
+    ],
+    "source": "https://github.com/advisories/GHSA-mmjf-rqrv-855v",
+    "basis": "advisory: vulnerability in the XML encryption implementation (EncryptedXml)"
+  },
+  "GHSA-g8r8-53c2-pm3f": {
+    "symbols": [
+      "System.Security.Cryptography.Xml.EncryptedXml"
+    ],
+    "source": "https://github.com/advisories/GHSA-g8r8-53c2-pm3f",
+    "basis": "advisory: vulnerability in the XML encryption implementation (EncryptedXml)"
+  },
+  "GHSA-8q5v-6pqq-x66h": {
+    "symbols": [
+      "System.Security.Cryptography.Xml.EncryptedXml"
+    ],
+    "source": "https://github.com/advisories/GHSA-8q5v-6pqq-x66h",
+    "basis": "advisory: vulnerability in the XML encryption implementation (EncryptedXml)"
+  },
+  "GHSA-23rf-6693-g89p": {
+    "symbols": [
+      "System.Security.Cryptography.Xml.EncryptedXml"
+    ],
+    "source": "https://github.com/advisories/GHSA-23rf-6693-g89p",
+    "basis": "advisory: vulnerability in the XML encryption implementation (EncryptedXml)"
+  },
+  "GHSA-w3x6-4m5h-cxqf": {
+    "symbols": [
+      "System.Security.Cryptography.Xml.EncryptedXml"
+    ],
+    "source": "https://github.com/advisories/GHSA-w3x6-4m5h-cxqf",
+    "basis": "advisory: vulnerability in the XML encryption implementation (EncryptedXml)"
+  },
+  "GHSA-37gx-xxp4-5rgx": {
+    "symbols": [
+      "System.Security.Cryptography.Xml.EncryptedXml"
+    ],
+    "source": "https://github.com/advisories/GHSA-37gx-xxp4-5rgx",
+    "basis": "advisory: vulnerability in the XML encryption implementation (EncryptedXml)"
+  },
+  "GHSA-cvvh-rhrc-wg4q": {
+    "symbols": [
+      "System.Security.Cryptography.Xml.EncryptedXml"
+    ],
+    "source": "https://github.com/advisories/GHSA-cvvh-rhrc-wg4q",
+    "basis": "advisory: vulnerability in the XML encryption implementation (EncryptedXml)"
+  },
+  "GHSA-r955-8q5j-3h83": {
+    "symbols": [
+      "System.Security.Cryptography.Xml.SignedXml",
+      "System.Security.Cryptography.Xml.EncryptedXml"
+    ],
+    "source": "https://github.com/advisories/GHSA-r955-8q5j-3h83",
+    "basis": "advisory: Signed XML fixes (input limits, C14N transforms, encrypted-data candidate processing)"
+  },
+  "GHSA-c399-9853-6jmj": {
+    "symbols": [
+      "System.Security.Cryptography.Xml.SignedXml",
+      "System.Security.Cryptography.Xml.EncryptedXml"
+    ],
+    "source": "https://github.com/advisories/GHSA-c399-9853-6jmj",
+    "basis": "advisory: Signed XML fixes (input limits, C14N transforms, encrypted-data candidate processing)"
+  },
+  "GHSA-7hqp-7c5m-4vq6": {
+    "symbols": [
+      "System.Security.Cryptography.Xml.SignedXml",
+      "System.Security.Cryptography.Xml.EncryptedXml"
+    ],
+    "source": "https://github.com/advisories/GHSA-7hqp-7c5m-4vq6",
+    "basis": "advisory: Signed XML fixes (input limits, C14N transforms, encrypted-data candidate processing)"
+  },
+  "GHSA-vrv5-2jg9-4mmr": {
+    "symbols": [
+      "System.Security.Cryptography.Xml.KeyInfoX509Data"
+    ],
+    "source": "https://github.com/advisories/GHSA-vrv5-2jg9-4mmr",
+    "basis": "advisory: `KeyInfoX509Data` can accept serialized certificate formats"
+  },
+  "GHSA-846f-f764-76mx": {
+    "symbols": [
+      "System.Security.Cryptography.Pkcs.SignedCms.CheckSignature"
+    ],
+    "source": "https://github.com/advisories/GHSA-846f-f764-76mx",
+    "basis": "advisory: `SignedCms.CheckSignature` can repeatedly reparse attacker-controlled X.509 data"
+  },
+  "GHSA-2fmv-rv2c-59x7": {
+    "symbols": [
+      "System.Security.Cryptography.Pkcs.EnvelopedCms.Decode"
+    ],
+    "source": "https://github.com/advisories/GHSA-2fmv-rv2c-59x7",
+    "basis": "advisory: `EnvelopedCms.Decode` can perform quadratic work"
+  },
+  "GHSA-8g4q-xg66-9fp4": {
+    "symbols": [
+      "System.Text.Json.Serialization.JsonExtensionDataAttribute"
+    ],
+    "source": "https://github.com/advisories/GHSA-8g4q-xg66-9fp4",
+    "basis": "advisory: deserialize input to a model with an [JsonExtensionData] property"
+  },
+  "GHSA-hh2w-p6rv-4g7w": {
+    "symbols": [
+      "System.Text.Json.JsonSerializer.DeserializeAsyncEnumerable"
+    ],
+    "source": "https://github.com/advisories/GHSA-hh2w-p6rv-4g7w",
+    "basis": "advisory: calling the JsonSerializer.DeserializeAsyncEnumerable method against untrusted input"
+  },
+  "GHSA-447r-wph3-92pm": {
+    "symbols": [
+      "System.Formats.Asn1.AsnDecoder",
+      "System.Formats.Asn1.AsnReader"
+    ],
+    "source": "https://github.com/advisories/GHSA-447r-wph3-92pm",
+    "basis": "advisory: System.Formats.Asn1 parsing of an X.509 certificate"
+  },
+  "GHSA-qj66-m88j-hmgj": {
+    "symbols": [
+      "Microsoft.Extensions.Caching.Memory.MemoryCache",
+      "System.IO.Packaging.Package.Open",
+      "System.Security.Cryptography.Cose.CoseMessage.DecodeSign1",
+      "System.Security.Cryptography.Cose.CoseMessage.DecodeMultiSign"
+    ],
+    "source": "https://github.com/advisories/GHSA-qj66-m88j-hmgj",
+    "basis": "advisory: hash flooding in MemoryCache, System.IO.Packaging and COSE message decoding"
+  },
+  "GHSA-f32c-w444-8ppv": {
+    "symbols": [
+      "System.IO.Packaging.Package.Open"
+    ],
+    "source": "https://github.com/advisories/GHSA-f32c-w444-8ppv",
+    "basis": "advisory: System.IO.Packaging operations on untrusted input; Package.Open is the entry point"
+  },
+  "GHSA-v7vf-f5q6-m899": {
+    "symbols": [
+      "System.Formats.Nrbf.NrbfDecoder"
+    ],
+    "source": "https://github.com/advisories/GHSA-v7vf-f5q6-m899",
+    "basis": "advisory: the NrbfDecoder component"
+  },
+  "GHSA-6x36-qxmj-rv4p": {
+    "symbols": [
+      "System.Formats.Nrbf.NrbfDecoder"
+    ],
+    "source": "https://github.com/advisories/GHSA-6x36-qxmj-rv4p",
+    "basis": "advisory: the NrbfDecoder component"
+  },
+  "GHSA-5crp-9r3c-p9vr": {
+    "symbols": [
+      "Newtonsoft.Json.JsonConvert.DeserializeObject",
+      "Newtonsoft.Json.JsonConvert.PopulateObject",
+      "Newtonsoft.Json.JsonConvert.SerializeObject",
+      "Newtonsoft.Json.JsonSerializer.Deserialize",
+      "Newtonsoft.Json.JsonSerializer.Serialize",
+      "Newtonsoft.Json.Linq.JToken.Parse",
+      "Newtonsoft.Json.Linq.JToken.ReadFrom",
+      "Newtonsoft.Json.Linq.JToken.ToString",
+      "Newtonsoft.Json.Linq.JObject.Parse",
+      "Newtonsoft.Json.Linq.JArray.Parse"
+    ],
+    "source": "https://github.com/advisories/GHSA-5crp-9r3c-p9vr",
+    "basis": "advisory: deserializing methods (JsonConvert.DeserializeObject) and serializing methods (JsonConvert.Serialize, JObject.ToString)"
+  },
+  "GHSA-ghhp-997w-qr28": {
+    "symbols": [
+      "System.Text.Encodings.Web.TextEncoder",
+      "System.Text.Encodings.Web.HtmlEncoder",
+      "System.Text.Encodings.Web.JavaScriptEncoder",
+      "System.Text.Encodings.Web.UrlEncoder"
+    ],
+    "source": "https://github.com/advisories/GHSA-ghhp-997w-qr28",
+    "basis": "advisory: how text encoding is performed (dotnet/runtime#49377)"
+  },
+  "GHSA-cmhx-cq75-c4mj": {
+    "symbols": [
+      "System.Text.RegularExpressions.Regex"
+    ],
+    "source": "https://github.com/advisories/GHSA-cmhx-cq75-c4mj",
+    "basis": "advisory: improperly process RegEx strings"
+  },
+  "GHSA-73j8-2gch-69rq": {
+    "symbols": [
+      "System.Buffers.Text.Base64Url.DecodeFromChars",
+      "System.Buffers.Text.Base64Url.DecodeFromUtf8",
+      "System.Buffers.Text.Base64Url.DecodeFromUtf8InPlace",
+      "System.Buffers.Text.Base64Url.TryDecodeFromChars",
+      "System.Buffers.Text.Base64Url.TryDecodeFromUtf8"
+    ],
+    "source": "https://github.com/advisories/GHSA-73j8-2gch-69rq",
+    "basis": "advisory: out-of-bounds read when decoding malformed Base64Url input"
+  },
+  "GHSA-8r59-977p-9r4v": {
+    "symbols": [
+      "System.Security.Cryptography.Cose.CoseMessage.DecodeSign1"
+    ],
+    "source": "https://github.com/advisories/GHSA-8r59-977p-9r4v",
+    "basis": "advisory: hash flooding through crafted COSE_Sign1 header labels"
+  },
+  "GHSA-vmv3-wvjp-wqpj": {
+    "symbols": [
+      "System.Formats.Cbor.CborReader.ReadStartMap",
+      "System.Formats.Cbor.CborWriter.WriteStartMap"
+    ],
+    "source": "https://github.com/advisories/GHSA-vmv3-wvjp-wqpj",
+    "basis": "advisory: colliding CBOR map keys hash-flood uniqueness checks"
+  },
+  "GHSA-8965-ccpx-x224": {
+    "symbols": [
+      "System.Net.Http.WinHttpHandler"
+    ],
+    "source": "https://github.com/advisories/GHSA-8965-ccpx-x224",
+    "basis": "advisory: WinHttpHandler can send default credentials after a redirect"
+  },
+  "GHSA-6527-9fp8-r4x6": {
+    "symbols": [
+      "Microsoft.AspNetCore.WebUtilities.FileBufferingReadStream"
+    ],
+    "source": "https://github.com/advisories/GHSA-6527-9fp8-r4x6",
+    "basis": "advisory: FileBufferingReadStream buffer allocation"
+  },
+  "GHSA-x33c-w48q-qrgc": {
+    "symbols": [
+      "Microsoft.AspNetCore.WebUtilities.MultipartReader"
+    ],
+    "source": "https://github.com/advisories/GHSA-x33c-w48q-qrgc",
+    "basis": "advisory: multipart form processing can bypass the header-count limit"
+  },
+  "GHSA-ffhp-5cmr-mj35": {
+    "symbols": [
+      "Microsoft.AspNetCore.Mvc.Formatters.NewtonsoftJsonInputFormatter",
+      "Microsoft.AspNetCore.Mvc.Formatters.JsonInputFormatter"
+    ],
+    "source": "https://github.com/advisories/GHSA-ffhp-5cmr-mj35",
+    "basis": "advisory: Newtonsoft.Json-based MVC input deserialization"
+  },
+  "GHSA-cxwx-m655-xx65": {
+    "symbols": [
+      "Microsoft.AspNetCore.Mvc.Formatters.XmlSerializerInputFormatter",
+      "Microsoft.AspNetCore.Mvc.Formatters.XmlDataContractSerializerInputFormatter",
+      "AddXmlSerializerFormatters",
+      "AddXmlDataContractSerializerFormatters"
+    ],
+    "source": "https://github.com/advisories/GHSA-cxwx-m655-xx65",
+    "basis": "advisory: MVC XML formatter registration"
+  },
+  "GHSA-rqwp-67g9-2w53": {
+    "symbols": [
+      "Microsoft.Extensions.DependencyInjection.ValidationServiceCollectionExtensions.AddValidation"
+    ],
+    "source": "https://github.com/advisories/GHSA-rqwp-67g9-2w53",
+    "basis": "advisory: (minimal API) validation error accumulation; AddValidation enables it"
+  },
+  "GHSA-m28h-pj36-4364": {
+    "symbols": [
+      "Microsoft.Extensions.DependencyInjection.ValidationServiceCollectionExtensions.AddValidation"
+    ],
+    "source": "https://github.com/advisories/GHSA-m28h-pj36-4364",
+    "basis": "advisory: (minimal API) validation error accumulation; AddValidation enables it"
+  },
+  "GHSA-wr8v-9x5q-ggcm": {
+    "symbols": [
+      "Microsoft.AspNetCore.SignalR.StackExchangeRedis.RedisHubLifetimeManager"
+    ],
+    "source": "https://github.com/advisories/GHSA-wr8v-9x5q-ggcm",
+    "basis": "advisory: SignalR Redis scale-out group removal"
+  },
+  "GHSA-j8rm-cm55-qqj6": {
+    "symbols": [
+      "Microsoft.AspNetCore.SignalR.StackExchangeRedis.RedisHubLifetimeManager",
+      "Microsoft.AspNetCore.SignalR.Redis.RedisHubLifetimeManager"
+    ],
+    "source": "https://github.com/advisories/GHSA-j8rm-cm55-qqj6",
+    "basis": "advisory: SignalR with the Redis backplane"
+  },
+  "GHSA-86xp-94pg-8r6r": {
+    "symbols": [
+      "Microsoft.AspNetCore.SignalR.Protocol.MessagePackHubProtocol"
+    ],
+    "source": "https://github.com/advisories/GHSA-86xp-94pg-8r6r",
+    "basis": "advisory: SignalR MessagePack hub protocol deserializing deeply nested arrays"
+  },
+  "GHSA-f8h2-vmm9-qhj6": {
+    "symbols": [
+      "Microsoft.AspNetCore.SignalR.Protocol.MessagePackHubProtocol"
+    ],
+    "source": "https://github.com/advisories/GHSA-f8h2-vmm9-qhj6",
+    "basis": "advisory: SignalR MessagePack hub protocol deserializing deeply nested arrays"
+  },
+  "GHSA-3893-7fxc-qvff": {
+    "symbols": [
+      "Microsoft.AspNetCore.Hosting.WebHostBuilderHttpSysExtensions.UseHttpSys"
+    ],
+    "source": "https://github.com/advisories/GHSA-3893-7fxc-qvff",
+    "basis": "advisory: malformed chunked HttpSys requests"
+  },
+  "GHSA-8cp2-47hg-mfgh": {
+    "symbols": [
+      "Microsoft.AspNetCore.Hosting.WebHostBuilderIISExtensions.UseIISIntegration"
+    ],
+    "source": "https://github.com/advisories/GHSA-8cp2-47hg-mfgh",
+    "basis": "advisory: the IIS middleware did not constrain request decompression"
+  },
+  "GHSA-vrrp-6v32-2p8g": {
+    "symbols": [
+      "Microsoft.AspNetCore.Authentication.Negotiate.NegotiateOptions.EnableLdap"
+    ],
+    "source": "https://github.com/advisories/GHSA-vrrp-6v32-2p8g",
+    "basis": "advisory: Negotiate LDAP authentication"
+  },
+  "GHSA-8prm-248r-h957": {
+    "symbols": [
+      "Microsoft.Extensions.DependencyInjection.NegotiateExtensions.AddNegotiate"
+    ],
+    "source": "https://github.com/advisories/GHSA-8prm-248r-h957",
+    "basis": "advisory: the ASP.NET Core Negotiate authentication handler"
+  },
+  "GHSA-2p3q-h3hg-jcqq": {
+    "symbols": [
+      "Microsoft.Extensions.DependencyInjection.NegotiateExtensions.AddNegotiate"
+    ],
+    "source": "https://github.com/advisories/GHSA-2p3q-h3hg-jcqq",
+    "basis": "advisory: the ASP.NET Core Negotiate authentication handler"
+  },
+  "GHSA-r8j6-g85r-97q8": {
+    "symbols": [
+      "Microsoft.Extensions.DependencyInjection.GrpcJsonTranscodingServiceExtensions.AddJsonTranscoding"
+    ],
+    "source": "https://github.com/advisories/GHSA-r8j6-g85r-97q8",
+    "basis": "advisory: gRPC JSON transcoding of crafted Any values"
+  },
+  "GHSA-4cv2-4hjh-77rx": {
+    "symbols": [
+      "System.Linq.Dynamic.Core.DynamicQueryableExtensions",
+      "System.Linq.Dynamic.Core.DynamicExpressionParser"
+    ],
+    "source": "https://github.com/advisories/GHSA-4cv2-4hjh-77rx",
+    "basis": "advisory: untrusted input to methods including Where, Select, OrderBy is parsed"
+  },
+  "GHSA-w65q-jcmv-28gj": {
+    "symbols": [
+      "System.Linq.Dynamic.Core.DynamicQueryableExtensions",
+      "System.Linq.Dynamic.Core.DynamicExpressionParser"
+    ],
+    "source": "https://github.com/advisories/GHSA-w65q-jcmv-28gj",
+    "basis": "advisory: untrusted input to methods including Where, Select, OrderBy is parsed"
+  },
+  "GHSA-25c8-p796-jg6r": {
+    "symbols": [
+      "Microsoft.AspNetCore.Identity.SignInManager.PasswordSignInAsync",
+      "Microsoft.AspNetCore.Identity.SignInManager.CheckPasswordSignInAsync",
+      "Microsoft.AspNet.Identity.Owin.SignInManager.PasswordSignInAsync"
+    ],
+    "source": "https://github.com/advisories/GHSA-25c8-p796-jg6r",
+    "basis": "advisory: account lockout maximum failed attempts may not be immediately updated"
+  },
+  "GHSA-rv9j-c866-gp5h": {
+    "symbols": [
+      "Microsoft.IdentityModel.Protocols.SignedHttpRequest.SignedHttpRequestHandler.ValidateSignedHttpRequestAsync"
+    ],
+    "source": "https://github.com/advisories/GHSA-rv9j-c866-gp5h",
+    "basis": "advisory: anyone leveraging the SignedHttpRequest protocol or validator (jku claim trusted by default)"
+  },
+  "GHSA-rxg9-xrhp-64gj": {
+    "symbols": [
+      "System.Drawing.Image.FromFile",
+      "System.Drawing.Image.FromStream",
+      "System.Drawing.Bitmap"
+    ],
+    "source": "https://github.com/advisories/GHSA-rxg9-xrhp-64gj",
+    "basis": "advisory: parsing certain types of graphics files (Linux/macOS)"
+  }
+}

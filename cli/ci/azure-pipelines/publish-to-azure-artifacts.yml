@@ -1,0 +1,43 @@
+# Build, test and push the Tromba dotnet tool package to an internal Azure Artifacts feed (manual run).
+# Use until NuGet.org publishing is enabled, or permanently for air-gapped / internal-only consumption.
+# Pipeline variable: TROMBA_FEED = feed name ("<feed>" or "<project>/<feed>"). The pipeline's build service identity
+# needs Feed Publisher (Contributor) on that feed. Nothing leaves the organization.
+
+trigger: none
+pr: none
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  TESTINGPLATFORM_TELEMETRY_OPTOUT: '1'
+
+steps:
+  - checkout: self
+    fetchDepth: 1
+
+  - task: UseDotNet@2
+    inputs:
+      packageType: sdk
+      useGlobalJson: true
+
+  - script: dotnet build -c Release
+    displayName: build
+
+  - script: dotnet test -c Release --no-build
+    displayName: test
+
+  - script: dotnet pack src/Tromba.Cli -c Release --no-build -o $(Build.ArtifactStagingDirectory)/nupkg
+    displayName: pack
+
+  - task: NuGetAuthenticate@1
+
+  - task: DotNetCoreCLI@2
+    displayName: push to Azure Artifacts
+    inputs:
+      command: push
+      packagesToPush: $(Build.ArtifactStagingDirectory)/nupkg/*.nupkg
+      nuGetFeedType: internal
+      publishVstsFeed: $(TROMBA_FEED)

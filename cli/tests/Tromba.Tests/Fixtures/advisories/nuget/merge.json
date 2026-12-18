@@ -1,0 +1,100 @@
+{
+  "vulns": [
+    {
+      "schema_version": "1.6.0",
+      "id": "NUGET-2024-0001",
+      "modified": "2024-03-01T00:00:00Z",
+      "published": "2023-12-01T00:00:00Z",
+      "aliases": [
+        "CVE-2024-21907"
+      ],
+      "summary": "",
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "NuGet",
+            "name": "Newtonsoft.Json"
+          },
+          "ranges": [
+            {
+              "type": "ECOSYSTEM",
+              "events": [
+                {
+                  "introduced": "0"
+                },
+                {
+                  "fixed": "13.0.1"
+                }
+              ]
+            }
+          ],
+          "versions": []
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://example.invalid/NUGET-2024-0001"
+        }
+      ],
+      "database_specific": {
+        "severity": "MODERATE"
+      }
+    },
+    {
+      "schema_version": "1.6.0",
+      "id": "GHSA-ghhp-997w-qr28",
+      "modified": "2024-02-01T00:00:00Z",
+      "published": "2024-01-01T00:00:00Z",
+      "aliases": [
+        "CVE-2021-26701"
+      ],
+      "summary": "Remote code execution in System.Text.Encodings.Web",
+      "affected": [
+        {
+          "package": {
+            "ecosystem": "NuGet",
+            "name": "System.Text.Encodings.Web"
+          },
+          "ranges": [
+            {
+              "type": "ECOSYSTEM",
+              "events": [
+                {
+                  "introduced": "4.0.0"
+                },
+                {
+                  "fixed": "4.5.1"
+                }
+              ]
+            },
+            {
+              "type": "ECOSYSTEM",
+              "events": [
+                {
+                  "introduced": "5.0.0"
+                },
+                {
+                  "fixed": "5.0.1"
+                }
+              ]
+            }
+          ],
+          "versions": []
+        }
+      ],
+      "references": [
+        {
+          "type": "ADVISORY",
+          "url": "https://example.invalid/GHSA-ghhp-997w-qr28"
+        }
+      ],
+      "severity": [
+        {
+          "type": "CVSS_V3",
+          "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+        }
+      ]
+    }
+  ]
+}
