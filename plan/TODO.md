@@ -264,3 +264,21 @@ The owner requests that the local Docker environment stay current. After validat
 * \[x\] **SLA-03** `[codex/sla-engine]` Persist episode transitions for scans, escalation, approved pause intervals and actual resolution. Replace live FirstSeenAt projections with stored clocks, then build historical metrics, `/sla` analytics and deduplicated alerts per `specs/sla-policies-metrics-spec.md`.
   * *Owner decisions:* Only active portal approvals pause an SLA. CLI suppression remains visible and the clock continues. SLA alerts stay in the portal with no Teams delivery.
   * *Integration:* Merged into `chore/track-plan-and-lockdown` (fast-forward). Rebased onto the lockdown commits. *Verification:* clean build, 250 unit and 85 integration tests pass, frontend typecheck and production build pass, API client regenerated. UAT redeployed with the SLA code (volumes kept). `/sla` and `/settings/sla` render with no console errors; metrics API returns 851 on track, 3 paused, 104 no SLA, 958 checkpoints. Not yet exercised in the UI: filters with real breach data and the alerts view.
+
+## Specs Index
+- `docs/specs/architecture-alignment.md` — CLI (thin client/PR gate, autonomous TUI) vs. Portal (continuous `main` state for CVE, KEV, EPSS, health).
+- `docs/specs/reachability.md` — Asynchronous, targeted CI reachability analysis (`main`/nightly) and verdict persistence across normal scans.
+- `docs/specs/background-jobs.md` — Native `BackgroundService` loops by cadence, `pg_try_advisory_lock`, `JobRuns`, and hardened Outbox (`DeadLetter` + one row per destination).
+- `docs/specs/sla.md` — SLA evaluation, breach/at-risk tracking, and MTTR metrics *(align with current decisions; no Teams alerts)*.
+- `docs/specs/package-license-approvals.md` — Bulk/filtered package audit approvals and explicit deny-list alongside license policies.
+
+## Active Next Items
+- [ ] **BG-01 — Background Jobs & Outbox Hardening** (`docs/specs/background-jobs.md`)
+  - Split `BackgroundService` loops by cadence (`FeedSync`, `ActiveScan`, `OutboxDispatcher`, `ReportsDigest`) with `pg_try_advisory_lock` per job.
+  - Add lightweight `JobRuns` table + Admin endpoints (`GET /api/v1/admin/jobs`, `POST /api/v1/admin/jobs/{name}/run`).
+  - Harden `Outbox`: one row per destination (no duplicate Teams/AzDO side effects), HTTP outside DB transactions, visible `DeadLetter` state with retry endpoint.
+  - **Done when:** workers enabled by default via `appsettings`, concurrent replicas don't double-run, and dead-lettered messages are inspectable via API.
+- [ ] **ING-01 — Ingest Integrity & Reachability Persistence** (`docs/specs/architecture-alignment.md`, `docs/specs/reachability.md`)
+  - Lock `DefaultBranch` to project creation / Admin only; add tolerant reader for unknown enum values.
+  - Keep reachability verdicts across normal scans (or add `POST /api/v1/projects/{slug}/reachability`).
+  - **Done when:** integration tests cover empty PR SBOM rejection on `main`, unknown enum accepted gracefully, and nightly verdict surviving a normal scan.
