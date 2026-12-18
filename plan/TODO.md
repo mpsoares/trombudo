@@ -4,7 +4,7 @@
 
 ## Active Locks
 
-* `migrations` (`TrombaDbContextModelSnapshot.cs`): `ING-01` (`claude-1`, `feat/ing-01-ingest-integrity`)
+* `migrations` (`TrombaDbContextModelSnapshot.cs`): (none)
 * `openapi-client`: (none)
 
 ## Key Decisions (2026-12-17)

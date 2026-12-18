@@ -25,7 +25,7 @@ Establish clear, pragmatic responsibilities between the **Tromba CLI/TUI** and *
 
 ### 3.2 Post-Merge / `main` Mode (Continuous Intelligence)
 
-1. CLI uploads the resolved SBOM (`POST /api/v1/scans`) for `DefaultBranch`.
+1. CLI uploads the resolved SBOM (`POST /api/v1/scans`) for `DefaultBranch`. Only a scan of one of the project's **protected branches** (set in project setup; `DefaultBranch` is always one) moves the baseline. A client-sent `DefaultBranch` only seeds a new project; a differing value on an existing one is ignored and reported in the response `warnings[]`. Enum values the portal does not know (`source`, finding `severity`/`type`, local suppression `targetType`) are read as the safest value or left out, never a `400`, and are reported in `warnings[]` too.
 2. Portal replaces `ProjectDependencies` and runs background updates for:
    * Vulnerabilities (OSV/GHSA)
    * Risk enrichment (CISA KEV, FIRST EPSS)

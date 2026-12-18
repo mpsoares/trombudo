@@ -35,6 +35,8 @@ Add fields to **`Findings`** (or a child table **`FindingReachability`** keyed b
   * Accepts an array of `{ externalId, ecosystem, packageName, version, status, reason, callChain, sourceRevision }`.
   * Updates matching findings idempotently without overwriting SBOM inventory.
   * Validates `ScopedProjectId` for project-scoped API keys.
+  * **Built (ING-01):** `sourceRevision` is required. `callChain` is stored as the existing `ReachabilityEvidence`; optional `level` and `symbols` are accepted like in a scan. The status/level rules, bounding and duplicate merge are the scan's (`ReachabilityRollup`). Responds `200 { received, updated, unmatched, stale, warnings[] }`; an unknown project is `404`, a mismatched scoped key `403`, bad input `400`. A verdict whose revision is not the project's current baseline commit is refused as `stale`; one that names no finding is `unmatched`.
+  * **Persistence (ING-01):** a verdict is kept until the analysed revision changes. A baseline scan without a verdict keeps one reached on the same commit and clears any other; a scan that brings a verdict replaces it and records its own commit.
 
 ## 6. UI / Frontend Requirements
 
