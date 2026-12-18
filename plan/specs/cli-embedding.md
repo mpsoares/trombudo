@@ -33,6 +33,10 @@ git subtree pull --prefix=cli https://github.com/mpsoares/tromba.git main --squa
 
 Once `cli/` has local edits, expect conflicts in those files; resolve them deliberately and record the new upstream commit in the PR description. A pull is our choice and never required.
 
+**History rules.** The import is a true merge commit (`abd427f`) of a parentless squash commit (`06c2ad1`) that holds the CLI at the repository root.
+* Merge the pull request that adds it, and any later subtree pull, with **Create a merge commit**. A squash-merge breaks the merge base that the next pull relies on; a rebase-merge replays the root commit and adds the CLI's `src/` and workflows at the top level of the repository.
+* Never rebase a branch that contains a subtree merge. Update it with `git merge origin/main`.
+
 ## 5. CI
 
 `.github/workflows/cli-ci.yml` builds and tests `cli/` on Ubuntu and Windows when `cli/**` or `contracts/**` change. `ci.yml` (Portal) is unchanged and runs on every pull request, so a CLI-only pull request also runs the Portal pipeline.

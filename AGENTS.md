@@ -41,6 +41,6 @@ When sources disagree, the higher one wins. Fix the lower one in the same change
 ## Verification Required
 - **Backend:** run `dotnet build` and the affected test class (CI runs the full test suite).
 - **Frontend:** run `npm run typecheck` and `npm run build` (regenerate API client only if OpenAPI changed).
-- **CLI (`cli/`):** from `cli/` run `dotnet build -c Release` and the affected tests (`dotnet test -c Release --filter ...`). CI runs the full suite (`.github/workflows/cli-ci.yml`).
+- **CLI (`cli/`):** from `cli/` run `dotnet build -c Release` and the affected tests, for example `dotnet test -c Release --no-build --filter "FullyQualifiedName~DoctorTests"`. CI runs the full suite (`.github/workflows/cli-ci.yml`).
 - **Infra/compose:** run `docker compose config -q`.
 - **UAT:** after validated portal changes, run `docker compose up -d --build --wait backend frontend` (preserve data volumes; never `down -v`).

@@ -6,7 +6,7 @@ Rules for what to read and verify live in `AGENTS.md`. This file is the process.
 
 * Always run `git fetch origin && git pull --ff-only origin main` before starting.
 * Use **one branch per task** (`feat/<id>-<slug>`) and **one worktree per active writing agent** (max 2–3 in parallel).
-* Merge pull requests one at a time. Keep rebases short against `origin/main`.
+* Merge pull requests one at a time. Keep rebases short against `origin/main`, except on a branch that contains a `git subtree` merge: merge `origin/main` into it instead, and merge its pull request with **Create a merge commit** (`plan/specs/cli-embedding.md`).
 * **No orphan WIP:** commit on your branch before ending a session or handing off. Never leave staged or untracked work on `main`.
 * Delete the branch and remove the worktree right after merge.
 
