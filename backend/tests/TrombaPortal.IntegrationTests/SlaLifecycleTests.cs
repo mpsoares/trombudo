@@ -125,16 +125,8 @@ public sealed partial class FindingReachabilityTests
         Assert.Equal(0, await SlaAlerts.EnqueueAsync(db, start.AddHours(50), default));
         Assert.Single(await db.OutboxMessages.Where(m => m.EventType == DomainEventTypes.SlaBreached).ToListAsync());
         Assert.Equal(1, await SlaAlerts.EnqueueAsync(db, start.AddHours(73), default));
-        var dispatcher = new OutboxDispatcherService(db, [new NoExternalDelivery()],
-            Microsoft.Extensions.Options.Options.Create(new TrombaPortal.Modules.Integrations.IntegrationsOptions()),
-            Microsoft.Extensions.Logging.Abstractions.NullLogger<OutboxDispatcherService>.Instance);
+        var dispatcher = scope.ServiceProvider.GetRequiredService<OutboxDispatcherService>();
         await dispatcher.DispatchBatchAsync(default);
         Assert.Equal(3, await db.OutboxMessages.CountAsync(m => m.ProcessedAt != null && m.DeduplicationKey!.StartsWith("sla:")));
-    }
-
-    private sealed class NoExternalDelivery : IIntegrationEventHandler
-    {
-        public Task HandleAsync(OutboxMessage message, CancellationToken ct) =>
-            throw new InvalidOperationException("Portal-only event escaped");
     }
 }

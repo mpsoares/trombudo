@@ -85,6 +85,22 @@ internal static class IntegrationsEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status502BadGateway);
 
+        var outbox = endpoints.MapGroup("/api/v1/admin/outbox")
+            .RequireAuthorization(AuthPolicies.RequireAdmin).WithTags("Integrations");
+        outbox.MapGet("/dead-letter", async (OutboxDispatcherService dispatcher, int? page, int? pageSize, CancellationToken ct) =>
+        {
+            var size = Math.Clamp(pageSize ?? 50, 1, 200);
+            var number = Math.Clamp(page ?? 1, 1, int.MaxValue / size);
+            var rows = await dispatcher.DeadLetters.OrderByDescending(m => m.CreatedAt).ThenBy(m => m.Id)
+                .Skip((number - 1) * size).Take(size).ToArrayAsync(ct);
+            return new DeadLetterPage(rows, number, size, await dispatcher.DeadLetters.CountAsync(ct));
+        }).WithName("ListDeadLetters");
+
+        outbox.MapPost("/{id:guid}/retry", async (Guid id, OutboxDispatcherService dispatcher, CancellationToken ct) =>
+            await dispatcher.RetryAsync(id, ct) ? Results.Accepted()
+                : Results.Problem(statusCode: 404, title: "Dead letter not found"))
+            .WithName("RetryDeadLetter").Produces(202).ProducesProblem(404);
+
         // Manual Outbox Flush (Admin)
         endpoints.MapPost("/api/v1/integrations/outbox/dispatch", async (
             OutboxDispatcherService dispatcher,
@@ -141,11 +157,10 @@ internal static class IntegrationsEndpoints
         endpoints.MapPost("/api/v1/integrations/executive-digest/send-now", async (
             ClaimsPrincipal user,
             ExecutiveDigestService digestService,
-            OutboxDispatcherService dispatcher,
             CancellationToken ct) =>
         {
             var actor = user.Identity?.Name ?? "unknown";
-            var response = await digestService.SendNowAsync(actor, dispatcher, ct);
+            var response = await digestService.SendNowAsync(actor, ct);
             return Results.Ok(response);
         })
         .RequireAuthorization(AuthPolicies.RequireAdmin)
@@ -393,14 +408,15 @@ internal static class IntegrationsEndpoints
 
     private static async Task<IResult> UpsertAzureDevOpsConfigAsync(
         UpsertAzureDevOpsIntegrationRequest request,
+        AzureDevOpsCredentials credentials,
         ClaimsPrincipal user,
         TrombaDbContext db,
         CancellationToken ct = default)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
-        if (string.IsNullOrWhiteSpace(request.OrganizationUrl) || !IsValidHttpUrl(request.OrganizationUrl))
+        if (!AzureDevOpsCredentials.IsSecure(request.OrganizationUrl))
         {
-            errors[nameof(request.OrganizationUrl)] = ["OrganizationUrl must be a valid http:// or https:// URL."];
+            errors[nameof(request.OrganizationUrl)] = ["Use an HTTPS organization URL without credentials, query or fragment."];
         }
         if (string.IsNullOrWhiteSpace(request.AzureProject))
         {
@@ -454,15 +470,30 @@ internal static class IntegrationsEndpoints
             db.ProjectAzureDevOpsIntegrations.Add(entity);
         }
 
+        var organization = request.OrganizationUrl.Trim().TrimEnd('/');
+        if (string.IsNullOrWhiteSpace(request.PersonalAccessToken)
+            && !string.IsNullOrEmpty(entity.PersonalAccessToken)
+            && entity.OrganizationUrl.TrimEnd('/') != organization)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(request.PersonalAccessToken)] = ["Supply a new token when changing the organization URL."]
+            });
+        }
         entity.Enabled = request.Enabled;
-        entity.OrganizationUrl = request.OrganizationUrl.Trim();
+        entity.OrganizationUrl = organization;
         entity.AzureProject = request.AzureProject.Trim();
         entity.WorkItemType = request.WorkItemType.Trim();
         entity.AreaPath = string.IsNullOrWhiteSpace(request.AreaPath) ? null : request.AreaPath.Trim();
         entity.IterationPath = string.IsNullOrWhiteSpace(request.IterationPath) ? null : request.IterationPath.Trim();
         if (!string.IsNullOrWhiteSpace(request.PersonalAccessToken))
         {
-            entity.PersonalAccessToken = request.PersonalAccessToken.Trim();
+            entity.PersonalAccessToken = credentials.Protect(entity, request.PersonalAccessToken.Trim());
+            if (entity.PersonalAccessToken.Length > 500)
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    [nameof(request.PersonalAccessToken)] = ["Token is too long."]
+                });
         }
         entity.AutoCreateEnabled = request.AutoCreateEnabled;
         entity.AutoCreateMinSeverity = request.AutoCreateMinSeverity;
@@ -556,7 +587,7 @@ internal static class IntegrationsEndpoints
         {
             return Results.Problem(
                 title: "Azure DevOps work item creation failed",
-                detail: ex.Message,
+                detail: "Check the destination, credentials and work item permissions.",
                 statusCode: StatusCodes.Status502BadGateway);
         }
     }

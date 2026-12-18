@@ -70,6 +70,11 @@ public sealed record CreateWorkItemResponse(
     string? WorkItemUrl,
     bool AlreadyExisted);
 
+public sealed record DeadLetterPage(DeadLetter[] Items, int Page, int PageSize, int Total);
+
+public sealed record DeadLetter(Guid Id, string EventType, Guid? ProjectId, string Destination,
+    DateTimeOffset CreatedAt, int AttemptCount, string? LastError, string Status, int MaxAttempts, string IdempotencyKey, DateTimeOffset NextAttemptAt);
+
 public sealed record OutboxDispatchResponse(
     int Claimed,
     int Dispatched,

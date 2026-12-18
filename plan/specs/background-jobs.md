@@ -1,6 +1,6 @@
 # Spec: Background Jobs & Continuous Intelligence (`BG-01`)
 
-> **Status:** `planned`
+> **Status:** `built`
 
 ## 1. Objective
 

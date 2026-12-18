@@ -1,0 +1,140 @@
+using System.Threading.Channels;
+using Microsoft.EntityFrameworkCore;
+using TrombaPortal.Infrastructure.Persistence;
+using TrombaPortal.Infrastructure.Security;
+using TrombaPortal.Modules.Integrations.Services;
+using TrombaPortal.Modules.Scanning.Services;
+
+namespace TrombaPortal.Api;
+
+internal sealed record PortalJob(string Name, bool Enabled, TimeSpan Interval, bool RunOnStartup);
+
+internal sealed class PortalJobs(IConfiguration configuration)
+{
+    internal readonly Channel<PortalJob> Manual = Channel.CreateBounded<PortalJob>(32);
+
+    internal PortalJob[] Schedules { get; } =
+    [
+        Hours(configuration, "FeedSync", 6, true, true),
+        Hours(configuration, "ActiveScan", 6, true, false),
+        Hours(configuration, "ReportsDigest", 168, false, false),
+        new("OutboxDispatcher", configuration.GetValue("BackgroundJobs:OutboxDispatcher:Enabled", true),
+            TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("BackgroundJobs:OutboxDispatcher:PollSeconds", 30), 1, 86400)), true),
+        new("SlaAlerts", configuration.GetValue("BackgroundJobs:SlaAlerts:Enabled", true),
+            TimeSpan.FromMinutes(Math.Clamp(configuration.GetValue("BackgroundJobs:SlaAlerts:IntervalMinutes", 5), 1, 1440)), true)
+    ];
+
+    private static PortalJob Hours(IConfiguration config, string name, int hours, bool enabled, bool startup)
+    {
+        var settings = config.GetSection("BackgroundJobs:" + name);
+        return new(name, settings.GetValue("Enabled", enabled),
+            TimeSpan.FromHours(Math.Clamp(settings.GetValue("IntervalHours", hours), 1, 720)),
+            settings.GetValue("RunOnStartup", startup));
+    }
+
+    internal static void Map(WebApplication app)
+    {
+        var group = app.MapGroup("/api/v1/admin/jobs").RequireAuthorization(AuthPolicies.RequireAdmin).WithTags("Jobs");
+        group.MapGet("", async (PortalJobs jobs, JobRunner runner, TrombaDbContext db, CancellationToken ct) =>
+        {
+            var history = await runner.JobRuns.OrderByDescending(r => r.StartedAt).ToArrayAsync(ct);
+            var schedules = jobs.Schedules.Select(j =>
+            {
+                var runs = history.Where(r => r.JobName == j.Name);
+                var running = runs.FirstOrDefault(r => r.Status == "Running");
+                var latest = running ?? runs.FirstOrDefault();
+                return new JobSummary(j.Name, j.Enabled, j.Interval, latest?.StartedAt, latest?.Status,
+                    latest?.DurationMs, latest?.ErrorMessage, running is not null);
+            }).ToArray();
+            var counts = await db.Database.SqlQueryRaw<OutboxCounts>("""
+                SELECT count(*) FILTER (WHERE "Status" = 'Pending') AS "Pending",
+                       count(*) FILTER (WHERE "Status" = 'DeadLetter') AS "DeadLetter" FROM outbox_messages
+                """).SingleAsync(ct);
+            return new JobDashboard(schedules, counts);
+        }).WithName("ListJobs");
+        group.MapGet("/runs", async (JobRunner runner, string? name, int? limit, CancellationToken ct) =>
+        {
+            var query = runner.JobRuns;
+            if (name is not null) query = query.Where(r => r.JobName == name);
+            return await query.OrderByDescending(r => r.StartedAt).Take(Math.Clamp(limit ?? 50, 1, 200)).ToListAsync(ct);
+        }).WithName("ListJobRuns");
+        group.MapPost("/{jobName}/run", (string jobName, PortalJobs jobs) =>
+        {
+            var job = jobs.Schedules.SingleOrDefault(j => j.Name.Equals(jobName, StringComparison.OrdinalIgnoreCase));
+            if (job?.Name is not ("FeedSync" or "ActiveScan" or "ReportsDigest"))
+                return Results.Problem(statusCode: 404, title: "Unknown manual job");
+            return jobs.Manual.Writer.TryWrite(job) ? Results.Accepted()
+                : Results.Problem(statusCode: 429, title: "Manual job queue is full");
+        }).WithName("RunJob").Produces(202).ProducesProblem(404).ProducesProblem(429);
+    }
+
+    private sealed record JobSummary(string JobName, bool Enabled, TimeSpan Interval, DateTimeOffset? LastRunAt,
+        string? LastStatus, long? LastDurationMs, string? LastError, bool IsRunning);
+    private sealed record OutboxCounts(long Pending, long DeadLetter);
+    private sealed record JobDashboard(JobSummary[] Jobs, OutboxCounts Outbox);
+}
+
+internal sealed class PortalWorker(PortalJobs jobs, IServiceScopeFactory scopes, ILogger<PortalWorker> logger)
+    : BackgroundService
+{
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        Task.WhenAll(jobs.Schedules.Where(job => job.Enabled).Select(job => LoopAsync(job, stoppingToken))
+            .Append(ManualAsync(stoppingToken)));
+
+    private async Task ManualAsync(CancellationToken ct)
+    {
+        await foreach (var job in jobs.Manual.Reader.ReadAllAsync(ct))
+            await RunAsync(job, "Manual", ct);
+    }
+
+    private async Task LoopAsync(PortalJob job, CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(job.Interval);
+        if (job.RunOnStartup) await RunAsync(job, "Scheduled", ct);
+        while (await timer.WaitForNextTickAsync(ct))
+            await RunAsync(job, "Scheduled", ct);
+    }
+
+    private async Task RunAsync(PortalJob job, string trigger, CancellationToken ct)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var sp = scope.ServiceProvider;
+            var runner = sp.GetRequiredService<JobRunner>();
+            TimeSpan? cadence = trigger == "Manual" ? null : job.Interval;
+            switch (job.Name)
+            {
+                case "FeedSync":
+                    var sync = await runner.RunAsync(job.Name, 728391044L, cadence,
+                        async token => new { Count = await sp.GetRequiredService<FeedSyncService>().RefreshAsync(token) },
+                        r => r.Count, ct);
+                    var scan = jobs.Schedules.Single(j => j.Name == "ActiveScan");
+                    if (sync is not null && scan.Enabled)
+                        await RunAsync(scan, "PostFeedSync", ct);
+                    break;
+                case "ActiveScan":
+                    await sp.GetRequiredService<ActiveScanCoordinator>().RunOnceAsync(ct, cadence, trigger);
+                    break;
+                case "OutboxDispatcher":
+                    await sp.GetRequiredService<OutboxDispatcherService>().TryDispatchAsync(cadence, ct);
+                    break;
+                case "ReportsDigest":
+                    await runner.RunAsync(job.Name, 728391047L, cadence,
+                        token => sp.GetRequiredService<ExecutiveDigestService>().SendNowAsync("system:reports", token),
+                        _ => 1, ct);
+                    break;
+                case "SlaAlerts":
+                    await runner.RunAsync(job.Name, 728391048L, cadence, async token =>
+                        new { Count = await SlaAlerts.EnqueueAsync(sp.GetRequiredService<TrombaDbContext>(),
+                            DateTimeOffset.UtcNow, token) }, r => r.Count, ct);
+                    break;
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            logger.LogError("Job {Job} failed ({ExceptionType})", job.Name, ex.GetType().Name);
+        }
+    }
+}

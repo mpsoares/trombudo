@@ -72,6 +72,8 @@ public sealed class Phase2ScanningAndIntegrationsTests(WebApplicationFactory<Pro
                 services.AddHttpClient(AzureDevOpsConnector.HttpClientName)
                     .ConfigurePrimaryHttpMessageHandler(() => new StubHttpHandler((req, body) =>
                     {
+                        if (req.RequestUri!.AbsolutePath.EndsWith("/wiql", StringComparison.Ordinal))
+                            return new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { workItems = Array.Empty<int>() }) };
                         azdoCalls.Enqueue((req.RequestUri!, body));
                         var id = Interlocked.Increment(ref nextWorkItemId);
                         var json = $$"""
@@ -276,7 +278,7 @@ public sealed class Phase2ScanningAndIntegrationsTests(WebApplicationFactory<Pro
                 Assert.Equal(0.88000m, finding.EpssScore);
             }
 
-            // 4. Dispatch Outbox -> Teams receives cards AND AzDO auto-creates work item #9001 on Finding
+            // 4. The outbox delivers only to Azure DevOps. Local reminders stay in the portal.
             var dispatchResp = await SendAsync(client, HttpMethod.Post, "/api/v1/integrations/outbox/dispatch", AuthRoles.Admin, actor);
             Assert.Equal(HttpStatusCode.OK, dispatchResp.StatusCode);
             var dispatch = await dispatchResp.Content.ReadFromJsonAsync<OutboxDispatchResponse>(JsonOptions);
@@ -284,8 +286,7 @@ public sealed class Phase2ScanningAndIntegrationsTests(WebApplicationFactory<Pro
             Assert.True(dispatch.Dispatched >= 2);
             Assert.Equal(0, dispatch.Failed);
 
-            Assert.Contains(teamsCalls, c => c.Body.Contains(cveCritical, StringComparison.Ordinal));
-            Assert.Contains(teamsCalls, c => c.Body.Contains($"CVE-EXPIRING-{suffix}", StringComparison.Ordinal));
+            Assert.Empty(teamsCalls);
             Assert.Single(azdoCalls);
 
             using (var scope = factory.Services.CreateScope())

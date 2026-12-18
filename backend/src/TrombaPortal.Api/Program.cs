@@ -3,7 +3,9 @@ using System.Security.Claims;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using TrombaPortal.Api;
 using TrombaPortal.Api.Auth;
+using TrombaPortal.Modules.Integrations.Services;
 using TrombaPortal.Infrastructure;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
@@ -46,6 +48,9 @@ builder.Services.AddGovernanceModule();
 builder.Services.AddScanningModule(builder.Configuration);
 builder.Services.AddIntegrationsModule(builder.Configuration);
 
+builder.Services.AddSingleton<PortalJobs>();
+builder.Services.AddHostedService<PortalWorker>();
+
 var app = builder.Build();
 
 if (builder.Configuration.GetValue<bool>("Database:AutoMigrate"))
@@ -53,6 +58,8 @@ if (builder.Configuration.GetValue<bool>("Database:AutoMigrate"))
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
     await db.Database.MigrateAsync();
+    await JobRunner.InitializeAsync(db, CancellationToken.None);
+    await scope.ServiceProvider.GetRequiredService<AzureDevOpsCredentials>().ProtectExistingAsync(db, CancellationToken.None);
     await SlaRecorder.SaveAsync(db, DateTimeOffset.UtcNow, CancellationToken.None, initialize: true);
 }
 
@@ -146,6 +153,7 @@ app.MapIngestionEndpoints();
 app.MapGovernanceEndpoints();
 app.MapScanningEndpoints();
 app.MapIntegrationsEndpoints();
+PortalJobs.Map(app);
 
 app.Run();
 
