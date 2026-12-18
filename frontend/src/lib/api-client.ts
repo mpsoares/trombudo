@@ -4,6 +4,9 @@ import { getAuthHeaders } from '@/lib/auth'
 
 export const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5080'
 
+/** Fired when an API call comes back 401 outside `/api/v1/auth/*`, i.e. the session ended while the SPA was open. */
+export const SESSION_EXPIRED_EVENT = 'tromba:session-expired'
+
 const authMiddleware: Middleware = {
   onRequest({ request }) {
     const headers = getAuthHeaders()
@@ -14,15 +17,26 @@ const authMiddleware: Middleware = {
   },
 }
 
-export const apiClient = createClient<paths>({ baseUrl: apiBaseUrl })
+const sessionMiddleware: Middleware = {
+  onResponse({ request, response }) {
+    if (response.status === 401 && !new URL(request.url, window.location.origin).pathname.startsWith('/api/v1/auth/')) {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT))
+    }
+    return response
+  },
+}
+
+// `credentials: 'include'` sends the session cookie when the SPA and API are on different origins (Vite dev server).
+export const apiClient = createClient<paths>({ baseUrl: apiBaseUrl, credentials: 'include' })
 apiClient.use(authMiddleware)
+apiClient.use(sessionMiddleware)
 
 export async function downloadAuthenticatedReport(
   relativeUrl: string,
   fallbackFilename: string,
 ): Promise<void> {
   const url = `${apiBaseUrl.replace(/\/+$/, '')}${relativeUrl}`
-  const response = await fetch(url, { headers: getAuthHeaders() })
+  const response = await fetch(url, { headers: getAuthHeaders(), credentials: 'include' })
   if (!response.ok) {
     const text = await response.text()
     throw new Error(text || `Report download failed (HTTP ${response.status})`)
@@ -42,7 +56,7 @@ export async function downloadAuthenticatedReport(
 
 export async function openAuthenticatedHtmlReport(relativeUrl: string): Promise<void> {
   const url = `${apiBaseUrl.replace(/\/+$/, '')}${relativeUrl}`
-  const response = await fetch(url, { headers: getAuthHeaders() })
+  const response = await fetch(url, { headers: getAuthHeaders(), credentials: 'include' })
   if (!response.ok) {
     const text = await response.text()
     throw new Error(text || `Report preview failed (HTTP ${response.status})`)

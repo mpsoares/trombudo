@@ -29,7 +29,8 @@ public sealed record CreateAdminUserRequest(
 /// <summary><c>TemporaryPassword</c> is only set when the server generated it. It is shown once and not stored.</summary>
 public sealed record CreateAdminUserResponse(AdminUserResponse User, string? TemporaryPassword);
 
-public sealed record UpdateAdminUserRequest(string? DisplayName, UserRole? Role, bool? IsActive);
+/// <summary>Every field is optional; only what is sent changes.</summary>
+public sealed record UpdateAdminUserRequest(string? DisplayName = null, UserRole? Role = null, bool? IsActive = null);
 
 public sealed record ResetPasswordRequest(string? TemporaryPassword = null);
 
