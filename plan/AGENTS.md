@@ -2,29 +2,30 @@
 
 ## Project Overview
 Tromba Portal is the centralized web platform for the **Tromba** dependency/license scanner CLI.
-It stores scan results and full package inventories (SBOMs), manages centralized license policies and suppressions, and (in Phase 2) runs continuous active vulnerability scanning with Azure DevOps and Microsoft Teams integrations.
+It stores scan results and full package inventories (SBOMs), manages centralized license policies and suppressions, and runs continuous active vulnerability scanning and alerting.
 
 ## Tech Stack (Strict)
 - **Backend:** ASP.NET Core Web API (.NET 10), Minimal APIs or lightweight endpoints, Entity Framework Core, PostgreSQL.
 - **Frontend:** React, Vite, TypeScript (strict mode), Tailwind CSS, shadcn/ui, TanStack Query.
-- **API Contract:** OpenAPI generated from .NET backend -> TypeScript client generated via `orval` or `openapi-typescript`.
-- **Auth:** Microsoft Entra ID (OIDC/JWT) for users; hashed API Keys (`X-Api-Key`) for CI/CD pipelines.
+- **API Contract:** OpenAPI generated from .NET backend -> TypeScript client generated via `openapi-typescript`.
+- **Auth:** Microsoft Entra ID (OIDC/JWT) for users (when registered); hashed API Keys (`X-Api-Key`) for CI/CD pipelines.
 - **Local Infra:** Docker Compose (PostgreSQL + Backend + Frontend).
 
 ## Engineering Principles
-1. **KISS (Keep It Simple, Stupid):** Prefer straightforward, readable code over premature abstractions, CQRS/MediatR boilerplate, or unnecessary microservices.
-2. **Modular Monolith:** Keep backend modules (`Ingestion`, `Governance`, `Scanning`, `Integrations`) separated by folders and interfaces. Do not bypass module boundaries with cross-module DB joins unless explicitly documented in `ARCHITECTURE.md`.
-3. **Contract-First Frontend:** NEVER manually type or guess backend DTOs in TypeScript. Always regenerate the client from the backend OpenAPI spec.
-4. **No Silent Failures:** Pipeline ingestion and policy sync must have clear HTTP status codes and structured error responses (`ProblemDetails`).
+1. **KISS:** Prefer straightforward, readable code over premature abstractions, CQRS/MediatR boilerplate, or unnecessary microservices.
+2. **Modular Monolith:** Keep backend modules (`Ingestion`, `Governance`, `Scanning`, `Integrations`) separated by folders and interfaces. Do not bypass module boundaries with cross-module DB joins unless documented in `ARCHITECTURE.md`.
+3. **Contract-First Frontend:** Never manually type or guess backend DTOs in TypeScript. Always regenerate the client from the backend OpenAPI spec.
+4. **No Silent Failures:** Pipeline ingestion and policy sync must return clear HTTP status codes and structured error responses (`ProblemDetails`).
 
 ## Agent Rules & Guardrails
-- **Read Before Writing:** Always inspect `ARCHITECTURE.md`, `TODO.md`, and relevant existing files before modifying code.
-- **Ambiguity Gatekeeper:** If a task in `TODO.md` has conflicting requirements or missing domain details that would force a guess on security, auth, or data loss, STOP and ask the user before writing code.
+- **Read Before Writing:** Follow `plan/WORKFLOW.md`, `plan/TODO.md`, `ARCHITECTURE.md`, and the relevant spec in `plan/specs/` before modifying code.
+- **Ambiguity Gatekeeper:** If a task has conflicting requirements or missing domain details affecting security, auth, or data loss, STOP and ask before writing code.
 - **Scope Discipline:** Only touch files within your assigned task's scope (`[backend]`, `[frontend]`, `[infra]`). Do not refactor unrelated code.
-- **Verification Required:** Before marking any task `[x]` in `TODO.md`, you MUST run:
-  - Backend: `dotnet build` and `dotnet test`
-  - Frontend: `npm run typecheck` and `npm run build`
-- **Task Tracking:**
-  - Claim a task in `TODO.md` by changing `[ ]` to `[~]` and adding your agent/branch tag.
-  - Mark `[x]` only after tests/builds pass.
-  - Add brief implementation notes under the task if you introduced a new env var, migration, or endpoint.
+- **Git, Worktrees & Locks:** Start with `git fetch origin && git pull --ff-only origin main`. Never leave uncommitted WIP at session end. Claim locks in `plan/TODO.md` before editing `migrations` (`TrombaDbContextModelSnapshot.cs`) or `openapi-client` (`frontend/src/api/schema.d.ts`).
+- **Task Tracking:** Update only your task row in `plan/TODO.md` (`Status`, `Branch`, `Owner`). Never dump logs, test outputs, or review narratives into `TODO.md` (put those in PR descriptions or commit messages).
+
+## Verification Required
+- **Backend:** run `dotnet build` and the affected test class (CI runs the full test suite).
+- **Frontend:** run `npm run typecheck` and `npm run build` (regenerate API client only if OpenAPI changed).
+- **Infra/compose:** run `docker compose config -q`.
+- **UAT:** after validated portal changes, run `docker compose up -d --build --wait backend frontend` (preserve data volumes).

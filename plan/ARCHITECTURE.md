@@ -17,10 +17,10 @@ Tromba Portal is a **Modular Monolith** designed for low operational overhead to
 ## 2. Monorepo Structure
 ```text
 /
-├── AGENTS.md
-├── ARCHITECTURE.md
-├── TODO.md
-├── ORCHESTRATION.md
+├── plan/
+│   ├── TODO.md             # Live status & active locks (< 5 KB)
+│   ├── WORKFLOW.md         # Git, worktrees, locks & handoff rules
+│   └── specs/              # Topic specs (Status: planned|partial|built|cut)
 ├── docker-compose.yml
 ├── backend/
 │   ├── TrombaPortal.sln
