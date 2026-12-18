@@ -2436,6 +2436,12 @@ export interface components {
             /** Format: date-time */
             historyFrom: null | string;
             summary: components["schemas"]["SlaMetrics"];
+            /** Format: int32 */
+            onTrack: number | string;
+            /** Format: int32 */
+            paused: number | string;
+            /** Format: int32 */
+            noSla: number | string;
             days: components["schemas"]["SlaDay"][];
             items: components["schemas"]["SlaDetail"][];
             /** Format: int32 */
