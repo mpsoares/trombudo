@@ -35,8 +35,8 @@ The Admin Console (`/admin`) consolidates portal administration into a single fi
 ### 4. Operations
 
 - **Summary counters:** Enabled background jobs, pending outbox messages, and dead-letter count.
-- **Background jobs:** Lists registered host jobs (`FeedSync`, `ActiveScan`, `ReportsDigest`, `OutboxDispatcher`, `SlaAlerts`) with schedule cadence, last status, last run time, duration, and last error.
-  - **Run now** queues an immediate manual run (`POST /api/v1/admin/jobs/{jobName}/run`) for `FeedSync`, `ActiveScan`, and `ReportsDigest`.
+- **Background jobs:** Lists registered host jobs (`FeedSync`, `ActiveScan`, `ReportsDigest`, `OutboxDispatcher`, `SlaAlerts`, `ReportGenerator`, `ReportCleanup`) with schedule cadence, last status, last run time, duration, and last error.
+  - **Run now** queues an immediate manual run (`POST /api/v1/admin/jobs/{jobName}/run`) for `FeedSync`, `ActiveScan`, `ReportsDigest`, `ReportGenerator`, and `ReportCleanup`.
   - Jobs that do not support manual triggering (`OutboxDispatcher`, `SlaAlerts`) show a disabled button with an explanation.
 - **Job run history:** Filter recent executions by job name and limit, showing trigger (`Scheduled`, `Manual`, `PostFeedSync`), status, duration, items processed, and error summary.
 - **Outbox dead letters:** Paginated view of delivery messages that exhausted retries, showing event type, destination, attempt count, sanitized last error, and idempotency key. **Retry** (`POST /api/v1/admin/outbox/{id}/retry`) resets the attempt count and requeues the message for the next dispatcher cycle.

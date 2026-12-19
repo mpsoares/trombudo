@@ -1,0 +1,67 @@
+# Reporting Workspace
+
+The Reporting Workspace (`/reports`) provides normalized security, vulnerability, license compliance, and SBOM reporting with both instant single-project downloads and asynchronous saved snapshots (including server-generated PDFs).
+
+## Report types and formats
+
+All new exports and snapshots are generated from a single normalized `ReportModel`:
+
+| Tab | Report Type | Supported Formats | Notes |
+| --- | --- | --- | --- |
+| **Executive Summary** | `executive` | `pdf`, `html`, `json`, `csv` | Posture by org/group/tier/team, burn-down trend, SLA/MTTR, blast-radius hotspots, quick wins, plus Weekly Executive Digest settings. |
+| **Technical & Vulnerabilities** | `technical` | `pdf`, `html`, `json`, `csv`, `sarif` | CLI-parity findings: severity, reachability (`reachable` / `unreachable` / `unknown`), EPSS/KEV, `fixedVersion`, `isDev` / `isTestProject` / `isExcluded`, and VEX status. |
+| **License & Compliance** | `license-compliance` | `pdf`, `html`, `notice` (`NOTICE.txt`), `csv`, `json` | License inventory with `licenseSource`, `obligations`, curation status, policy violations, risk-acceptance / VEX register, and upstream attribution notices. |
+| **SBOM & Interop** | `sbom` | `cyclonedx`, `spdx`, `csv`, `json`, `html`, `pdf` | CycloneDX 1.5 JSON, SPDX 2.3 JSON, CSV, or printable HTML/PDF snapshots with lockfile hashes and dependency scope. |
+| **History & Snapshots** | — | Download / Preview | Lists queued, completed, failed, and expired `ReportArtifacts` with `sourceRevision`, `assessmentId`, author, size, and expiration. |
+
+PDF artifacts are rendered server-side in pure .NET directly from `ReportModel` without requiring a headless browser in the backend container.
+
+## Synchronous vs. asynchronous generation
+
+- **Synchronous (`POST /api/v1/reports/export` and legacy `GET /api/v1/reports/*`):** Small single-project exports (`csv`, `json`, `html`, `sarif`, `cyclonedx`, `spdx`, `notice`) stream directly in the HTTP response.
+- **Asynchronous (`POST /api/v1/reports/artifacts`):** PDF reports, multi-project reports, Executive/Compliance snapshots, and explicitly saved snapshots return `202 Accepted` with a `Pending` artifact row and are processed in the background by **`ReportGenerator`**.
+
+## Background jobs and retention
+
+Two background jobs run inside the existing `BG-01` host scheduler (each with its own PostgreSQL advisory lock and `JobRuns` history, manageable from **Admin Console → Operations**):
+
+| Job | Default Schedule | Setting Prefix | Purpose |
+| --- | --- | --- | --- |
+| `ReportGenerator` | Every 15s (plus immediate nudge on request) | `BackgroundJobs:ReportGenerator` (`Enabled`, `PollSeconds`) | Claims `Pending` artifacts (`Pending → Running → Completed \| Failed`), renders files to disk, records `SourceRevision`, `AssessmentId`, and `FileSizeBytes`. |
+| `ReportCleanup` | Every 24h | `BackgroundJobs:ReportCleanup` (`Enabled`, `IntervalHours`) | Finds expired artifacts (`ExpiresAtUtc <= now`), deletes the file from storage **first** (idempotently ignoring missing files), then marks the DB row `Expired`. |
+
+Both jobs support manual **Run now** triggering via `POST /api/v1/admin/jobs/{jobName}/run`.
+
+### Storage and TTL configuration
+
+- `Reports:StorageDirectory` (Docker Compose default: `/var/lib/tromba/reports`, backed by volume `tromba_reports`). Filenames are sanitized relative artifact IDs; path traversal is rejected.
+- `Reports:DefaultRetentionDays` (default `30`, range `1–365`). Admins can update the active retention TTL at runtime from **Reports → History & Snapshots** (`GET/PUT /api/v1/reports/settings`).
+
+## Role permissions and audit trail
+
+| Role | Access |
+| --- | --- |
+| `Dev` | Can generate, list, and download **single-project** `technical` and `sbom` exports and artifacts. Requests for global, multi-project, `executive`, or `license-compliance` artifacts return `403 Forbidden`. |
+| `Auditor` | Full access to all report types, global/multi-project scopes, and historical snapshots. |
+| `Admin` | Everything `Auditor` can, plus retention TTL settings (`GET/PUT /api/v1/reports/settings`) and manual job triggers (`ReportGenerator`, `ReportCleanup`). |
+
+Audit actions recorded in `AuditLogs` (with zero secrets):
+
+- `Report.Exported` — synchronous export streamed
+- `Report.ArtifactRequested` — async artifact queued
+- `Report.ArtifactDownloaded` — completed artifact downloaded/previewed
+- `Report.SettingsUpdated` — Admin changed artifact retention TTL
+
+## API reference
+
+Existing synchronous endpoints in `ComplianceReportEndpoints` remain unchanged (`GET /api/v1/reports/sbom/{projectId}`, `.../third-party-notices/{projectId}`, `.../executive`, `.../findings/export`, `.../suppressions/register`). New workspace endpoints:
+
+| Endpoint | Role | Description |
+| --- | --- | --- |
+| `POST /api/v1/reports/export` | `Dev`+ (single-project `technical`/`sbom`), `Auditor`+ (single-project any non-PDF) | Synchronous single-project export from `ReportModel`. |
+| `POST /api/v1/reports/artifacts` | `Dev`+ (single-project `technical`/`sbom`), `Auditor`+ (all) | Queue async generation (`202 Accepted`). |
+| `GET /api/v1/reports/artifacts` | `Dev`+ (filtered by role) | Paginated history of report artifacts. |
+| `GET /api/v1/reports/artifacts/{id}` | `Dev`+ (authorized scope) | Metadata and status for one artifact (`403` if outside role scope). |
+| `GET /api/v1/reports/artifacts/{id}/download` | `Dev`+ (authorized scope) | Stream completed file (`?inline=true` previews HTML; `403` unauthorized, `409` not ready, `410` expired). |
+| `GET /api/v1/reports/settings` | `Admin` | Current retention TTL in days. |
+| `PUT /api/v1/reports/settings` | `Admin` | Update retention TTL (`1–365` days). |
