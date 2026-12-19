@@ -40,14 +40,30 @@ Scope: OpenTelemetry-based structured logs, distributed traces, RED/domain metri
 - Basic alert recommendations: sustained `5xx` rate, growing outbox backlog, `DeadLetter > 0`, consecutive `FeedSync` failures.
 - `/admin` system card displays health status, portal version, OTLP exporter status, and configurable external links for Logs / Traces / Dashboards.
 
-## 6. Decide Before Building
+## 6. Settled Decisions (2026-12-19)
 
-This spec does not yet name these; settle them in the spec (not in code) before implementation starts, so agents do not invent them:
-
-- OpenTelemetry packages and versions for .NET 10, and whether the frontend emits spans or only forwards `traceparent`.
-- Exact metric instrument names, units and the allowed label set for each (no project slug or user labels unless bounded).
-- OTLP exporter configuration keys and defaults (disabled when no endpoint is set).
-- Which logs move to JSON (console only, or all sinks).
+- **Packages & Frontend Tracing:**
+  - Backend (.NET 10): `OpenTelemetry.Extensions.Hosting` (`1.12.0`), `OpenTelemetry.Exporter.OpenTelemetryProtocol` (`1.12.0`), `OpenTelemetry.Instrumentation.AspNetCore` (`1.12.0`), `OpenTelemetry.Instrumentation.Http` (`1.12.0`), `Npgsql.OpenTelemetry` (`10.0.1`).
+  - Frontend: lightweight `openapi-fetch` middleware + fetch helper that generates/forwards W3C `traceparent` (`00-<traceId>-<spanId>-01`) on API requests without bundling a browser OTel JS SDK.
+- **Metric Instruments, Units & Bounded Labels (OTLP export only; no `/metrics` scrape endpoint; no project slug or user labels):**
+  - HTTP / API RED metrics: standard ASP.NET Core OTel metrics (`http.server.request.duration`, `http.server.active_requests`) via `AddAspNetCoreInstrumentation()`.
+  - Custom meter `TrombaPortal`:
+    - `tromba.ingest.duration` (Histogram, `ms`, labels: `outcome` = `succeeded|failed|validation_error`)
+    - `tromba.ingest.warnings` (Counter, `{warning}`, labels: `source` = `scan|reachability`)
+    - `tromba.ingest.failures` (Counter, `{failure}`, labels: `reason` = `validation|project_not_found|schema|unexpected`)
+    - `tromba.jobs.runs` (Counter, `{run}`, labels: `job_name`, `status` = `Succeeded|Failed|Skipped`, `trigger` = `Scheduled|Manual|PostFeedSync`)
+    - `tromba.outbox.pending_oldest_age` (ObservableGauge, `s`, labels: none)
+    - `tromba.outbox.dead_letter` (ObservableGauge, `{message}`, labels: `destination`)
+    - `tromba.outbox.azdo_retries` (Counter, `{retry}`, labels: `reason` = `http|network|timeout|credential|other`)
+    - `tromba.feeds.failures` (Counter, `{failure}`, labels: `feed` = `osv|kev|epss|ghsa`)
+    - `tromba.auth.rejections` (Counter, `{rejection}`, labels: `status_code` = `401|403`, `scheme`)
+- **OTLP Exporter & Diagnostics Link Configuration:**
+  - `OTEL_EXPORTER_OTLP_ENDPOINT` or `Observability:OtlpEndpoint` (empty by default -> OTLP exporter disabled).
+  - `OTEL_SERVICE_NAME` or `Observability:ServiceName` (default `tromba-portal-api`).
+  - `Observability:TraceSamplingRatio` (double `0.0..1.0`, default `1.0`).
+  - `Observability:Links:LogsUrl`, `Observability:Links:TracesUrl`, `Observability:Links:DashboardsUrl` (optional HTTPS/HTTP deep links shown in `/admin/integrations`).
+- **Structured JSON Logging:**
+  - Always emit structured JSON on the Console sink (all environments) with `TraceId`, `SpanId`, scopes (`ProjectSlug`, `JobName`, `RunId`, `Outcome`), and mandatory secret redaction; also export via OTLP when `OtlpEndpoint` is configured.
 
 ## 7. Acceptance Criteria
 1. Logs emitted as structured JSON include `TraceId` and redact all secrets/tokens.
