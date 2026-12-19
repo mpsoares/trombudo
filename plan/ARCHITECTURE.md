@@ -17,7 +17,7 @@ Tromba Portal is a **Modular Monolith** designed for low operational overhead to
 ## 2. Monorepo Structure
 ```text
 /
-├── AGENTS.md               # Rules for every agent (CLAUDE.md imports it)
+├── AGENTS.md               # Rules for every agent (CLAUDE.md and GEMINI.md import it)
 ├── plan/
 │   ├── TODO.md             # Live task status & active locks only
 │   ├── WORKFLOW.md         # Git, worktrees, locks, docs discipline, done & handoff
