@@ -21,7 +21,7 @@ Contract impact: yes: `POST /api/v1/scans` (request: `scanRoot`, `components[]`,
 
 A repository such as `iac` holds several .NET solutions with many `.csproj` and several Angular apps, but the portal sees one flat package list. Users cannot tell which sub-project a vulnerability comes from, cannot fix a sub-project the CLI mis-classified as production or test, and test or dev-only code counts against SLA like shipped code. Worse, scanning one sub-folder in CI replaces the whole repository's baseline.
 
-Outcome: the portal project stays the repository, and each manifest the CLI finds becomes a **component** (a `.csproj`, grouped under the `.sln` files that include it, or an npm `package.json`). Each component is `Production`, `Test` or `DevOnly`: the CLI suggests one, an Auditor can override it in the portal, and the override survives rescans and is audited. Findings list the components that use the vulnerable package (one finding, many components). The repository's Findings tab can be filtered by component and opened as a tree: solution → component → findings. Findings used only by `Test` / `DevOnly` components stay visible but are excluded from SLA, SLA metrics and the health score. A scan of a sub-folder updates only the components under that folder.
+Outcome: the portal project stays the repository, and each manifest the CLI finds becomes a **component** (a `.csproj`, grouped under the `.sln` files that include it, or an npm `package.json`). Each component is `Production`, `Test` or `DevOnly`: the CLI suggests one, an Auditor can override it in the portal, and the override survives rescans and is audited. Findings list the components that use the vulnerable package (one finding, many components). The repository's Findings tab can be filtered by component and opened as a tree: solution → component → findings. Findings used only by `Test` / `DevOnly` components stay visible but are excluded from SLA, SLA metrics and the health score by default; a per-repository setting brings them back. A scan of a sub-folder updates only the components under that folder.
 
 ## 2. Scope
 
@@ -55,7 +55,7 @@ Outcome: the portal project stays the repository, and each manifest the CLI find
 1. Attribution is by inventory membership, computed by the portal, not sent per finding: a finding on package `P@V` is linked to **every active component whose resolved inventory contains `P@V`** (`ComponentDependencies`), with `IsDirect` from that component's occurrence. A shared transitive dependency therefore lists every component that resolves it; there is no single "owner" and no duplicate finding.
 2. Version is exact. Component A resolving `P@1.0` and component B resolving `P@2.0` against an advisory affecting both give two findings (different `PackageId`, as today), each linked to its own component.
 3. `Finding.IsNonProduction` is `true` when the finding has at least one link and **every** linked component has `EffectiveClassification` `Test` or `DevOnly`. A finding with no links (legacy data, or a package missing from every component's inventory) is production: when in doubt, never hide.
-4. `IsNonProduction` is recomputed for the affected findings in the same transaction as: a baseline scan's link changes, an active-scan finding creation, a component reclassification. `ProductionSince` (nullable) is set to the transaction time whenever `IsNonProduction` goes `true → false` or a finding is created production; it is kept otherwise (rule 3.5.3 uses it).
+4. `IsNonProduction` is recomputed for the affected findings in the same transaction as: a baseline scan's link changes, an active-scan finding creation, a component reclassification. It is a fact about usage and does not depend on the project setting in rule 3.5.1; whether it removes the finding from SLA is decided there.
 5. Package-level scope on `ProjectDependencies` is derived from components so the existing `scope` filter keeps working: `IsTestProject = true` when every active component using the package is `Test`; `IsDev = true` when every active component using it is `DevOnly` or lists the occurrence as `isDev`; otherwise production. Recomputed with rule 3.3.4.
 6. License findings follow the same rules (they are package findings).
 
@@ -74,12 +74,13 @@ Outcome: the portal project stays the repository, and each manifest the CLI find
 
 ### 3.5 SLA, metrics and health score
 
-1. A finding with `IsNonProduction == true` and `IsKev == false` gets no SLA: `SlaRecorder` writes its checkpoint with `Applied = null` and `Excluded = NonProduction`; `FindingSla` reports the new status `SlaStatus.Excluded`. It never becomes `AtRisk` / `Breached`, so `SlaAlerts` never fires for it.
-2. **KEV is never excluded** (consistent with the unreachable rule in `plan/specs/sla-policies-metrics-spec.md` §2): a KEV finding in a test-only component keeps its SLA. Recorded as an open question (§11) with this as the default.
-3. When an open finding goes from excluded to included (a production component now uses it, or a component was reclassified to `Production`), its clock starts fresh at `ProductionSince` (same as a new episode in `SlaRecorder`: `new SlaClock(ProductionSince, applied)`), not at `FirstSeenAt`. When it goes from included to excluded, the open clock is closed out of metrics by the `Excluded` checkpoint (no `ResolvedAt`).
-4. `SlaMetrics.Calculate` skips issues whose checkpoint at `asOf` is `Excluded`: they count in no counter and **not in MTTR**. The metrics response adds `excludedNonProduction` (open excluded findings in the filter).
-5. The project health score and dashboard KPIs (the `PostureCalculator` callers: `DashboardAndTriageEndpoints`, `BadgeEndpoints` / `BadgeRenderer`) count only findings with `IsNonProduction == false`. Lists still show every finding.
-6. Nothing else changes for excluded findings: they keep status, suppressions, work items, reachability and reports (reports show the SLA status `Excluded`).
+1. **Per-repository setting.** `Projects.SlaIncludesNonProduction` (bool, default `false`) is set on the repository's project, never per component. A finding is **excluded** when `IsNonProduction == true` and the project's setting is `false`; otherwise it is **counted**. There is no per-component or per-finding variant.
+2. An excluded finding gets no SLA, **KEV included** (owner decision `MONO-COMP-SLA`; unlike the unreachable rule in `plan/specs/sla-policies-metrics-spec.md` §2, there is no KEV exception): `SlaRecorder` writes its checkpoint with `Applied = null` and `Excluded = NonProduction`; `FindingSla` reports the new status `SlaStatus.Excluded`. It never becomes `AtRisk` / `Breached`, so `SlaAlerts` never fires for it. With the setting `true`, test and dev-only findings follow the normal SLA policies exactly like production ones.
+3. `Findings.SlaCountedSince` (nullable) is set to the transaction time whenever a finding goes from excluded to counted (a production component now uses it, a component was reclassified to `Production`, or the project setting was turned on), and when a finding is created counted; it is kept otherwise. On that transition the clock starts fresh at `SlaCountedSince` (same as a new episode in `SlaRecorder`: `new SlaClock(SlaCountedSince, applied)`), not at `FirstSeenAt`. When a finding goes from counted to excluded, the open clock is taken out of metrics by the `Excluded` checkpoint (no `ResolvedAt`).
+4. Changing the setting (through `PUT /api/v1/projects/{id}`, §5.4) recomputes every open finding of the project in the same transaction (`SlaRecorder.SaveAsync(refresh: true, projectId)`), after updating `SlaCountedSince` per rule 3.5.3.
+5. `SlaMetrics.Calculate` skips issues whose checkpoint at `asOf` is `Excluded`: they count in no counter and **not in MTTR**. The metrics response adds `excludedNonProduction` (open excluded findings in the filter; always `0` for projects with the setting on).
+6. The project health score and dashboard KPIs (the `PostureCalculator` callers: `DashboardAndTriageEndpoints`, `BadgeEndpoints` / `BadgeRenderer`) count only counted findings (rule 3.5.1), so the same setting governs SLA and health score. Lists still show every finding.
+7. Nothing else changes for excluded findings: they keep status, suppressions, work items, reachability and reports (reports show the SLA status `Excluded`).
 
 ### 3.6 CLI (`CLI-04`)
 
@@ -145,7 +146,8 @@ Indexes: unique `(ProjectId, lower("Path"))`; `(ProjectId, Status, EffectiveClas
 
 ### 4.4 Changed tables
 
-* `Findings`: `IsNonProduction bool not null default false`, `ProductionSince timestamptz null`. Index `(ProjectId, IsNonProduction, Status)`.
+* `Findings`: `IsNonProduction bool not null default false`, `SlaCountedSince timestamptz null`. Index `(ProjectId, IsNonProduction, Status)`.
+* `Projects`: `SlaIncludesNonProduction bool not null default false`.
 * `Scans`: `ScanRoot varchar(1024) null` (null = legacy scan), `ComponentCount int null`.
 * `sla_checkpoints`: `Excluded varchar(32) null` (`NonProduction`; null = not excluded).
 
@@ -160,7 +162,7 @@ For every project with at least one `ProjectDependencies` row or one non-resolve
 1. Insert one `ProjectComponents` row: `Kind = Unattributed`, `Path = ''`, `Name = 'Unattributed (before components)'`, classifications `Production`, `Status = Active`, `FirstSeenAt = LastSeenAt = now()`, `LastBaselineScanId = Projects.BaselineScanId`, `LastBaselineScanAt` = that scan's `ScannedAt`.
 2. Copy its `ProjectDependencies` into `ComponentDependencies` (`IsTransitive`, `IsDev`, `LastSeenScanId`).
 3. Link every non-resolved finding of the project to it (`IsDirect = NOT ProjectDependencies.IsTransitive` when the package is on the list, else `false`).
-4. `Findings.IsNonProduction = false`, `ProductionSince = FirstSeenAt` for all rows.
+4. `Findings.IsNonProduction = false`, `SlaCountedSince = FirstSeenAt` for all rows; `Projects.SlaIncludesNonProduction = false`.
 
 Result: every existing finding stays production and keeps its SLA clock; the first full-coverage component-aware scan replaces `Unattributed` with real components and resolves nothing that the scan still sees. `Down` drops the new tables and columns (no data loss outside them).
 
@@ -217,9 +219,14 @@ Request (`CreateScanRequest`), all optional, appended last:
 
 All `RequireDev`, as today.
 
+### 5.4 Repository SLA setting (`COMP-02`)
+
+* `PUT /api/v1/projects/{id}` (`RequireAdmin`, unchanged policy): `UpdateProjectRequest` gains `bool? SlaIncludesNonProduction = null`, appended last; `null` leaves the setting unchanged, so a client that does not send it cannot reset it. Rules 3.5.3–3.5.4 run in the same transaction; the existing `Project.Updated` audit row records the change (§8).
+* `ProjectDetailResponse` (and `ProjectListItem`) gain `SlaIncludesNonProduction bool`.
+
 ## 6. Background Jobs
 
-No new job. `ActiveScan` (`COMP-01`): when it creates a finding it inserts the `FindingComponents` links from `ComponentDependencies` (rule 3.3.1) and sets `IsNonProduction` / `ProductionSince` before `SlaRecorder.SaveAsync`. It still reads `ProjectDependencies` to match; no advisory lock change.
+No new job. `ActiveScan` (`COMP-01`): when it creates a finding it inserts the `FindingComponents` links from `ComponentDependencies` (rule 3.3.1) and sets `IsNonProduction` / `SlaCountedSince` before `SlaRecorder.SaveAsync`. It still reads `ProjectDependencies` to match; no advisory lock change.
 
 ## 7. UI (`COMP-03`)
 
@@ -227,11 +234,12 @@ Project detail page (`ProjectDetailPage`, router case `projects`), all roles; ed
 
 * **Findings tab.**
   * Toggle **List | By component** (persisted in the URL query `view=list|tree`).
-  * List: new **Component** multi-select (grouped by solution, searchable) and **Non-production** select (`Include` default, `Exclude`, `Only`), both passed to the API; a **Components** column with up to two chips (`path` tail, classification colour) and `+N`; rows with `isNonProduction` show an `Excluded from SLA` badge in the SLA column.
+  * List: new **Component** multi-select (grouped by solution, searchable) and **Non-production** select (`Include` default, `Exclude`, `Only`), both passed to the API; a **Components** column with up to two chips (`path` tail, classification colour) and `+N`; rows whose `sla.status` is `Excluded` show an `Excluded from SLA` badge in the SLA column; with the project setting on, non-production rows show only their classification chips.
   * By component: level 1 = solution path (or npm workspace root; `No solution` bucket last; `Unattributed` shown at the top with the hint "Run a scan from the repository root to attribute these findings"); level 2 = component row (name, path, classification badge with "overridden" marker, severity count chips from `OpenFindings`); expanding a component loads `GET …/findings?componentId=<id>` (paged, same row component and `FindingDrawer` as the list). Collapsed by default; expanding a solution needs no request (data from `/components`).
   * Empty states: no components yet → "This project has no component data yet. It appears after a scan with Tromba CLI <version from CLI-04> or later." Loading and error states reuse the table's.
-* **Finding drawer.** A **Components** section (from `GET …/findings/{findingId}/components`): every linked component with path, solution, classification and direct/transitive; a line "Excluded from SLA: used only by test or dev-only components" when `isNonProduction` (or "KEV findings keep their SLA" when KEV).
+* **Finding drawer.** A **Components** section (from `GET …/findings/{findingId}/components`): every linked component with path, solution, classification and direct/transitive; a line "Excluded from SLA: used only by test or dev-only components" when `sla.status` is `Excluded`, or "Counts toward SLA: this repository includes test and dev-only components" when `isNonProduction` and the project setting is on.
 * **Settings tab → Components card.** Table of components (filter by solution, classification, status) with Path, Solution(s), Suggested (+ reason tooltip), Override, Effective, Last seen, Status. `Admin`/`Auditor`: row checkboxes and **Set classification…** (Production / Test / Dev-only / Clear override, required reason, confirmation showing how many open findings change SLA status, from `OpenFindings`) calling `PUT …/components/classification`. `Dev`: read-only. `Unattributed` row not selectable.
+* **Settings tab → SLA for test and dev-only components.** A switch "Count test and dev-only components toward SLA and health score" (off by default) with the help text "Off: findings used only by test or dev-only components are visible but have no SLA, KEV included." `Admin` can change it (saved through `PUT /api/v1/projects/{id}`, confirmation showing the number of open non-production findings affected); `Auditor`/`Dev` see it read-only. The Components card's confirmation text says whether a reclassification changes SLA, depending on this switch.
 * **Dependencies tab.** Component filter (same control as findings).
 * **`/sla`.** Footnote under the KPI cards: "Excludes <n> open findings used only by test or dev-only components." from `excludedNonProduction`.
 * `schema.d.ts` regenerated per `plan/specs/openapi-client-regeneration.md`; no hand-typed DTO.
@@ -240,14 +248,14 @@ Project detail page (`ProjectDetailPage`, router case `projects`), all roles; ed
 
 * Audit `ProjectComponent.ClassificationChanged`, one row per changed component: actor = user, entity `ProjectComponent`/`<id>`, details `{ ProjectId, Path, From, To, Override, Reason, AffectedOpenFindings }` (`From`/`To` = effective classification; `Override` = the new override or null when cleared).
 * Ingest writes no audit row for component creation/removal (data, not decisions); counts are in the scan response and `Scans.ComponentCount`.
-* Only `Auditor`/`Admin` can move findings out of SLA (same policy as SLA policy edits); every change is audited with a reason. KEV stays in SLA regardless (rule 3.5.2).
+* Only `Auditor`/`Admin` can move findings out of SLA by reclassifying a component (same policy as SLA policy edits); every change is audited with a reason. Only `Admin` changes `SlaIncludesNonProduction` (it is a project setting, `RequireAdmin`), audited in the existing `Project.Updated` row with `SlaIncludesNonProduction` `{ From, To }` in its details and `AffectedOpenFindings`. KEV findings are excluded like any other (rule 3.5.2), so the setting is the only way back into SLA.
 * Component paths are repository data sent by the pipeline: rendered as text (React escapes), never as HTML or links.
 * Log (`Information`) per baseline-moving component-aware scan: `Scan {ScanId} of {Slug} root '{ScanRoot}': {Reported} reported, {Removed} removed, {OutOfCoverage} out of coverage`. `Warning` for rule 3.4.8 refusals.
 
 ## 9. Docs to Update
 
 * `COMP-01`: `plan/ARCHITECTURE.md` §3 "Added after Phase 0" (three tables, the `Unattributed` component, coverage rule); `contracts/YYYY-MM-DD-monorepo-components-portal.md`.
-* `COMP-02`: new `docs/monorepo-components.md` (what a component is, classification and overrides, attribution of shared dependencies, partial scans and the legacy-scan refusal, SLA/health exclusion and the KEV exception, how to get from `Unattributed` to components); row in `docs/README.md`; `docs/sla-engine.md` (status `Excluded`, MTTR exclusion, fresh clock at `ProductionSince`).
+* `COMP-02`: new `docs/monorepo-components.md` (what a component is, classification and overrides, attribution of shared dependencies, partial scans and the legacy-scan refusal, SLA/health exclusion by default (KEV included), the per-repository `SlaIncludesNonProduction` setting, how to get from `Unattributed` to components); row in `docs/README.md`; `docs/sla-engine.md` (status `Excluded`, MTTR exclusion, fresh clock at `SlaCountedSince`).
 * `CLI-04`: `cli/docs/configuration.md` portal section (`scanRoot`, components, classification rules, local slug fallback); `contracts/YYYY-MM-DD-monorepo-components-cli.md`.
 * `COMP-03`: the UI section of `docs/monorepo-components.md`; the spec's `Status:` header when the last task lands.
 * `plan/specs/explicit-project-creation.md` §11: the monorepo follow-up points here (done in the PR adding this spec).
@@ -273,8 +281,9 @@ Project detail page (`ProjectDetailPage`, router case `projects`), all roles; ed
 12. `ProjectComponentEndpointsTests`: `GET …/components` returns counts per component (a shared finding counted in each), filters by status/classification/solution; `Dev` gets `200`, anonymous `401`.
 13. `PUT …/components/classification` as `Dev` → `403`; as `Auditor` setting `Test` with a reason → `200`, one `ProjectComponent.ClassificationChanged` row per changed component, `Effective == Test`; without a reason → `400`; with an `Unattributed` id or a foreign id → `400`/`404` and nothing changed; repeating the same call writes no audit row.
 14. A rescan suggesting `production` for a component overridden to `Test` keeps `Override == Test`, `Effective == Test`.
-15. SLA: a non-KEV finding used only by `Test` components has SLA status `Excluded`, is absent from `SlaMetrics` counters and MTTR, and `SlaAlerts` records nothing for it after its would-be deadline; the same finding with `IsKev` keeps its SLA (`SlaRecorderTests`, `SlaMetricsTests`).
-16. Reclassifying the only component of an excluded finding to `Production` starts a fresh clock at the reclassification time (`DueAt = ProductionSince + window`).
+15. SLA: a finding used only by `Test` components, KEV or not, has SLA status `Excluded`, is absent from `SlaMetrics` counters and MTTR, and `SlaAlerts` records nothing for it after its would-be deadline (`SlaRecorderTests`, `SlaMetricsTests`).
+16. Reclassifying the only component of an excluded finding to `Production` starts a fresh clock at the reclassification time (`DueAt = SlaCountedSince + window`).
+16a. `PUT /api/v1/projects/{id}` with `slaIncludesNonProduction: true` (as `Admin`) gives the project's test/dev-only findings normal SLA statuses with clocks starting at the change, counts them in metrics and the health score, and writes `Project.Updated` with the from/to values; turning it off again makes them `Excluded`. As `Auditor` → `403`. Omitting the field leaves the setting unchanged. (`ProjectManagementTests`, `SlaRecorderTests`)
 17. A finding linked to one `Test` and one `Production` component is production; one with no links is production.
 18. Health score: excluded findings do not change `PostureCalculator` results on the dashboard and the project badge; they still appear in finding lists.
 19. Findings filters `componentId`, `solution`, `nonProduction=exclude|only` return the right sets on the project and global endpoints; items carry `components`, `componentCount`, `isNonProduction`; `scope=test` returns findings whose packages are used only by `Test` components.
@@ -301,15 +310,15 @@ Project detail page (`ProjectDetailPage`, router case `projects`), all roles; ed
 * D1. The repository stays the portal project; components live inside it (no sub-projects, no per-component slug). `MONO-COMP`.
 * D2. Attribution is computed by the portal from per-component inventory (rule 3.3.1), not sent per finding, so active-scan findings get components too.
 * D3. Mixed attribution is production: one production component makes a finding count (rule 3.3.3).
-* D4. Excluded → included starts a fresh SLA clock at `ProductionSince` (rule 3.5.3). Alternative rejected: resume from `FirstSeenAt`, which would breach immediately after a mis-tag correction. Gaming risk accepted: only `Auditor`/`Admin` can reclassify and every change is audited.
+* D4. Excluded → counted starts a fresh SLA clock at `SlaCountedSince` (rule 3.5.3). Alternative rejected: resume from `FirstSeenAt`, which would breach immediately after a mis-tag correction. Gaming risk accepted: only `Auditor`/`Admin` can reclassify and every change is audited.
 * D5. Old CLIs cannot move the baseline of a component-tracked project (rule 3.4.8); this is the fix for the sub-folder overwrite before every pipeline upgrades.
 * D6. Overrides are keyed by path; a moved or renamed `.csproj` starts unclassified-by-override.
 
-**Open questions for Pedro (defaults applied until answered):**
+**Answered by Pedro (2026-12-19, decision `MONO-COMP-SLA`):**
 
-* Q1. KEV findings in test/dev-only components: keep their SLA (default, rule 3.5.2) or exclude them too?
-* Q2. Should the health score exclude non-production findings (default yes, rule 3.5.5) or only the SLA?
-* Q3. Is `Auditor` the right role to reclassify (default), or `Admin` only like other project settings?
+* Q1. Test and dev-only findings do not count toward SLA by default, KEV included; a per-repository setting (not per component) brings them back (rules 3.5.1–3.5.4).
+* Q2. The health score excludes them too (rule 3.5.6), under the same setting.
+* Q3. `Auditor` (and `Admin`) can reclassify components (§5.2).
 
 **Follow-ups (not created here):**
 
