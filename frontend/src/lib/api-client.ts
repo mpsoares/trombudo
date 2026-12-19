@@ -54,6 +54,42 @@ export async function downloadAuthenticatedReport(
   URL.revokeObjectURL(objectUrl)
 }
 
+export async function downloadAuthenticatedPostReport(
+  relativeUrl: string,
+  body: unknown,
+  fallbackFilename: string,
+): Promise<void> {
+  const url = `${apiBaseUrl.replace(/\/+$/, '')}${relativeUrl}`
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    credentials: 'include',
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) {
+    let message = `Report export failed (HTTP ${response.status})`
+    try {
+      const json = (await response.json()) as ProblemLike
+      message = extractErrorMessage(json, message)
+    } catch {
+      const text = await response.text().catch(() => '')
+      if (text) message = text
+    }
+    throw new Error(message)
+  }
+  const blob = await response.blob()
+  const cd = response.headers.get('content-disposition') ?? ''
+  const match = /filename\*?=(?:UTF-8''|")?([^";\r\n"]+)/i.exec(cd)
+  const filename = match?.[1] ? decodeURIComponent(match[1]) : fallbackFilename
+
+  const objectUrl = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = objectUrl
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(objectUrl)
+}
+
 export async function openAuthenticatedHtmlReport(relativeUrl: string): Promise<void> {
   const url = `${apiBaseUrl.replace(/\/+$/, '')}${relativeUrl}`
   const response = await fetch(url, { headers: getAuthHeaders(), credentials: 'include' })
