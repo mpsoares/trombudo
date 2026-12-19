@@ -1,0 +1,53 @@
+# Connect CI to the portal
+
+Use a project-scoped API key to fetch the effective policy before a scan and upload the result afterwards. The CLI evaluates the gate on the runner. The portal keeps the scan history and uses the [protected branch baseline](protected-branches.md) for ongoing analysis.
+
+## Create and rotate a key
+
+1. [Create the project](projects.md) and copy its slug. As an Admin, open **Admin Console → Access & Identity** (`/admin/access`), create a pipeline key for that project and set an optional future UTC expiry.
+2. Copy the secret when it appears and store it as a masked CI secret named `TROMBA_API_KEY`. The portal retains a hash. The list shows the prefix, scope, expiry and last use. A lost secret requires a replacement.
+3. Set `TROMBA_PORTAL_URL` to the portal base URL reachable from the runner. Set `TROMBA_PORTAL_PROJECT` to the exact slug. Run from the repository root with the actual branch and revision available to the CLI.
+
+```sh
+tromba scan . --portal-strict
+```
+
+Use `--portal-branch` only when the detected branch needs correcting. With strict mode, a policy sync or upload failure exits with code `2`. Without strict mode the CLI can continue with a warning and cached or local policy. Verify that the expected commit appears in **Scan History & Diffs**.
+
+For rotation, create the replacement, update CI, verify a successful upload and revoke the old key. Admins can also list or create keys with `GET` or `POST /api/v1/api-keys` and revoke one with `POST /api/v1/api-keys/{id}/revoke`.
+
+## Policy sync
+
+Pipeline calls use `X-Api-Key`. Dev, Auditor and Admin users can also read policy. `GET /api/v1/policy?project=shop-api` returns `200` with `licenseRules` and `suppressions`. A project rule overrides the global rule for the same SPDX ID. Both scopes contribute approved, unexpired [suppressions](suppression-review.md).
+
+Cache the response and its `ETag` together for that scope. Send the tag in `If-None-Match` on the next request. On `304` reuse the cached body. A global key can omit `project` for the global policy. A project key must specify its own slug.
+
+**Check the slug before using a global key.** On this version, an unknown project returns `404` on policy lookup with a global key. The CLI then tries global policy, and a scan upload with that key can create the project. A project key cannot create a project or access another slug.
+
+## Upload and verify
+
+`POST /api/v1/scans` requires a pipeline API key and `Content-Type: application/json`. Supply `projectSlug`, `branch` and `commitSha`. Send the complete package inventory and findings for that revision. An empty complete baseline can clear dependencies and resolve findings. Use the [assessment fields](assessment-metadata.md) to describe incomplete results.
+
+This example illustrates the request shape on an unprotected feature branch.
+
+```json
+{
+  "projectSlug": "shop-api",
+  "branch": "feature/cart",
+  "commitSha": "1a2b3c4",
+  "source": "CI",
+  "packages": [
+    { "ecosystem": "npm", "name": "lodash", "version": "4.17.21", "isTransitive": false }
+  ],
+  "findings": []
+}
+```
+
+On `201 Created`, record `scanId` and `projectId`, check `defaultBranchUpdated` and inspect `warnings` and `summary`. See [upload warnings](protected-branches.md) and the [contract sources](../contracts/README.md).
+
+| Response | Check |
+| --- | --- |
+| `400` | Read the problem details and validation errors. Check JSON, required fields and package coordinates. |
+| `401` | Check that the runner sent the correct, active key and that it has not expired or been revoked. |
+| `403` | Check the key's project scope and the slug sent in the policy query or upload. |
+| `415` | Send the scan as JSON with the correct content type. |
