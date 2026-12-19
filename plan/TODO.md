@@ -46,7 +46,6 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **OBS-01** | `[x]` | `[backend]` `[frontend]` `[infra]` | `feat/obs-01-monitoring` | `gemini` | `monitoring.md` | Structured logs, W3C trace propagation (`TraceParent` migration), RED/domain metrics, redaction, `/healthz` + `/readyz` |
 | **B3-APP** | `[ ]` | `[backend]` `[frontend]` | — | — | `package-license-approvals-spec.md` | Bulk/filtered package audit records + blacklist (after CLI reads `blacklistedPackages[]` & per-project license fix) |
 | **P4-09** | `[ ]` | `[backend]` | — | — | — | Portal-owned registry package health for stored SBOM (`B5`); needs a spec |
-| **DOC-01** | `[x]` | `[docs]` | `feat/doc-01-portal-guides` | Codex | `docs/README.md` | Backfill the `docs/` pages listed as missing in `docs/README.md` (jobs & outbox, protected branches, Phase 1–3 basics) |
 | **ING-02** | `[ ]` | `[backend]` `[frontend]` | — | — | `explicit-project-creation.md` | `POST /api/v1/scans` creates a project only with `createProject: true` (global key), else `404 project_not_found`; ingest creation audited; `Ingestion:ImplicitProjectCreation` (default off) for old CLIs; `schema.d.ts` regenerated |
 | **CLI-03** | `[ ]` | `[cli]` | — | — | `explicit-project-creation.md` | After `ING-02`: `--portal-create-project` / `TROMBA_PORTAL_CREATE_PROJECT`; unknown project is not uploaded (strict: exit 2 `PORTAL_PROJECT_NOT_FOUND`); slug source in messages; doctor wording |
 | **CLI-02** | `[ ]` | `[cli]` | — | — | `cli/` | Send/read `vexKind` (`P4-06`); verify upload parity for assessment metadata, license evidence (`P4-07`, frozen) and the `portal:` config block against the Portal contract |
@@ -68,6 +67,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `[x]` **Admin & reporting (`ADM-01`, `REP-01`, PRs #11–#12):** unified `/admin` console (spec `partial`: `OBS-01` and `P4-10` items left out); `/reports` workspace with `ReportModel`, `ReportArtifacts`, `ReportGenerator` + `ReportCleanup` jobs.
 * `[x]` **Plan hygiene (`DOC-02`):** `plan/specs/_TEMPLATE.md`, `plan/DECISIONS.md`, advisory lock key registry, scope tags, `route:` locks, single contract list in `contracts/README.md`, stale specs corrected.
 * `[x]` **CLI embedding (`MONO-01`, `CLI-01`, `GH-87`):** CLI embedded under `cli/` at upstream `7ce4d16` (CLI `0.33.1`), with `cli-ci.yml`, `contracts/` and the three CLI locks. `CLI-01` (`--portal-strict`, ETag, gzip) and `GH-87` (`--max-upgrade` bound) were already merged upstream.
+* `[x]` **Portal guides (`DOC-01`, PR #17)** — documented all seven topics in `docs/README.md`, including CI onboarding, protected branches, governance, triage, delivery and incident response.
 
 ## Frozen / Deferred
 
