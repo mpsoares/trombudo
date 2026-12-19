@@ -11,7 +11,7 @@ Develop the Tromba CLI and the Portal in one repository so a change to the Porta
 * The CLI lives in `cli/`. The Portal (`backend/`, `frontend/`, `deploy/`) never references it, and the reverse. They meet over HTTP and the JSON schemas in `cli/schemas/`.
 * `cli/` is a **one-way pull** of `https://github.com/mpsoares/tromba`. Backporting is not our job; contract changes are recorded in `contracts/` instead.
 * The whole upstream tree is kept, including `site/`, `ci/`, `Formula/`, `bucket/`, `Dockerfile` and `.github/`. Upstream changes `Formula/` and `bucket/` on every release, so deleting them would make every later pull conflict. `cli/.github/` is inert because GitHub only runs root workflows.
-* Releases, packaging, the container image and the website stay upstream. Nothing here publishes the CLI.
+* Releases, packaging, the container image and the website stay upstream (section 7). Nothing here publishes the CLI.
 
 ## 3. Import Record
 
@@ -45,7 +45,8 @@ Once `cli/` has local edits, expect conflicts in those files; resolve them delib
 
 `cli-flags`, `portal-contract` (both halves of the contract) and `report-schema`. Definitions: `plan/WORKFLOW.md`, section 2.
 
-## 7. Open Questions
+## 7. Releases
 
-* **Who releases the CLI?** A fix made in `cli/` reaches users only if someone ports it to upstream or releases move here. Until decided, treat `cli/` edits as unreleased.
-* The upstream `docs/` pages that describe releasing and Azure Pipelines templates are kept as imported and describe upstream.
+**Decision (2026-12-19): the CLI is released only from upstream `mpsoares/tromba`.** This repository has no CLI release, tag, package or container job and must not get one. A change made in `cli/` reaches users only after someone ports it to upstream by hand; until then it is unreleased. Version numbers, tags and packaging are upstream's.
+
+The upstream `docs/` pages that describe releasing and the Azure Pipelines templates are kept as imported and describe upstream.
