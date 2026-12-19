@@ -41,7 +41,12 @@ public sealed class ObservabilityTests
         Assert.True(SecretRedactor.IsSensitiveKey("PersonalAccessToken"));
         Assert.True(SecretRedactor.IsSensitiveKey("PasswordHash"));
         Assert.True(SecretRedactor.IsSensitiveKey("X-Api-Key"));
+        Assert.True(SecretRedactor.IsSensitiveKey("pat"));
+        Assert.True(SecretRedactor.IsSensitiveKey("AzdoPat"));
         Assert.False(SecretRedactor.IsSensitiveKey("ProjectSlug"));
+        Assert.False(SecretRedactor.IsSensitiveKey("Path"));
+        Assert.False(SecretRedactor.IsSensitiveKey("RequestPath"));
+        Assert.False(SecretRedactor.IsSensitiveKey("PathBase"));
         Assert.Equal("[REDACTED]", SecretRedactor.RedactKeyValue("GitHubToken", "raw-value"));
     }
 

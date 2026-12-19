@@ -16,7 +16,6 @@ public static partial class SecretRedactor
         "passwd",
         "secret",
         "token",
-        "pat",
         "apikey",
         "api_key",
         "x-api-key",
@@ -41,7 +40,7 @@ public static partial class SecretRedactor
                 return true;
             }
         }
-        return false;
+        return PatKeyPattern().IsMatch(key);
     }
 
     public static string Redact(string? input)
@@ -86,4 +85,7 @@ public static partial class SecretRedactor
 
     [GeneratedRegex(@"([?&](?:token|api_key|apikey|pat|password|secret|access_token)=)([^&\s]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SensitiveQueryParamPattern();
+
+    [GeneratedRegex(@"(?:^|[^A-Za-z])pat(?:$|[^A-Za-z])|(?:Azdo|AzureDevOps)Pat$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex PatKeyPattern();
 }
