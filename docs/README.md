@@ -12,6 +12,12 @@ The CLI has its own documentation in `cli/docs/` (imported from upstream; see `p
 | :--- | :--- |
 | [local-auth.md](local-auth.md) | Local accounts, sign-in modes, user administration, audit actions |
 | [admin-console.md](admin-console.md) | Unified `/admin` console: access, API keys, projects, feeds, jobs, outbox, integrations |
+| [projects.md](projects.md) | Projects, product groups, ownership, scan diffs and archiving |
+| [scan-upload.md](scan-upload.md) | Pipeline API keys, policy sync and scan upload |
+| [protected-branches.md](protected-branches.md) | Protected branches, baseline selection and tolerant ingestion warnings |
+| [dashboard.md](dashboard.md) | Executive dashboard, triage inbox and executive digest |
+| [suppression-review.md](suppression-review.md) | Suppression requests, review and audit log |
+| [background-jobs.md](background-jobs.md) | Job schedules, Azure DevOps settings, outbox delivery and retries |
 | [reporting.md](reporting.md) | `/reports` workspace, `ReportModel`, PDF/HTML/CSV/JSON/NOTICE artifacts, retention, `ReportGenerator` & `ReportCleanup` |
 | [sla-engine.md](sla-engine.md) | SLA policies, clocks, checkpoints, `SlaAlerts` job |
 | [advisory-feeds.md](advisory-feeds.md) | Finding details drawer, advisory lookups |
@@ -22,18 +28,4 @@ The CLI has its own documentation in `cli/docs/` (imported from upstream; see `p
 | [suppression-taxonomy.md](suppression-taxonomy.md) | Suppression reasons and rule status |
 | [project-badges.md](project-badges.md) | README badges |
 | [upgrade-campaigns.md](upgrade-campaigns.md) | Dependency sprawl and upgrade campaigns |
-| [war-room.md](war-room.md) | Zero-day impact search |
-
-## Not documented yet
-
-Tracked as `DOC-01` in `plan/TODO.md`. Until a page exists, the spec or the OpenAPI document (`/openapi/v1.json`) is the reference.
-
-| Feature | Reference for now |
-| :--- | :--- |
-| Background jobs, the outbox, Azure DevOps delivery and its settings (`BG-01`) | `plan/specs/background-jobs.md` |
-| Protected branches and tolerant scan ingestion (`ING-01`) | `plan/specs/cli-portal-architecture-alignment.md` |
-| Scan upload, policy sync and API keys | OpenAPI document |
-| Projects and project groups | OpenAPI document |
-| Suppression request and review workflow, audit log | OpenAPI document |
-| Executive dashboard, triage inbox, executive digest | OpenAPI document |
-| Incident impact and response (`P4-02`) | `plan/ARCHITECTURE.md` |
+| [war-room.md](war-room.md) | Zero-day incident impact, response and ticket status |

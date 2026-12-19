@@ -1,0 +1,48 @@
+# Background jobs, the outbox and Azure DevOps
+
+Open **Admin Console → Operations** (`/admin/operations`) as an Admin to see job schedules, recent runs, pending messages and dead letters. A successful scan can precede work item delivery. Check the dispatcher and the individual message when a ticket is missing.
+
+## Check the schedule
+
+If Operations reports a missing `job_runs` table or missing outbox columns after an upgrade, check database initialization. With `Database:AutoMigrate` enabled, startup runs the [background jobs SQL script](../backend/src/Modules/Integrations/Persistence/BackgroundJobs.sql) after EF migrations. Deployments that apply migrations separately also need that script.
+
+The API host runs the jobs. Each job has an `Enabled` setting under `BackgroundJobs:<JobName>`. The table shows the host defaults. For example, set `BackgroundJobs__ActiveScan__IntervalHours=12` in the API environment to change the scan interval. Restart the host after changing settings and verify the cadence in Operations.
+
+| Job | Default schedule and settings | Run now | Purpose |
+| --- | --- | --- | --- |
+| `FeedSync` | `IntervalHours=6`, `RunOnStartup=true` | Yes | Refresh advisory and risk feeds, then request `ActiveScan` if enabled |
+| `ActiveScan` | `IntervalHours=6`, `RunOnStartup=false`, `ProjectBatchSize=20` | Yes | Check stored inventory of active projects against current feeds |
+| `OutboxDispatcher` | `PollSeconds=30`, `BatchSize=20`, `MaxAttempts=5` | No | Process due messages |
+| `ReportsDigest` | Disabled, `IntervalHours=168` | Yes | Record an [executive digest](dashboard.md) |
+| `SlaAlerts` | `IntervalMinutes=5` | No | Record [SLA events](sla-engine.md) |
+| `ReportGenerator` | `PollSeconds=15`, also wakes on queueing | Yes | Render [report artifacts](reporting.md) |
+| `ReportCleanup` | `IntervalHours=24` | Yes | Remove expired report files and mark artifacts expired |
+
+All schedules except `ReportsDigest` start enabled. Disabling a schedule leaves other jobs running. Manual runs are available for the jobs marked **Yes**, even if their schedule is disabled.
+
+1. Inspect `GET /api/v1/admin/jobs` for the latest status, duration, error and outbox totals.
+2. Select **Run now** or call `POST /api/v1/admin/jobs/{jobName}/run`. A `202` queues the request. An unsupported job returns `404`. If the queue is full (`429`), wait for it to drain.
+3. Check `GET /api/v1/admin/jobs/runs?name=ActiveScan&limit=20`. History is newest first (default 50, range 1–200). Check the trigger (`Manual`, `Scheduled` or `PostFeedSync`), items processed and status. PostgreSQL locks prevent overlapping executions across replicas. A busy lock can produce `Skipped`. Check the other run before triggering again. After a run finishes the portal keeps the latest 100 finished runs per job.
+
+**Known contention.** Report generation and Azure DevOps work item creation currently share a database lock. If a render skips or a ticket operation reports another operation in progress, check both activities and retry after the lock clears.
+
+## Configure Azure DevOps
+
+Under **Integrations & System** (`/admin/integrations`), choose a global default or project override. A project entry takes precedence even when disabled. To use the global fallback, remove the override.
+
+1. Enable the integration and enter the HTTPS organization URL without credentials, query or fragment. Supply the Azure project, work item type and optional area and iteration paths.
+2. Supply a personal access token (PAT) that can query and create work items. The portal protects the PAT with Data Protection and returns only a presence flag. Preserve the key ring. Leaving the PAT blank retains the saved token for the same organization. Supply a new token when changing the organization URL.
+3. Enable automatic creation if needed. Active scans can emit `NewCriticalFinding` for a new Critical or KEV finding and `EpssSpike` for an EPSS increase. For eligible Azure DevOps events, any one condition suffices — minimum severity, KEV when selected, or EPSS at or above the configured threshold (0–1). Lowering a threshold does not enqueue all existing findings.
+
+Admins can `GET` or `PUT` settings at `/api/v1/integrations/azure-devops` and `DELETE /api/v1/integrations/azure-devops/{id}`. For a single finding, Dev, Auditor and Admin users can call `POST /api/v1/findings/{findingId}/work-item` directly. A new work item returns `201` and an existing link returns `200`. For `400` check whether the integration is enabled. For `502` check the destination, credentials and work item permissions. Bulk [incident response](war-room.md) requires Admin approval and uses the outbox.
+
+## Diagnose and retry delivery
+
+Each destination has its own message. The dispatcher claims due rows (`Pending` → `Processing`), releases the database transaction before HTTP, then records `Sent` on success. Portal events stay internal. Azure DevOps delivery looks up a stable marker tag before creating a work item so a retry can recover a ticket after a lost response. Keep that tag on the work item.
+
+Failures return to `Pending` with increasing delays starting at one minute, capped at one hour. Exhausted attempts or an unsupported destination lead to `DeadLetter`.
+
+1. Open **Outbox Dead Letters** or `GET /api/v1/admin/outbox/dead-letter?page=1&pageSize=50`. Check the destination, event type, attempts, idempotency key and last error.
+2. Check the project's effective configuration, PAT access and Azure DevOps availability. For incident tickets, check the approved scope and destination before retrying. A changed destination can invalidate the original approval.
+3. After correcting the cause, choose **Retry** or `POST /api/v1/admin/outbox/{id}/retry`. A `202` clears the error, resets attempts to zero and makes the row due immediately. A `404` means the ID is absent or no longer a dead letter.
+4. Wait for the next poll or use the Admin endpoint `POST /api/v1/integrations/outbox/dispatch` to process a due batch. Verify the ticket ID or check for a new failure. Manual job and retry actions appear as `Admin.JobRunRequested` and `Admin.OutboxRetried` in the [audit log](suppression-review.md).

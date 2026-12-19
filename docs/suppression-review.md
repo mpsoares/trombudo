@@ -1,0 +1,30 @@
+# Request, review and audit a suppression
+
+A suppression is a time-limited exception. Use it when a finding needs a documented decision, for example when a vulnerable code path is unreachable. Include enough evidence for another person to review the decision before it expires.
+
+## Submit a request
+
+1. As a Dev, Auditor or Admin, open a finding under `/findings` or in the project's **Findings** tab. Choose **Request suppression**. The form scopes the request to that project.
+2. Check the target. Use `Cve` for the recorded CVE or GHSA ID, `Package` for a package or `License` for a license ID. Check the [matching rules](suppression-taxonomy.md) before choosing a broad target.
+3. Select the reason, explain the evidence and mitigation, and choose a future expiry. Submit and look for `Pending` in `/suppressions`.
+
+The API equivalent is `POST /api/v1/suppressions/request`. Include `projectId` for a project exception. Omitting it requests a global exception. The target value is limited to 300 characters, justification to 2,000 and `expiresAt` must be a future UTC timestamp. Eligible local rules imported during a baseline scan also enter review as pending requests.
+
+## Review and verify
+
+An Auditor or Admin opens **Pending Approvals Queue** in `/suppressions`. Check the project or global scope, requester, evidence, expiry and any **Would override policy gate** warning.
+
+| Decision | Required input | Result |
+| --- | --- | --- |
+| Approve | Keep or set a future expiry | `Approved`. The active rule enters [policy sync](scan-upload.md) and can pause a matching [SLA](sla-engine.md). |
+| Reject | Explain the decision in a comment | `Rejected`. The rule stays out of policy. |
+
+`POST /api/v1/suppressions/{id}/review` accepts `decision` (`Approve` or `Reject`), `comment` (up to 1,000 characters) and an optional `expiresAt`. A `400` indicates invalid input. A `409` means the request is no longer pending. Reload the register before acting again.
+
+Auditors and Admins can also create an approved rule directly with `POST /api/v1/suppressions` or update or delete it with `PUT` or `DELETE` on `/api/v1/suppressions/{id}`. Check the effective policy for the project's slug after a decision. A rule stops applying at expiry even if its stored status still says `Approved`. Use **Rule state → Expired rules** to find it.
+
+## Trace a decision
+
+Auditors and Admins can open `/audit`, filter by actor, entity type `Suppression`, action and date range, then inspect the details. Follow `Suppression.Requested` to `Suppression.Approved` or `Suppression.Rejected`. Direct administration produces `Suppression.Created`, `Suppression.Updated` and `Suppression.Deleted`.
+
+For one rule use `GET /api/v1/audit-logs?entityType=Suppression&entityId={id}`. Results are newest first. `actor` and `action` accept partial matches. `from` and `to` are inclusive timestamps. Pagination starts at `page=1`, with `pageSize=50` by default and a maximum of 200.

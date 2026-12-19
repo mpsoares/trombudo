@@ -27,7 +27,7 @@ Nothing is stored except what a person decided. Every view recalculates from the
 - **Completion** is done projects divided by projects in scope, rounded down so it only reads 100% when every project is done. It is blank when no active project uses the package. Each owner team has its own total. Projects with no team are grouped as **Unassigned**.
 - Raising the target after progress has been made lowers completion straight away.
 
-Inventory changes only when a project's default branch is scanned. A campaign cannot show an upgrade until that scan has been uploaded.
+A campaign can show an upgrade once a [protected branch scan](protected-branches.md) updates the inventory with the new version.
 
 Campaigns do not create tickets or send alerts. They use no outbound connection.
 
