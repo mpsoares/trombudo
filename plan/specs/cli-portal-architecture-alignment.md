@@ -1,7 +1,8 @@
 # Spec: CLI & Portal Architecture Alignment
 
 Status: partial
-Portal side built by `ING-01` (protected branches, tolerant reader with `warnings[]`, persistent reachability). Package health in the Portal (`P4-09`) is not built. Teams alerts were dropped by decision `A6`; read "Teams / Azure DevOps" below as Azure DevOps only.
+Scope: `[backend]` `[cli]` (reference spec; implementation tasks cite it)
+Portal side built by `ING-01` (protected branches, tolerant reader with `warnings[]`, persistent reachability). Package health in the Portal (`P4-09`, decision `B5`) is not built. External alerts go to Azure DevOps only (`A6`).
 
 ## 1. Objective
 
@@ -16,7 +17,7 @@ Establish clear, pragmatic responsibilities between the **Tromba CLI/TUI** and *
 | **CVEs / GHSA / KEV / EPSS** | Runs locally when invoked standalone or for PR gating; can skip redundant checks when configured for Portal-first mode. | Primary owner for `main`: continuously syncs feeds and re-evaluates `ProjectDependencies` without waiting for a new PR. |
 | **Package Health (`tromba/health/*`)** | Optional in CI / TUI; can be skipped in Portal mode to keep PRs fast. | Primary owner for `main`: evaluates health signals directly from the stored SBOM and registry metadata. |
 | **Static Reachability (IL / imports)** | Executes on CI/CD runner (post-merge / nightly / on-demand) where build outputs and sources exist. | Exposes target finding lists for surgical analysis, ingests verdicts & call chains, and displays them across UI and reports. |
-| **Governance, SLAs & Alerts** | Surfaces local results and links to Portal. | Single source of truth for approvals, suppressions, SLAs, MTTR, Audit Logs, Teams alerts, and Azure DevOps Work Items. |
+| **Governance, SLAs & Alerts** | Surfaces local results and links to Portal. | Single source of truth for approvals, suppressions, SLAs, MTTR, Audit Logs, portal alerts, and Azure DevOps Work Items. |
 
 ## 3. Operational Modes
 
@@ -28,12 +29,12 @@ Establish clear, pragmatic responsibilities between the **Tromba CLI/TUI** and *
 
 ### 3.2 Post-Merge / `main` Mode (Continuous Intelligence)
 
-1. CLI uploads the resolved SBOM (`POST /api/v1/scans`) for `DefaultBranch`. Only a scan of one of the project's **protected branches** (set in project setup; `DefaultBranch` is always one) moves the baseline. A client-sent `DefaultBranch` only seeds a new project; a differing value on an existing one is ignored and reported in the response `warnings[]`. Enum values the portal does not know (`source`, finding `severity`/`type`, local suppression `targetType`) are read as the safest value or left out, never a `400`, and are reported in `warnings[]` too.
+1. CLI uploads the resolved SBOM (`POST /api/v1/scans`) for a protected branch. Only a scan of one of the project's **protected branches** (set in project setup; `DefaultBranch` is always one) moves the baseline. A client-sent `DefaultBranch` only seeds a new project; a differing value on an existing one is ignored and reported in the response `warnings[]`. Enum values the portal does not know (`source`, finding `severity`/`type`, local suppression `targetType`) are read as the safest value or left out, never a `400`, and are reported in `warnings[]` too.
 2. Portal replaces `ProjectDependencies` and runs background updates for:
    * Vulnerabilities (OSV/GHSA)
    * Risk enrichment (CISA KEV, FIRST EPSS)
    * Package Health signals
-   * SLA due dates and `Outbox` alerts (Teams / Azure DevOps)
+   * SLA due dates, portal SLA events and `Outbox` work items (Azure DevOps)
 
 ### 3.3 Surgical Reachability Mode (Async CI Job)
 

@@ -11,55 +11,62 @@ Define a lightweight, reliable background execution model in .NET 10 using nativ
 * **Built-in & zero extra infra:** Native `BackgroundService` + `PeriodicTimer` hosted inside `TrombaPortal.Api` (extractable to a separate `TrombaPortal.Worker` host later without rewriting job logic).
 * **Multi-replica safe:** Each periodic job acquires a dedicated PostgreSQL session-level advisory lock (`pg_try_advisory_lock`) before running. If another instance holds the lock, it skips the tick cleanly.
 * **No long DB transactions over HTTP:** Fetch external data (OSV, KEV, EPSS, Azure DevOps) outside database transactions and row locks.
-* **No silent failures:** Persist execution status, duration, and errors in `JobRuns` and expose dead-lettered `Outbox` messages to Admins.
+* **No silent failures:** Persist execution status, duration, and errors in `job_runs` and expose dead-lettered `Outbox` messages to Admins.
 * **On by default for core intelligence:** Core loops (`FeedSync`, `ActiveScan`, `OutboxDispatcher`) default to `Enabled = true` in standard deployments, with clear per-job config overrides.
 * **No Teams webhooks (`A6`):** Microsoft is retiring incoming webhooks; Outbox hardening and alert delivery **ignore Teams** and focus exclusively on retry-safe **Azure DevOps** work items (plus internal portal state/reports).
 
 ## 3. Job Topology
 
-| Job Name | Default Interval | Lock ID (example) | Responsibility |
-| :--- | :--- | :--- | :--- |
-| `FeedSync` | `6h` | `1001` | Refreshes local/DB caches of **OSV/GHSA**, **CISA KEV**, and **FIRST EPSS**. |
-| `ActiveScan` | `6h` (and after `FeedSync`) | `1002` | Re-evaluates stored protected-branch `ProjectDependencies` against current feeds; updates findings, risk enrichment, and package health when enabled. |
-| `OutboxDispatcher` | `30s` | Per-batch claim (`SKIP LOCKED`) | Delivers pending work-item events to **Azure DevOps** independently (one row per destination, retry-safe). |
-| `ReportsDigest` | `168h` (weekly, disabled by default) | `1003` | Generates scheduled executive digests/reports and persists them for portal access. |
-| `SlaAlerts` | `5m` (`BackgroundJobs:SlaAlerts:IntervalMinutes`) | own advisory lock | Added by `SLA-03`: records `SlaAtRisk` / `SlaBreached` portal events once per finding, state and UTC day (see `docs/sla-engine.md`). Not triggerable via `POST .../run`. |
+| Job Name | Default Interval | Config keys (`BackgroundJobs:<Job>:`) | Manual run | Responsibility |
+| :--- | :--- | :--- | :--- | :--- |
+| `FeedSync` | `6h`, runs on startup | `Enabled`, `IntervalHours`, `RunOnStartup` | yes | Refreshes local/DB caches of **OSV/GHSA**, **CISA KEV**, and **FIRST EPSS**; then runs `ActiveScan` (trigger `PostFeedSync`) when it ran and `ActiveScan` is enabled. |
+| `ActiveScan` | `6h` (and after `FeedSync`) | `Enabled`, `IntervalHours`, `RunOnStartup`, `ProjectBatchSize` | yes | Re-evaluates stored protected-branch `ProjectDependencies` against current feeds; updates findings, risk enrichment, and package health when enabled. |
+| `OutboxDispatcher` | `30s` | `Enabled`, `PollSeconds`, `BatchSize`, `MaxAttempts` | no | Delivers pending work-item events to **Azure DevOps** independently (one row per destination, retry-safe, per-batch claim with `SKIP LOCKED`). |
+| `ReportsDigest` | `168h` (weekly), **disabled by default** | `Enabled`, `IntervalHours` | yes | Generates scheduled executive digests/reports and persists them for portal access. |
+| `SlaAlerts` | `5m` | `Enabled`, `IntervalMinutes` | no | Added by `SLA-03`: records `SlaAtRisk` / `SlaBreached` portal events once per finding, state and UTC day (see `docs/sla-engine.md`). |
+| `ReportGenerator` | `15s` poll (also woken when an artifact is queued) | `Enabled`, `PollSeconds` | yes | Added by `REP-01`: renders queued `ReportArtifacts` (`plan/specs/reporting.md`). |
+| `ReportCleanup` | `24h` | `Enabled`, `IntervalHours` | yes | Added by `REP-01`: deletes expired artifact files, then marks rows `Expired`. |
+
+Jobs are scheduled by `PortalJobs` (`backend/src/TrombaPortal.Api/PortalJobs.cs`). The "Manual run" column is the allow-list of `POST /api/v1/admin/jobs/{jobName}/run`; adding a job to it is part of that job's spec.
+
+### 3.1 Advisory Lock Key Registry
+
+Every `pg_try_advisory_lock` key the portal uses. A new job or serialized operation takes the **next free key** and adds its row here in the same PR. Never reuse a key: two holders of one key block each other silently (the second skips its tick or fails its operation).
+
+| Key | Holder | Defined in |
+| :--- | :--- | :--- |
+| `728391044` | `FeedSync` | `PortalJobs.cs` |
+| `728391045` | `ActiveScan` | `ActiveScanCoordinator.AdvisoryLockKey` |
+| `728391046` | `OutboxDispatcher` | `OutboxDispatcherService.AdvisoryLockKey` |
+| `728391047` | `ReportsDigest` | `PortalJobs.cs` |
+| `728391048` | `SlaAlerts` | `PortalJobs.cs` |
+| `728391049` | `ReportGenerator` **and** Azure DevOps manual/queued work item creation (`AzureDevOpsConnector.AcquireAsync`) | `PortalJobs.cs`, `AzureDevOpsConnector.cs`. **Collision; fix tracked as `BG-02`.** |
+| `728391050` | `ReportCleanup` | `PortalJobs.cs` |
+| `728391051` | next free | — |
 
 ## 4. Configuration (`appsettings.json`)
+
+Defaults as shipped in `backend/src/TrombaPortal.Api/appsettings.json`:
 
 ```json
 {
   "BackgroundJobs": {
-    "FeedSync": {
-      "Enabled": true,
-      "IntervalHours": 6,
-      "RunOnStartup": true
-    },
-    "ActiveScan": {
-      "Enabled": true,
-      "IntervalHours": 6,
-      "RunOnStartup": false,
-      "ProjectBatchSize": 20
-    },
-    "OutboxDispatcher": {
-      "Enabled": true,
-      "PollSeconds": 30,
-      "BatchSize": 20,
-      "MaxAttempts": 5
-    },
-    "ReportsDigest": {
-      "Enabled": false,
-      "IntervalHours": 168
-    }
+    "FeedSync": { "Enabled": true, "IntervalHours": 6, "RunOnStartup": true },
+    "ActiveScan": { "Enabled": true, "IntervalHours": 6, "RunOnStartup": false, "ProjectBatchSize": 20 },
+    "OutboxDispatcher": { "Enabled": true, "PollSeconds": 30, "BatchSize": 20, "MaxAttempts": 5 },
+    "ReportsDigest": { "Enabled": false, "IntervalHours": 168 },
+    "SlaAlerts": { "Enabled": true, "IntervalMinutes": 5 },
+    "ReportGenerator": { "Enabled": true, "PollSeconds": 15 },
+    "ReportCleanup": { "Enabled": true, "IntervalHours": 24 }
   }
 }
 ```
 
 ## 5. Data Model (PostgreSQL)
 
-> **Migration Lock Note:** Do **not** edit EF Core migrations or `TrombaDbContextModelSnapshot.cs` while `ING-01` holds the `migrations` lock in `plan/TODO.md`. Keep entities/interfaces ready inside `Scanning` / `Integrations` until the lock is released.
+> **Migration lock:** `job_runs` and the hardened outbox columns are created by the embedded script `backend/src/Modules/Integrations/Persistence/BackgroundJobs.sql`, not by EF migrations (the model snapshot does not know them). Changing that script needs the `migrations` lock (`plan/WORKFLOW.md`, section 2).
 
-### 5.1 `JobRuns`
+### 5.1 `job_runs`
 
 Tracks operational visibility without adding external monitoring infrastructure:
 
@@ -106,9 +113,9 @@ All endpoints require `Admin` role (`RequireAdmin`):
 * `GET /api/v1/admin/jobs`
   * Returns current status per job: `jobName`, `enabled`, `interval`, `lastRunAt`, `lastStatus`, `lastDurationMs`, `lastError`, `isRunning`, plus summary counts of `Outbox` (`pending`, `deadLetter`).
 * `GET /api/v1/admin/jobs/runs?name=&limit=`
-  * Run history from `JobRuns`, newest first (`limit` 1–200, default 50).
+  * Run history from `job_runs`, newest first (`limit` 1–200, default 50).
 * `POST /api/v1/admin/jobs/{jobName}/run`
-  * Triggers an immediate asynchronous execution (non-blocking `202 Accepted`) for `FeedSync`, `ActiveScan`, or `ReportsDigest`. Respects the same PostgreSQL advisory lock so concurrent manual + scheduled runs never overlap.
+  * Triggers an immediate asynchronous execution (non-blocking `202 Accepted`) for `FeedSync`, `ActiveScan`, `ReportsDigest`, `ReportGenerator` or `ReportCleanup` (section 3). Respects the same PostgreSQL advisory lock so concurrent manual + scheduled runs never overlap.
 * `GET /api/v1/admin/outbox/dead-letter`
   * Lists messages in `DeadLetter` status (paginated) for diagnosis.
 * `POST /api/v1/admin/outbox/{id}/retry`

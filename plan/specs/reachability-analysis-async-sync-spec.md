@@ -1,7 +1,7 @@
 # Spec: Reachability Analysis (Surgical Async Workflow)
 
 Status: partial
-`POST /api/v1/projects/{slug}/reachability` and persistence across scans are built (`ING-01`). `GET /api/v1/projects/{slug}/reachability-targets` is not implemented.
+`POST /api/v1/projects/{slug}/reachability` and persistence across scans are built (`ING-01`, decision `B1`). `GET /api/v1/projects/{slug}/reachability-targets` is not implemented. It is CLI-facing, so building it is a contract change: hold `portal-contract`, add its row to `contracts/README.md` and a `contracts/` note.
 
 ## 1. Objective
 

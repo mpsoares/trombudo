@@ -50,7 +50,7 @@ Allow security and management teams to configure SLA policies by severity, CISA 
 ## 5. Endpoints & Integrations
 
 * `GET /api/v1/sla-policies` (`RequireDev`) — returns effective policies and defaults.
-* `PUT /api/v1/sla-policies` (`RequireAdmin` / `RequireAuditor`) — updates rules, logs changes to `AuditLogs`, and recalculates affected open deadlines in the same transaction.
+* `PUT /api/v1/sla-policies` (`RequireAuditor`; `Admin` passes it) — updates rules, logs changes to `AuditLogs`, and recalculates affected open deadlines in the same transaction.
 * `GET /api/v1/sla/metrics` (`RequireDev`) — returns aggregated SLA counters and time-series data supporting filters: `range` (`30d|90d|180d|365d|custom`), `from`/`to`, `issueScope` (`all|new`), `severity`, and `projectId`.
 * **Outbox / Notifications (reuses Phase 2):**
   * The `SlaAlerts` job records `SlaAtRisk` and `SlaBreached` once per finding, state and UTC day. Both use the Portal destination and stay out of external connectors.
