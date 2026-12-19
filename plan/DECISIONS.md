@@ -19,3 +19,4 @@ Owner decisions that specs and code cite by ID. One entry per decision; append, 
 | `B6` | 2026-12-17 | Entra ID browser sign-in is deferred until an Azure app registration exists. Interactive sign-in is local accounts (`AUTH-01`); `Dev` auth stays loopback-only. |
 | `MONO-01` | 2026-12-18 | The CLI lives under `cli/` as a one-way pull of `mpsoares/tromba`. No backporting; contract changes get a note in `contracts/`. |
 | `CLI-REL` | 2026-12-19 | The CLI is released only from upstream `mpsoares/tromba`; this repository has no CLI release job. |
+| `PROJ-CREATE` | 2026-12-19 | A scan upload never creates a portal project implicitly. Creation is explicit: the portal (UI or `POST /api/v1/projects`), or the CLI's `--portal-create-project` with a global API key. Spec: `plan/specs/explicit-project-creation.md`. |

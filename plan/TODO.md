@@ -33,6 +33,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `plan/specs/monitoring.md` — OpenTelemetry, health and redaction (`OBS-01`).
 * `plan/specs/reporting.md` — `/reports` workspace, `ReportModel`, report jobs (`REP-01`).
 * `plan/specs/cli-embedding.md` — The CLI under `cli/`: boundary, import record, pull procedure (`MONO-01`).
+* `plan/specs/explicit-project-creation.md` — Scan upload never creates a portal project unless asked (`--portal-create-project`) (`ING-02`, `CLI-03`).
 * `plan/specs/_TEMPLATE.md` — Template for new specs.
 
 ## Active & Next Tasks
@@ -45,6 +46,8 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **B3-APP** | `[ ]` | `[backend]` `[frontend]` | — | — | `package-license-approvals-spec.md` | Bulk/filtered package audit records + blacklist (after CLI reads `blacklistedPackages[]` & per-project license fix) |
 | **P4-09** | `[ ]` | `[backend]` | — | — | — | Portal-owned registry package health for stored SBOM (`B5`); needs a spec |
 | **DOC-01** | `[ ]` | `[docs]` | — | — | `docs/README.md` | Backfill the `docs/` pages listed as missing in `docs/README.md` (jobs & outbox, protected branches, Phase 1–3 basics) |
+| **ING-02** | `[ ]` | `[backend]` `[frontend]` | — | — | `explicit-project-creation.md` | `POST /api/v1/scans` creates a project only with `createProject: true` (global key), else `404 project_not_found`; ingest creation audited; `Ingestion:ImplicitProjectCreation` (default off) for old CLIs; `schema.d.ts` regenerated |
+| **CLI-03** | `[ ]` | `[cli]` | — | — | `explicit-project-creation.md` | After `ING-02`: `--portal-create-project` / `TROMBA_PORTAL_CREATE_PROJECT`; unknown project is not uploaded (strict: exit 2 `PORTAL_PROJECT_NOT_FOUND`); slug source in messages; doctor wording |
 | **CLI-02** | `[ ]` | `[cli]` | — | — | `cli/` | Send/read `vexKind` (`P4-06`); verify upload parity for assessment metadata, license evidence (`P4-07`, frozen) and the `portal:` config block against the Portal contract |
 
 ## Completed Milestones (Summary)
