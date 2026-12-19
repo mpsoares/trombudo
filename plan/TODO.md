@@ -43,7 +43,7 @@ A spec's `Status:` header is its only status. See `plan/WORKFLOW.md`.
 | ID | Status | Branch | Owner | Spec / Ref | Done When |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **P4-10** | `[~]` | — | — | — | Schema/matcher already in `main`; add feed sync (`B4`), endpoints, Outbox hook & `/watchlist` UI (no spec yet) |
-| **ADM-01** | `[ ]` | — | — | `admin-console.md` | Unified `/admin` area for Admin-only screens (access, projects, feeds, jobs/outbox, integrations/system) |
+| **ADM-01** | `[~]` | `feat/adm-01-admin-console` | `gemini` | `admin-console.md` | Unified `/admin` area for Admin-only screens (access, projects, feeds, jobs/outbox, integrations/system) |
 | **OBS-01** | `[ ]` | — | — | `monitoring.md` | Structured logs, W3C trace propagation (`TraceParent` migration), RED/domain metrics, redaction, `/healthz` + `/readyz` |
 | **REP-01** | `[ ]` | — | — | `reporting.md` | `ReportModel`, `ReportArtifacts`, `ReportGenerator` + `ReportCleanup` jobs, extending the existing `/reports` center |
 | **B3-APP** | `[ ]` | — | — | `package-license-approvals-spec.md` | Bulk/filtered package audit records + deny-list (after CLI reads `blacklistedPackages[]` & per-project license fix) |

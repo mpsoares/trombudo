@@ -1,46 +1,32 @@
 import { useEffect, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import {
-  CalendarClock,
   Download,
   FileCode2,
   FileSpreadsheet,
   FileText,
   Printer,
   Scale,
-  Send,
   ShieldCheck,
 } from 'lucide-react'
 import type { components } from '@/api/schema'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
+import { ExecutiveDigestCard } from '@/features/integrations/ExecutiveDigestCard'
 import {
   apiClient,
   downloadAuthenticatedReport,
   extractErrorMessage,
   openAuthenticatedHtmlReport,
 } from '@/lib/api-client'
-import { useAuth } from '@/lib/auth-context'
-import { formatDateTime, gradeBadgeClass, toNumber } from '@/lib/format'
+import { toNumber } from '@/lib/format'
 
-type DayOfWeek = components['schemas']['DayOfWeek']
 type FindingSeverity = components['schemas']['FindingSeverity']
 type FindingStatus = components['schemas']['FindingStatus']
 type ProjectCriticalityTier = components['schemas']['ProjectCriticalityTier']
 type SuppressionStatus = components['schemas']['SuppressionStatus']
-
-const DAYS_OF_WEEK: DayOfWeek[] = [
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-  'Sunday',
-]
 
 function buildQuery(params: Record<string, string | number | boolean | undefined>): string {
   const qs = new URLSearchParams()
@@ -54,9 +40,6 @@ function buildQuery(params: Record<string, string | number | boolean | undefined
 }
 
 export function ReportsCenterPage() {
-  const auth = useAuth()
-  const queryClient = useQueryClient()
-
   // Shared status messages
   const [busyAction, setBusyAction] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -81,12 +64,6 @@ export function ReportsCenterPage() {
   const [findGroupId, setFindGroupId] = useState('')
   const [findTier, setFindTier] = useState<'' | ProjectCriticalityTier>('')
   const [findKevOnly, setFindKevOnly] = useState(false)
-
-  // 5. Weekly Executive Digest state (Admin)
-  const [digestEnabled, setDigestEnabled] = useState(false)
-  const [digestDay, setDigestDay] = useState<DayOfWeek>('Monday')
-  const [digestHour, setDigestHour] = useState(8)
-  const [digestStaleDays, setDigestStaleDays] = useState(14)
 
   const groupsQuery = useQuery({
     queryKey: ['project-groups'],
@@ -115,71 +92,6 @@ export function ReportsCenterPage() {
       setSelectedProjectId(projects[0].id)
     }
   }, [projects, selectedProjectId])
-
-  const digestQuery = useQuery({
-    queryKey: ['executive-digest-settings'],
-    enabled: auth.isAdmin,
-    queryFn: async () => {
-      const { data, error } = await apiClient.GET('/api/v1/integrations/executive-digest')
-      if (error || !data) {
-        throw new Error(extractErrorMessage(error, 'Failed to load digest settings'))
-      }
-      return data
-    },
-  })
-
-  useEffect(() => {
-    if (!digestQuery.data) return
-    setDigestEnabled(digestQuery.data.enabled)
-    setDigestDay(digestQuery.data.dayOfWeek)
-    setDigestHour(toNumber(digestQuery.data.hourUtc))
-    setDigestStaleDays(toNumber(digestQuery.data.staleDaysThreshold))
-  }, [digestQuery.data])
-
-  const saveDigestMutation = useMutation({
-    mutationFn: async () => {
-      const { data, error } = await apiClient.PUT('/api/v1/integrations/executive-digest', {
-        body: {
-          enabled: digestEnabled,
-          dayOfWeek: digestDay,
-          hourUtc: digestHour,
-          staleDaysThreshold: digestStaleDays,
-        },
-      })
-      if (error || !data) {
-        throw new Error(extractErrorMessage(error, 'Failed to save digest schedule'))
-      }
-      return data
-    },
-    onSuccess: () => {
-      setErrorMsg(null)
-      setNotice('Weekly Executive Digest schedule saved.')
-      void queryClient.invalidateQueries({ queryKey: ['executive-digest-settings'] })
-    },
-    onError: (err) => {
-      setNotice(null)
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to save schedule')
-    },
-  })
-
-  const sendDigestMutation = useMutation({
-    mutationFn: async () => {
-      const { data, error } = await apiClient.POST('/api/v1/integrations/executive-digest/send-now')
-      if (error || !data) {
-        throw new Error(extractErrorMessage(error, 'Failed to send digest'))
-      }
-      return data
-    },
-    onSuccess: (res) => {
-      setErrorMsg(null)
-      setNotice(res.message)
-      void queryClient.invalidateQueries({ queryKey: ['executive-digest-settings'] })
-    },
-    onError: (err) => {
-      setNotice(null)
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to send digest')
-    },
-  })
 
   async function runExport(actionKey: string, task: () => Promise<void>, successMessage: string) {
     setBusyAction(actionKey)
@@ -762,142 +674,7 @@ export function ReportsCenterPage() {
       </Card>
 
       {/* 5. Weekly Executive Digest Schedule (Admin) */}
-      <Card>
-        <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <CalendarClock className="h-4 w-4 text-muted-foreground" />
-              Weekly Executive Digest (Microsoft Teams)
-            </CardTitle>
-            <CardDescription>
-              Automatically delivers a weekly Adaptive Card summary to your Global Teams webhook
-              (Health Grade, Open Critical/High/KEV, Overdue SLAs, Top Quick Win, and Stale Repos).
-            </CardDescription>
-          </div>
-          {digestQuery.data?.lastSentAt && (
-            <Badge variant="secondary" className="w-fit text-[11px]">
-              Last sent: {formatDateTime(digestQuery.data.lastSentAt)}
-            </Badge>
-          )}
-        </CardHeader>
-        <CardContent>
-          {!auth.isAdmin ? (
-            <p className="text-xs text-muted-foreground">
-              Sign in as an <strong>Admin</strong> to configure or trigger the Weekly Executive
-              Digest schedule.
-            </p>
-          ) : digestQuery.isPending ? (
-            <p className="text-xs text-muted-foreground">Loading digest schedule…</p>
-          ) : (
-            <div className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-xs font-medium">
-                  <input
-                    type="checkbox"
-                    checked={digestEnabled}
-                    onChange={(e) => setDigestEnabled(e.target.checked)}
-                    className="h-4 w-4 accent-primary"
-                  />
-                  <span>Enable weekly digest</span>
-                </label>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-muted-foreground">Day of Week</label>
-                  <Select
-                    value={digestDay}
-                    onChange={(e) => setDigestDay(e.target.value as DayOfWeek)}
-                  >
-                    {DAYS_OF_WEEK.map((d) => (
-                      <option key={d} value={d}>
-                        {d}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-muted-foreground">Hour (UTC)</label>
-                  <Select
-                    value={String(digestHour)}
-                    onChange={(e) => setDigestHour(Number(e.target.value))}
-                  >
-                    {Array.from({ length: 24 }, (_, h) => (
-                      <option key={h} value={h}>
-                        {String(h).padStart(2, '0')}:00 UTC
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-medium text-muted-foreground">
-                    Stale Repo Threshold (days)
-                  </label>
-                  <Input
-                    type="number"
-                    min={1}
-                    max={365}
-                    value={digestStaleDays}
-                    onChange={(e) => setDigestStaleDays(Math.max(1, Number(e.target.value) || 14))}
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={saveDigestMutation.isPending}
-                  onClick={() => saveDigestMutation.mutate()}
-                >
-                  {saveDigestMutation.isPending ? 'Saving…' : 'Save Schedule'}
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={sendDigestMutation.isPending}
-                  onClick={() => sendDigestMutation.mutate()}
-                >
-                  <Send className="mr-1.5 h-3.5 w-3.5" />
-                  {sendDigestMutation.isPending ? 'Sending…' : 'Send Digest Now'}
-                </Button>
-              </div>
-
-              {sendDigestMutation.data && (
-                <div className="rounded-md border bg-muted/30 p-3 text-xs">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold">Latest Digest Snapshot:</span>
-                    <Badge
-                      variant="outline"
-                      className={gradeBadgeClass(sendDigestMutation.data.snapshot.healthGrade)}
-                    >
-                      Grade {sendDigestMutation.data.snapshot.healthGrade} (
-                      {toNumber(sendDigestMutation.data.snapshot.healthScore)}/100)
-                    </Badge>
-                    <span>
-                      {toNumber(sendDigestMutation.data.snapshot.activeProjectsCount)} projects ·{' '}
-                      {toNumber(sendDigestMutation.data.snapshot.openTotal)} open (
-                      {toNumber(sendDigestMutation.data.snapshot.openCritical)}C /{' '}
-                      {toNumber(sendDigestMutation.data.snapshot.openHigh)}H /{' '}
-                      {toNumber(sendDigestMutation.data.snapshot.kevOpenCount)} KEV) ·{' '}
-                      {toNumber(sendDigestMutation.data.snapshot.overdueSlaCount)} overdue SLA
-                    </span>
-                  </div>
-                  {sendDigestMutation.data.snapshot.topQuickWin && (
-                    <p className="mt-1 text-muted-foreground">
-                      Top Quick Win:{' '}
-                      <code className="font-mono text-foreground">
-                        {sendDigestMutation.data.snapshot.topQuickWin}
-                      </code>
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      <ExecutiveDigestCard />
     </div>
   )
 }

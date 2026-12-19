@@ -1,0 +1,61 @@
+# Admin Console
+
+The Admin Console (`/admin`) consolidates portal administration into a single five-section workspace restricted to the **`Admin`** role.
+
+## Access and URLs
+
+- **Role requirement:** Only users with the `Admin` role see **Admin Console** in the navigation bar or can open `/admin` routes. `Dev` and `Auditor` users receive an access-denied screen in the UI and `403 Forbidden` on `/api/v1/admin/*` API endpoints.
+- **Section URLs:**
+  - `/admin` and `/admin/access` — **Access & Identity**
+  - `/admin/projects` — **Repositories & Projects**
+  - `/admin/feeds` — **Data Sources & Feeds**
+  - `/admin/operations` — **Operations**
+  - `/admin/integrations` — **Integrations & System**
+- **Compatibility URLs:** `/admin/users` opens **Access & Identity** and `/integrations` opens **Integrations & System** so existing bookmarks continue to work.
+
+## Sections
+
+### 1. Access & Identity
+
+- **Development auth warning:** When `AUTH_MODE=Dev`, a banner warns that header-based role switching is active and must remain loopback-only (`127.0.0.1` in Development).
+- **User accounts:** Manage portal-owned local accounts (create user, assign `Dev` / `Auditor` / `Admin` role, disable/enable, reset password). Temporary generated passwords are shown once at creation or reset. See [local-auth.md](local-auth.md).
+- **Pipeline API keys:** View all global and project-scoped `X-Api-Key` credentials with their prefix, scope, status (`Active`, `Revoked`, `Expired`), last-used timestamp, expiration, and creator. Create new global or project-scoped keys (with optional UTC expiration) and revoke active keys. Raw API key secrets are hashed at rest and shown only once at creation.
+
+### 2. Repositories & Projects
+
+- Quick actions to create a project, manage product groups, or jump to the full `/projects` directory.
+- Overview of active and archived repositories, criticality tiers, product groups, owner teams, default branches, and configured protected branches, linking directly to each project workspace for metadata, CI onboarding, and lifecycle controls.
+- **README badges:** Select any project to enable, inspect, rotate, or disable its SVG badge token. See [project-badges.md](project-badges.md).
+
+### 3. Data Sources & Feeds
+
+- **FeedSync status:** Shows schedule status, cadence, last run time, duration, and last error for `FeedSync` (OSV / GitHub Security Advisories, CISA KEV, FIRST EPSS), with a **Run FeedSync now** trigger and link to run history.
+- **Advisory feed credentials:** Shows whether GitHub advisory lookups use a saved token, `GITHUB_TOKEN`, or anonymous access. Save or clear a write-only GitHub token and run a live connection test. See [advisory-feeds.md](advisory-feeds.md).
+
+### 4. Operations
+
+- **Summary counters:** Enabled background jobs, pending outbox messages, and dead-letter count.
+- **Background jobs:** Lists registered host jobs (`FeedSync`, `ActiveScan`, `ReportsDigest`, `OutboxDispatcher`, `SlaAlerts`) with schedule cadence, last status, last run time, duration, and last error.
+  - **Run now** queues an immediate manual run (`POST /api/v1/admin/jobs/{jobName}/run`) for `FeedSync`, `ActiveScan`, and `ReportsDigest`.
+  - Jobs that do not support manual triggering (`OutboxDispatcher`, `SlaAlerts`) show a disabled button with an explanation.
+- **Job run history:** Filter recent executions by job name and limit, showing trigger (`Scheduled`, `Manual`, `PostFeedSync`), status, duration, items processed, and error summary.
+- **Outbox dead letters:** Paginated view of delivery messages that exhausted retries, showing event type, destination, attempt count, sanitized last error, and idempotency key. **Retry** (`POST /api/v1/admin/outbox/{id}/retry`) resets the attempt count and requeues the message for the next dispatcher cycle.
+
+### 5. Integrations & System
+
+- **Azure DevOps:** Configure global defaults or per-project overrides for work item creation (organization URL, Azure project, work item type, area/iteration paths, and auto-creation thresholds for severity, EPSS, and CISA KEV). Organization URLs must use HTTPS. Personal Access Tokens are write-only, encrypted at rest, and never returned on `GET`.
+- **Weekly Executive Digest:** Configure the weekly posture snapshot schedule (enabled, day of week, UTC hour, stale repository threshold) and trigger an on-demand digest snapshot via **Send Digest Now**.
+- **Audit Logs:** Direct link to `/audit` to inspect the append-only audit trail.
+
+## Audit trail and secret handling
+
+Mutations performed through the Admin Console record entries in `AuditLogs`, including:
+
+- `User.Created`, `User.Updated`, `User.Enabled`, `User.Disabled`, `User.PasswordReset`
+- `ApiKey.Created`, `ApiKey.Revoked`
+- `Integration.AzureDevOps.Updated`
+- `ExecutiveDigest.Updated`, `ExecutiveDigest.Triggered`
+- `Admin.JobRunRequested` (manual job run requested; records job name and trigger)
+- `Admin.OutboxRetried` (dead-letter message requeued; records outbox message ID)
+
+Write-only secrets (Azure DevOps PATs, GitHub advisory tokens, user password hashes, and API key hashes) are never returned in `GET` responses, retained in query caches, or written to audit logs.

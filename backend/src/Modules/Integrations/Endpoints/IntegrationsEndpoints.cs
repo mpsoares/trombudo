@@ -96,9 +96,31 @@ internal static class IntegrationsEndpoints
             return new DeadLetterPage(rows, number, size, await dispatcher.DeadLetters.CountAsync(ct));
         }).WithName("ListDeadLetters");
 
-        outbox.MapPost("/{id:guid}/retry", async (Guid id, OutboxDispatcherService dispatcher, CancellationToken ct) =>
-            await dispatcher.RetryAsync(id, ct) ? Results.Accepted()
-                : Results.Problem(statusCode: 404, title: "Dead letter not found"))
+        outbox.MapPost("/{id:guid}/retry", async (
+            Guid id,
+            ClaimsPrincipal user,
+            TrombaDbContext db,
+            OutboxDispatcherService dispatcher,
+            CancellationToken ct) =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            if (!await dispatcher.RetryAsync(id, ct))
+                return Results.Problem(statusCode: 404, title: "Dead letter not found");
+
+            db.AuditLogs.Add(new AuditLog
+            {
+                Id = Guid.NewGuid(),
+                Actor = GetActor(user),
+                Action = "Admin.OutboxRetried",
+                EntityType = "OutboxMessage",
+                EntityId = id.ToString(),
+                DetailsJson = JsonSerializer.Serialize(new { outboxMessageId = id }),
+                Timestamp = DateTimeOffset.UtcNow
+            });
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            return Results.Accepted();
+        })
             .WithName("RetryDeadLetter").Produces(202).ProducesProblem(404);
 
         // Manual Outbox Flush (Admin)

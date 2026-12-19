@@ -152,6 +152,10 @@ public sealed partial class AdvisoryFeedsTests
         Assert.Equal(1, checks);
         Assert.Equal(HttpStatusCode.Accepted, (await admin.PostAsync(retry, null)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsync(retry, null)).StatusCode);
+        var retryAudit = await db.AuditLogs.AsNoTracking()
+            .SingleAsync(a => a.Action == "Admin.OutboxRetried" && a.EntityId == id.ToString());
+        Assert.Equal("OutboxMessage", retryAudit.EntityType);
+        Assert.DoesNotContain(pat, retryAudit.DetailsJson);
         Assert.Equal(0, (await db.OutboxMessages.AsNoTracking().SingleAsync()).AttemptCount);
         (await admin.PostAsync(DispatchPath, null)).EnsureSuccessStatusCode();
         Assert.Equal(2, checks);
@@ -203,5 +207,72 @@ public sealed partial class AdvisoryFeedsTests
         Assert.Equal("Failed", failed.Status);
         Assert.Equal("HttpRequestException", failed.ErrorMessage);
         Assert.False(await runner.JobRuns.AnyAsync(r => r.JobName == "ActiveScan"));
+    }
+
+    [Fact]
+    public async Task AdminEndpoints_ForbidDevAndAuditor_AndAuditManualJobRunAndOutboxRetry()
+    {
+        const string pat = "synthetic-secret-pat-value";
+        await using var app = Start(req =>
+        {
+            if (req.RequestUri!.Host == "www.cisa.gov") return Json(new { vulnerabilities = Array.Empty<int>() });
+            return Json(new { results = Array.Empty<object>() });
+        });
+
+        var fakeId = Guid.NewGuid();
+        foreach (var role in new[] { AuthRoles.Dev, AuthRoles.Auditor })
+        {
+            using var client = Client(app, role);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(Jobs)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(Jobs + "/runs")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync(Jobs + "/ActiveScan/run", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(Outbox + "/dead-letter")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync($"{Outbox}/{fakeId}/retry", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/admin/users")).StatusCode);
+        }
+
+        using var admin = Client(app, AuthRoles.Admin);
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        var runner = scope.ServiceProvider.GetRequiredService<JobRunner>();
+
+        // Non-manual jobs return 404 and do not write an audit entry.
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsync(Jobs + "/OutboxDispatcher/run", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsync(Jobs + "/SlaAlerts/run", null)).StatusCode);
+        Assert.False(await db.AuditLogs.AsNoTracking().AnyAsync(a => a.Action == "Admin.JobRunRequested"));
+
+        // Manual job run succeeds and writes an Admin.JobRunRequested audit entry.
+        Assert.Equal(HttpStatusCode.Accepted, (await admin.PostAsync(Jobs + "/FeedSync/run", null)).StatusCode);
+        await WaitForJob(runner, "FeedSync");
+        var jobAudit = await db.AuditLogs.AsNoTracking()
+            .SingleAsync(a => a.Action == "Admin.JobRunRequested" && a.EntityId == "FeedSync");
+        Assert.Equal("BackgroundJob", jobAudit.EntityType);
+        using (var details = JsonDocument.Parse(jobAudit.DetailsJson))
+        {
+            Assert.Equal("FeedSync", details.RootElement.GetProperty("jobName").GetString());
+            Assert.Equal("Manual", details.RootElement.GetProperty("trigger").GetString());
+        }
+
+        // Dead-letter retry writes an Admin.OutboxRetried audit entry with no secret payload.
+        var deadId = Guid.NewGuid();
+        db.OutboxMessages.Add(new OutboxMessage
+        {
+            Id = deadId,
+            EventType = DomainEventTypes.NewCriticalFinding,
+            PayloadJson = JsonSerializer.Serialize(new { note = pat }),
+            CreatedAt = DateTimeOffset.UtcNow,
+            NextAttemptAt = DateTimeOffset.UtcNow
+        });
+        await db.SaveChangesAsync();
+        await db.Database.ExecuteSqlAsync(
+            $"""UPDATE outbox_messages SET "Status" = 'DeadLetter', "LastError" = 'HTTP 502' WHERE "Id" = {deadId}""");
+
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsync($"{Outbox}/{fakeId}/retry", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, (await admin.PostAsync($"{Outbox}/{deadId}/retry", null)).StatusCode);
+
+        var outboxAudit = await db.AuditLogs.AsNoTracking()
+            .SingleAsync(a => a.Action == "Admin.OutboxRetried" && a.EntityId == deadId.ToString());
+        Assert.Equal("OutboxMessage", outboxAudit.EntityType);
+        Assert.DoesNotContain(pat, outboxAudit.DetailsJson);
     }
 }

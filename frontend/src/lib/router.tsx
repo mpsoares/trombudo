@@ -1,9 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type AnchorHTMLAttributes, type ReactNode } from 'react'
 
+export type AdminSection = 'access' | 'projects' | 'feeds' | 'operations' | 'integrations'
+
 export type AppRoute =
   | { page: 'login' }
   | { page: 'change-password' }
-  | { page: 'admin-users' }
+  | { page: 'admin'; section: AdminSection }
   | { page: 'dashboard' }
   | { page: 'sla' }
   | { page: 'findings' }
@@ -18,13 +20,23 @@ export type AppRoute =
   | { page: 'sla-settings' }
   | { page: 'suppressions' }
   | { page: 'audit' }
-  | { page: 'integrations' }
 
 export function parseRoute(pathname: string): AppRoute {
   const clean = pathname.replace(/\/+$/, '') || '/'
   if (clean === '/login') return { page: 'login' }
   if (clean === '/change-password') return { page: 'change-password' }
-  if (clean === '/admin/users') return { page: 'admin-users' }
+  if (clean === '/admin' || clean === '/admin/access' || clean === '/admin/users') {
+    return { page: 'admin', section: 'access' }
+  }
+  if (clean === '/admin/projects') return { page: 'admin', section: 'projects' }
+  if (clean === '/admin/feeds') return { page: 'admin', section: 'feeds' }
+  if (clean === '/admin/operations') return { page: 'admin', section: 'operations' }
+  if (clean === '/admin/integrations' || clean === '/integrations') {
+    return { page: 'admin', section: 'integrations' }
+  }
+  if (clean.startsWith('/admin/')) {
+    return { page: 'admin', section: 'access' }
+  }
   if (clean === '/' || clean === '/dashboard') {
     return { page: 'dashboard' }
   }
@@ -57,9 +69,6 @@ export function parseRoute(pathname: string): AppRoute {
   }
   if (clean === '/audit') {
     return { page: 'audit' }
-  }
-  if (clean === '/integrations') {
-    return { page: 'integrations' }
   }
   return { page: 'dashboard' }
 }
