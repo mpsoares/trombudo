@@ -1,6 +1,6 @@
 # Monitoring & Observability (`OBS-01`)
 
-Status: planned
+Status: built
 Owner: backend / frontend / infra
 Scope: OpenTelemetry-based structured logs, distributed traces, RED/domain metrics, redaction, and a minimal diagnostics card in `/admin/integrations` (`ADM-01`).
 
@@ -70,3 +70,11 @@ Scope: OpenTelemetry-based structured logs, distributed traces, RED/domain metri
 2. Async `OutboxDispatcher` spans link cleanly to originating request traces via `TraceParent`.
 3. RED and domain metrics are exported via OTLP without high-cardinality unbounded labels.
 4. `/healthz` and `/readyz` accurately reflect service and database readiness.
+
+## 8. As Built (`OBS-01`)
+
+- **Structured JSON logs & redaction:** `RedactingJsonConsoleFormatter` emits single-line JSON on the Console sink in all environments with `traceId`, `spanId`, scopes (`ProjectSlug`, `JobName`, `RunId`, `Outcome`), and `SecretRedactor` scrubbing PATs, GitHub tokens, API keys, Authorization headers, session cookies, Data Protection payloads, and password hashes. `RedactingLogRecordProcessor` applies the same redaction prior to OTLP log export.
+- **W3C trace propagation:** Frontend `apiClient` and download helpers attach W3C `traceparent` (`frontend/src/lib/trace.ts`); backend middleware echoes `traceparent` and records bounded `401`/`403` auth rejection metrics. EF Core migration `AddOutboxTraceParent` and `BackgroundJobs.sql` add nullable `"TraceParent"` columns on `outbox_messages` and `job_runs`. `TrombaDbContext` stamps `Activity.Current?.Id` onto new outbox rows; `OutboxDispatcherService` links `outbox.dispatch` consumer spans back to originating request traces via W3C `ActivityLink`; `JobRunner` persists `TraceParent` on `job_runs`.
+- **OpenTelemetry packages & bounded metrics:** Wired `OpenTelemetry.*` `1.22.0` (upgraded from `1.12.0` to eliminate `NU1902` moderate advisories) and `Npgsql.OpenTelemetry` `10.0.1`, exporting via OTLP only when `OTEL_EXPORTER_OTLP_ENDPOINT` / `Observability:OtlpEndpoint` is configured. All bounded `TrombaPortal` domain instruments in §6 are implemented without high-cardinality labels.
+- **Health probes & Admin diagnostics:** Added `GET /healthz`, `GET /readyz` (retaining `GET /health`), `GET /api/v1/admin/diagnostics` (`RequireAdmin`), and `SystemDiagnosticsCard` in `/admin/integrations`.
+- **Docs:** Added `docs/monitoring.md` and updated `docs/README.md`, `docs/admin-console.md`, and `plan/ARCHITECTURE.md`.

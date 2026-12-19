@@ -43,6 +43,7 @@ The Admin Console (`/admin`) consolidates portal administration into a single fi
 
 ### 5. Integrations & System
 
+- **System Health & Observability:** Displays live `/healthz` and `/readyz` probe status, service name and portal version, OTLP exporter status and trace sampling ratio, outbox pending/dead-letter counts, and optional deep links to external Logs, Traces, and Dashboards (`GET /api/v1/admin/diagnostics`). See [monitoring.md](monitoring.md).
 - **Azure DevOps:** Configure global defaults or per-project overrides for work item creation (organization URL, Azure project, work item type, area/iteration paths, and auto-creation thresholds for severity, EPSS, and CISA KEV). Organization URLs must use HTTPS. Personal Access Tokens are write-only, encrypted at rest, and never returned on `GET`.
 - **Weekly Executive Digest:** Configure the weekly posture snapshot schedule (enabled, day of week, UTC hour, stale repository threshold) and trigger an on-demand digest snapshot via **Send Digest Now**.
 - **Audit Logs:** Direct link to `/audit` to inspect the append-only audit trail.

@@ -13,6 +13,7 @@ The CLI has its own documentation in `cli/docs/` (imported from upstream; see `p
 | [local-auth.md](local-auth.md) | Local accounts, sign-in modes, user administration, audit actions |
 | [admin-console.md](admin-console.md) | Unified `/admin` console: access, API keys, projects, feeds, jobs, outbox, integrations |
 | [reporting.md](reporting.md) | `/reports` workspace, `ReportModel`, PDF/HTML/CSV/JSON/NOTICE artifacts, retention, `ReportGenerator` & `ReportCleanup` |
+| [monitoring.md](monitoring.md) | OpenTelemetry logging/tracing/metrics, secret redaction, `/healthz` + `/readyz`, Admin diagnostics |
 | [sla-engine.md](sla-engine.md) | SLA policies, clocks, checkpoints, `SlaAlerts` job |
 | [advisory-feeds.md](advisory-feeds.md) | Finding details drawer, advisory lookups |
 | [reachability.md](reachability.md) | Reachability verdicts from the CLI |

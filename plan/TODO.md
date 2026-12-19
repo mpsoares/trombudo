@@ -6,12 +6,11 @@
 
 | Lock | Owner | Task / Branch |
 | :--- | :--- | :--- |
-| `migrations` (`TrombaDbContextModelSnapshot.cs`) | `gemini` | `OBS-01` / `feat/obs-01-monitoring` |
-| `openapi-client` (`frontend/src/api/schema.d.ts`) | `gemini` | `OBS-01` / `feat/obs-01-monitoring` |
+| `migrations` (`TrombaDbContextModelSnapshot.cs`) | — | — |
+| `openapi-client` (`frontend/src/api/schema.d.ts`) | — | — |
 | `cli-flags` (`cli/`: `ArgParser`, `CliApp`, options, env vars) | — | — |
 | `portal-contract` (`cli/` `PortalClient` + backend scan/policy/reachability DTOs) | — | — |
 | `report-schema` (`cli/`: JSON/SARIF schema and models) | — | — |
-| `route:/admin` (`frontend/src/features/admin/**`) | `gemini` | `OBS-01` / `feat/obs-01-monitoring` |
 
 Ad hoc `route:<path>` locks (for example `route:/admin`) are added as rows here when claimed and removed when released (`plan/WORKFLOW.md`, section 2).
 
@@ -44,7 +43,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **BG-02** | `[ ]` | `[backend]` | — | — | `background-jobs.md` §3 | `ReportGenerator` and `AzureDevOpsConnector` no longer share advisory lock key `728391049`; every key comes from the registry |
 | **P4-10** | `[ ]` | `[backend]` `[frontend]` | — | — | — | Schema/matcher already in `main`; needs a spec (`WORKFLOW` §3) and decision `B4` before feed sync, endpoints, Outbox hook & `/watchlist` UI |
-| **OBS-01** | `[~]` | `[backend]` `[frontend]` `[infra]` | `feat/obs-01-monitoring` | `gemini` | `monitoring.md` | Structured logs, W3C trace propagation (`TraceParent` migration), RED/domain metrics, redaction, `/healthz` + `/readyz` |
+| **OBS-01** | `[x]` | `[backend]` `[frontend]` `[infra]` | `feat/obs-01-monitoring` | `gemini` | `monitoring.md` | Structured logs, W3C trace propagation (`TraceParent` migration), RED/domain metrics, redaction, `/healthz` + `/readyz` |
 | **B3-APP** | `[ ]` | `[backend]` `[frontend]` | — | — | `package-license-approvals-spec.md` | Bulk/filtered package audit records + blacklist (after CLI reads `blacklistedPackages[]` & per-project license fix) |
 | **P4-09** | `[ ]` | `[backend]` | — | — | — | Portal-owned registry package health for stored SBOM (`B5`); needs a spec |
 | **DOC-01** | `[ ]` | `[docs]` | — | — | `docs/README.md` | Backfill the `docs/` pages listed as missing in `docs/README.md` (jobs & outbox, protected branches, Phase 1–3 basics) |
