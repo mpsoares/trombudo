@@ -54,6 +54,12 @@ services:
       Cors__AllowedOrigins__1: http://127.0.0.1:${FRONTEND_PORT:-5173}
       Scanning__EnableBackgroundWorker: ${SCANNING_ENABLE_WORKER:-false}
       Integrations__EnableOutboxWorker: ${INTEGRATIONS_ENABLE_OUTBOX_WORKER:-true}
+      OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-tromba-portal-api}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      Observability__TraceSamplingRatio: ${OBSERVABILITY_TRACE_SAMPLING_RATIO:-1.0}
+      Observability__Links__LogsUrl: ${OBSERVABILITY_LOGS_URL:-}
+      Observability__Links__TracesUrl: ${OBSERVABILITY_TRACES_URL:-}
+      Observability__Links__DashboardsUrl: ${OBSERVABILITY_DASHBOARDS_URL:-}
     volumes:
       - tromba_keys:/var/lib/tromba/keys
       - tromba_reports:/var/lib/tromba/reports

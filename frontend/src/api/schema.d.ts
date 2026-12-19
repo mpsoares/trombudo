@@ -21,6 +21,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/healthz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetHealthz"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/readyz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetReadyz"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAdminDiagnostics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/config": {
         parameters: {
             query?: never;
@@ -1337,6 +1385,25 @@ export interface components {
             /** Format: date-time */
             completedAt: string;
         };
+        AdminDiagnosticsResponse: {
+            serviceName: string;
+            version: string;
+            environment: string;
+            livenessStatus: string;
+            readinessStatus: string;
+            databaseStatus: string;
+            otlpEnabled: boolean;
+            otlpEndpointHost: null | string;
+            /** Format: double */
+            traceSamplingRatio: number | string;
+            /** Format: int64 */
+            outboxPendingCount: number | string;
+            /** Format: int64 */
+            outboxDeadLetterCount: number | string;
+            links: components["schemas"]["DiagnosticsLinksResponse"];
+            /** Format: date-time */
+            timestampUtc: string;
+        };
         AdminUserResponse: {
             /** Format: uuid */
             id: string;
@@ -1779,6 +1846,11 @@ export interface components {
             /** Format: int32 */
             total?: number | string;
         };
+        DiagnosticsLinksResponse: {
+            logsUrl: null | string;
+            tracesUrl: null | string;
+            dashboardsUrl: null | string;
+        };
         EffectiveLicenseRule: {
             spdxId: string;
             decision: components["schemas"]["LicenseDecision"];
@@ -2132,6 +2204,7 @@ export interface components {
             /** Format: int32 */
             itemsProcessed: number | string;
             errorMessage: null | string;
+            traceParent?: null | string;
         };
         JobSummary: {
             jobName: string;
@@ -2283,6 +2356,12 @@ export interface components {
             /** Format: int32 */
             sizeBytes: number | string;
             content: string;
+        };
+        LivenessResponse: {
+            status: string;
+            version: string;
+            /** Format: date-time */
+            timestampUtc: string;
         };
         LoginRequest: {
             email: null | string;
@@ -2621,6 +2700,13 @@ export interface components {
             /** Format: int32 */
             stale: number | string;
             warnings: string[];
+        };
+        ReadinessResponse: {
+            status: string;
+            database: string;
+            version: string;
+            /** Format: date-time */
+            timestampUtc: string;
         };
         ReportArtifactPageResponse: {
             items: components["schemas"]["ReportArtifactResponse"][];
@@ -3258,6 +3344,93 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetHealthz: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LivenessResponse"];
+                };
+            };
+        };
+    };
+    GetReadyz: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadinessResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetAdminDiagnostics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminDiagnosticsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

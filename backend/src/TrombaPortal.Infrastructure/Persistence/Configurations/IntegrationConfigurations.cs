@@ -17,6 +17,7 @@ public sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outbox
         builder.Property(x => x.CreatedAt).IsRequired();
         builder.Property(x => x.NextAttemptAt).IsRequired();
         builder.Property(x => x.LastError).HasMaxLength(2000);
+        builder.Property(x => x.TraceParent).HasMaxLength(128);
 
         builder.HasOne(x => x.Project)
             .WithMany()

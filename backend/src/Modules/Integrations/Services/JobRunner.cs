@@ -1,12 +1,16 @@
+using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using TrombaPortal.Infrastructure.Observability;
 using TrombaPortal.Infrastructure.Persistence;
 
 namespace TrombaPortal.Modules.Integrations.Services;
 
 public sealed record JobRun(Guid Id, string JobName, string Trigger, DateTimeOffset StartedAt,
-    DateTimeOffset? FinishedAt, string Status, long? DurationMs, int ItemsProcessed, string? ErrorMessage);
+    DateTimeOffset? FinishedAt, string Status, long? DurationMs, int ItemsProcessed, string? ErrorMessage,
+    string? TraceParent = null);
 
-public sealed class JobRunner(TrombaDbContext db)
+public sealed class JobRunner(TrombaDbContext db, ILogger<JobRunner> logger)
 {
     public static async Task InitializeAsync(TrombaDbContext db, CancellationToken ct)
     {
@@ -16,7 +20,12 @@ public sealed class JobRunner(TrombaDbContext db)
         await db.Database.ExecuteSqlRawAsync(await reader.ReadToEndAsync(ct), ct);
     }
 
-    public IQueryable<JobRun> JobRuns => db.Database.SqlQueryRaw<JobRun>("SELECT * FROM job_runs");
+    public IQueryable<JobRun> JobRuns => db.Database.SqlQueryRaw<JobRun>(
+        """
+        SELECT "Id", "JobName", "Trigger", "StartedAt", "FinishedAt", "Status",
+               "DurationMs", "ItemsProcessed", "ErrorMessage", "TraceParent"
+        FROM job_runs
+        """);
 
     // Session locks survive individual commits, but never require a transaction across HTTP.
     public async Task<T?> RunAsync<T>(string name, long key, TimeSpan? cadence,
@@ -24,15 +33,30 @@ public sealed class JobRunner(TrombaDbContext db)
         string? trigger = null) where T : class
     {
         trigger ??= cadence.HasValue ? "Scheduled" : "Manual";
+        var id = Guid.NewGuid();
+        using var activity = TrombaTelemetry.ActivitySource.StartActivity($"job.{name}", ActivityKind.Internal);
+        activity?.SetTag("tromba.job.name", name);
+        activity?.SetTag("tromba.job.trigger", trigger);
+        activity?.SetTag("tromba.job.run_id", id.ToString());
+        var traceParent = activity?.Id ?? Activity.Current?.Id;
+
+        using var logScope = logger.BeginScope(new Dictionary<string, object?>
+        {
+            ["JobName"] = name,
+            ["RunId"] = id.ToString()
+        });
+
         await using var jobLock = await SessionLock.TryAcquireAsync(db, key, ct);
         var now = DateTimeOffset.UtcNow;
-        var id = Guid.NewGuid();
         if (jobLock is null)
         {
             await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO job_runs ("Id","JobName","Trigger","StartedAt","FinishedAt","DurationMs","Status")
-                VALUES ({id},{name},{trigger},{now},{now},0,'Skipped')
+                INSERT INTO job_runs ("Id","JobName","Trigger","StartedAt","FinishedAt","DurationMs","Status","TraceParent")
+                VALUES ({id},{name},{trigger},{now},{now},0,'Skipped',{traceParent})
                 """, ct);
+            activity?.SetTag("tromba.job.outcome", "Skipped");
+            TrombaTelemetry.RecordJobRun(name, "Skipped", trigger);
+            logger.LogInformation("Job {JobName} skipped ({Outcome})", name, "Skipped");
             return null;
         }
 
@@ -51,8 +75,8 @@ public sealed class JobRunner(TrombaDbContext db)
         }
 
         await db.Database.ExecuteSqlAsync($"""
-            INSERT INTO job_runs ("Id", "JobName", "Trigger", "StartedAt", "Status")
-            VALUES ({id}, {name}, {trigger}, {now}, 'Running')
+            INSERT INTO job_runs ("Id", "JobName", "Trigger", "StartedAt", "Status", "TraceParent")
+            VALUES ({id}, {name}, {trigger}, {now}, 'Running', {traceParent})
             """, ct);
         var status = "Succeeded";
         string? error = null;
@@ -67,26 +91,34 @@ public sealed class JobRunner(TrombaDbContext db)
         {
             status = "Failed";
             error = "Cancelled";
+            activity?.SetStatus(ActivityStatusCode.Error, error);
             throw;
         }
         catch (Exception ex)
         {
             status = "Failed";
             error = ex is HttpRequestException { StatusCode: { } code } ? $"HTTP {(int)code}" : ex.GetType().Name;
+            activity?.SetStatus(ActivityStatusCode.Error, error);
             throw;
         }
         finally
         {
             var finished = DateTimeOffset.UtcNow;
+            var durationMs = (long)(finished - now).TotalMilliseconds;
             await db.Database.ExecuteSqlAsync($"""
                 UPDATE job_runs SET "Status" = {status}, "ErrorMessage" = {error}, "FinishedAt" = {finished},
-                    "DurationMs" = {(long)(finished - now).TotalMilliseconds}, "ItemsProcessed" = {items}
+                    "DurationMs" = {durationMs}, "ItemsProcessed" = {items}
                 WHERE "Id" = {id};
                 DELETE FROM job_runs WHERE "Id" IN (
                     SELECT "Id" FROM job_runs WHERE "JobName" = {name} AND "FinishedAt" IS NOT NULL
                     ORDER BY "StartedAt" DESC OFFSET 100
                 )
                 """, CancellationToken.None);
+            activity?.SetTag("tromba.job.outcome", status);
+            activity?.SetTag("tromba.job.items_processed", items);
+            TrombaTelemetry.RecordJobRun(name, status, trigger);
+            logger.LogInformation("Job {JobName} finished with {Outcome} in {DurationMs}ms ({ItemsProcessed} items)",
+                name, status, durationMs, items);
         }
     }
 }

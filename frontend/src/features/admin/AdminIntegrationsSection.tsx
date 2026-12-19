@@ -1,5 +1,6 @@
 import { ArrowRight, History } from 'lucide-react'
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { SystemDiagnosticsCard } from '@/features/admin/SystemDiagnosticsCard'
 import { AzureDevOpsCard } from '@/features/integrations/AzureDevOpsCard'
 import { ExecutiveDigestCard } from '@/features/integrations/ExecutiveDigestCard'
 import { Link } from '@/lib/router'
@@ -7,6 +8,7 @@ import { Link } from '@/lib/router'
 export function AdminIntegrationsSection() {
   return (
     <div className="space-y-6">
+      <SystemDiagnosticsCard />
       <AzureDevOpsCard />
       <ExecutiveDigestCard />
 

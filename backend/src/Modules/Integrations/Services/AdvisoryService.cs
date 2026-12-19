@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Observability;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Modules.Integrations.Contracts;
 
@@ -213,6 +214,7 @@ public sealed class AdvisoryService(TrombaDbContext db, IDataProtectionProvider 
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException || ex is OperationCanceledException && !ct.IsCancellationRequested)
         {
+            TrombaTelemetry.RecordFeedFailure(provider.Equals("GitHub", StringComparison.OrdinalIgnoreCase) ? "ghsa" : "osv");
             failures.Add(provider);
             return default;
         }
