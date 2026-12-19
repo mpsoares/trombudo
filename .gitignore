@@ -34,3 +34,6 @@ pnpm-debug.log*
 !.vscode/settings.json
 .DS_Store
 Thumbs.db
+
+# Local Tromba CLI self-scan config for this repo (anchored: cli/ test fixtures may contain .tromba/)
+/.tromba/

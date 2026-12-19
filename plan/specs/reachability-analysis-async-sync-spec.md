@@ -1,5 +1,8 @@
 # Spec: Reachability Analysis (Surgical Async Workflow)
 
+Status: partial
+`POST /api/v1/projects/{slug}/reachability` and persistence across scans are built (`ING-01`). `GET /api/v1/projects/{slug}/reachability-targets` is not implemented.
+
 ## 1. Objective
 
 Bring Tromba CLI's static reachability verdicts (`reachable`, `package-reachable`, `unreachable`, `unknown`) and call chains into the Portal without slowing down PR gates or requiring the Portal to clone and build repositories.

@@ -1,5 +1,8 @@
 # Spec: CLI & Portal Architecture Alignment
 
+Status: partial
+Portal side built by `ING-01` (protected branches, tolerant reader with `warnings[]`, persistent reachability). Package health in the Portal (`P4-09`) is not built. Teams alerts were dropped by decision `A6`; read "Teams / Azure DevOps" below as Azure DevOps only.
+
 ## 1. Objective
 
 Establish clear, pragmatic responsibilities between the **Tromba CLI/TUI** and **Tromba Portal** without breaking existing standalone CLI workflows. The CLI stays lightweight and fast in CI pipelines while the Portal acts as the centralized continuous intelligence engine over the `main`/production SBOM.

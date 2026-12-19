@@ -17,21 +17,26 @@ Tromba Portal is a **Modular Monolith** designed for low operational overhead to
 ## 2. Monorepo Structure
 ```text
 /
+├── AGENTS.md               # Rules for every agent (CLAUDE.md and GEMINI.md import it)
 ├── plan/
-│   ├── TODO.md             # Live status & active locks (< 5 KB)
-│   ├── WORKFLOW.md         # Git, worktrees, locks & handoff rules
-│   └── specs/              # Topic specs (Status: planned|partial|built|cut)
+│   ├── TODO.md             # Live task status & active locks only
+│   ├── WORKFLOW.md         # Git, worktrees, locks, docs discipline, done & handoff
+│   ├── ARCHITECTURE.md     # This file
+│   ├── specs/              # Topic specs (Status: planned|partial|built|cut)
+│   └── archive/            # Superseded plans and drafts (read-only history)
+├── docs/                   # User/operator pages for shipped behavior (index: docs/README.md)
+├── .github/workflows/      # ci.yml (build/test/compose), release-images.yml
 ├── docker-compose.yml
 ├── backend/
 │   ├── TrombaPortal.sln
 │   ├── src/
-│   │   ├── TrombaPortal.Api/           # Host, DI, Auth, OpenAPI, Middleware
+│   │   ├── TrombaPortal.Api/           # Host, DI, Auth (local accounts, cookie session), OpenAPI, Middleware, PortalJobs (job scheduler + /admin/jobs)
 │   │   ├── TrombaPortal.Infrastructure/# EF Core DbContext, Migrations, Postgres
 │   │   └── Modules/
-│   │       ├── Ingestion/              # Scan upload, SBOM storage, Finding deduplication
-│   │       ├── Governance/             # License policies, Suppressions, AuditLogs, Policy Sync
-│   │       ├── Scanning/               # (Phase 2) Active scan worker, OSV/EPSS/KEV sync
-│   │       └── Integrations/           # (Phase 2) Outbox, Teams webhooks, Azure DevOps
+│   │       ├── Ingestion/              # Scan upload, SBOM storage, Finding deduplication, reports, dashboards
+│   │       ├── Governance/             # License policies, Suppressions, AuditLogs, Policy Sync, SLA
+│   │       ├── Scanning/               # Active scan worker, OSV/EPSS/KEV sync
+│   │       └── Integrations/           # Outbox, JobRunner, Azure DevOps (Teams dropped, A6)
 │   └── tests/
 │       ├── TrombaPortal.UnitTests/
 │       └── TrombaPortal.IntegrationTests/
@@ -40,7 +45,7 @@ Tromba Portal is a **Modular Monolith** designed for low operational overhead to
 │   ├── src/
 │   │   ├── api/                        # Auto-generated OpenAPI client (DO NOT EDIT MANUALLY)
 │   │   ├── components/                 # shadcn/ui & shared components
-│   │   ├── features/                   # projects, findings, licenses, suppressions, audit
+│   │   ├── features/                   # projects, findings, licenses, suppressions, audit, sla, reports, integrations, auth, admin
 │   │   └── lib/                        # auth, query client, utils
 └── deploy/
     └── helm/                           # Kubernetes deployment manifests (Phase 1+)
@@ -61,6 +66,11 @@ Design Phase 0 migrations to support Phase 2 Active Scanning without breaking re
 - **`Suppressions`**: `Id (uuid)`, `ProjectId (nullable = global)`, `TargetType (Cve|Package|License)`, `TargetValue`, `ReasonType (FalsePositive|NotExploitable|Mitigated|Temporary)`, `Justification`, `Status (Pending|Approved|Rejected|Expired)`, `ExpiresAt (required)`, `RequestedBy`, `ReviewedBy`, `ReviewedAt`.
 - **`AuditLogs`** (Append-only): `Id (uuid)`, `Actor`, `Action`, `EntityType`, `EntityId`, `DetailsJson`, `Timestamp`.
 
+### Added after Phase 0
+The list above is the original core. `backend/src/TrombaPortal.Infrastructure/Persistence/Migrations` and `TrombaDbContext` are the authoritative schema. Notable additions: `ProjectGroups`, `ApiKeys`, `LicenseTexts`, per-project Azure DevOps/Teams integration settings, `AdvisoryFeedSettings`, `ExecutiveDigestSettings`, `UpgradeCampaigns`, `ProjectBadges`, `WatchlistRules`, `SystemAdvisories`, SLA policies and checkpoints, `Users` (`AUTH-01`), finding reachability and assessment metadata, and protected branches on `Projects`.
+
+**Outside EF migrations:** `job_runs` and the hardened `outbox_messages` columns (`Destination`, attempts, `DeadLetter`) are created by the embedded script `backend/src/Modules/Integrations/Persistence/BackgroundJobs.sql`, run by `JobRunner` under `Database:AutoMigrate`. The model snapshot does not know them. Treat that file as part of the `migrations` lock (`plan/WORKFLOW.md`).
+
 ### Read-only policy simulation (P4-01)
 Governance reads the current `ProjectDependencies` inventory with its `Project` and `Package` navigation properties for active projects. It compares exact declared license IDs to effective global and project rules and approved exceptions. This read-only projection does not write findings, re-run scans, or change policy sync.
 
@@ -68,14 +78,14 @@ Governance reads the current `ProjectDependencies` inventory with its `Project` 
 Integrations reads current project inventory, owner, criticality and vulnerability findings to preview exposure. Only Admins may queue incident tickets and Teams cards. Use the existing per-project integration configurations (global fallback), audit log and outbox. Only matching open vulnerability findings can receive a new work item ID. An inventory match alone must never create a finding.
 
 ## 4. Security & Roles
-- **User Auth (OIDC - Microsoft Entra ID):**
-  - `Dev`: Read projects/scans/findings, search packages, request suppressions (Phase 2).
+- **User Auth** is selected by `AUTH_MODE` (`Local`, `EntraId`, `Hybrid`, `Dev`; details in `docs/local-auth.md` and `plan/specs/local-auth.md`). `Local` uses portal-owned accounts in `users` with a cookie session and an Origin check; `EntraId` is OIDC/JWT (browser login deferred, `B6`).
+  - `Dev`: Read projects/scans/findings, search packages, request suppressions.
   - `Auditor`: All `Dev` permissions + manage license policies, approve/reject/create suppressions, view audit logs.
-  - `Admin`: All permissions + manage projects, API keys, and integrations.
-  - *Local Dev Bypass:* Support a `DevAuth` mode (enabled ONLY in `Development` environment) to test all 3 roles locally without Entra ID.
+  - `Admin`: All permissions + manage projects, API keys, integrations, jobs and user accounts.
+  - *Local Dev Bypass:* The `Dev` auth mode is enabled ONLY in the `Development` environment (the bundled compose binds to `127.0.0.1`), to test all 3 roles without an identity provider.
 - **Pipeline Auth:** `X-Api-Key` header validated against SHA-256 hashed keys in DB (scoped globally or to a specific `ProjectId`).
 
 ## 5. Scalability Path (Do Not Over-Engineer Now)
 - **High CI Concurrency:** `POST /api/v1/scans` can later enqueue payloads to a Postgres table (`FOR UPDATE SKIP LOCKED`) and return `202 Accepted`.
 - **Worker Extraction:** `Modules/Scanning` and `Modules/Integrations` can be hosted in a separate .NET Worker Deployment / K8s CronJob without changing module logic.
-- **Notification Reliability:** Phase 2 uses a PostgreSQL Outbox table so Teams/Azure DevOps outages never block scans or user requests.
+- **Notification Reliability:** A PostgreSQL Outbox table (one row per destination, retries, `DeadLetter`) means Azure DevOps outages never block scans or user requests. Teams is not extended (`A6`).

@@ -1,5 +1,7 @@
 # Spec: Package License Approvals & Audit Queue
 
+Status: planned
+
 ## 1. Objective
 
 Decouple **automatic license policies** (non-blocking CI defaults such as allowing `MIT`) from **formal package audit approvals**. Every new package version entering the portal through CI scans—even if allowed by default or by a license policy—must enter a review queue so Auditors can formally record it as `Approved` or `Blacklisted`, individually or in bulk, creating an immutable audit trail for compliance (ISO 27001 / SOC 2).
