@@ -1,5 +1,8 @@
+using System.Security.Claims;
+using System.Text.Json;
 using System.Threading.Channels;
 using Microsoft.EntityFrameworkCore;
+using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Integrations.Services;
@@ -58,13 +61,27 @@ internal sealed class PortalJobs(IConfiguration configuration)
             if (name is not null) query = query.Where(r => r.JobName == name);
             return await query.OrderByDescending(r => r.StartedAt).Take(Math.Clamp(limit ?? 50, 1, 200)).ToListAsync(ct);
         }).WithName("ListJobRuns");
-        group.MapPost("/{jobName}/run", (string jobName, PortalJobs jobs) =>
+        group.MapPost("/{jobName}/run", async (string jobName, PortalJobs jobs, ClaimsPrincipal user, TrombaDbContext db, CancellationToken ct) =>
         {
             var job = jobs.Schedules.SingleOrDefault(j => j.Name.Equals(jobName, StringComparison.OrdinalIgnoreCase));
             if (job?.Name is not ("FeedSync" or "ActiveScan" or "ReportsDigest"))
                 return Results.Problem(statusCode: 404, title: "Unknown manual job");
-            return jobs.Manual.Writer.TryWrite(job) ? Results.Accepted()
-                : Results.Problem(statusCode: 429, title: "Manual job queue is full");
+            if (!jobs.Manual.Writer.TryWrite(job))
+                return Results.Problem(statusCode: 429, title: "Manual job queue is full");
+
+            var actor = user.Identity?.Name ?? user.FindFirstValue(ClaimTypes.NameIdentifier) ?? "unknown";
+            db.AuditLogs.Add(new AuditLog
+            {
+                Id = Guid.NewGuid(),
+                Actor = actor,
+                Action = "Admin.JobRunRequested",
+                EntityType = "BackgroundJob",
+                EntityId = job.Name,
+                DetailsJson = JsonSerializer.Serialize(new { jobName = job.Name, trigger = "Manual" }),
+                Timestamp = DateTimeOffset.UtcNow
+            });
+            await db.SaveChangesAsync(ct);
+            return Results.Accepted();
         }).WithName("RunJob").Produces(202).ProducesProblem(404).ProducesProblem(429);
     }
 
