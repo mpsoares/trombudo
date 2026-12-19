@@ -1,6 +1,7 @@
 import createClient, { type Middleware } from 'openapi-fetch'
 import type { components, paths } from '@/api/schema'
 import { getAuthHeaders } from '@/lib/auth'
+import { createTraceParent } from '@/lib/trace'
 
 export const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5080'
 
@@ -12,6 +13,9 @@ const authMiddleware: Middleware = {
     const headers = getAuthHeaders()
     for (const [key, value] of Object.entries(headers)) {
       request.headers.set(key, value)
+    }
+    if (!request.headers.has('traceparent')) {
+      request.headers.set('traceparent', createTraceParent())
     }
     return request
   },
@@ -36,7 +40,10 @@ export async function downloadAuthenticatedReport(
   fallbackFilename: string,
 ): Promise<void> {
   const url = `${apiBaseUrl.replace(/\/+$/, '')}${relativeUrl}`
-  const response = await fetch(url, { headers: getAuthHeaders(), credentials: 'include' })
+  const response = await fetch(url, {
+    headers: { ...getAuthHeaders(), traceparent: createTraceParent() },
+    credentials: 'include',
+  })
   if (!response.ok) {
     const text = await response.text()
     throw new Error(text || `Report download failed (HTTP ${response.status})`)
@@ -62,7 +69,7 @@ export async function downloadAuthenticatedPostReport(
   const url = `${apiBaseUrl.replace(/\/+$/, '')}${relativeUrl}`
   const response = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders(), traceparent: createTraceParent() },
     credentials: 'include',
     body: JSON.stringify(body),
   })
@@ -92,7 +99,10 @@ export async function downloadAuthenticatedPostReport(
 
 export async function openAuthenticatedHtmlReport(relativeUrl: string): Promise<void> {
   const url = `${apiBaseUrl.replace(/\/+$/, '')}${relativeUrl}`
-  const response = await fetch(url, { headers: getAuthHeaders(), credentials: 'include' })
+  const response = await fetch(url, {
+    headers: { ...getAuthHeaders(), traceparent: createTraceParent() },
+    credentials: 'include',
+  })
   if (!response.ok) {
     const text = await response.text()
     throw new Error(text || `Report preview failed (HTTP ${response.status})`)
