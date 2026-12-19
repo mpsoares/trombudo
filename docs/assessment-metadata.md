@@ -65,24 +65,24 @@ The scan response gains `assessment` (only when the upload carried one): the sto
 
 ## Partial and failed assessments hold findings open
 
-Before this change, every default-branch scan resolved each open finding that the upload did not list. That is right for a complete assessment and wrong for one that could not look at everything: a crashed or half-finished run would have closed real findings.
+These rules apply when a scan advances the [protected branch baseline](protected-branches.md). If the portal skips an unknown finding type, it also holds unlisted findings open even for a complete assessment.
 
-A default-branch scan is **incomplete** when its status is `partial` or `failed`, **or** its report view is `filtered` or `split` (a view leaves findings out on purpose, so absence says nothing about them). For an incomplete scan:
+A scan is **incomplete** when its status is `partial` or `failed`, **or** its report view is `filtered` or `split` (a view leaves findings out on purpose, so absence says nothing about them). For an incomplete scan:
 
 - A finding the upload does not list is **not resolved**. It stays open and is marked **unconfirmed**.
 - A finding the upload does list is marked confirmed again.
 - A finding that was already resolved stays resolved and is not flagged.
-- The next scan that is not incomplete resolves what it does not list and clears every flag, exactly as before.
+- The next complete baseline upload with no skipped finding types resolves missing findings and clears the flags.
 
 What happens to the dependency list depends on the status:
 
 | Status | Dependency list | Findings |
 | --- | --- | --- |
-| `complete` (or none) | Replaced by the upload. | Missing findings are resolved. |
+| `complete` (or none) | Replaced by the upload. | Missing findings are resolved unless an unknown finding type was skipped. |
 | `partial`, or a filtered or split view | Replaced by the upload. | Missing findings are held open, unconfirmed. |
 | `failed` | **Kept as it was.** A failed run cannot be trusted to describe the inventory. Its license and notice texts are not stored either. | Missing findings are held open, unconfirmed. |
 
-Scans on a feature branch change none of this, as before: only a default-branch scan (or the first scan of a project) rewrites the inventory, resolves findings or changes the project's assessment. A default-branch scan with no `assessment` resets the project's assessment to "not reported".
+An unprotected scan leaves the baseline unchanged, even on the first upload. A baseline update with no `assessment` resets the project’s assessment to "not reported".
 
 ## Dependency scope
 
@@ -102,10 +102,10 @@ Scope, the exclusion pattern and the digests belong to the project's own depende
 
 ## Active Scanning
 
-Active Scanning is unchanged in what it checks: **every** package of every project is checked against OSV, KEV and EPSS, including dev, test and excluded ones. What it adds:
+Active Scanning is unchanged in what it checks: **every** package of every active project is checked against OSV, KEV and EPSS, including dev, test and excluded ones. What it adds:
 
 - The Active Scan's scan record carries the same production, dev, test and excluded package counts in its summary.
-- It inherits the assessment status and report view of the inventory it checked (the project's last default-branch CLI scan), so a run on a partial inventory is shown as such in the scan history.
+- It inherits the assessment status and report view of the inventory it checked (the project's latest baseline CLI scan), so a run on a partial inventory is shown as such in the scan history.
 - It creates and updates findings as before, and never resolves or un-flags any.
 
 ## Where it shows

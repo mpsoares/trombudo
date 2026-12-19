@@ -40,11 +40,11 @@ The portal works out three facts about every rule from the findings it already h
 
 ### An unmatched rule is not proof that it is safe to remove
 
-The portal only knows the **default-branch** scan, and one id per finding. So a rule can look unmatched and still be doing its job:
+The portal matches against its current findings and one ID per finding. Check these possibilities before removing an unmatched rule.
 
-- the finding is only present on another branch or in a different scan source,
-- the rule was written against another id for the same advisory (for example a GHSA alias, while the portal stored the CVE id),
-- the finding was fixed, but the rule is still wanted for the next release or an older supported branch.
+- The finding appears only on another branch outside the [current baseline](protected-branches.md) or in a different scan source.
+- The rule uses another ID for the same advisory, such as a GHSA alias where the portal stored the CVE ID.
+- The finding was fixed, but the rule is still needed for the next release or an older supported branch.
 
 Treat *Unmatched* as "worth a look", not "delete me". The UI says so next to the filter and in the tooltip.
 
