@@ -26,6 +26,8 @@ public sealed class OutboxMessage
     public int AttemptCount { get; set; }
     public DateTimeOffset NextAttemptAt { get; set; }
     public string? LastError { get; set; }
+    /// <summary>W3C traceparent captured from the originating request/span when this outbox row was enqueued.</summary>
+    public string? TraceParent { get; set; }
 
     public Project? Project { get; set; }
 }

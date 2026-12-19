@@ -10,8 +10,10 @@ CREATE TABLE IF NOT EXISTS job_runs (
     "Status" text NOT NULL,
     "DurationMs" bigint,
     "ItemsProcessed" integer NOT NULL DEFAULT 0,
-    "ErrorMessage" text
+    "ErrorMessage" text,
+    "TraceParent" text
 );
+ALTER TABLE job_runs ADD COLUMN IF NOT EXISTS "TraceParent" text;
 CREATE INDEX IF NOT EXISTS ix_job_runs_started ON job_runs ("StartedAt" DESC);
 CREATE INDEX IF NOT EXISTS ix_job_runs_name_started ON job_runs ("JobName", "StartedAt" DESC);
 
@@ -30,7 +32,8 @@ ALTER TABLE outbox_messages
     ) STORED,
     ADD COLUMN IF NOT EXISTS "MaxAttempts" integer NOT NULL DEFAULT 5,
     ADD COLUMN IF NOT EXISTS "Status" text NOT NULL DEFAULT 'Pending'
-        CHECK ("Status" IN ('Pending','Processing','Sent','DeadLetter'));
+        CHECK ("Status" IN ('Pending','Processing','Sent','DeadLetter')),
+    ADD COLUMN IF NOT EXISTS "TraceParent" text;
 CREATE UNIQUE INDEX IF NOT EXISTS ix_outbox_destination_key ON outbox_messages ("Destination", "IdempotencyKey");
 CREATE INDEX IF NOT EXISTS ix_outbox_status_due ON outbox_messages ("Status", "NextAttemptAt");
 UPDATE outbox_messages SET "Status" = 'Sent' WHERE "ProcessedAt" IS NOT NULL AND "Status" <> 'Sent';

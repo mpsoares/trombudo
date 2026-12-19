@@ -43,7 +43,7 @@ Scope: OpenTelemetry-based structured logs, distributed traces, RED/domain metri
 ## 6. Settled Decisions (2026-12-19)
 
 - **Packages & Frontend Tracing:**
-  - Backend (.NET 10): `OpenTelemetry.Extensions.Hosting` (`1.12.0`), `OpenTelemetry.Exporter.OpenTelemetryProtocol` (`1.12.0`), `OpenTelemetry.Instrumentation.AspNetCore` (`1.12.0`), `OpenTelemetry.Instrumentation.Http` (`1.12.0`), `Npgsql.OpenTelemetry` (`10.0.1`).
+  - Backend (.NET 10): `OpenTelemetry.Extensions.Hosting` (`1.22.0`), `OpenTelemetry.Exporter.OpenTelemetryProtocol` (`1.22.0`), `OpenTelemetry.Instrumentation.AspNetCore` (`1.22.0`), `OpenTelemetry.Instrumentation.Http` (`1.22.0`), `Npgsql.OpenTelemetry` (`10.0.1`).
   - Frontend: lightweight `openapi-fetch` middleware + fetch helper that generates/forwards W3C `traceparent` (`00-<traceId>-<spanId>-01`) on API requests without bundling a browser OTel JS SDK.
 - **Metric Instruments, Units & Bounded Labels (OTLP export only; no `/metrics` scrape endpoint; no project slug or user labels):**
   - HTTP / API RED metrics: standard ASP.NET Core OTel metrics (`http.server.request.duration`, `http.server.active_requests`) via `AddAspNetCoreInstrumentation()`.

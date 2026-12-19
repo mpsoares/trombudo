@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using TrombaPortal.Api;
 using TrombaPortal.Api.Auth;
+using TrombaPortal.Api.Observability;
 using TrombaPortal.Modules.Integrations.Services;
 using TrombaPortal.Infrastructure;
 using TrombaPortal.Infrastructure.Entities;
@@ -15,6 +16,8 @@ using TrombaPortal.Modules.Integrations;
 using TrombaPortal.Modules.Scanning;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.AddTrombaObservability();
 
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
@@ -98,6 +101,7 @@ await LocalUserBootstrapper.RunAsync(app.Services, CancellationToken.None);
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseTrombaObservabilityMiddleware();
 app.UseRequestDecompression();
 app.UseCors();
 app.UseAuthentication();
@@ -128,6 +132,7 @@ app.MapGet("/health", async (TrombaDbContext db, CancellationToken ct) =>
 .Produces<HealthResponse>(StatusCodes.Status200OK)
 .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
+app.MapDiagnosticsEndpoints();
 app.MapAuthEndpoints();
 app.MapAdminUserEndpoints();
 app.MapApiKeyEndpoints();

@@ -1,7 +1,10 @@
+using System.Diagnostics;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Logging;
+using TrombaPortal.Infrastructure.Observability;
 using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Ingestion.Contracts;
 using TrombaPortal.Modules.Ingestion.Services;
@@ -17,8 +20,13 @@ internal static class ReachabilityUploadEndpoints
             IReadOnlyList<ReachabilityUploadItem>? items,
             ClaimsPrincipal user,
             ReachabilityIngestionService service,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
+            var logger = loggerFactory.CreateLogger("TrombaPortal.Ingestion.Reachability");
+            var sw = Stopwatch.StartNew();
+            using var scope = logger.BeginScope(new Dictionary<string, object?> { ["ProjectSlug"] = slug });
+
             Guid? scopedProjectId = null;
             var scopedClaim = user.FindFirstValue(AuthClaimTypes.ScopedProjectId);
             if (!string.IsNullOrWhiteSpace(scopedClaim) && Guid.TryParse(scopedClaim, out var parsedProjectId))
@@ -26,30 +34,52 @@ internal static class ReachabilityUploadEndpoints
                 scopedProjectId = parsedProjectId;
             }
 
-            var result = await service.UploadAsync(slug, scopedProjectId, items, ct);
-
-            if (result.ValidationErrors is not null)
+            try
             {
-                return Results.ValidationProblem(result.ValidationErrors);
-            }
+                var result = await service.UploadAsync(slug, scopedProjectId, items, ct);
 
-            if (result.ForbiddenDetail is not null)
+                if (result.ValidationErrors is not null)
+                {
+                    TrombaTelemetry.RecordIngestFailure("validation");
+                    TrombaTelemetry.RecordIngestDuration(sw.Elapsed.TotalMilliseconds, "validation_error");
+                    return Results.ValidationProblem(result.ValidationErrors);
+                }
+
+                if (result.ForbiddenDetail is not null)
+                {
+                    TrombaTelemetry.RecordIngestDuration(sw.Elapsed.TotalMilliseconds, "failed");
+                    return Results.Problem(
+                        title: "Forbidden",
+                        detail: result.ForbiddenDetail,
+                        statusCode: StatusCodes.Status403Forbidden);
+                }
+
+                if (result.NotFoundDetail is not null)
+                {
+                    TrombaTelemetry.RecordIngestFailure("project_not_found");
+                    TrombaTelemetry.RecordIngestDuration(sw.Elapsed.TotalMilliseconds, "validation_error");
+                    return Results.Problem(
+                        title: "Project not found",
+                        detail: result.NotFoundDetail,
+                        statusCode: StatusCodes.Status404NotFound);
+                }
+
+                var response = result.Response!;
+                TrombaTelemetry.RecordIngestDuration(sw.Elapsed.TotalMilliseconds, "succeeded");
+                if (response.Warnings.Count > 0)
+                {
+                    TrombaTelemetry.RecordIngestWarnings(response.Warnings.Count, "reachability");
+                }
+                logger.LogInformation("Reachability uploaded ({Outcome}, {Updated} updated, {WarningCount} warnings)",
+                    "succeeded", response.Updated, response.Warnings.Count);
+                return Results.Ok(response);
+            }
+            catch (Exception)
             {
-                return Results.Problem(
-                    title: "Forbidden",
-                    detail: result.ForbiddenDetail,
-                    statusCode: StatusCodes.Status403Forbidden);
+                TrombaTelemetry.RecordIngestFailure("unexpected");
+                TrombaTelemetry.RecordIngestDuration(sw.Elapsed.TotalMilliseconds, "failed");
+                throw;
             }
-
-            if (result.NotFoundDetail is not null)
-            {
-                return Results.Problem(
-                    title: "Project not found",
-                    detail: result.NotFoundDetail,
-                    statusCode: StatusCodes.Status404NotFound);
-            }
-
-            return Results.Ok(result.Response!);
         })
         .RequireAuthorization(AuthPolicies.RequirePipeline)
         .WithName("UploadReachability")

@@ -1,7 +1,10 @@
+using System.Diagnostics;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Logging;
+using TrombaPortal.Infrastructure.Observability;
 using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Ingestion.Contracts;
 using TrombaPortal.Modules.Ingestion.Services;
@@ -18,10 +21,16 @@ internal static class ScanIngestionEndpoints
             HttpRequest httpRequest,
             ClaimsPrincipal user,
             ScanIngestionService ingestionService,
+            ILoggerFactory loggerFactory,
             CancellationToken ct) =>
         {
+            var logger = loggerFactory.CreateLogger("TrombaPortal.Ingestion.Scans");
+            var sw = Stopwatch.StartNew();
+
             if (!httpRequest.HasJsonContentType())
             {
+                TrombaTelemetry.RecordIngestFailure("schema");
+                TrombaTelemetry.RecordIngestDuration(sw.Elapsed.TotalMilliseconds, "validation_error");
                 return Results.Problem(
                     title: "Unsupported media type",
                     detail: "The scan must be sent as application/json.",
@@ -31,11 +40,18 @@ internal static class ScanIngestionEndpoints
             var read = await ScanRequestReader.ReadAsync(httpRequest.Body, ct);
             if (read.Request is null)
             {
+                TrombaTelemetry.RecordIngestFailure("schema");
+                TrombaTelemetry.RecordIngestDuration(sw.Elapsed.TotalMilliseconds, "validation_error");
                 return Results.Problem(
                     title: "Invalid request body",
                     detail: read.Error,
                     statusCode: StatusCodes.Status400BadRequest);
             }
+
+            using var scope = logger.BeginScope(new Dictionary<string, object?>
+            {
+                ["ProjectSlug"] = read.Request.ProjectSlug
+            });
 
             Guid? scopedProjectId = null;
             var scopedClaim = user.FindFirstValue(AuthClaimTypes.ScopedProjectId);
@@ -44,23 +60,44 @@ internal static class ScanIngestionEndpoints
                 scopedProjectId = parsedProjectId;
             }
 
-            var result = await ingestionService.IngestAsync(read.Request, scopedProjectId, ct, read.Notes);
-
-            if (result.ValidationErrors is not null)
+            try
             {
-                return Results.ValidationProblem(result.ValidationErrors);
-            }
+                var result = await ingestionService.IngestAsync(read.Request, scopedProjectId, ct, read.Notes);
 
-            if (result.ForbiddenDetail is not null)
+                if (result.ValidationErrors is not null)
+                {
+                    TrombaTelemetry.RecordIngestFailure("validation");
+                    TrombaTelemetry.RecordIngestDuration(sw.Elapsed.TotalMilliseconds, "validation_error");
+                    logger.LogInformation("Scan ingest rejected ({Outcome})", "validation_error");
+                    return Results.ValidationProblem(result.ValidationErrors);
+                }
+
+                if (result.ForbiddenDetail is not null)
+                {
+                    TrombaTelemetry.RecordIngestDuration(sw.Elapsed.TotalMilliseconds, "failed");
+                    logger.LogWarning("Scan ingest forbidden ({Outcome})", "forbidden");
+                    return Results.Problem(
+                        title: "Forbidden",
+                        detail: result.ForbiddenDetail,
+                        statusCode: StatusCodes.Status403Forbidden);
+                }
+
+                var response = result.Response!;
+                TrombaTelemetry.RecordIngestDuration(sw.Elapsed.TotalMilliseconds, "succeeded");
+                if (response.Warnings is { Count: > 0 } warnings)
+                {
+                    TrombaTelemetry.RecordIngestWarnings(warnings.Count, "scan");
+                }
+                logger.LogInformation("Scan {ScanId} ingested ({Outcome}, {WarningCount} warnings)",
+                    response.ScanId, "succeeded", response.Warnings?.Count ?? 0);
+                return Results.Created($"/api/v1/projects/{response.ProjectId}/scans", response);
+            }
+            catch (Exception)
             {
-                return Results.Problem(
-                    title: "Forbidden",
-                    detail: result.ForbiddenDetail,
-                    statusCode: StatusCodes.Status403Forbidden);
+                TrombaTelemetry.RecordIngestFailure("unexpected");
+                TrombaTelemetry.RecordIngestDuration(sw.Elapsed.TotalMilliseconds, "failed");
+                throw;
             }
-
-            var response = result.Response!;
-            return Results.Created($"/api/v1/projects/{response.ProjectId}/scans", response);
         })
         .RequireAuthorization(AuthPolicies.RequirePipeline)
         .WithName("CreateScan")

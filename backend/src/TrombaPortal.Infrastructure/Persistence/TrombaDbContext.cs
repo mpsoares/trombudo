@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using TrombaPortal.Infrastructure.Entities;
 
@@ -33,5 +34,34 @@ public sealed class TrombaDbContext(DbContextOptions<TrombaDbContext> options) :
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(TrombaDbContext).Assembly);
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        StampOutboxTraceParents();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        StampOutboxTraceParents();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    private void StampOutboxTraceParents()
+    {
+        var current = Activity.Current;
+        if (current is not { IdFormat: ActivityIdFormat.W3C, Id: not null })
+        {
+            return;
+        }
+
+        foreach (var entry in ChangeTracker.Entries<OutboxMessage>())
+        {
+            if (entry.State == EntityState.Added && string.IsNullOrWhiteSpace(entry.Entity.TraceParent))
+            {
+                entry.Entity.TraceParent = current.Id;
+            }
+        }
     }
 }

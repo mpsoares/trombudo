@@ -1,8 +1,10 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Observability;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Modules.Integrations.Contracts;
 
@@ -36,7 +38,25 @@ public sealed class OutboxDispatcherService(
             WHERE "Id" = {id} AND "Status" = 'DeadLetter'
             """, ct) == 1;
 
-    private sealed record Claim(Guid Id, string Destination, int MaxAttempts);
+    private sealed record Claim(Guid Id, string Destination, int MaxAttempts, string? TraceParent);
+    private sealed record DeadLetterDestinationCount(string Destination, long Count);
+
+    public async Task RefreshOutboxMetricsAsync(CancellationToken ct)
+    {
+        var oldestAge = await db.Database.SqlQueryRaw<double>("""
+            SELECT COALESCE(EXTRACT(EPOCH FROM (now() - MIN("CreatedAt")))::double precision, 0.0) AS "Value"
+            FROM outbox_messages WHERE "Status" = 'Pending' AND "ProcessedAt" IS NULL
+            """).SingleAsync(ct);
+
+        var deadCounts = await db.Database.SqlQueryRaw<DeadLetterDestinationCount>("""
+            SELECT "Destination", count(*) AS "Count"
+            FROM outbox_messages WHERE "Status" = 'DeadLetter'
+            GROUP BY "Destination"
+            """).ToListAsync(ct);
+
+        var map = deadCounts.ToDictionary(d => d.Destination, d => d.Count, StringComparer.Ordinal);
+        TrombaTelemetry.UpdateOutboxSnapshot(oldestAge, map);
+    }
 
     private async Task<OutboxDispatchResponse> DispatchLockedAsync(CancellationToken ct)
     {
@@ -52,7 +72,7 @@ public sealed class OutboxDispatcherService(
             UPDATE outbox_messages AS m SET "Status" = 'Processing',
                 "MaxAttempts" = CASE WHEN m."AttemptCount" = 0 THEN {Math.Max(1, options.Value.MaxAttempts)}
                                      ELSE m."MaxAttempts" END
-            FROM due WHERE m."Id" = due."Id" RETURNING m."Id", m."Destination", m."MaxAttempts"
+            FROM due WHERE m."Id" = due."Id" RETURNING m."Id", m."Destination", m."MaxAttempts", m."TraceParent"
             """).ToListAsync(ct);
 
         var dispatched = 0;
@@ -63,6 +83,26 @@ public sealed class OutboxDispatcherService(
             ct.ThrowIfCancellationRequested();
             var message = await db.OutboxMessages.SingleOrDefaultAsync(m => m.Id == id && m.ProcessedAt == null, ct);
             if (message is null) continue;
+
+            ActivityLink[]? links = null;
+            if (!string.IsNullOrWhiteSpace(claim.TraceParent)
+                && ActivityContext.TryParse(claim.TraceParent, null, out var originContext))
+            {
+                links = [new ActivityLink(originContext)];
+            }
+
+            using var dispatchSpan = TrombaTelemetry.ActivitySource.StartActivity(
+                "outbox.dispatch",
+                ActivityKind.Consumer,
+                parentContext: Activity.Current?.Context ?? default,
+                tags:
+                [
+                    new KeyValuePair<string, object?>("messaging.system", "tromba.outbox"),
+                    new KeyValuePair<string, object?>("messaging.destination.name", claim.Destination),
+                    new KeyValuePair<string, object?>("tromba.outbox.event_type", message.EventType)
+                ],
+                links: links);
+
             try
             {
                 await using var gate = claim.Destination == "AzureDevOps" ? await azure.AcquireAsync(ct) : null;
@@ -84,6 +124,7 @@ public sealed class OutboxDispatcherService(
                     WHERE "Id" = {id}
                     """, ct);
                 await tx.CommitAsync(ct);
+                dispatchSpan?.SetTag("tromba.outbox.outcome", "Sent");
                 dispatched++;
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
@@ -94,14 +135,14 @@ public sealed class OutboxDispatcherService(
                 var terminal = attempts >= claim.MaxAttempts || ex is NotSupportedException;
                 var next = terminal ? DateTimeOffset.UtcNow
                     : DateTimeOffset.UtcNow.AddSeconds(Math.Min(3600, 30 * Math.Pow(2, attempts)));
-                var reason = ex switch
+                var (reason, metricReason) = ex switch
                 {
-                    HttpRequestException { StatusCode: { } status } => $"HTTP {(int)status}",
-                    HttpRequestException => "Network failure",
-                    OperationCanceledException => "Delivery timed out",
-                    CryptographicException => "Credential unavailable",
-                    NotSupportedException => "Unsupported destination",
-                    _ => "Delivery failed"
+                    HttpRequestException { StatusCode: { } status } => ($"HTTP {(int)status}", "http"),
+                    HttpRequestException => ("Network failure", "network"),
+                    OperationCanceledException => ("Delivery timed out", "timeout"),
+                    CryptographicException => ("Credential unavailable", "credential"),
+                    NotSupportedException => ("Unsupported destination", "other"),
+                    _ => ("Delivery failed", "other")
                 };
                 var state = terminal ? "DeadLetter" : "Pending";
                 await db.Database.ExecuteSqlAsync($"""
@@ -109,11 +150,18 @@ public sealed class OutboxDispatcherService(
                         "LastError" = {reason}, "Status" = {state}
                     WHERE "Id" = {id} AND "ProcessedAt" IS NULL
                     """, ct);
-                logger.LogWarning("Outbox {MessageId} failed attempt {Attempt} ({Reason})", id, attempts, reason);
+                if (claim.Destination == "AzureDevOps")
+                {
+                    TrombaTelemetry.RecordAzdoRetry(metricReason);
+                }
+                dispatchSpan?.SetStatus(ActivityStatusCode.Error, reason);
+                dispatchSpan?.SetTag("tromba.outbox.outcome", state);
+                logger.LogWarning("Outbox {MessageId} failed attempt {Attempt} ({Reason}, {Outcome})", id, attempts, reason, state);
                 failed++;
             }
             db.ChangeTracker.Clear();
         }
+        await RefreshOutboxMetricsAsync(ct);
         return new OutboxDispatchResponse(dispatched + failed, dispatched, failed);
     }
 }
