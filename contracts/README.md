@@ -2,7 +2,7 @@
 
 Notes on the API and payload contract between **Tromba Portal** (`backend/`, `frontend/`) and the **Tromba CLI** (`cli/`). Rules: `plan/WORKFLOW.md`, section 7.
 
-The contract is:
+The contract is the table below. It is the only list of contract surfaces: `AGENTS.md`, `plan/WORKFLOW.md` and the `portal-contract` lock refer to it. A new CLI-facing endpoint (for example the planned `GET /api/v1/projects/{slug}/reachability-targets`) is added here in the PR that builds it.
 
 | Surface | Portal side | CLI side |
 | :--- | :--- | :--- |

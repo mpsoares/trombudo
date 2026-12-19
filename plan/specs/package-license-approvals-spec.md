@@ -1,6 +1,14 @@
-# Spec: Package License Approvals & Audit Queue
+# Spec: Package License Approvals & Audit Queue (`B3-APP`)
 
 Status: planned
+Scope: `[backend]` `[frontend]` (Portal half). The CLI half (enforcing `blacklistedPackages[]`) is a separate `[cli]` task.
+Depends on: decision `B3`; the CLI reading `blacklistedPackages[]` and the per-project license fix (`plan/TODO.md`, `B3-APP` row).
+Locks: `migrations`, `openapi-client`, `portal-contract` (extends `GET /api/v1/policy`).
+Contract impact: yes. `GET /api/v1/policy` gains `blacklistedPackages[]`; add a `contracts/` note (optional field, old CLIs ignore it).
+
+**Open before build:**
+* **Scope of `AuditStatus`.** As written it sits on the shared `Packages` row, so a decision is global across projects. Decision `B2` puts portal license enrichment on that same row while the CLI-reported license stays on the project dependency row. Decide which license "effective license" (section 2, re-review rule) refers to, and confirm a decision is global rather than per project (the list endpoint filters by `projectId` only for display).
+* **Terminology.** Use `Blacklisted` / `blacklistedPackages[]` consistently in enum, DTO and UI (decision `B3` wording); do not mix in "deny-list".
 
 ## 1. Objective
 

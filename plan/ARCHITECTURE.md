@@ -7,10 +7,12 @@ Tromba Portal is a **Modular Monolith** designed for low operational overhead to
 [Tromba CLI in CI/CD]
    │  GET /api/v1/policy?project=X   (Fetch approved licenses & active suppressions)
    │  POST /api/v1/scans             (Push findings + full package inventory / SBOM)
+   │  POST /api/v1/projects/{slug}/reachability (Async reachability verdicts)
+   │  (X-Api-Key; full contract list: contracts/README.md)
    ▼
 [ASP.NET Core API (.NET 10)] ◄──► [PostgreSQL]
    ▲
-   │  REST (OpenAPI-typed) + Entra ID OIDC
+   │  REST (OpenAPI-typed) + AUTH_MODE: Local cookie session (default) | EntraId (browser login deferred, B6) | Hybrid | Dev
 [React + Vite + shadcn/ui]
 ```
 
@@ -22,7 +24,8 @@ Tromba Portal is a **Modular Monolith** designed for low operational overhead to
 │   ├── TODO.md             # Live task status & active locks only
 │   ├── WORKFLOW.md         # Git, worktrees, locks, docs discipline, done & handoff
 │   ├── ARCHITECTURE.md     # This file
-│   ├── specs/              # Topic specs (Status: planned|partial|built|cut)
+│   ├── DECISIONS.md        # Owner decisions cited by ID (A4, B6, MONO-01, ...)
+│   ├── specs/              # Topic specs (Status: planned|partial|built|cut); new ones from specs/_TEMPLATE.md
 │   └── archive/            # Superseded plans and drafts (read-only history)
 ├── docs/                   # User/operator pages for shipped behavior (index: docs/README.md)
 ├── .github/workflows/      # ci.yml (Portal build/test/compose), cli-ci.yml (cli/ only), release-images.yml
@@ -38,7 +41,7 @@ Tromba Portal is a **Modular Monolith** designed for low operational overhead to
 │   │       ├── Ingestion/              # Scan upload, SBOM storage, Finding deduplication, reports, dashboards
 │   │       ├── Governance/             # License policies, Suppressions, AuditLogs, Policy Sync, SLA
 │   │       ├── Scanning/               # Active scan worker, OSV/EPSS/KEV sync
-│   │       └── Integrations/           # Outbox, JobRunner, Azure DevOps (Teams dropped, A6)
+│   │       └── Integrations/           # Outbox, JobRunner, Azure DevOps (Teams not extended, A6)
 │   └── tests/
 │       ├── TrombaPortal.UnitTests/
 │       └── TrombaPortal.IntegrationTests/
@@ -69,15 +72,17 @@ Design Phase 0 migrations to support Phase 2 Active Scanning without breaking re
 - **`AuditLogs`** (Append-only): `Id (uuid)`, `Actor`, `Action`, `EntityType`, `EntityId`, `DetailsJson`, `Timestamp`.
 
 ### Added after Phase 0
-The list above is the original core. `backend/src/TrombaPortal.Infrastructure/Persistence/Migrations` and `TrombaDbContext` are the authoritative schema. Notable additions: `ProjectGroups`, `ApiKeys`, `LicenseTexts`, per-project Azure DevOps/Teams integration settings, `AdvisoryFeedSettings`, `ExecutiveDigestSettings`, `UpgradeCampaigns`, `ProjectBadges`, `WatchlistRules`, `SystemAdvisories`, SLA policies and checkpoints, `Users` (`AUTH-01`), finding reachability and assessment metadata, protected branches on `Projects`, and `ReportArtifacts` / `ReportSettings` (`REP-01`, with `ReportGenerator` and `ReportCleanup` background jobs).
+The list above is the original core. `backend/src/TrombaPortal.Infrastructure/Persistence/Migrations` and `TrombaDbContext` are the authoritative schema. Notable additions: `ProjectGroups`, `ApiKeys`, `LicenseTexts`, per-project Azure DevOps integration settings (plus legacy Teams settings, not extended per `A6`), `AdvisoryFeedSettings`, `ExecutiveDigestSettings`, `UpgradeCampaigns`, `ProjectBadges`, `WatchlistRules`, `SystemAdvisories`, SLA policies and checkpoints, `Users` (`AUTH-01`), finding reachability and assessment metadata, protected branches on `Projects`, and `ReportArtifacts` / `ReportSettings` (`REP-01`, with `ReportGenerator` and `ReportCleanup` background jobs).
 
 **Outside EF migrations:** `job_runs` and the hardened `outbox_messages` columns (`Destination`, attempts, `DeadLetter`) are created by the embedded script `backend/src/Modules/Integrations/Persistence/BackgroundJobs.sql`, run by `JobRunner` under `Database:AutoMigrate`. The model snapshot does not know them. Treat that file as part of the `migrations` lock (`plan/WORKFLOW.md`).
+
+**Advisory lock keys:** every PostgreSQL advisory lock key (jobs and other serialized operations) is listed in the registry in `plan/specs/background-jobs.md`, section 3. Take new keys from there.
 
 ### Read-only policy simulation (P4-01)
 Governance reads the current `ProjectDependencies` inventory with its `Project` and `Package` navigation properties for active projects. It compares exact declared license IDs to effective global and project rules and approved exceptions. This read-only projection does not write findings, re-run scans, or change policy sync.
 
 ### Incident impact and response (P4-02)
-Integrations reads current project inventory, owner, criticality and vulnerability findings to preview exposure. Only Admins may queue incident tickets and Teams cards. Use the existing per-project integration configurations (global fallback), audit log and outbox. Only matching open vulnerability findings can receive a new work item ID. An inventory match alone must never create a finding.
+Integrations reads current project inventory, owner, criticality and vulnerability findings to preview exposure. Only Admins may queue incident tickets (Azure DevOps; Teams cards are legacy and not extended, `A6`). Use the existing per-project integration configurations (global fallback), audit log and outbox. Only matching open vulnerability findings can receive a new work item ID. An inventory match alone must never create a finding.
 
 ## 4. Security & Roles
 - **User Auth** is selected by `AUTH_MODE` (`Local`, `EntraId`, `Hybrid`, `Dev`; details in `docs/local-auth.md` and `plan/specs/local-auth.md`). `Local` uses portal-owned accounts in `users` with a cookie session and an Origin check; `EntraId` is OIDC/JWT (browser login deferred, `B6`).
