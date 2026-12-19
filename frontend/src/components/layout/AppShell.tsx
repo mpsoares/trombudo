@@ -1,7 +1,9 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   Activity,
+  ChevronDown,
+  ChevronRight,
   Timer,
   Radar,
   FileBarChart2,
@@ -21,6 +23,7 @@ import {
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Select } from '@/components/ui/select'
+import { ADMIN_SECTIONS } from '@/features/admin/admin-sections'
 import { apiClient } from '@/lib/api-client'
 import type { DevRole } from '@/lib/auth'
 import { useAuth } from '@/lib/auth-context'
@@ -161,10 +164,23 @@ const DEV_ROLES: DevRole[] = ['Dev', 'Auditor', 'Admin']
 export function AppShell({ children }: { children: ReactNode }) {
   const { route, navigate } = useRouter()
   const auth = useAuth()
+  const [adminExpanded, setAdminExpanded] = useState(route.page === 'admin')
+
+  useEffect(() => {
+    if (route.page === 'admin') {
+      setAdminExpanded(true)
+    }
+  }, [route.page])
+
   const isVisible = (item: NavItem) =>
     (!item.auditorOnly || auth.isAuditor) &&
     (!item.adminOnly || auth.isAdmin) &&
     (!item.localAuthOnly || auth.config?.localLoginEnabled === true)
+
+  const pageTitle =
+    route.page === 'admin'
+      ? `Admin Console · ${ADMIN_SECTIONS.find((s) => s.id === route.section)?.label ?? 'Access & Identity'}`
+      : PAGE_TITLES[route.page]
 
   const healthQuery = useQuery({
     queryKey: ['health'],
@@ -240,7 +256,71 @@ export function AppShell({ children }: { children: ReactNode }) {
           {renderNavSection('Posture', POSTURE_NAV)}
           {renderNavSection('Inventory', INVENTORY_NAV)}
           {renderNavSection('Governance', GOVERNANCE_NAV)}
-          {renderNavSection('Administration', ADMIN_NAV)}
+          {auth.isAdmin && (
+            <div className="space-y-1">
+              <p className="px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Administration
+              </p>
+              <nav className="space-y-1" aria-label="Administration">
+                <button
+                  type="button"
+                  aria-expanded={adminExpanded}
+                  onClick={() => {
+                    if (route.page === 'admin') {
+                      setAdminExpanded((prev) => !prev)
+                    } else {
+                      setAdminExpanded(true)
+                      navigate('/admin')
+                    }
+                  }}
+                  className={cn(
+                    'flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium transition-colors',
+                    route.page === 'admin'
+                      ? 'bg-accent text-accent-foreground'
+                      : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
+                  )}
+                >
+                  <Settings className="h-4 w-4 shrink-0" />
+                  <span>Admin Console</span>
+                  <span className="ml-auto flex items-center gap-1.5">
+                    <span className="rounded bg-secondary px-1.5 py-0.5 text-[10px] font-semibold uppercase text-secondary-foreground">
+                      Admin
+                    </span>
+                    {adminExpanded ? (
+                      <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+                    ) : (
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+                    )}
+                  </span>
+                </button>
+
+                {adminExpanded && (
+                  <div className="ml-4 space-y-0.5 border-l pl-2.5" aria-label="Admin Console sections">
+                    {ADMIN_SECTIONS.map((sec) => {
+                      const Icon = sec.icon
+                      const active = route.page === 'admin' && route.section === sec.id
+                      return (
+                        <Link
+                          key={sec.id}
+                          to={sec.to}
+                          aria-current={active ? 'page' : undefined}
+                          className={cn(
+                            'flex items-center gap-2 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors',
+                            active
+                              ? 'bg-primary text-primary-foreground shadow-xs'
+                              : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
+                          )}
+                        >
+                          <Icon className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">{sec.label}</span>
+                        </Link>
+                      )
+                    })}
+                  </div>
+                )}
+              </nav>
+            </div>
+          )}
         </div>
 
         <div className="border-t p-4 text-xs">
@@ -271,7 +351,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span className="text-sm font-bold">Tromba</span>
               <span className="text-muted-foreground">/</span>
             </Link>
-            <h1 className="text-lg font-semibold tracking-tight">{PAGE_TITLES[route.page]}</h1>
+            <h1 className="text-lg font-semibold tracking-tight">{pageTitle}</h1>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
