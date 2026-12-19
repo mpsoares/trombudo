@@ -1,32 +1,44 @@
 import { useEffect, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  Archive,
+  Bug,
   Download,
   FileCode2,
   FileSpreadsheet,
   FileText,
+  History,
+  Lock,
   Printer,
   Scale,
   ShieldCheck,
 } from 'lucide-react'
 import type { components } from '@/api/schema'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { ExecutiveDigestCard } from '@/features/integrations/ExecutiveDigestCard'
+import { ReportsHistoryTab } from '@/features/reports/ReportsHistoryTab'
 import {
   apiClient,
+  downloadAuthenticatedPostReport,
   downloadAuthenticatedReport,
   extractErrorMessage,
   openAuthenticatedHtmlReport,
 } from '@/lib/api-client'
+import { useAuth } from '@/lib/auth-context'
 import { toNumber } from '@/lib/format'
+import { cn } from '@/lib/utils'
 
 type FindingSeverity = components['schemas']['FindingSeverity']
 type FindingStatus = components['schemas']['FindingStatus']
 type ProjectCriticalityTier = components['schemas']['ProjectCriticalityTier']
 type SuppressionStatus = components['schemas']['SuppressionStatus']
+type GenerateReportRequest = components['schemas']['GenerateReportRequest']
+
+type ReportTab = 'executive' | 'technical' | 'license' | 'sbom' | 'history'
 
 function buildQuery(params: Record<string, string | number | boolean | undefined>): string {
   const qs = new URLSearchParams()
@@ -40,30 +52,38 @@ function buildQuery(params: Record<string, string | number | boolean | undefined
 }
 
 export function ReportsCenterPage() {
-  // Shared status messages
+  const auth = useAuth()
+  const queryClient = useQueryClient()
+
+  const [activeTab, setActiveTab] = useState<ReportTab>(auth.isAuditor ? 'executive' : 'technical')
   const [busyAction, setBusyAction] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
-  // 1. Executive Pack filters
+  // 1. Executive Summary filters
   const [execDays, setExecDays] = useState<30 | 90 | 180>(30)
   const [execGroupId, setExecGroupId] = useState('')
   const [execTier, setExecTier] = useState<'' | ProjectCriticalityTier>('')
   const [execTeam, setExecTeam] = useState('')
 
-  // 2. Project SBOM & Third-Party Notices selection
-  const [selectedProjectId, setSelectedProjectId] = useState('')
+  // 2. Technical / Vulnerabilities (CLI Parity) filters
+  const [techProjectId, setTechProjectId] = useState('')
+  const [techGroupId, setTechGroupId] = useState('')
+  const [techTier, setTechTier] = useState<'' | ProjectCriticalityTier>('')
+  const [techStatus, setTechStatus] = useState<'' | FindingStatus>('Open')
+  const [techSeverity, setTechSeverity] = useState<'' | FindingSeverity>('')
+  const [techKevOnly, setTechKevOnly] = useState(false)
+  const [techIncludeDev, setTechIncludeDev] = useState(true)
+  const [techIncludeTest, setTechIncludeTest] = useState(true)
+  const [techIncludeExcluded, setTechIncludeExcluded] = useState(false)
 
-  // 3. Risk-Acceptance Register filters
-  const [regProjectId, setRegProjectId] = useState('')
+  // 3. License & Compliance filters
+  const [licProjectId, setLicProjectId] = useState('')
+  const [licGroupId, setLicGroupId] = useState('')
   const [regStatus, setRegStatus] = useState<'' | SuppressionStatus>('')
 
-  // 4. Findings Export filters
-  const [findStatus, setFindStatus] = useState<'' | FindingStatus>('Open')
-  const [findSeverity, setFindSeverity] = useState<'' | FindingSeverity>('')
-  const [findGroupId, setFindGroupId] = useState('')
-  const [findTier, setFindTier] = useState<'' | ProjectCriticalityTier>('')
-  const [findKevOnly, setFindKevOnly] = useState(false)
+  // 4. SBOM & Interop selection
+  const [sbomProjectId, setSbomProjectId] = useState('')
 
   const groupsQuery = useQuery({
     queryKey: ['project-groups'],
@@ -88,10 +108,30 @@ export function ReportsCenterPage() {
   const projects = projectsQuery.data?.items ?? []
 
   useEffect(() => {
-    if (!selectedProjectId && projects.length > 0) {
-      setSelectedProjectId(projects[0].id)
-    }
-  }, [projects, selectedProjectId])
+    if (projects.length === 0) return
+    if (!sbomProjectId) setSbomProjectId(projects[0].id)
+    if (!techProjectId && !auth.isAuditor) setTechProjectId(projects[0].id)
+  }, [projects, sbomProjectId, techProjectId, auth.isAuditor])
+
+  const queueArtifactMutation = useMutation({
+    mutationFn: async (body: GenerateReportRequest) => {
+      const { data, error } = await apiClient.POST('/api/v1/reports/artifacts', { body })
+      if (error || !data) {
+        throw new Error(extractErrorMessage(error, 'Failed to queue report artifact'))
+      }
+      return data
+    },
+    onSuccess: (created) => {
+      setErrorMsg(null)
+      setNotice(`Queued "${created.title}" (${created.format.toUpperCase()}). Track progress in History & Snapshots.`)
+      void queryClient.invalidateQueries({ queryKey: ['reports', 'artifacts'] })
+      setActiveTab('history')
+    },
+    onError: (err: Error) => {
+      setNotice(null)
+      setErrorMsg(err.message)
+    },
+  })
 
   async function runExport(actionKey: string, task: () => Promise<void>, successMessage: string) {
     setBusyAction(actionKey)
@@ -107,187 +147,626 @@ export function ReportsCenterPage() {
     }
   }
 
-  const selectedProject = projects.find((p) => p.id === selectedProjectId)
   const dateStamp = new Date().toISOString().slice(0, 10)
+  const selectedSbomProject = projects.find((p) => p.id === sbomProjectId)
+  const selectedTechProject = projects.find((p) => p.id === techProjectId)
+  const selectedLicProject = projects.find((p) => p.id === licProjectId)
+
+  const TABS: { id: ReportTab; label: string; icon: typeof ShieldCheck }[] = [
+    { id: 'executive', label: 'Executive Summary', icon: ShieldCheck },
+    { id: 'technical', label: 'Technical & Vulnerabilities', icon: Bug },
+    { id: 'license', label: 'License & Compliance', icon: Scale },
+    { id: 'sbom', label: 'SBOM & Interop', icon: Archive },
+    { id: 'history', label: 'History & Snapshots', icon: History },
+  ]
+
+  function buildTechnicalRequest(format: string): GenerateReportRequest {
+    return {
+      reportType: 'technical',
+      format,
+      projectId: techProjectId || null,
+      groupId: techProjectId ? null : techGroupId || null,
+      tier: techProjectId ? null : techTier || null,
+      status: techStatus || null,
+      severity: techSeverity || null,
+      isKev: techKevOnly ? true : null,
+      includeDev: techIncludeDev,
+      includeTest: techIncludeTest,
+      includeExcluded: techIncludeExcluded,
+    }
+  }
 
   return (
     <div className="space-y-6">
+      {/* Workspace Tabs */}
+      <nav aria-label="Reporting workspace tabs" className="flex flex-wrap gap-1.5 border-b pb-3">
+        {TABS.map((tab) => {
+          const Icon = tab.icon
+          const active = activeTab === tab.id
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => {
+                setActiveTab(tab.id)
+                setErrorMsg(null)
+                setNotice(null)
+              }}
+              className={cn(
+                'inline-flex items-center gap-2 rounded-md px-3 py-2 text-xs font-medium transition-colors',
+                active
+                  ? 'bg-primary text-primary-foreground shadow-xs'
+                  : 'bg-card text-muted-foreground hover:bg-accent hover:text-accent-foreground',
+              )}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              <span>{tab.label}</span>
+            </button>
+          )
+        })}
+      </nav>
+
       {notice && (
-        <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-800">
+        <div role="status" className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-800">
           {notice}
         </div>
       )}
       {errorMsg && (
-        <div className="rounded-md border border-destructive/30 bg-destructive/5 px-4 py-2.5 text-xs text-destructive">
+        <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 px-4 py-2.5 text-xs text-destructive">
           {errorMsg}
         </div>
       )}
 
-      {/* 1. Executive Security & Compliance Pack */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <ShieldCheck className="h-4 w-4 text-primary" />
-            Executive Security &amp; Compliance Pack
-          </CardTitle>
-          <CardDescription>
-            Board-ready summary of Org Health Grade, SLA/MTTR, Quick-Win upgrades, Blast-Radius
-            hotspots, and license posture — styled for clean Print / Save as PDF.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-muted-foreground">Analysis Window</label>
-              <Select
-                value={String(execDays)}
-                onChange={(e) => setExecDays(Number(e.target.value) as 30 | 90 | 180)}
-              >
-                <option value="30">Last 30 days</option>
-                <option value="90">Last 90 days</option>
-                <option value="180">Last 180 days</option>
-              </Select>
-            </div>
+      {/* 1. Executive Summary Tab */}
+      {activeTab === 'executive' && (
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <ShieldCheck className="h-4 w-4 text-primary" />
+                Executive Security &amp; Compliance Summary
+              </CardTitle>
+              <CardDescription>
+                Posture by organization or product group, burn-down trend, SLA/MTTR, blast-radius hotspots,
+                and quick-win upgrades generated from the normalized <code className="font-mono">ReportModel</code>.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {!auth.isAuditor && (
+                <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                  <Lock className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    Saved Executive snapshots (PDF/HTML/JSON/CSV) require the <strong>Auditor</strong> or{' '}
+                    <strong>Admin</strong> role.
+                  </span>
+                </div>
+              )}
 
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-muted-foreground">Product Group</label>
-              <Select value={execGroupId} onChange={(e) => setExecGroupId(e.target.value)}>
-                <option value="">Entire Organization</option>
-                {(groupsQuery.data ?? []).map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-muted-foreground">Analysis Window</label>
+                  <Select
+                    value={String(execDays)}
+                    onChange={(e) => setExecDays(Number(e.target.value) as 30 | 90 | 180)}
+                  >
+                    <option value="30">Last 30 days</option>
+                    <option value="90">Last 90 days</option>
+                    <option value="180">Last 180 days</option>
+                  </Select>
+                </div>
 
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-muted-foreground">Criticality Tier</label>
-              <Select
-                value={execTier}
-                onChange={(e) => setExecTier(e.target.value as '' | ProjectCriticalityTier)}
-              >
-                <option value="">All tiers</option>
-                <option value="Tier1">Tier 1 · Critical</option>
-                <option value="Tier2">Tier 2 · Prod</option>
-                <option value="Tier3">Tier 3 · Internal</option>
-                <option value="Experimental">Experimental</option>
-              </Select>
-            </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-muted-foreground">Product Group</label>
+                  <Select value={execGroupId} onChange={(e) => setExecGroupId(e.target.value)}>
+                    <option value="">Entire Organization</option>
+                    {(groupsQuery.data ?? []).map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
 
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-muted-foreground">Owner Team</label>
-              <Input
-                value={execTeam}
-                onChange={(e) => setExecTeam(e.target.value)}
-                placeholder="Optional team filter…"
-              />
-            </div>
-          </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-muted-foreground">Criticality Tier</label>
+                  <Select
+                    value={execTier}
+                    onChange={(e) => setExecTier(e.target.value as '' | ProjectCriticalityTier)}
+                  >
+                    <option value="">All tiers</option>
+                    <option value="Tier1">Tier 1 · Critical</option>
+                    <option value="Tier2">Tier 2 · Prod</option>
+                    <option value="Tier3">Tier 3 · Internal</option>
+                    <option value="Experimental">Experimental</option>
+                  </Select>
+                </div>
 
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              size="sm"
-              disabled={busyAction !== null}
-              onClick={() => {
-                const qs = buildQuery({
-                  days: execDays,
-                  groupId: execGroupId,
-                  tier: execTier,
-                  team: execTeam.trim(),
-                  format: 'html',
-                })
-                void runExport(
-                  'exec-html-preview',
-                  () => openAuthenticatedHtmlReport(`/api/v1/reports/executive${qs}`),
-                  'Opened printable Executive Report in a new tab.',
-                )
-              }}
-            >
-              <Printer className="mr-1.5 h-4 w-4" />
-              Preview &amp; Print / PDF
-            </Button>
+                <div className="space-y-1">
+                  <label className="text-xs font-medium text-muted-foreground">Owner Team</label>
+                  <Input
+                    value={execTeam}
+                    onChange={(e) => setExecTeam(e.target.value)}
+                    placeholder="Optional team filter…"
+                  />
+                </div>
+              </div>
 
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={busyAction !== null}
-              onClick={() => {
-                const qs = buildQuery({
-                  days: execDays,
-                  groupId: execGroupId,
-                  tier: execTier,
-                  team: execTeam.trim(),
-                  format: 'markdown',
-                })
-                void runExport(
-                  'exec-md',
-                  () =>
-                    downloadAuthenticatedReport(
-                      `/api/v1/reports/executive${qs}`,
-                      `tromba-executive-report-${dateStamp}.md`,
-                    ),
-                  'Downloaded Executive Report (Markdown).',
-                )
-              }}
-            >
-              <FileText className="mr-1.5 h-4 w-4" />
-              Download Markdown
-            </Button>
+              {auth.isAuditor && (
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Generate Saved Snapshot (Async via ReportGenerator)
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {(['pdf', 'html', 'json', 'csv'] as const).map((fmt) => (
+                      <Button
+                        key={fmt}
+                        type="button"
+                        size="sm"
+                        variant={fmt === 'pdf' ? 'default' : 'outline'}
+                        disabled={queueArtifactMutation.isPending}
+                        onClick={() =>
+                          queueArtifactMutation.mutate({
+                            reportType: 'executive',
+                            format: fmt,
+                            days: execDays,
+                            groupId: execGroupId || null,
+                            tier: execTier || null,
+                            team: execTeam.trim() || null,
+                            includeDev: true,
+                            includeTest: true,
+                            includeExcluded: false,
+                          })
+                        }
+                      >
+                        <FileText className="mr-1.5 h-3.5 w-3.5" />
+                        Generate {fmt.toUpperCase()} Snapshot
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={busyAction !== null}
-              onClick={() => {
-                const qs = buildQuery({
-                  days: execDays,
-                  groupId: execGroupId,
-                  tier: execTier,
-                  team: execTeam.trim(),
-                  format: 'json',
-                })
-                void runExport(
-                  'exec-json',
-                  () =>
-                    downloadAuthenticatedReport(
-                      `/api/v1/reports/executive${qs}`,
-                      `tromba-executive-report-${dateStamp}.json`,
-                    ),
-                  'Downloaded Executive Report (JSON).',
-                )
-              }}
-            >
-              <FileCode2 className="mr-1.5 h-4 w-4" />
-              Download JSON
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+              <div className="space-y-2 border-t pt-3">
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Quick Direct Preview &amp; Export
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={busyAction !== null}
+                    onClick={() => {
+                      const qs = buildQuery({
+                        days: execDays,
+                        groupId: execGroupId,
+                        tier: execTier,
+                        team: execTeam.trim(),
+                        format: 'html',
+                      })
+                      void runExport(
+                        'exec-html',
+                        () => openAuthenticatedHtmlReport(`/api/v1/reports/executive${qs}`),
+                        'Opened printable Executive Report in a new tab.',
+                      )
+                    }}
+                  >
+                    <Printer className="mr-1.5 h-3.5 w-3.5" />
+                    Preview Printable HTML
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busyAction !== null}
+                    onClick={() => {
+                      const qs = buildQuery({
+                        days: execDays,
+                        groupId: execGroupId,
+                        tier: execTier,
+                        team: execTeam.trim(),
+                        format: 'markdown',
+                      })
+                      void runExport(
+                        'exec-md',
+                        () =>
+                          downloadAuthenticatedReport(
+                            `/api/v1/reports/executive${qs}`,
+                            `tromba-executive-report-${dateStamp}.md`,
+                          ),
+                        'Downloaded Executive Report (Markdown).',
+                      )
+                    }}
+                  >
+                    <FileText className="mr-1.5 h-3.5 w-3.5" />
+                    Markdown
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busyAction !== null}
+                    onClick={() => {
+                      const qs = buildQuery({
+                        days: execDays,
+                        groupId: execGroupId,
+                        tier: execTier,
+                        team: execTeam.trim(),
+                        format: 'json',
+                      })
+                      void runExport(
+                        'exec-json',
+                        () =>
+                          downloadAuthenticatedReport(
+                            `/api/v1/reports/executive${qs}`,
+                            `tromba-executive-report-${dateStamp}.json`,
+                          ),
+                        'Downloaded Executive Report (JSON).',
+                      )
+                    }}
+                  >
+                    <FileCode2 className="mr-1.5 h-3.5 w-3.5" />
+                    JSON
+                  </Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
 
-      {/* Row 2: Project SBOM & Notices + Risk-Acceptance Register */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        {/* 2. Project SBOM & Third-Party License Notices */}
+          <ExecutiveDigestCard />
+        </div>
+      )}
+
+      {/* 2. Technical & Vulnerabilities Tab (CLI Parity) */}
+      {activeTab === 'technical' && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <Scale className="h-4 w-4 text-muted-foreground" />
-              Project SBOM &amp; Third-Party Notices
+              <Bug className="h-4 w-4 text-primary" />
+              Technical &amp; Vulnerabilities Report (CLI Parity)
             </CardTitle>
             <CardDescription>
-              Generate industry-standard CycloneDX 1.5 / SPDX 2.3 SBOMs and legal attribution
-              notices directly from stored inventory.
+              Includes severity, reachability verdicts, EPSS/KEV, <code className="font-mono">fixedVersion</code>,
+              dependency scope (<code className="font-mono">isDev</code> / <code className="font-mono">isTestProject</code> /{' '}
+              <code className="font-mono">isExcluded</code>), and VEX status. Single-project JSON/CSV/SARIF exports
+              stream immediately; PDF and multi-project reports execute asynchronously via{' '}
+              <code className="font-mono">ReportGenerator</code>.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-muted-foreground">Project</label>
+                <Select value={techProjectId} onChange={(e) => setTechProjectId(e.target.value)}>
+                  {auth.isAuditor && <option value="">All Projects (Multi-Project)</option>}
+                  {projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.slug})
+                    </option>
+                  ))}
+                </Select>
+              </div>
+
+              {auth.isAuditor && !techProjectId && (
+                <>
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium text-muted-foreground">Product Group</label>
+                    <Select value={techGroupId} onChange={(e) => setTechGroupId(e.target.value)}>
+                      <option value="">All groups</option>
+                      {(groupsQuery.data ?? []).map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="text-xs font-medium text-muted-foreground">Criticality Tier</label>
+                    <Select
+                      value={techTier}
+                      onChange={(e) => setTechTier(e.target.value as '' | ProjectCriticalityTier)}
+                    >
+                      <option value="">All tiers</option>
+                      <option value="Tier1">Tier 1 · Critical</option>
+                      <option value="Tier2">Tier 2 · Prod</option>
+                      <option value="Tier3">Tier 3 · Internal</option>
+                      <option value="Experimental">Experimental</option>
+                    </Select>
+                  </div>
+                </>
+              )}
+
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-muted-foreground">Status</label>
+                <Select
+                  value={techStatus}
+                  onChange={(e) => setTechStatus(e.target.value as '' | FindingStatus)}
+                >
+                  <option value="">All statuses</option>
+                  <option value="Open">Open</option>
+                  <option value="Suppressed">Suppressed</option>
+                  <option value="Resolved">Resolved</option>
+                </Select>
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-muted-foreground">Severity</label>
+                <Select
+                  value={techSeverity}
+                  onChange={(e) => setTechSeverity(e.target.value as '' | FindingSeverity)}
+                >
+                  <option value="">All severities</option>
+                  <option value="Critical">Critical</option>
+                  <option value="High">High</option>
+                  <option value="Medium">Medium</option>
+                  <option value="Low">Low</option>
+                </Select>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-3 rounded-md border bg-muted/20 p-3 text-xs">
+              <label className="inline-flex cursor-pointer items-center gap-2">
+                <input type="checkbox" checked={techKevOnly} onChange={(e) => setTechKevOnly(e.target.checked)} className="h-3.5 w-3.5 accent-primary" />
+                <span>CISA KEV only</span>
+              </label>
+              <label className="inline-flex cursor-pointer items-center gap-2">
+                <input type="checkbox" checked={techIncludeDev} onChange={(e) => setTechIncludeDev(e.target.checked)} className="h-3.5 w-3.5 accent-primary" />
+                <span>Include dev dependencies</span>
+              </label>
+              <label className="inline-flex cursor-pointer items-center gap-2">
+                <input type="checkbox" checked={techIncludeTest} onChange={(e) => setTechIncludeTest(e.target.checked)} className="h-3.5 w-3.5 accent-primary" />
+                <span>Include test projects</span>
+              </label>
+              <label className="inline-flex cursor-pointer items-center gap-2">
+                <input type="checkbox" checked={techIncludeExcluded} onChange={(e) => setTechIncludeExcluded(e.target.checked)} className="h-3.5 w-3.5 accent-primary" />
+                <span>Include excluded packages</span>
+              </label>
+            </div>
+
+            {techProjectId && (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Instant Single-Project Export (Synchronous)
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {(['csv', 'json', 'sarif', 'html'] as const).map((fmt) => (
+                    <Button
+                      key={fmt}
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={busyAction !== null}
+                      onClick={() =>
+                        void runExport(
+                          `tech-sync-${fmt}`,
+                          () =>
+                            downloadAuthenticatedPostReport(
+                              '/api/v1/reports/export',
+                              buildTechnicalRequest(fmt),
+                              `${selectedTechProject?.slug ?? 'project'}-technical-${dateStamp}.${fmt}`,
+                            ),
+                          `Downloaded Technical Report (${fmt.toUpperCase()}).`,
+                        )
+                      }
+                    >
+                      <Download className="mr-1.5 h-3.5 w-3.5" />
+                      Download {fmt.toUpperCase()}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-2 border-t pt-3">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Saved Snapshots &amp; PDF (Async via ReportGenerator)
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {(['pdf', 'html', 'json', 'csv', 'sarif'] as const).map((fmt) => (
+                  <Button
+                    key={fmt}
+                    type="button"
+                    size="sm"
+                    variant={fmt === 'pdf' ? 'default' : 'secondary'}
+                    disabled={queueArtifactMutation.isPending || (!techProjectId && !auth.isAuditor)}
+                    onClick={() => queueArtifactMutation.mutate(buildTechnicalRequest(fmt))}
+                  >
+                    <FileText className="mr-1.5 h-3.5 w-3.5" />
+                    Generate {fmt.toUpperCase()} Snapshot
+                  </Button>
+                ))}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* 3. License & Compliance Tab */}
+      {activeTab === 'license' && (
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Scale className="h-4 w-4 text-primary" />
+                License Inventory, Policy Compliance &amp; NOTICE Generation
+              </CardTitle>
+              <CardDescription>
+                Exports license inventory with <code className="font-mono">licenseSource</code>,{' '}
+                <code className="font-mono">obligations</code>, curation status, policy violations,
+                VEX register, and <code className="font-mono">NOTICE.txt</code> attribution files.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {!auth.isAuditor ? (
+                <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                  <Lock className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    License &amp; Compliance artifacts require the <strong>Auditor</strong> or{' '}
+                    <strong>Admin</strong> role.
+                  </span>
+                </div>
+              ) : (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium text-muted-foreground">Project Scope</label>
+                      <Select value={licProjectId} onChange={(e) => setLicProjectId(e.target.value)}>
+                        <option value="">All Projects</option>
+                        {projects.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} ({p.slug})
+                          </option>
+                        ))}
+                      </Select>
+                    </div>
+                    {!licProjectId && (
+                      <div className="space-y-1">
+                        <label className="text-xs font-medium text-muted-foreground">Product Group</label>
+                        <Select value={licGroupId} onChange={(e) => setLicGroupId(e.target.value)}>
+                          <option value="">All groups</option>
+                          {(groupsQuery.data ?? []).map((g) => (
+                            <option key={g.id} value={g.id}>
+                              {g.name}
+                            </option>
+                          ))}
+                        </Select>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    {(['pdf', 'html', 'notice', 'csv', 'json'] as const).map((fmt) => (
+                      <Button
+                        key={fmt}
+                        type="button"
+                        size="sm"
+                        variant={fmt === 'pdf' ? 'default' : 'outline'}
+                        disabled={queueArtifactMutation.isPending}
+                        onClick={() =>
+                          queueArtifactMutation.mutate({
+                            reportType: 'license-compliance',
+                            format: fmt,
+                            projectId: licProjectId || null,
+                            groupId: licProjectId ? null : licGroupId || null,
+                            includeDev: true,
+                            includeTest: true,
+                            includeExcluded: false,
+                          })
+                        }
+                      >
+                        <FileText className="mr-1.5 h-3.5 w-3.5" />
+                        Generate {fmt === 'notice' ? 'NOTICE.txt' : fmt.toUpperCase()} Snapshot
+                      </Button>
+                    ))}
+                  </div>
+                </>
+              )}
+
+              <div className="space-y-3 border-t pt-4">
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Quick Direct Risk-Acceptance Register &amp; Notices
+                </p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Select
+                    aria-label="Risk-acceptance register status"
+                    value={regStatus}
+                    onChange={(e) => setRegStatus(e.target.value as '' | SuppressionStatus)}
+                  >
+                    <option value="">All suppression statuses</option>
+                    <option value="Approved">Approved</option>
+                    <option value="Pending">Pending</option>
+                    <option value="Rejected">Rejected</option>
+                    <option value="Expired">Expired</option>
+                  </Select>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={busyAction !== null}
+                      onClick={() => {
+                        const qs = buildQuery({ projectId: licProjectId, status: regStatus, format: 'html' })
+                        void runExport(
+                          'reg-html',
+                          () => openAuthenticatedHtmlReport(`/api/v1/reports/suppressions/register${qs}`),
+                          'Opened Risk-Acceptance Register in a new tab.',
+                        )
+                      }}
+                    >
+                      <Printer className="mr-1.5 h-3.5 w-3.5" />
+                      Register HTML
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={busyAction !== null}
+                      onClick={() => {
+                        const qs = buildQuery({ projectId: licProjectId, status: regStatus, format: 'csv' })
+                        void runExport(
+                          'reg-csv',
+                          () =>
+                            downloadAuthenticatedReport(
+                              `/api/v1/reports/suppressions/register${qs}`,
+                              `tromba-risk-acceptance-register-${dateStamp}.csv`,
+                            ),
+                          'Downloaded Risk-Acceptance Register CSV.',
+                        )
+                      }}
+                    >
+                      <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
+                      Register CSV
+                    </Button>
+                    {licProjectId && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={busyAction !== null}
+                        onClick={() =>
+                          void runExport(
+                            'notices-md',
+                            () =>
+                              downloadAuthenticatedReport(
+                                `/api/v1/reports/third-party-notices/${licProjectId}?format=markdown`,
+                                `${selectedLicProject?.slug ?? 'project'}-THIRD-PARTY-NOTICES-${dateStamp}.md`,
+                              ),
+                            'Downloaded THIRD-PARTY-NOTICES.md.',
+                          )
+                        }
+                      >
+                        <Download className="mr-1.5 h-3.5 w-3.5" />
+                        Project Notices MD
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {/* 4. SBOM & Interop Tab */}
+      {activeTab === 'sbom' && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Archive className="h-4 w-4 text-primary" />
+              SBOM &amp; Interoperability Exports
+            </CardTitle>
+            <CardDescription>
+              Export CycloneDX 1.5 JSON, SPDX 2.3 JSON, CSV, or saved PDF/HTML SBOM snapshots directly
+              from stored project inventories.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-1">
               <label className="text-xs font-medium text-muted-foreground">Project</label>
               <Select
-                value={selectedProjectId}
-                onChange={(e) => setSelectedProjectId(e.target.value)}
+                value={sbomProjectId}
+                onChange={(e) => setSbomProjectId(e.target.value)}
                 disabled={projects.length === 0}
               >
                 {projects.length === 0 ? (
@@ -304,21 +783,21 @@ export function ReportsCenterPage() {
 
             <div className="space-y-2">
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                SBOM Formats
+                Instant Download (Synchronous)
               </p>
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={!selectedProjectId || busyAction !== null}
+                  disabled={!sbomProjectId || busyAction !== null}
                   onClick={() =>
                     void runExport(
                       'sbom-cdx',
                       () =>
                         downloadAuthenticatedReport(
-                          `/api/v1/reports/sbom/${selectedProjectId}?format=cyclonedx-json`,
-                          `${selectedProject?.slug ?? 'project'}-cyclonedx-${dateStamp}.json`,
+                          `/api/v1/reports/sbom/${sbomProjectId}?format=cyclonedx-json`,
+                          `${selectedSbomProject?.slug ?? 'project'}-cyclonedx-${dateStamp}.json`,
                         ),
                       'Downloaded CycloneDX 1.5 SBOM.',
                     )
@@ -331,14 +810,14 @@ export function ReportsCenterPage() {
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={!selectedProjectId || busyAction !== null}
+                  disabled={!sbomProjectId || busyAction !== null}
                   onClick={() =>
                     void runExport(
                       'sbom-spdx',
                       () =>
                         downloadAuthenticatedReport(
-                          `/api/v1/reports/sbom/${selectedProjectId}?format=spdx-json`,
-                          `${selectedProject?.slug ?? 'project'}-spdx-${dateStamp}.json`,
+                          `/api/v1/reports/sbom/${sbomProjectId}?format=spdx-json`,
+                          `${selectedSbomProject?.slug ?? 'project'}-spdx-${dateStamp}.json`,
                         ),
                       'Downloaded SPDX 2.3 SBOM.',
                     )
@@ -351,14 +830,14 @@ export function ReportsCenterPage() {
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={!selectedProjectId || busyAction !== null}
+                  disabled={!sbomProjectId || busyAction !== null}
                   onClick={() =>
                     void runExport(
                       'sbom-csv',
                       () =>
                         downloadAuthenticatedReport(
-                          `/api/v1/reports/sbom/${selectedProjectId}?format=csv`,
-                          `${selectedProject?.slug ?? 'project'}-sbom-${dateStamp}.csv`,
+                          `/api/v1/reports/sbom/${sbomProjectId}?format=csv`,
+                          `${selectedSbomProject?.slug ?? 'project'}-sbom-${dateStamp}.csv`,
                         ),
                       'Downloaded SBOM CSV.',
                     )
@@ -372,309 +851,41 @@ export function ReportsCenterPage() {
 
             <div className="space-y-2 border-t pt-3">
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                Third-Party License Notices
+                Saved Snapshots (Async via ReportGenerator)
               </p>
               <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={!selectedProjectId || busyAction !== null}
-                  onClick={() =>
-                    void runExport(
-                      'notices-html',
-                      () =>
-                        openAuthenticatedHtmlReport(
-                          `/api/v1/reports/third-party-notices/${selectedProjectId}?format=html`,
-                        ),
-                      'Opened Third-Party Notices in a new tab.',
-                    )
-                  }
-                >
-                  <Printer className="mr-1.5 h-3.5 w-3.5" />
-                  Preview &amp; Print HTML
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={!selectedProjectId || busyAction !== null}
-                  onClick={() =>
-                    void runExport(
-                      'notices-md',
-                      () =>
-                        downloadAuthenticatedReport(
-                          `/api/v1/reports/third-party-notices/${selectedProjectId}?format=markdown`,
-                          `${selectedProject?.slug ?? 'project'}-THIRD-PARTY-NOTICES-${dateStamp}.md`,
-                        ),
-                      'Downloaded THIRD-PARTY-NOTICES.md.',
-                    )
-                  }
-                >
-                  <FileText className="mr-1.5 h-3.5 w-3.5" />
-                  Download Markdown
-                </Button>
+                {(['cyclonedx', 'spdx', 'pdf', 'html', 'csv'] as const).map((fmt) => (
+                  <Button
+                    key={fmt}
+                    type="button"
+                    size="sm"
+                    variant={fmt === 'pdf' ? 'default' : 'secondary'}
+                    disabled={!sbomProjectId || queueArtifactMutation.isPending}
+                    onClick={() =>
+                      queueArtifactMutation.mutate({
+                        reportType: 'sbom',
+                        format: fmt,
+                        projectId: sbomProjectId,
+                        includeDev: true,
+                        includeTest: true,
+                        includeExcluded: false,
+                      })
+                    }
+                  >
+                    <Badge variant="outline" className="mr-1.5 border-current/20 px-1 py-0 text-[10px] uppercase">
+                      {fmt}
+                    </Badge>
+                    Save Snapshot
+                  </Button>
+                ))}
               </div>
             </div>
           </CardContent>
         </Card>
+      )}
 
-        {/* 3. ISO 27001 / SOC 2 Risk-Acceptance Register */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <FileText className="h-4 w-4 text-muted-foreground" />
-              Risk-Acceptance Register (ISO 27001 / SOC 2)
-            </CardTitle>
-            <CardDescription>
-              Auditable register of all security &amp; license suppressions with justifications,
-              approvers, review timestamps, and expiry dates.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-muted-foreground">Project Scope</label>
-                <Select value={regProjectId} onChange={(e) => setRegProjectId(e.target.value)}>
-                  <option value="">All Projects + Global</option>
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-medium text-muted-foreground">Status</label>
-                <Select
-                  value={regStatus}
-                  onChange={(e) => setRegStatus(e.target.value as '' | SuppressionStatus)}
-                >
-                  <option value="">All statuses</option>
-                  <option value="Approved">Approved</option>
-                  <option value="Pending">Pending</option>
-                  <option value="Rejected">Rejected</option>
-                  <option value="Expired">Expired</option>
-                </Select>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                size="sm"
-                disabled={busyAction !== null}
-                onClick={() => {
-                  const qs = buildQuery({
-                    projectId: regProjectId,
-                    status: regStatus,
-                    format: 'html',
-                  })
-                  void runExport(
-                    'reg-html',
-                    () => openAuthenticatedHtmlReport(`/api/v1/reports/suppressions/register${qs}`),
-                    'Opened Risk-Acceptance Register in a new tab.',
-                  )
-                }}
-              >
-                <Printer className="mr-1.5 h-4 w-4" />
-                Preview &amp; Print / PDF
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={busyAction !== null}
-                onClick={() => {
-                  const qs = buildQuery({
-                    projectId: regProjectId,
-                    status: regStatus,
-                    format: 'csv',
-                  })
-                  void runExport(
-                    'reg-csv',
-                    () =>
-                      downloadAuthenticatedReport(
-                        `/api/v1/reports/suppressions/register${qs}`,
-                        `tromba-risk-acceptance-register-${dateStamp}.csv`,
-                      ),
-                    'Downloaded Risk-Acceptance Register CSV.',
-                  )
-                }}
-              >
-                <FileSpreadsheet className="mr-1.5 h-4 w-4" />
-                Download CSV
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* 4. Cross-Project Findings Export */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <FileSpreadsheet className="h-4 w-4 text-muted-foreground" />
-            Findings Export (CSV / SARIF 2.1.0 / JSON)
-          </CardTitle>
-          <CardDescription>
-            Export up to 5,000 filtered cross-project findings for spreadsheets, BI tools, or
-            SARIF-compatible code scanning platforms.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            <Select
-              aria-label="Findings export status"
-              value={findStatus}
-              onChange={(e) => setFindStatus(e.target.value as '' | FindingStatus)}
-            >
-              <option value="">All statuses</option>
-              <option value="Open">Open</option>
-              <option value="Suppressed">Suppressed</option>
-              <option value="Resolved">Resolved</option>
-            </Select>
-
-            <Select
-              aria-label="Findings export severity"
-              value={findSeverity}
-              onChange={(e) => setFindSeverity(e.target.value as '' | FindingSeverity)}
-            >
-              <option value="">All severities</option>
-              <option value="Critical">Critical</option>
-              <option value="High">High</option>
-              <option value="Medium">Medium</option>
-              <option value="Low">Low</option>
-            </Select>
-
-            <Select
-              aria-label="Findings export group"
-              value={findGroupId}
-              onChange={(e) => setFindGroupId(e.target.value)}
-            >
-              <option value="">All groups</option>
-              {(groupsQuery.data ?? []).map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </Select>
-
-            <Select
-              aria-label="Findings export tier"
-              value={findTier}
-              onChange={(e) => setFindTier(e.target.value as '' | ProjectCriticalityTier)}
-            >
-              <option value="">All tiers</option>
-              <option value="Tier1">Tier 1 · Critical</option>
-              <option value="Tier2">Tier 2 · Prod</option>
-              <option value="Tier3">Tier 3 · Internal</option>
-              <option value="Experimental">Experimental</option>
-            </Select>
-
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 text-xs">
-              <input
-                type="checkbox"
-                checked={findKevOnly}
-                onChange={(e) => setFindKevOnly(e.target.checked)}
-                className="h-3.5 w-3.5 accent-primary"
-              />
-              <span>CISA KEV only</span>
-            </label>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={busyAction !== null}
-              onClick={() => {
-                const qs = buildQuery({
-                  status: findStatus,
-                  severity: findSeverity,
-                  groupId: findGroupId,
-                  tier: findTier,
-                  isKev: findKevOnly ? true : undefined,
-                  format: 'csv',
-                })
-                void runExport(
-                  'find-csv',
-                  () =>
-                    downloadAuthenticatedReport(
-                      `/api/v1/reports/findings/export${qs}`,
-                      `tromba-findings-${dateStamp}.csv`,
-                    ),
-                  'Downloaded Findings CSV.',
-                )
-              }}
-            >
-              <FileSpreadsheet className="mr-1.5 h-4 w-4" />
-              Export CSV
-            </Button>
-
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={busyAction !== null}
-              onClick={() => {
-                const qs = buildQuery({
-                  status: findStatus,
-                  severity: findSeverity,
-                  groupId: findGroupId,
-                  tier: findTier,
-                  isKev: findKevOnly ? true : undefined,
-                  format: 'sarif',
-                })
-                void runExport(
-                  'find-sarif',
-                  () =>
-                    downloadAuthenticatedReport(
-                      `/api/v1/reports/findings/export${qs}`,
-                      `tromba-findings-${dateStamp}.sarif`,
-                    ),
-                  'Downloaded Findings SARIF 2.1.0.',
-                )
-              }}
-            >
-              <FileCode2 className="mr-1.5 h-4 w-4" />
-              Export SARIF 2.1.0
-            </Button>
-
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={busyAction !== null}
-              onClick={() => {
-                const qs = buildQuery({
-                  status: findStatus,
-                  severity: findSeverity,
-                  groupId: findGroupId,
-                  tier: findTier,
-                  isKev: findKevOnly ? true : undefined,
-                  format: 'json',
-                })
-                void runExport(
-                  'find-json',
-                  () =>
-                    downloadAuthenticatedReport(
-                      `/api/v1/reports/findings/export${qs}`,
-                      `tromba-findings-${dateStamp}.json`,
-                    ),
-                  'Downloaded Findings JSON.',
-                )
-              }}
-            >
-              <Download className="mr-1.5 h-4 w-4" />
-              Export JSON
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* 5. Weekly Executive Digest Schedule (Admin) */}
-      <ExecutiveDigestCard />
+      {/* 5. History & Snapshots Tab */}
+      {activeTab === 'history' && <ReportsHistoryTab />}
     </div>
   )
 }

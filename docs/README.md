@@ -12,6 +12,7 @@ The CLI has its own documentation in `cli/docs/` (imported from upstream; see `p
 | :--- | :--- |
 | [local-auth.md](local-auth.md) | Local accounts, sign-in modes, user administration, audit actions |
 | [admin-console.md](admin-console.md) | Unified `/admin` console: access, API keys, projects, feeds, jobs, outbox, integrations |
+| [reporting.md](reporting.md) | `/reports` workspace, `ReportModel`, PDF/HTML/CSV/JSON/NOTICE artifacts, retention, `ReportGenerator` & `ReportCleanup` |
 | [sla-engine.md](sla-engine.md) | SLA policies, clocks, checkpoints, `SlaAlerts` job |
 | [advisory-feeds.md](advisory-feeds.md) | Finding details drawer, advisory lookups |
 | [reachability.md](reachability.md) | Reachability verdicts from the CLI |
@@ -34,5 +35,5 @@ Tracked as `DOC-01` in `plan/TODO.md`. Until a page exists, the spec or the Open
 | Scan upload, policy sync and API keys | OpenAPI document |
 | Projects and project groups | OpenAPI document |
 | Suppression request and review workflow, audit log | OpenAPI document |
-| Executive dashboard, triage inbox, Reports Center, executive digest | OpenAPI document |
+| Executive dashboard, triage inbox, executive digest | OpenAPI document |
 | Incident impact and response (`P4-02`) | `plan/ARCHITECTURE.md` |

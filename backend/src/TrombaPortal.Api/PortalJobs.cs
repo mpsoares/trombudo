@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
+using TrombaPortal.Modules.Ingestion.Reporting;
 using TrombaPortal.Modules.Integrations.Services;
 using TrombaPortal.Modules.Scanning.Services;
 
@@ -12,7 +13,7 @@ namespace TrombaPortal.Api;
 
 internal sealed record PortalJob(string Name, bool Enabled, TimeSpan Interval, bool RunOnStartup);
 
-internal sealed class PortalJobs(IConfiguration configuration)
+internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerationNotifier
 {
     internal readonly Channel<PortalJob> Manual = Channel.CreateBounded<PortalJob>(32);
 
@@ -24,8 +25,20 @@ internal sealed class PortalJobs(IConfiguration configuration)
         new("OutboxDispatcher", configuration.GetValue("BackgroundJobs:OutboxDispatcher:Enabled", true),
             TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("BackgroundJobs:OutboxDispatcher:PollSeconds", 30), 1, 86400)), true),
         new("SlaAlerts", configuration.GetValue("BackgroundJobs:SlaAlerts:Enabled", true),
-            TimeSpan.FromMinutes(Math.Clamp(configuration.GetValue("BackgroundJobs:SlaAlerts:IntervalMinutes", 5), 1, 1440)), true)
+            TimeSpan.FromMinutes(Math.Clamp(configuration.GetValue("BackgroundJobs:SlaAlerts:IntervalMinutes", 5), 1, 1440)), true),
+        new("ReportGenerator", configuration.GetValue("BackgroundJobs:ReportGenerator:Enabled", true),
+            TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("BackgroundJobs:ReportGenerator:PollSeconds", 15), 1, 3600)), true),
+        Hours(configuration, "ReportCleanup", 24, true, false)
     ];
+
+    public void NotifyQueued()
+    {
+        var job = Schedules.Single(j => j.Name == "ReportGenerator");
+        if (job.Enabled)
+        {
+            Manual.Writer.TryWrite(job);
+        }
+    }
 
     private static PortalJob Hours(IConfiguration config, string name, int hours, bool enabled, bool startup)
     {
@@ -64,7 +77,7 @@ internal sealed class PortalJobs(IConfiguration configuration)
         group.MapPost("/{jobName}/run", async (string jobName, PortalJobs jobs, ClaimsPrincipal user, TrombaDbContext db, CancellationToken ct) =>
         {
             var job = jobs.Schedules.SingleOrDefault(j => j.Name.Equals(jobName, StringComparison.OrdinalIgnoreCase));
-            if (job?.Name is not ("FeedSync" or "ActiveScan" or "ReportsDigest"))
+            if (job?.Name is not ("FeedSync" or "ActiveScan" or "ReportsDigest" or "ReportGenerator" or "ReportCleanup"))
                 return Results.Problem(statusCode: 404, title: "Unknown manual job");
             if (!jobs.Manual.Writer.TryWrite(job))
                 return Results.Problem(statusCode: 429, title: "Manual job queue is full");
@@ -145,6 +158,16 @@ internal sealed class PortalWorker(PortalJobs jobs, IServiceScopeFactory scopes,
                     await runner.RunAsync(job.Name, 728391048L, cadence, async token =>
                         new { Count = await SlaAlerts.EnqueueAsync(sp.GetRequiredService<TrombaDbContext>(),
                             DateTimeOffset.UtcNow, token) }, r => r.Count, ct);
+                    break;
+                case "ReportGenerator":
+                    await runner.RunAsync(job.Name, 728391049L, cadence, async token =>
+                        new { Count = await sp.GetRequiredService<ReportJobService>().GeneratePendingAsync(token) },
+                        r => r.Count, ct);
+                    break;
+                case "ReportCleanup":
+                    await runner.RunAsync(job.Name, 728391050L, cadence, async token =>
+                        new { Count = await sp.GetRequiredService<ReportJobService>().CleanupExpiredAsync(token) },
+                        r => r.Count, ct);
                     break;
             }
         }

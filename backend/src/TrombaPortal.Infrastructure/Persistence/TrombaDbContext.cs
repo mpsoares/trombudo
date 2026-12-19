@@ -26,6 +26,8 @@ public sealed class TrombaDbContext(DbContextOptions<TrombaDbContext> options) :
     public DbSet<ProjectBadge> ProjectBadges => Set<ProjectBadge>();
     public DbSet<WatchlistRule> WatchlistRules => Set<WatchlistRule>();
     public DbSet<SystemAdvisory> SystemAdvisories => Set<SystemAdvisory>();
+    public DbSet<ReportArtifact> ReportArtifacts => Set<ReportArtifact>();
+    public DbSet<ReportSettings> ReportSettings => Set<ReportSettings>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

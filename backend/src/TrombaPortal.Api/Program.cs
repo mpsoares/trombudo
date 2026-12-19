@@ -10,6 +10,7 @@ using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Governance;
 using TrombaPortal.Modules.Ingestion;
+using TrombaPortal.Modules.Ingestion.Reporting;
 using TrombaPortal.Modules.Integrations;
 using TrombaPortal.Modules.Scanning;
 
@@ -43,12 +44,13 @@ builder.Services.AddCors(options =>
 builder.Services.AddTrombaAuth(builder.Configuration, builder.Environment);
 
 builder.Services.AddInfrastructure(builder.Configuration);
-builder.Services.AddIngestionModule();
+builder.Services.AddIngestionModule(builder.Configuration);
 builder.Services.AddGovernanceModule();
 builder.Services.AddScanningModule(builder.Configuration);
 builder.Services.AddIntegrationsModule(builder.Configuration);
 
 builder.Services.AddSingleton<PortalJobs>();
+builder.Services.AddSingleton<IReportGenerationNotifier>(sp => sp.GetRequiredService<PortalJobs>());
 builder.Services.AddHostedService<PortalWorker>();
 
 var app = builder.Build();

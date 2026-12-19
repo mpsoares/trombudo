@@ -1,0 +1,454 @@
+using Microsoft.EntityFrameworkCore;
+using TrombaPortal.Infrastructure.Assessments;
+using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Governance;
+using TrombaPortal.Infrastructure.Persistence;
+using TrombaPortal.Modules.Ingestion.Endpoints;
+
+namespace TrombaPortal.Modules.Ingestion.Reporting;
+
+public static class ReportModelBuilder
+{
+    public static async Task<ReportModel> BuildAsync(
+        string reportType,
+        ReportScope scope,
+        string requestedBy,
+        TrombaDbContext db,
+        CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var projectsQuery = db.Projects
+            .AsNoTracking()
+            .Include(p => p.Group)
+            .Where(p => !p.IsArchived);
+
+        if (scope.ProjectId.HasValue)
+            projectsQuery = projectsQuery.Where(p => p.Id == scope.ProjectId.Value);
+        if (scope.GroupId.HasValue)
+            projectsQuery = projectsQuery.Where(p => p.GroupId == scope.GroupId.Value);
+        if (scope.Tier.HasValue)
+            projectsQuery = projectsQuery.Where(p => p.CriticalityTier == scope.Tier.Value);
+        if (!string.IsNullOrWhiteSpace(scope.Team))
+        {
+            var pattern = $"%{scope.Team.Trim()}%";
+            projectsQuery = projectsQuery.Where(p => p.OwnerTeam != null && EF.Functions.ILike(p.OwnerTeam, pattern));
+        }
+
+        var projects = await projectsQuery.OrderBy(p => p.Name).ToListAsync(ct);
+        var projectIds = projects.Select(p => p.Id).ToList();
+        var singleProject = scope.ProjectId.HasValue ? projects.FirstOrDefault() : null;
+
+        Scan? baselineScan = null;
+        if (singleProject is not null)
+        {
+            baselineScan = singleProject.BaselineScanId is { } scanId
+                ? await db.Scans.AsNoTracking().FirstOrDefaultAsync(s => s.Id == scanId, ct)
+                : await db.Scans.AsNoTracking()
+                    .Where(s => s.ProjectId == singleProject.Id)
+                    .OrderByDescending(s => s.ScannedAt)
+                    .FirstOrDefaultAsync(ct);
+        }
+
+        // Scope label & applied filters
+        var filters = new Dictionary<string, string>(StringComparer.Ordinal);
+        var scopeParts = new List<string>();
+        if (singleProject is not null)
+        {
+            scopeParts.Add($"Project: {singleProject.Name} ({singleProject.Slug})");
+            filters["project"] = singleProject.Slug;
+        }
+        else if (scope.ProjectId.HasValue)
+        {
+            scopeParts.Add($"Project: {scope.ProjectId.Value}");
+            filters["projectId"] = scope.ProjectId.Value.ToString();
+        }
+        if (scope.GroupId.HasValue)
+        {
+            var groupName = projects.FirstOrDefault()?.Group?.Name
+                ?? await db.ProjectGroups.AsNoTracking().Where(g => g.Id == scope.GroupId.Value).Select(g => g.Name).FirstOrDefaultAsync(ct)
+                ?? scope.GroupId.Value.ToString();
+            scopeParts.Add($"Group: {groupName}");
+            filters["group"] = groupName;
+        }
+        if (scope.Tier.HasValue)
+        {
+            scopeParts.Add($"Tier: {scope.Tier.Value}");
+            filters["tier"] = scope.Tier.Value.ToString();
+        }
+        if (!string.IsNullOrWhiteSpace(scope.Team))
+        {
+            scopeParts.Add($"Team: {scope.Team.Trim()}");
+            filters["team"] = scope.Team.Trim();
+        }
+        if (scope.Status.HasValue) filters["status"] = scope.Status.Value.ToString();
+        if (scope.Severity.HasValue) filters["severity"] = scope.Severity.Value.ToString();
+        if (scope.IsKev == true) filters["kevOnly"] = "true";
+        if (!scope.IncludeDev) filters["includeDev"] = "false";
+        if (!scope.IncludeTest) filters["includeTest"] = "false";
+        if (scope.IncludeExcluded) filters["includeExcluded"] = "true";
+        if (scope.Days.HasValue) filters["windowDays"] = scope.Days.Value.ToString();
+
+        var scopeLabel = scopeParts.Count == 0 ? "Entire Organization" : string.Join(" · ", scopeParts);
+        var title = singleProject is not null
+            ? $"{ReportTypes.DisplayName(reportType)} · {singleProject.Name}"
+            : $"{ReportTypes.DisplayName(reportType)} · {scopeLabel}";
+
+        // Load dependencies for scoped projects
+        var depRows = projectIds.Count == 0
+            ? []
+            : await db.ProjectDependencies.AsNoTracking()
+                .Where(d => projectIds.Contains(d.ProjectId))
+                .OrderBy(d => d.Project.Slug)
+                .ThenBy(d => d.Package.Ecosystem)
+                .ThenBy(d => d.Package.Name)
+                .ThenBy(d => d.Package.Version)
+                .Select(d => new
+                {
+                    d.ProjectId,
+                    ProjectSlug = d.Project.Slug,
+                    d.PackageId,
+                    d.Package.Ecosystem,
+                    PackageName = d.Package.Name,
+                    PackageVersion = d.Package.Version,
+                    EffectiveLicense = d.License ?? d.Package.License,
+                    d.LicenseSource,
+                    d.IsTransitive,
+                    d.IsDev,
+                    d.IsTestProject,
+                    d.IsExcluded,
+                    d.Hashes,
+                    d.Obligations,
+                    d.CurationStatus,
+                    d.CurationReviewBy,
+                    d.CurationExpires,
+                    d.LicenseTextSha256,
+                    d.NoticeTextSha256
+                })
+                .ToListAsync(ct);
+
+        var depByKey = depRows.ToDictionary(d => (d.ProjectId, d.PackageId));
+
+        // Load policies (global + scoped projects)
+        var policies = await db.LicensePolicies.AsNoTracking()
+            .Where(lp => lp.ProjectId == null || projectIds.Contains(lp.ProjectId.Value))
+            .ToListAsync(ct);
+        var globalPolicies = policies
+            .Where(p => p.ProjectId == null)
+            .ToDictionary(p => p.SpdxId, p => p.Decision, StringComparer.OrdinalIgnoreCase);
+        var projectPolicies = policies
+            .Where(p => p.ProjectId.HasValue)
+            .GroupBy(p => p.ProjectId!.Value)
+            .ToDictionary(
+                g => g.Key,
+                g => g.ToDictionary(p => p.SpdxId, p => p.Decision, StringComparer.OrdinalIgnoreCase));
+
+        string ResolvePolicy(Guid projectId, string? license)
+        {
+            if (string.IsNullOrWhiteSpace(license) || license.Equals("NOASSERTION", StringComparison.OrdinalIgnoreCase))
+                return "ReviewRequired";
+            if (projectPolicies.TryGetValue(projectId, out var projMap) && projMap.TryGetValue(license, out var pDec))
+                return pDec.ToString();
+            if (globalPolicies.TryGetValue(license, out var gDec))
+                return gDec.ToString();
+            return "Unclassified";
+        }
+
+        // Load upstream license/notice texts only when building license-compliance reports
+        var licenseTexts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (reportType == ReportTypes.LicenseCompliance && depRows.Count > 0)
+        {
+            var hashes = depRows
+                .SelectMany(d => new[] { d.LicenseTextSha256, d.NoticeTextSha256 })
+                .Where(h => !string.IsNullOrWhiteSpace(h))
+                .Select(h => h!.Trim().ToLowerInvariant())
+                .Distinct()
+                .ToList();
+            if (hashes.Count > 0)
+            {
+                licenseTexts = await db.LicenseTexts.AsNoTracking()
+                    .Where(t => hashes.Contains(t.Sha256))
+                    .ToDictionaryAsync(t => t.Sha256.Trim(), t => t.Content, StringComparer.OrdinalIgnoreCase, ct);
+            }
+        }
+
+        // Load suppressions (for VEX parity + compliance register)
+        var suppressionsQuery = db.Suppressions.AsNoTracking().Include(s => s.Project).AsQueryable();
+        if (projectIds.Count > 0 && (scope.ProjectId.HasValue || scope.GroupId.HasValue || scope.Tier.HasValue || !string.IsNullOrWhiteSpace(scope.Team)))
+        {
+            suppressionsQuery = suppressionsQuery.Where(s => s.ProjectId == null || projectIds.Contains(s.ProjectId.Value));
+        }
+        var suppressionEntities = await suppressionsQuery.OrderByDescending(s => s.ExpiresAt).ToListAsync(ct);
+
+        var suppressionItems = suppressionEntities.Select(s => new ReportSuppressionItem(
+            s.Id,
+            s.Project?.Slug ?? "Global",
+            s.TargetType.ToString(),
+            s.TargetValue,
+            SuppressionTaxonomy.ToVexKind(s.ReasonType),
+            s.Justification,
+            s.Status.ToString(),
+            s.RequestedBy,
+            s.ReviewedBy,
+            s.ExpiresAt)).ToList();
+
+        var activeApprovedSuppressions = suppressionEntities
+            .Where(s => s.Status == SuppressionStatus.Approved && s.ExpiresAt > now)
+            .ToList();
+
+        Suppression? MatchVex(Guid projectId, string externalId, string packageName, string? license)
+        {
+            foreach (var s in activeApprovedSuppressions)
+            {
+                if (s.ProjectId.HasValue && s.ProjectId.Value != projectId) continue;
+                var match = s.TargetType switch
+                {
+                    SuppressionTargetType.Cve => s.TargetValue.Equals(externalId, StringComparison.OrdinalIgnoreCase),
+                    SuppressionTargetType.Package => s.TargetValue.Equals(packageName, StringComparison.OrdinalIgnoreCase),
+                    SuppressionTargetType.License => !string.IsNullOrWhiteSpace(license) && s.TargetValue.Equals(license, StringComparison.OrdinalIgnoreCase),
+                    _ => false
+                };
+                if (match) return s;
+            }
+            return null;
+        }
+
+        // Load findings for scoped projects
+        var findingsQuery = db.Findings.AsNoTracking()
+            .Where(f => projectIds.Contains(f.ProjectId));
+        if (scope.Status.HasValue) findingsQuery = findingsQuery.Where(f => f.Status == scope.Status.Value);
+        if (scope.Severity.HasValue) findingsQuery = findingsQuery.Where(f => f.Severity == scope.Severity.Value);
+        if (scope.IsKev.HasValue) findingsQuery = findingsQuery.Where(f => f.IsKev == scope.IsKev.Value);
+
+        var findingRows = projectIds.Count == 0
+            ? []
+            : await findingsQuery
+                .OrderByDescending(f => f.IsKev)
+                .ThenByDescending(f =>
+                    f.Severity == FindingSeverity.Critical ? 5 :
+                    f.Severity == FindingSeverity.High ? 4 :
+                    f.Severity == FindingSeverity.Medium ? 3 :
+                    f.Severity == FindingSeverity.Low ? 2 : 1)
+                .ThenBy(f => f.FirstSeenAt)
+                .Take(5000)
+                .Select(f => new
+                {
+                    f.Id,
+                    f.ProjectId,
+                    ProjectSlug = f.Project.Slug,
+                    ProjectName = f.Project.Name,
+                    ProjectTier = f.Project.CriticalityTier,
+                    f.PackageId,
+                    f.Package.Ecosystem,
+                    PackageName = f.Package.Name,
+                    PackageVersion = f.Package.Version,
+                    PackageLicense = f.Package.License,
+                    f.Type,
+                    f.ExternalId,
+                    f.Severity,
+                    f.Status,
+                    f.FixedVersion,
+                    f.EpssScore,
+                    f.IsKev,
+                    f.Reachability,
+                    f.ReachabilityLevel,
+                    f.WorkItemId,
+                    f.FirstSeenAt
+                })
+                .ToListAsync(ct);
+
+        var slaHistory = await SlaHistory.LoadAsync(db, ct, findingRows.Select(f => f.Id).ToArray());
+
+        var technicalFindings = new List<ReportTechnicalFinding>(findingRows.Count);
+        foreach (var f in findingRows)
+        {
+            depByKey.TryGetValue((f.ProjectId, f.PackageId), out var dep);
+            var isDev = dep?.IsDev;
+            var isTest = dep?.IsTestProject ?? false;
+            var isExcluded = dep?.IsExcluded ?? false;
+
+            if (!scope.IncludeDev && isDev == true) continue;
+            if (!scope.IncludeTest && isTest) continue;
+            if (!scope.IncludeExcluded && isExcluded) continue;
+
+            var depScope = AssessmentRules.Classify(isDev, isTest);
+            var sla = slaHistory.Evaluate(f.Id, f.ProjectId, f.ProjectTier, f.Severity, f.IsKev, f.Reachability, f.Status, f.FirstSeenAt, now);
+            var vex = MatchVex(f.ProjectId, f.ExternalId, f.PackageName, dep?.EffectiveLicense ?? f.PackageLicense);
+            var reachabilityLabel = f.Reachability switch
+            {
+                ReachabilityStatus.Reachable => "reachable",
+                ReachabilityStatus.Unreachable => "unreachable",
+                _ => "unknown"
+            };
+
+            technicalFindings.Add(new ReportTechnicalFinding(
+                f.Id,
+                f.ProjectId,
+                f.ProjectSlug,
+                f.ProjectName,
+                f.Ecosystem,
+                f.PackageName,
+                f.PackageVersion,
+                dep?.EffectiveLicense ?? f.PackageLicense,
+                f.Type.ToString(),
+                f.ExternalId,
+                f.Severity.ToString(),
+                f.Status.ToString(),
+                f.FixedVersion,
+                f.EpssScore,
+                f.IsKev,
+                reachabilityLabel,
+                f.ReachabilityLevel?.ToString(),
+                isDev,
+                isTest,
+                isExcluded,
+                depScope.ToString(),
+                vex is null ? null : SuppressionTaxonomy.ToVexKind(vex.ReasonType),
+                vex?.Justification,
+                vex?.ExpiresAt,
+                sla?.Status.ToString(),
+                sla?.DueAt,
+                f.WorkItemId,
+                f.FirstSeenAt));
+        }
+
+        // License inventory & SBOM items (filtered by scope dependency flags)
+        var filteredDeps = depRows.Where(d =>
+            (scope.IncludeDev || d.IsDev != true)
+            && (scope.IncludeTest || !d.IsTestProject)
+            && (scope.IncludeExcluded || !d.IsExcluded)).ToList();
+
+        var licenseItems = filteredDeps.Select(d =>
+        {
+            var lic = string.IsNullOrWhiteSpace(d.EffectiveLicense) ? "NOASSERTION" : d.EffectiveLicense!;
+            var licText = d.LicenseTextSha256 is not null && licenseTexts.TryGetValue(d.LicenseTextSha256.Trim(), out var lt) ? lt : null;
+            var notText = d.NoticeTextSha256 is not null && licenseTexts.TryGetValue(d.NoticeTextSha256.Trim(), out var nt) ? nt : null;
+            return new ReportLicenseItem(
+                d.ProjectSlug,
+                d.Ecosystem,
+                d.PackageName,
+                d.PackageVersion,
+                lic,
+                d.LicenseSource,
+                ResolvePolicy(d.ProjectId, lic),
+                d.Obligations ?? [],
+                d.CurationStatus?.ToString(),
+                d.CurationReviewBy,
+                d.CurationExpires,
+                d.IsTransitive,
+                AssessmentRules.Classify(d.IsDev, d.IsTestProject).ToString(),
+                licText,
+                notText);
+        }).ToList();
+
+        var sbomItems = filteredDeps.Select(d => new ReportSbomItem(
+            d.ProjectSlug,
+            d.Ecosystem,
+            d.PackageName,
+            d.PackageVersion,
+            d.EffectiveLicense,
+            d.IsTransitive,
+            d.IsDev,
+            d.IsTestProject,
+            d.IsExcluded,
+            AssessmentRules.Classify(d.IsDev, d.IsTestProject).ToString(),
+            d.Hashes ?? [])).ToList();
+
+        // Executive section (reuses DashboardAndTriageEndpoints.BuildOverviewAsync)
+        ReportExecutiveSection? executive = null;
+        int healthScore;
+        string healthGrade;
+        int resolvedInWindow;
+        double? overallMttrHours;
+
+        if (reportType == ReportTypes.Executive)
+        {
+            var overview = await DashboardAndTriageEndpoints.BuildOverviewAsync(
+                scope.Days, scope.StaleDays, scope.GroupId, scope.Team, scope.Tier, db, ct);
+            healthScore = overview.HealthScore;
+            healthGrade = overview.HealthGrade;
+            resolvedInWindow = overview.SlaMetrics.ResolvedInWindowCount;
+            overallMttrHours = overview.SlaMetrics.OverallMttrHours;
+
+            executive = new ReportExecutiveSection(
+                overview.WindowDays,
+                overview.FixableOpenCount,
+                overview.Trend.Select(t => new ReportTrendPoint(t.Date, t.OpenTotal, t.NewFindings, t.ResolvedFindings)).ToList(),
+                overview.QuickWins.Select(q => new ReportQuickWin(
+                    q.Ecosystem, q.PackageName, q.RecommendedVersion, q.AffectedProjectsCount,
+                    q.TotalFindingsResolved, q.CriticalResolved, q.KevResolved)).ToList(),
+                overview.BlastRadiusHotspots.Select(h => new ReportHotspot(
+                    h.ExternalId, h.Severity.ToString(), h.IsKev, h.MaxEpssScore,
+                    h.AffectedProjectsCount, h.OpenFindingCount, h.PackageNames)).ToList(),
+                overview.ByGroup.Select(g => new ReportGroupBreakdown(
+                    g.Name, g.ProjectCount, g.HealthScore, g.HealthGrade,
+                    g.OpenFindings.Critical, g.OpenFindings.High, g.OverdueSlaCount)).ToList(),
+                overview.StaleProjects.Select(s => new ReportStaleProject(
+                    s.Slug, s.Name, s.CriticalityTier.ToString(), s.OwnerTeam, s.LastScanAt, s.DaysSinceLastScan)).ToList());
+        }
+        else
+        {
+            var openList = technicalFindings.Where(f => f.Status == nameof(FindingStatus.Open)).ToList();
+            var kev = openList.Count(f => f.IsKev);
+            var crit = openList.Count(f => !f.IsKev && f.Severity == nameof(FindingSeverity.Critical));
+            var high = openList.Count(f => !f.IsKev && f.Severity == nameof(FindingSeverity.High));
+            var med = openList.Count(f => f.Severity == nameof(FindingSeverity.Medium));
+            var low = openList.Count(f => f.Severity == nameof(FindingSeverity.Low));
+            var penalty = Math.Min(60.0, kev * 20.0)
+                        + Math.Min(48.0, crit * 12.0)
+                        + Math.Min(32.0, high * 4.0)
+                        + Math.Min(15.0, med * 1.0)
+                        + Math.Min(5.0, low * 0.25);
+            healthScore = Math.Clamp((int)Math.Round(100.0 - penalty), 0, 100);
+            healthGrade = healthScore switch { >= 90 => "A", >= 80 => "B", >= 70 => "C", >= 55 => "D", _ => "F" };
+            resolvedInWindow = 0;
+            overallMttrHours = null;
+        }
+
+        var openFindings = technicalFindings.Where(f => f.Status == nameof(FindingStatus.Open)).ToList();
+        var summary = new ReportSummaryMetrics(
+            HealthScore: healthScore,
+            HealthGrade: healthGrade,
+            ActiveProjects: projects.Count,
+            TotalPackages: filteredDeps.Count,
+            DirectPackages: filteredDeps.Count(d => !d.IsTransitive),
+            TransitivePackages: filteredDeps.Count(d => d.IsTransitive),
+            OpenFindings: openFindings.Count,
+            CriticalCount: openFindings.Count(f => f.Severity == nameof(FindingSeverity.Critical)),
+            HighCount: openFindings.Count(f => f.Severity == nameof(FindingSeverity.High)),
+            MediumCount: openFindings.Count(f => f.Severity == nameof(FindingSeverity.Medium)),
+            LowCount: openFindings.Count(f => f.Severity == nameof(FindingSeverity.Low)),
+            KevCount: openFindings.Count(f => f.IsKev),
+            ReachableCount: openFindings.Count(f => f.Reachability == "reachable"),
+            UnreachableCount: openFindings.Count(f => f.Reachability == "unreachable"),
+            OverdueSlaCount: openFindings.Count(f => f.SlaStatus == nameof(SlaStatus.Breached)),
+            ResolvedInWindowCount: resolvedInWindow,
+            DeniedLicensesCount: licenseItems.Count(l => l.PolicyDecision == nameof(LicenseDecision.Denied)),
+            ReviewLicensesCount: licenseItems.Count(l => l.PolicyDecision == nameof(LicenseDecision.ReviewRequired)),
+            ActiveSuppressionsCount: activeApprovedSuppressions.Count,
+            OverallMttrHours: overallMttrHours);
+
+        var metadata = new ReportMetadata(
+            ReportType: reportType,
+            Title: title,
+            ScopeLabel: scopeLabel,
+            GeneratedAtUtc: now,
+            GeneratedBy: requestedBy,
+            ProjectId: singleProject?.Id,
+            ProjectSlug: singleProject?.Slug,
+            ProjectName: singleProject?.Name,
+            Branch: baselineScan?.Branch ?? singleProject?.DefaultBranch,
+            SourceRevision: baselineScan?.SourceRevision ?? baselineScan?.CommitSha,
+            AssessmentId: baselineScan?.AssessmentId,
+            AssessmentStatus: (baselineScan?.AssessmentStatus ?? singleProject?.BaselineAssessmentStatus)?.ToString(),
+            AppliedFilters: filters);
+
+        return new ReportModel(
+            Metadata: metadata,
+            Summary: summary,
+            Executive: executive,
+            TechnicalFindings: technicalFindings,
+            LicenseInventory: licenseItems,
+            Suppressions: suppressionItems,
+            SbomComponents: sbomItems);
+    }
+}

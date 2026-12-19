@@ -186,8 +186,9 @@ export function AdminOperationsSection() {
             <CardTitle className="text-base">Background Jobs</CardTitle>
             <CardDescription>
               Schedule status, latest execution, and manual triggers. Manual runs are supported for{' '}
-              <code className="font-mono">FeedSync</code>, <code className="font-mono">ActiveScan</code>,
-              and <code className="font-mono">ReportsDigest</code>.
+              <code className="font-mono">FeedSync</code>, <code className="font-mono">ActiveScan</code>,{' '}
+              <code className="font-mono">ReportsDigest</code>, <code className="font-mono">ReportGenerator</code>,
+              and <code className="font-mono">ReportCleanup</code>.
             </CardDescription>
           </div>
           <Button type="button" size="sm" variant="outline" onClick={refreshAll}>
@@ -273,7 +274,7 @@ export function AdminOperationsSection() {
                           title={
                             canManualRun
                               ? `Queue a manual run of ${job.jobName}`
-                              : 'Only FeedSync, ActiveScan, and ReportsDigest support manual runs'
+                              : 'Only FeedSync, ActiveScan, ReportsDigest, ReportGenerator, and ReportCleanup support manual runs'
                           }
                           onClick={() => runJobMutation.mutate(job.jobName)}
                         >

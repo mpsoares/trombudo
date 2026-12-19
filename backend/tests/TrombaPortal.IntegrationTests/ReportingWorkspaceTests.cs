@@ -1,0 +1,295 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Persistence;
+using TrombaPortal.Infrastructure.Security;
+using TrombaPortal.Modules.Ingestion.Reporting;
+using TrombaPortal.Modules.Integrations.Services;
+using Xunit;
+
+namespace TrombaPortal.IntegrationTests;
+
+public sealed class ReportingWorkspaceTests(WebApplicationFactory<Program> root)
+    : IClassFixture<WebApplicationFactory<Program>>, IAsyncLifetime
+{
+    private readonly string schema = "reports_" + Guid.NewGuid().ToString("N");
+    private readonly DirectoryInfo storageDir = Directory.CreateTempSubdirectory("tromba-reports-it-");
+    private string connection = null!;
+
+    public async Task InitializeAsync()
+    {
+        using var scope = root.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        connection = new NpgsqlConnectionStringBuilder(db.Database.GetConnectionString())
+        {
+            SearchPath = schema,
+            Pooling = false
+        }.ConnectionString;
+        await using var sql = new NpgsqlConnection(connection);
+        await sql.OpenAsync();
+        await new NpgsqlCommand($"CREATE SCHEMA {schema}", sql).ExecuteNonQueryAsync();
+    }
+
+    public async Task DisposeAsync()
+    {
+        if (storageDir.Exists) storageDir.Delete(true);
+        await using var sql = new NpgsqlConnection(connection);
+        await sql.OpenAsync();
+        await new NpgsqlCommand($"DROP SCHEMA {schema} CASCADE", sql).ExecuteNonQueryAsync();
+    }
+
+    private WebApplicationFactory<Program> Start()
+    {
+        return root.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("ConnectionStrings:DefaultConnection", connection);
+            builder.UseSetting("Database:AutoMigrate", "true");
+            builder.UseSetting("Reports:StorageDirectory", storageDir.FullName);
+            builder.UseSetting("BackgroundJobs:FeedSync:Enabled", "false");
+            builder.UseSetting("BackgroundJobs:ActiveScan:Enabled", "false");
+            builder.UseSetting("BackgroundJobs:OutboxDispatcher:Enabled", "false");
+            builder.UseSetting("BackgroundJobs:SlaAlerts:Enabled", "false");
+            builder.UseSetting("BackgroundJobs:ReportGenerator:Enabled", "false");
+            builder.UseSetting("BackgroundJobs:ReportCleanup:Enabled", "false");
+        });
+    }
+
+    private static HttpClient Client(WebApplicationFactory<Program> app, string role, string user = "tester@example.com")
+    {
+        var client = app.CreateClient();
+        client.DefaultRequestHeaders.Add(AuthHeaders.DevRole, role);
+        client.DefaultRequestHeaders.Add(AuthHeaders.DevUser, user);
+        return client;
+    }
+
+    private static async Task<Guid> SeedProjectAsync(TrombaDbContext db)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var project = new Project
+        {
+            Id = Guid.NewGuid(),
+            Slug = "payments-api",
+            Name = "Payments API",
+            DefaultBranch = "main",
+            OwnerTeam = "Payments",
+            CriticalityTier = ProjectCriticalityTier.Tier1,
+            LastScanAt = now,
+            CreatedAt = now
+        };
+        var scan = new Scan
+        {
+            Id = Guid.NewGuid(),
+            ProjectId = project.Id,
+            Branch = "main",
+            CommitSha = "deadbeef1234567",
+            Source = ScanSource.CI,
+            ScannedAt = now,
+            AssessmentId = "assess-payments-1",
+            SourceRevision = "deadbeef1234567",
+            AssessmentStatus = AssessmentStatus.Complete
+        };
+        project.BaselineScanId = scan.Id;
+        project.BaselineAssessmentStatus = AssessmentStatus.Complete;
+
+        var pkg = new Package
+        {
+            Id = Guid.NewGuid(),
+            Ecosystem = "nuget",
+            Name = "Sample.Crypto",
+            Version = "1.0.0",
+            License = "GPL-3.0-only"
+        };
+        var dep = new ProjectDependency
+        {
+            ProjectId = project.Id,
+            PackageId = pkg.Id,
+            IsTransitive = false,
+            LastSeenScanId = scan.Id,
+            License = "GPL-3.0-only",
+            LicenseSource = "nuspec",
+            IsDev = false,
+            IsTestProject = false,
+            IsExcluded = false,
+            Obligations = ["disclose-source"]
+        };
+        var finding = new Finding
+        {
+            Id = Guid.NewGuid(),
+            ProjectId = project.Id,
+            PackageId = pkg.Id,
+            Type = FindingType.Vulnerability,
+            ExternalId = "CVE-2026-4242",
+            Severity = FindingSeverity.Critical,
+            FixedVersion = "1.1.0",
+            EpssScore = 0.85m,
+            IsKev = true,
+            Status = FindingStatus.Open,
+            Reachability = ReachabilityStatus.Reachable,
+            FirstSeenAt = now.AddDays(-5),
+            LastSeenAt = now
+        };
+        var policy = new LicensePolicy
+        {
+            Id = Guid.NewGuid(),
+            SpdxId = "GPL-3.0-only",
+            Decision = LicenseDecision.Denied,
+            UpdatedBy = "auditor@example.com",
+            UpdatedAt = now
+        };
+
+        db.Projects.Add(project);
+        db.Scans.Add(scan);
+        db.Packages.Add(pkg);
+        db.ProjectDependencies.Add(dep);
+        db.Findings.Add(finding);
+        db.LicensePolicies.Add(policy);
+        await db.SaveChangesAsync();
+        return project.Id;
+    }
+
+    private static async Task WaitForJobAsync(JobRunner runner, string jobName)
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        while (!await runner.JobRuns.AnyAsync(r => r.JobName == jobName && r.FinishedAt != null, cts.Token))
+            await Task.Delay(50, cts.Token);
+    }
+
+    [Fact]
+    public async Task SyncExport_AsyncReportGenerator_Authorization_AndIdempotentCleanup()
+    {
+        await using var app = Start();
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        var runner = scope.ServiceProvider.GetRequiredService<JobRunner>();
+        var projectId = await SeedProjectAsync(db);
+
+        using var dev = Client(app, AuthRoles.Dev, "dev@example.com");
+        using var auditor = Client(app, AuthRoles.Auditor, "auditor@example.com");
+        using var admin = Client(app, AuthRoles.Admin, "admin@example.com");
+
+        // 1. Sync small single-project Technical CSV export works for Dev
+        var syncResp = await dev.PostAsJsonAsync("/api/v1/reports/export",
+            new GenerateReportRequest(ReportTypes.Technical, ReportFormats.Csv, ProjectId: projectId));
+        Assert.Equal(HttpStatusCode.OK, syncResp.StatusCode);
+        var csv = await syncResp.Content.ReadAsStringAsync();
+        Assert.Contains("CVE-2026-4242", csv);
+        Assert.Contains("reachable", csv);
+
+        // 2. Sync rejects PDF (must use async artifacts)
+        var pdfSyncResp = await auditor.PostAsJsonAsync("/api/v1/reports/export",
+            new GenerateReportRequest(ReportTypes.Technical, ReportFormats.Pdf, ProjectId: projectId));
+        Assert.Equal(HttpStatusCode.BadRequest, pdfSyncResp.StatusCode);
+
+        // 3. Dev cannot request Executive, LicenseCompliance, or multi-project artifacts (403)
+        Assert.Equal(HttpStatusCode.Forbidden, (await dev.PostAsJsonAsync("/api/v1/reports/artifacts",
+            new GenerateReportRequest(ReportTypes.Executive, ReportFormats.Pdf))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await dev.PostAsJsonAsync("/api/v1/reports/artifacts",
+            new GenerateReportRequest(ReportTypes.LicenseCompliance, ReportFormats.Html, ProjectId: projectId))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await dev.PostAsJsonAsync("/api/v1/reports/artifacts",
+            new GenerateReportRequest(ReportTypes.Technical, ReportFormats.Pdf, ProjectId: null))).StatusCode);
+
+        // 4. Dev CAN request single-project Technical PDF; Auditor CAN request global Executive PDF
+        var devArtResp = await dev.PostAsJsonAsync("/api/v1/reports/artifacts",
+            new GenerateReportRequest(ReportTypes.Technical, ReportFormats.Pdf, ProjectId: projectId));
+        Assert.Equal(HttpStatusCode.Accepted, devArtResp.StatusCode);
+        var devArt = await devArtResp.Content.ReadFromJsonAsync<ReportArtifactResponse>();
+        Assert.NotNull(devArt);
+        Assert.Equal(ReportArtifactStatuses.Pending, devArt!.Status);
+
+        var execArtResp = await auditor.PostAsJsonAsync("/api/v1/reports/artifacts",
+            new GenerateReportRequest(ReportTypes.Executive, ReportFormats.Pdf));
+        Assert.Equal(HttpStatusCode.Accepted, execArtResp.StatusCode);
+        var execArt = await execArtResp.Content.ReadFromJsonAsync<ReportArtifactResponse>();
+        Assert.NotNull(execArt);
+
+        // 5. Admin triggers ReportGenerator via BG-01 endpoint
+        Assert.Equal(HttpStatusCode.Accepted, (await admin.PostAsync("/api/v1/admin/jobs/ReportGenerator/run", null)).StatusCode);
+        await WaitForJobAsync(runner, "ReportGenerator");
+        var genRun = await runner.JobRuns.SingleAsync(r => r.JobName == "ReportGenerator");
+        Assert.Equal("Succeeded", genRun.Status);
+        Assert.Equal(2, genRun.ItemsProcessed);
+
+        // 6. Verify completed artifact metadata & valid PDF download
+        var devCompleted = await dev.GetFromJsonAsync<ReportArtifactResponse>($"/api/v1/reports/artifacts/{devArt.Id}");
+        Assert.Equal(ReportArtifactStatuses.Completed, devCompleted!.Status);
+        Assert.Equal("deadbeef1234567", devCompleted.SourceRevision);
+        Assert.Equal("assess-payments-1", devCompleted.AssessmentId);
+        Assert.True(devCompleted.FileSizeBytes > 100);
+
+        var pdfDownload = await dev.GetAsync($"/api/v1/reports/artifacts/{devArt.Id}/download");
+        Assert.Equal(HttpStatusCode.OK, pdfDownload.StatusCode);
+        Assert.Equal("application/pdf", pdfDownload.Content.Headers.ContentType?.MediaType);
+        var pdfBytes = await pdfDownload.Content.ReadAsByteArrayAsync();
+        Assert.StartsWith("%PDF-1.4", Encoding.Latin1.GetString(pdfBytes));
+
+        // 7. Authorization: Dev cannot view or download Auditor's global Executive artifact (403)
+        Assert.Equal(HttpStatusCode.Forbidden, (await dev.GetAsync($"/api/v1/reports/artifacts/{execArt!.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await dev.GetAsync($"/api/v1/reports/artifacts/{execArt.Id}/download")).StatusCode);
+
+        // Dev list only sees the single-project Technical artifact; Auditor sees both
+        var devList = await dev.GetFromJsonAsync<ReportArtifactPageResponse>("/api/v1/reports/artifacts");
+        Assert.Single(devList!.Items);
+        Assert.Equal(devArt.Id, devList.Items[0].Id);
+
+        var auditorList = await auditor.GetFromJsonAsync<ReportArtifactPageResponse>("/api/v1/reports/artifacts");
+        Assert.Equal(2, auditorList!.TotalCount);
+
+        // Auditor can download the Executive PDF
+        var execDownload = await auditor.GetAsync($"/api/v1/reports/artifacts/{execArt.Id}/download");
+        Assert.Equal(HttpStatusCode.OK, execDownload.StatusCode);
+
+        // 8. Admin settings endpoint: 403 for Dev/Auditor, 200 for Admin
+        Assert.Equal(HttpStatusCode.Forbidden, (await dev.GetAsync("/api/v1/reports/settings")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await auditor.GetAsync("/api/v1/reports/settings")).StatusCode);
+        var updateSettings = await admin.PutAsJsonAsync("/api/v1/reports/settings", new UpdateReportSettingsRequest(90));
+        Assert.Equal(HttpStatusCode.OK, updateSettings.StatusCode);
+        var updated = await updateSettings.Content.ReadFromJsonAsync<ReportSettingsResponse>();
+        Assert.Equal(90, updated!.RetentionDays);
+
+        // 9. Audit logs recorded for export, request, download, and settings update
+        var auditActions = await db.AuditLogs.AsNoTracking().Select(a => a.Action).ToListAsync();
+        Assert.Contains("Report.Exported", auditActions);
+        Assert.Contains("Report.ArtifactRequested", auditActions);
+        Assert.Contains("Report.ArtifactDownloaded", auditActions);
+        Assert.Contains("Report.SettingsUpdated", auditActions);
+
+        // 10. ReportCleanup deletes file FIRST (idempotently even if file already gone), then marks DB row Expired
+        var devRow = await db.ReportArtifacts.SingleAsync(a => a.Id == devArt.Id);
+        var execRow = await db.ReportArtifacts.SingleAsync(a => a.Id == execArt.Id);
+        var devDiskPath = Path.Combine(storageDir.FullName, devRow.StoragePath!);
+        var execDiskPath = Path.Combine(storageDir.FullName, execRow.StoragePath!);
+        Assert.True(File.Exists(devDiskPath));
+        Assert.True(File.Exists(execDiskPath));
+
+        // Pre-delete exec file to verify idempotency when storage file is already missing
+        File.Delete(execDiskPath);
+
+        devRow.ExpiresAtUtc = DateTimeOffset.UtcNow.AddMinutes(-5);
+        execRow.ExpiresAtUtc = DateTimeOffset.UtcNow.AddMinutes(-5);
+        await db.SaveChangesAsync();
+
+        Assert.Equal(HttpStatusCode.Accepted, (await admin.PostAsync("/api/v1/admin/jobs/ReportCleanup/run", null)).StatusCode);
+        await WaitForJobAsync(runner, "ReportCleanup");
+        var cleanupRun = await runner.JobRuns.SingleAsync(r => r.JobName == "ReportCleanup");
+        Assert.Equal("Succeeded", cleanupRun.Status);
+        Assert.Equal(2, cleanupRun.ItemsProcessed);
+
+        Assert.False(File.Exists(devDiskPath));
+        db.ChangeTracker.Clear();
+        var afterCleanup = await db.ReportArtifacts.AsNoTracking().ToListAsync();
+        Assert.All(afterCleanup, a =>
+        {
+            Assert.Equal(ReportArtifactStatuses.Expired, a.Status);
+            Assert.Null(a.StoragePath);
+            Assert.Null(a.FileSizeBytes);
+        });
+
+        Assert.Equal(HttpStatusCode.Gone, (await dev.GetAsync($"/api/v1/reports/artifacts/{devArt.Id}/download")).StatusCode);
+    }
+}

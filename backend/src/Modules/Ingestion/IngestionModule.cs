@@ -1,15 +1,23 @@
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using TrombaPortal.Modules.Ingestion.Endpoints;
+using TrombaPortal.Modules.Ingestion.Reporting;
 using TrombaPortal.Modules.Ingestion.Services;
 
 namespace TrombaPortal.Modules.Ingestion;
 
 public static class IngestionModule
 {
-    public static IServiceCollection AddIngestionModule(this IServiceCollection services)
+    public static IServiceCollection AddIngestionModule(this IServiceCollection services, IConfiguration? configuration = null)
     {
         services.AddMemoryCache();
+        if (configuration is not null)
+        {
+            services.Configure<ReportOptions>(configuration.GetSection(ReportOptions.SectionName));
+        }
+        services.AddSingleton<ReportArtifactStorage>();
+        services.AddScoped<ReportJobService>();
         services.AddScoped<ScanIngestionService>();
         services.AddScoped<ReachabilityIngestionService>();
         return services;
@@ -23,6 +31,7 @@ public static class IngestionModule
         endpoints.MapProjectManagementEndpoints();
         endpoints.MapDashboardAndTriageEndpoints();
         endpoints.MapComplianceReportEndpoints();
+        endpoints.MapReportWorkspaceEndpoints();
         endpoints.MapUpgradeEndpoints();
         endpoints.MapBadgeEndpoints();
         endpoints.MapLicenseInventoryEndpoints();
