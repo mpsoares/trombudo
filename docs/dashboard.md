@@ -1,0 +1,32 @@
+# Executive dashboard, triage inbox and digest
+
+Use the dashboard to find where risk is concentrated, then use the findings inbox to assign work. Dev, Auditor and Admin users can read both views. Both exclude archived projects.
+
+## Read the dashboard
+
+Open `/dashboard` and select a product group, owner team or criticality tier. Choose 30, 90 or 180 days for the trend window. The dashboard starts at 30 days.
+
+- Check assessment coverage and **Stale** before interpreting the health grade. The stale list shows up to 15 projects with no scan or a last scan older than 14 days. A recent feature branch scan can leave the [baseline](protected-branches.md) unchanged.
+- Compare open findings, known exploited vulnerabilities (KEV), [SLA and resolution metrics](sla-engine.md) and the burn-down trend. Check incomplete assessments before treating a drop in findings as a fix.
+- Use **Blast-Radius Hotspots** to identify advisories affecting several projects. Use the **Quick-Win Remediation Leaderboard** to find packages with reported fixes. Check version compatibility in each repository before upgrading.
+
+`GET /api/v1/dashboard/overview?days=90&staleDays=14` accepts `groupId`, `team` and `tier`. The API accepts a stale threshold from 1 to 365 days.
+
+## Work the triage inbox
+
+Open `/findings`. The UI starts with open findings. Use the KEV or overdue preset first, then narrow by team, project, fix availability or ticket status. Results put KEV first, then higher severity, higher EPSS and earlier first-seen dates.
+
+For example, `GET /api/v1/findings?status=Open&isKev=true&hasWorkItem=false` lists open KEV findings without tickets. Set `status` explicitly in API calls when you want only open items. Additional filters include `severity`, `type`, `minEpss`, `fixableOnly`, `overdueSlaOnly`, `search`, `projectId`, `groupId`, `team` and `tier`. The API defaults to 25 rows per page and caps `pageSize` at 100.
+
+Open the finding to check [advisory details](advisory-feeds.md), the affected version, any proposed fix and [reachability](reachability.md). Check for an existing work item before [creating one](background-jobs.md). For an exception, [request a suppression](suppression-review.md). For a cross-project incident, [preview the impact](war-room.md).
+
+## Record an executive digest
+
+As an Admin, open **Integrations & System → Weekly Executive Digest** (`/admin/integrations`). **Send Digest Now** records an organization-wide snapshot even when scheduling is disabled. It includes health, open and overdue counts, recent resolutions, suppressions, stale projects and a suggested quick win. Dashboard filters do not carry over.
+
+`POST /api/v1/integrations/executive-digest/send-now` returns the snapshot, an outbox message ID and `dispatched: false`. This is a portal record. **Last sent** reflects snapshot creation and provides no confirmation of email or Teams delivery. Look for `ExecutiveDigest.Triggered` in the [audit log](suppression-review.md).
+
+There are two separate settings to check.
+
+- `GET` and `PUT /api/v1/integrations/executive-digest` read and save the Admin form. Defaults are disabled, Monday at 08:00 UTC and 14 stale days. The saved threshold is used when generating a snapshot.
+- The [ReportsDigest job](background-jobs.md) runs on its own schedule or by manual trigger. Its host schedule defaults to disabled with a 168-hour interval. The worker calls the snapshot operation directly and ignores the form’s enabled flag, weekday and hour. Check job history to confirm when it ran.
