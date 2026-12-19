@@ -15,10 +15,9 @@ import {
   LayoutDashboard,
   ListChecks,
   PackageSearch,
-  Plug,
+  Settings,
   ShieldAlert,
   UserCheck,
-  Users,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Select } from '@/components/ui/select'
@@ -125,27 +124,22 @@ const GOVERNANCE_NAV: NavItem[] = [
     icon: History,
     auditorOnly: true,
   },
+]
+
+const ADMIN_NAV: NavItem[] = [
   {
-    label: 'Integrations',
-    to: '/integrations',
-    match: (r) => r.page === 'integrations',
-    icon: Plug,
+    label: 'Admin Console',
+    to: '/admin',
+    match: (r) => r.page === 'admin',
+    icon: Settings,
     adminOnly: true,
-  },
-  {
-    label: 'User Accounts',
-    to: '/admin/users',
-    match: (r) => r.page === 'admin-users',
-    icon: Users,
-    adminOnly: true,
-    localAuthOnly: true,
   },
 ]
 
 const PAGE_TITLES: Record<AppRoute['page'], string> = {
   login: 'Sign in',
   'change-password': 'Change password',
-  'admin-users': 'User Accounts',
+  admin: 'Admin Console',
   dashboard: 'Executive Security Posture',
   sla: 'SLA Analytics',
   findings: 'Findings Triage Inbox',
@@ -160,7 +154,6 @@ const PAGE_TITLES: Record<AppRoute['page'], string> = {
   'sla-settings': 'SLA Policies',
   suppressions: 'Suppressions',
   audit: 'Audit Logs',
-  integrations: 'Integrations & Active Scanning',
 }
 
 const DEV_ROLES: DevRole[] = ['Dev', 'Auditor', 'Admin']
@@ -187,6 +180,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const renderNavSection = (title: string, items: NavItem[]) => {
     const visibleItems = items.filter(isVisible)
+    if (visibleItems.length === 0) return null
     return (
       <div className="space-y-1">
         <p className="px-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -246,6 +240,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {renderNavSection('Posture', POSTURE_NAV)}
           {renderNavSection('Inventory', INVENTORY_NAV)}
           {renderNavSection('Governance', GOVERNANCE_NAV)}
+          {renderNavSection('Administration', ADMIN_NAV)}
         </div>
 
         <div className="border-t p-4 text-xs">
@@ -342,7 +337,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         {/* Mobile navigation strip */}
         <nav className="flex gap-1 overflow-x-auto border-b bg-card px-3 py-2 md:hidden" aria-label="Mobile navigation">
-          {[...POSTURE_NAV, ...INVENTORY_NAV, ...GOVERNANCE_NAV]
+          {[...POSTURE_NAV, ...INVENTORY_NAV, ...GOVERNANCE_NAV, ...ADMIN_NAV]
             .filter(isVisible)
             .map((item) => {
               const active = item.match(route)

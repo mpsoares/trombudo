@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { UsersPage } from '@/features/admin/UsersPage'
+import { AdminConsolePage } from '@/features/admin/AdminConsolePage'
 import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { SlaPage } from '@/features/sla/SlaPage'
@@ -11,7 +11,6 @@ import { AppShell } from '@/components/layout/AppShell'
 import { AuditLogsPage } from '@/features/audit/AuditLogsPage'
 import { ExecutiveDashboardPage } from '@/features/dashboard/ExecutiveDashboardPage'
 import { GlobalFindingsPage } from '@/features/findings/GlobalFindingsPage'
-import { IntegrationsSettingsPage } from '@/features/integrations/IntegrationsSettingsPage'
 import { LicensesPage } from '@/features/licenses/LicensesPage'
 import { PackageSearchPage } from '@/features/packages/PackageSearchPage'
 import { ProjectDetailPage } from '@/features/projects/ProjectDetailPage'
@@ -28,8 +27,8 @@ function ActivePage() {
     case 'login':
     case 'change-password':
       return null
-    case 'admin-users':
-      return <UsersPage />
+    case 'admin':
+      return <AdminConsolePage section={route.section} />
     case 'sla':
       return <SlaPage />
     case 'dashboard':
@@ -58,8 +57,6 @@ function ActivePage() {
       return <SuppressionsPage />
     case 'audit':
       return <AuditLogsPage />
-    case 'integrations':
-      return <IntegrationsSettingsPage />
   }
 }
 
