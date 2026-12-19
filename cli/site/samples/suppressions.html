@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>Tromba | Suppression register</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiMwZjE3MmEiLz48cGF0aCBkPSJNMzIgNiA1NCAxM3YxN2MwIDE0LTEwIDIzLTIyIDI4QzIwIDUzIDEwIDQ0IDEwIDMwVjEzeiIgZmlsbD0iIzE0YjhhNiIvPjxnIGZpbGw9IiMwZjE3MmEiPjxlbGxpcHNlIGN4PSIyMC41IiBjeT0iMjciIHJ4PSI3LjUiIHJ5PSI5Ii8+PGVsbGlwc2UgY3g9IjQzLjUiIGN5PSIyNyIgcng9IjcuNSIgcnk9IjkiLz48L2c+PGNpcmNsZSBjeD0iMzIiIGN5PSIyNSIgcj0iOS41IiBmaWxsPSIjMGYxNzJhIiBzdHJva2U9IiMxNGI4YTYiIHN0cm9rZS13aWR0aD0iMi4yIi8+PHBhdGggZD0iTTMyIDMwdjExYzAgNiA2LjUgNiA2LjUgMSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMGYxNzJhIiBzdHJva2Utd2lkdGg9IjYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjxnIGZpbGw9IiMxNGI4YTYiPjxjaXJjbGUgY3g9IjI4LjYiIGN5PSIyMy41IiByPSIxLjYiLz48Y2lyY2xlIGN4PSIzNS40IiBjeT0iMjMuNSIgcj0iMS42Ii8+PC9nPjwvc3ZnPg==">
+<style>
+body {line-height:1.5;overflow-wrap:anywhere}
+table[role=presentation] {table-layout:fixed}
+@media screen and (max-width:760px) {
+  table[role=presentation] tr {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+}
+.section {margin:16px 0;border:1px solid #dbe3ee;border-radius:8px;background:white}
+summary {cursor:pointer;padding:12px 14px;font-weight:650;font-size:15px;color:#0f2744;background:#f4f7fb;border-radius:7px}
+.curation {max-width:225px;margin-top:5px}
+.curation summary {font-size:12px;padding:5px 7px}
+.curation dl {width:190px;max-width:100%;margin:4px 0;padding:0 6px;overflow-wrap:anywhere}
+.curation dt {font-weight:600;color:#475569;margin-top:6px}
+.curation dd {margin:0}
+summary:hover {background:#e8f1fc}
+:focus-visible {outline:3px solid #1565c0;outline-offset:2px}
+.section-body {padding:10px;overflow-x:auto}
+.section-body table {min-width:600px}
+.section-body tbody tr:hover {background:#f1f7ff}
+[hidden] {display:none!important}
+.audit {margin:0;background:#f1f5f9;color:#243750;font:14px/1.5 system-ui,sans-serif}
+.audit main {max-width:1180px;margin:20px auto;background:white}
+.audit header,.audit article {padding:24px}
+.audit header {background:#0f2039;color:white}
+.audit h1 {display:flex;align-items:center;margin:0 0 8px;gap:10px;font-size:23px}
+.audit table {width:100%;border-collapse:collapse;text-align:left}
+.audit th,.audit td {padding:9px;vertical-align:top;border-bottom:1px solid #e2e8f0}
+.audit td:first-child {width:42%}
+.audit .evidence {border-top:1px solid #cbd5e1;padding-top:10px}
+.warning,.due {color:#92400e;background:#fff7ed;font-weight:600}
+.cards,.fields,.actions {display:flex;flex-wrap:wrap;gap:10px}
+.cards>div {flex:1 1 115px;background:#eff6ff;color:#18478b;padding:12px;border-radius:8px}
+.cards strong {display:block;font-size:22px}
+#tools {padding:16px;margin:18px 0;background:#f6f9fd;border:1px solid #d5e0ee;border-radius:10px;font-size:13px;color:#183150}
+.fields label {font-weight:600;flex:1 1 130px;min-width:0}
+.fields input,.fields select,.actions button {display:block;box-sizing:border-box;width:100%;font:inherit;font-weight:400;background:white;color:#183150;border:1px solid #aec1d9;border-radius:6px;padding:7px;margin-top:4px}
+.actions button {width:auto;margin-top:14px;cursor:pointer}
+.actions button:hover {background:#e2edfa}
+#tools p {margin:10px 0 0;font-weight:600}
+.link-button {background:transparent;color:inherit;font:inherit;border:0;text-align:inherit;width:100%;padding:0;cursor:pointer}
+.link-button:hover {text-decoration:underline}
+th button:after {content:" ↕"}
+[aria-sort=ascending] button:after {content:" ↑"}
+[aria-sort=descending] button:after {content:" ↓"}
+@media print {
+  .fields,.actions,th button:after {display:none!important}
+  .audit main,.audit article {margin:0;padding:0}
+  .audit th:first-child {width:42%}
+  .cards {display:grid;grid-template-columns:repeat(3,1fr)}
+  .cards>div {padding:6px}
+  .audit header {background:white;color:black}
+  body * {print-color-adjust:exact}
+  details::details-content {display:block!important;content-visibility:visible!important}
+  .section-body,pre {overflow:visible!important}
+  .section-body table {min-width:0;table-layout:fixed;font-size:8pt!important}
+  table[role=presentation] td,.section-body td,.section-body th {padding:3px!important}
+  .section-body td * {white-space:normal!important;overflow-wrap:anywhere;font-size:inherit!important}
+  table[role=presentation] td * {font-size:9pt!important}
+  pre {white-space:pre-wrap}
+  summary,tr {break-inside:avoid}
+  summary {break-after:avoid}
+}
+</style></head><body class='audit'><main><header><h1><svg width="32" height="32" aria-hidden="true" focusable="false" style="vertical-align:middle;margin-right:10px;flex:none;" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0f172a"/><path d="M32 6 54 13v17c0 14-10 23-22 28C20 53 10 44 10 30V13z" fill="#14b8a6"/><g fill="#0f172a"><ellipse cx="20.5" cy="27" rx="7.5" ry="9"/><ellipse cx="43.5" cy="27" rx="7.5" ry="9"/></g><circle cx="32" cy="25" r="9.5" fill="#0f172a" stroke="#14b8a6" stroke-width="2.2"/><path d="M32 30v11c0 6 6.5 6 6.5 1" fill="none" stroke="#0f172a" stroke-width="6" stroke-linecap="round"/><g fill="#14b8a6"><circle cx="28.6" cy="23.5" r="1.6"/><circle cx="35.4" cy="23.5" r="1.6"/></g></svg> Suppression register</h1><div>/tmp/demo/repos/shop · 2026-12-14T13:14:35Z · 0.13.0</div><div>Assessment <strong>complete</strong> · Policy <strong>fail</strong> · 4 inventories assessed</div></header><article><p>Configuration · <code>/tmp/demo/repos/shop/.tromba.yaml</code></p><p><strong>4 configured rules</strong> · 2 suppressed findings · 3 locations</p><p>All rules in this scan, before display filters. Dates are inclusive through the end of the UTC day. Review flags can overlap.</p><div class='cards'><div data-filter='status' data-value='Applied'><strong>2</strong> Applied</div><div data-filter='expiry' data-value='Due soon'><strong>1</strong> Expires in 0–30 days</div><div data-filter='status' data-value='Expired'><strong>1</strong> Expired</div><div data-filter='status' data-value='Unmatched'><strong>1</strong> Unmatched</div><div data-filter='attribution' data-value='Missing'><strong>0</strong> Missing author</div><div data-filter='scope' data-value='All packages'><strong>0</strong> Broad scope</div></div><div id="tools" hidden data-unit="rules">
+  <div class="fields"><label>Search <input type="search" placeholder="Package, ID or text"></label></div>
+  <div class="actions">
+    <button type="button" id="reset">Clear filters</button>
+    <button type="button" id="expand">Expand all</button>
+    <button type="button" id="collapse">Collapse all</button>
+  </div>
+  <p role="status"></p>
+</div><details class='section' open><summary>Applied rules (2)</summary><div class='section-body'><table data-grid><thead><tr><th>Rule and scope</th><th>Findings</th><th>Decision</th><th>Author</th><th>Expires (UTC)</th></tr></thead><tbody><tr data-item><td data-sort='GHSA-5crp-9r3c-p9vr'><span hidden data-fact data-author='api-team@example.com' data-kind='mitigated' data-expiry='Due soon' data-status='Applied' data-attribution='Recorded' data-scope='Package specific' data-rule='GHSA-5crp-9r3c-p9vr nuget:Newtonsoft.Json MaxDepth configured on JsonSerializerSettings pending upgrade' data-ecosystem='NuGet' data-severity='high' data-fix='Available' data-search='Newtonsoft.Json 12.0.1 GHSA-5crp-9r3c-p9vr CVE-2024-21907 Improper Handling of Exceptional Conditions in Newtonsoft.Json' data-project='src/Shop.Api/Shop.Api.csproj' data-alias='' data-relationship='direct' data-environment='Production' data-reachability='unknown'></span><span hidden data-fact data-author='api-team@example.com' data-kind='mitigated' data-expiry='Due soon' data-status='Applied' data-attribution='Recorded' data-scope='Package specific' data-rule='GHSA-5crp-9r3c-p9vr nuget:Newtonsoft.Json MaxDepth configured on JsonSerializerSettings pending upgrade' data-ecosystem='NuGet' data-severity='high' data-fix='Available' data-search='Newtonsoft.Json 12.0.1 GHSA-5crp-9r3c-p9vr CVE-2024-21907 Improper Handling of Exceptional Conditions in Newtonsoft.Json' data-project='src/Shop.Worker/Shop.Worker.csproj' data-alias='' data-relationship='direct' data-environment='Production' data-reachability='unknown'></span><details><summary>GHSA-5crp-9r3c-p9vr<br><small>nuget:Newtonsoft.Json</small></summary><p><strong>Reason</strong> MaxDepth configured on JsonSerializerSettings pending upgrade</p><div class='evidence'><strong>GHSA-5crp-9r3c-p9vr · high</strong><br>NuGet / Newtonsoft.Json@12.0.1<br>Aliases · CVE-2024-21907<p>Improper Handling of Exceptional Conditions in Newtonsoft.Json</p><p>Recommended fix · 13.0.1</p><p><strong>src/Shop.Api/Shop.Api.csproj</strong> · direct<br>Inventory · src/Shop.Api/obj/project.assets.json<br>Context · net10.0</p><p><strong>src/Shop.Worker/Shop.Worker.csproj</strong> · direct<br>Inventory · src/Shop.Worker/obj/project.assets.json<br>Context · net10.0</p></div></details></td><td>1</td><td>mitigated</td><td>api-team@example.com</td><td data-sort='2026-12-28'>2026-12-28<br><small class='due'>14 days left</small></td></tr><tr data-item><td data-sort='CVE-2023-28155'><span hidden data-fact data-author='platform-team@example.com' data-kind='risk-accepted' data-expiry='Later' data-status='Applied' data-attribution='Recorded' data-scope='Package specific' data-rule='CVE-2023-28155 npm:request No fixed version; replacement tracked in SHOP-142' data-ecosystem='npm' data-severity='medium' data-fix='Unavailable' data-search='request 2.88.2 GHSA-p8p7-x288-28g6 CVE-2023-28155 Server-Side Request Forgery in Request' data-project='web/package.json' data-alias='' data-relationship='direct' data-environment='Production' data-reachability='unknown'></span><details><summary>CVE-2023-28155<br><small>npm:request</small></summary><p><strong>Reason</strong> No fixed version; replacement tracked in SHOP-142</p><div class='evidence'><strong>GHSA-p8p7-x288-28g6 · medium</strong><br>npm / request@2.88.2<br>Aliases · CVE-2023-28155<p>Server-Side Request Forgery in Request</p><p>Recommended fix · Not recorded</p><p><strong>web/package.json</strong> · direct<br>Inventory · web/package-lock.json</p></div></details></td><td>1</td><td>risk-accepted</td><td>platform-team@example.com</td><td data-sort='2027-03-31'>2027-03-31<br><small>107 days left</small></td></tr></tbody></table></div></details><details class='section' open><summary>Expired rules (1)</summary><div class='section-body'><p>These rules no longer suppress findings.</p><table data-grid><thead><tr><th>Rule and scope</th><th>Findings</th><th>Decision</th><th>Author</th><th>Expires (UTC)</th></tr></thead><tbody><tr data-item><td data-sort='CVE-2021-23337'><span hidden data-fact data-author='web-team@example.com' data-kind='risk-accepted' data-expiry='Expired' data-status='Expired' data-attribution='Recorded' data-scope='Package specific' data-rule='CVE-2021-23337 npm:lodash Legacy storefront helper scheduled for removal' data-ecosystem='npm'></span><details><summary>CVE-2021-23337<br><small>npm:lodash</small></summary><p><strong>Reason</strong> Legacy storefront helper scheduled for removal</p></details></td><td>0</td><td>risk-accepted</td><td>web-team@example.com</td><td data-sort='2025-12-31'>2025-12-31<br><small class='due'>Expired</small></td></tr></tbody></table></div></details><details class='section' open><summary>Unmatched rules (1)</summary><div class='section-body'><p>No findings credited to these rules. An earlier rule, an exclusion or incomplete coverage may explain this. Review before removal.</p><table data-grid><thead><tr><th>Rule and scope</th><th>Findings</th><th>Decision</th><th>Author</th><th>Expires (UTC)</th></tr></thead><tbody><tr data-item><td data-sort='CVE-2020-9999'><span hidden data-fact data-author='platform-team@example.com' data-kind='not-affected' data-expiry='Later' data-status='Unmatched' data-attribution='Recorded' data-scope='Package specific' data-rule='CVE-2020-9999 nuget:Legacy.XmlParser Old package removed after migration' data-ecosystem='NuGet'></span><details><summary>CVE-2020-9999<br><small>nuget:Legacy.XmlParser</small></summary><p><strong>Reason</strong> Old package removed after migration</p></details></td><td>0</td><td>not-affected</td><td>platform-team@example.com</td><td data-sort='2027-06-30'>2027-06-30<br><small>198 days left</small></td></tr></tbody></table></div></details></article></main><script>
+(() => {
+    'use strict';
+    const tools = document.getElementById('tools');
+    if (!tools) return;
+    const all = (selector, root = document) => Array.from(root.querySelectorAll(selector));
+    const query = tools.querySelector('input');
+    const status = tools.querySelector('[role=status]');
+    const labels = {
+        status: 'Status', severity: 'Severity', ecosystem: 'Ecosystem', project: 'Project',
+        relationship: 'Relationship', environment: 'Environment', fix: 'Fix', kev: 'KEV',
+        reachability: 'Reachability', baseline: 'Baseline', policy: 'Policy', change: 'Upgrade',
+        resolution: 'Metadata', source: 'License source', curation: 'Curation', curator: 'Override author', review: 'Review by',
+        license: 'License', tier: 'Risk tier', identified: 'Identification', author: 'Author',
+        kind: 'Decision', expiry: 'Expiry', scope: 'Scope', attribution: 'Attribution'
+    };
+    const collator = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+    const options = new Map(Object.keys(labels).map(key => [key, new Set()]));
+    const items = all('[data-item]').map(row => {
+        const facts = all('[data-fact]', row).map(span => {
+            const fact = { ...span.dataset };
+            for (const [key, values] of options) if (fact[key]) values.add(fact[key]);
+            fact.text = Object.values(fact).join(' ').toLowerCase();
+            return fact;
+        });
+        return { row, facts };
+    });
+    const mirrors = all('[data-mirror]');
+    const sections = all('details');
+    const fields = new Map();
+    for (const [key, values] of options) {
+        if (!values.size) continue;
+        const label = document.createElement('label');
+        label.textContent = labels[key];
+        const select = document.createElement('select');
+        select.add(new Option('All', ''));
+        for (const value of [...values].sort(collator.compare)) select.add(new Option(value, value));
+        select.addEventListener('change', update);
+        fields.set(key, select);
+        label.append(select);
+        tools.querySelector('.fields').append(label);
+    }
+
+    function update() {
+        const text = query.value.trim().toLowerCase();
+        const active = [...fields].filter(([, field]) => field.value);
+        const filtering = text || active.length;
+        const visible = new Set();
+        let count = 0;
+        for (const { row, facts } of items) {
+            const show = !filtering || facts.some(fact => fact.text.includes(text)
+                && active.every(([key, field]) => fact[key] === field.value));
+            row.hidden = !show;
+            if (show) {
+                count++;
+                if (row.dataset.key) visible.add(row.dataset.key);
+            }
+        }
+        for (const row of mirrors) row.hidden = !visible.has(row.dataset.mirror);
+        const filters = active.map(([key, field]) => labels[key] + ' = ' + field.value);
+        if (text) filters.unshift('Search = ' + query.value.trim());
+        status.textContent = (count ? '' : 'No matches. ') + 'Showing ' + count + ' of ' +
+            items.length + ' ' + tools.dataset.unit + (filters.length ? ' · ' + filters.join(' · ') : '');
+        for (const section of all('.section')) {
+            const rows = section.querySelectorAll('[data-item], [data-mirror]');
+            if (rows.length) section.hidden = !section.querySelector('[data-item]:not([hidden]), [data-mirror]:not([hidden])');
+        }
+        if (filtering) {
+            for (const table of all('table[data-grid]')) {
+                const section = table.closest('details');
+                if (section && table.querySelector('[data-item]:not([hidden])')) section.open = true;
+            }
+        }
+    }
+    function clear() {
+        query.value = '';
+        for (const field of fields.values()) field.value = '';
+    }
+    query.addEventListener('input', update);
+    document.getElementById('reset').onclick = () => { clear(); update(); query.focus(); };
+    document.getElementById('expand').onclick = () => sections.forEach(section => section.open = true);
+    document.getElementById('collapse').onclick = () => sections.forEach(section => section.open = false);
+
+    function button(container, action) {
+        const control = document.createElement('button');
+        control.type = 'button';
+        control.className = 'link-button';
+        if (container.tagName === 'TH') control.setAttribute('aria-label', container.textContent.trim());
+        control.append(...container.childNodes);
+        control.onclick = action;
+        container.append(control);
+    }
+    for (const card of all('[data-filter]')) {
+        const { filter, value } = card.dataset;
+        const field = fields.get(filter);
+        if (filter !== 'all' && (!field || !options.get(filter).has(value))) continue;
+        button(card, () => {
+            clear();
+            if (field) field.value = value;
+            update();
+            tools.scrollIntoView({ block: 'nearest' });
+        });
+    }
+    for (const table of all('table[data-grid]')) {
+        const headers = all('thead th', table);
+        const body = table.tBodies[0];
+        headers.forEach((header, index) => button(header, () => {
+            const direction = header.getAttribute('aria-sort') === 'ascending' ? -1 : 1;
+            for (const h of headers) h.removeAttribute('aria-sort');
+            header.setAttribute('aria-sort', direction === 1 ? 'ascending' : 'descending');
+            const value = row => row.cells[index].dataset.sort ?? row.cells[index].textContent.trim();
+            const sorted = Array.from(body.rows, row => ({ row, key: value(row) }));
+            sorted.sort((a, b) => direction * collator.compare(a.key, b.key));
+            for (const { row } of sorted) body.append(row);
+        }));
+    }
+    let closed = [];
+    window.addEventListener('beforeprint', () => {
+        closed = sections.filter(section => !section.open);
+        closed.forEach(section => section.open = true);
+    });
+    window.addEventListener('afterprint', () => closed.forEach(section => section.open = false));
+    update();
+    tools.hidden = false;
+})();
+</script></body></html>

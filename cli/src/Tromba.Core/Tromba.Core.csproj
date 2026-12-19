@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Tromba</RootNamespace>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Render/report.js" LogicalName="Tromba.Render.report.js" />
+    <InternalsVisibleTo Include="Tromba.Tests" />
+    <EmbeddedResource Include="Reachability/dotnet-vulnerable-symbols.json" LogicalName="Tromba.Reachability.dotnet-vulnerable-symbols.json" />
+  </ItemGroup>
+</Project>

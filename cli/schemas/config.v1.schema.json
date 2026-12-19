@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/mpsoares/tromba/main/schemas/config.v1.schema.json",
+  "title": "tromba Repository Configuration (.tromba/config.yaml)",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "ecosystem": {
+      "type": "string",
+      "enum": ["all", "nuget", "npm"],
+      "description": "Ecosystems to scan (default: all)."
+    },
+    "sources": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Advisory sources: osv, ghsa, or local:<path>."
+    },
+    "enrich": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Threat-intelligence enrichers: none, kev, epss, or all."
+    },
+    "exclude_paths": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Glob patterns of project paths to exclude from scanning."
+    },
+    "exclude_packages": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^(nuget|npm):.+" },
+      "description": "Package exclusion rules in <ecosystem:pattern> format."
+    },
+    "exclude_advisories": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Permanent advisory ID/alias exclusions (prefer expiring suppressions)."
+    },
+    "allow_restore": {
+      "type": "boolean",
+      "description": "Permit invoking 'dotnet restore' when project.assets.json is missing."
+    },
+    "timeout": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "HTTP and subprocess timeout in seconds (default: 30)."
+    },
+    "cache_dir": {
+      "type": "string",
+      "description": "Optional local disk cache directory (outside the scanned repository)."
+    },
+    "cache_ttl": {
+      "type": "string",
+      "description": "Local disk cache entry TTL as a Go duration (e.g., 6h, 30m)."
+    },
+    "baseline": {
+      "type": "string",
+      "description": "Path to a prior tromba JSON report for differential scanning."
+    },
+    "filters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "min_severity": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+        "prod_only": { "type": "boolean" },
+        "exclude_test_projects": { "type": "boolean" },
+        "quick_wins_only": { "type": "boolean" },
+        "direct_only": { "type": "boolean" },
+        "exclude_optional": { "type": "boolean" },
+        "fixable_only": { "type": "boolean" },
+        "unfixable_only": { "type": "boolean" },
+        "kev_only": { "type": "boolean" },
+        "min_epss": { "type": "number", "minimum": 0, "maximum": 1 },
+        "group_by": { "type": "string", "enum": ["finding", "package", "project"] },
+        "sort": { "type": "string", "enum": ["cvss", "severity", "package", "count", "epss", "reachability"] }
+      }
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fail_on": { "type": "string", "enum": ["low", "medium", "high", "critical", "none"] },
+        "fail_on_unknown": { "type": "boolean" },
+        "fail_on_fixable_only": { "type": "boolean" },
+        "fail_on_kev": { "type": "boolean" },
+        "fail_on_epss": { "type": "number", "minimum": 0, "maximum": 1 },
+        "ignore_dev_in_policy": { "type": "boolean" },
+        "fail_on_unassessed": { "type": "boolean" },
+        "min_coverage": { "type": "number", "minimum": 0, "maximum": 100 },
+        "filter_affects_policy": { "type": "boolean" },
+        "fail_on_new_only": { "type": "boolean" }
+      }
+    },
+    "suppressions_file": { "type": "string", "minLength": 1, "description": "Relative path to reviewed exceptions. Defaults to suppressions.yaml in .tromba." },
+    "reachability": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Static reachability of vulnerable packages/symbols (NuGet: IL of built assemblies; npm: source imports).",
+      "properties": {
+        "enabled": { "type": "boolean", "description": "Run reachability analysis (implied by the other keys when true)." },
+        "symbols": { "type": "string", "description": "JSON file mapping advisory ids to vulnerable symbols (config-relative)." },
+        "hide_unreachable": { "type": "boolean", "description": "Hide findings proven statically unreachable." },
+        "ignore_unreachable_in_policy": { "type": "boolean", "description": "Unreachable findings do not fail severity/EPSS gates (KEV still does)." }
+      }
+    },
+    "health": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Package-health / supply-chain checks (--health).",
+      "properties": {
+        "checks": { "type": "array", "items": { "type": "string", "enum": ["all", "none", "malicious", "deprecated", "unlisted", "abandoned", "typosquat"] }, "description": "Checks to run: all, none, or malicious, deprecated, unlisted, abandoned, typosquat." },
+        "abandoned_after_days": { "type": "integer", "minimum": 1, "description": "Days without a release before a package counts as abandoned (default 730)." },
+        "fail_on": { "type": "array", "items": { "type": "string", "enum": ["all", "none", "malicious", "deprecated", "unlisted", "abandoned", "typosquat"] }, "description": "Signal kinds that fail the policy; enables those checks." }
+      }
+    },
+    "integrations": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Managed external scanner policy requirements (never grants execution permission).",
+      "properties": {
+        "trivy": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "required": {
+              "type": "array",
+              "items": { "type": "string", "enum": ["secrets", "iac", "containers"] },
+              "description": "Managed Trivy categories the caller must explicitly select via --trivy."
+            }
+          }
+        }
+      }
+    },
+    "licenses": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "fail_on": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["permissive", "weak-copyleft", "strong-copyleft", "proprietary", "unknown"] }
+        },
+        "deny_licenses": {
+          "type": "array",
+          "description": "SPDX ids (or '<id> WITH <exception>') that always violate the license policy, regardless of tier.",
+          "items": { "type": "string", "minLength": 1, "pattern": "^[^\\s()]+( [Ww][Ii][Tt][Hh] [^\\s()]+)?$" }
+        },
+        "allow_licenses": {
+          "type": "array",
+          "description": "SPDX ids (or '<id> WITH <exception>') exempt from fail_on tiers. Must not overlap deny_licenses.",
+          "items": { "type": "string", "minLength": 1, "pattern": "^[^\\s()]+( [Ww][Ii][Tt][Hh] [^\\s()]+)?$" }
+        },
+        "overrides_file": { "type": "string", "minLength": 1, "description": "Relative YAML catalog with tiers and overrides." },
+        "overrides": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["package", "license", "reason"],
+            "properties": {
+              "package": { "type": "string", "pattern": "^(nuget|npm):\\S+$" },
+              "version": { "type": "string", "pattern": "^([^*?\\s]+|[0-9]+(\\.[0-9]+)*\\.\\*)$" },
+              "license": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9.+-]*$" },
+              "when": { "enum": ["unknown-only", "always"] },
+              "reason": { "type": "string", "minLength": 1 },
+              "author": { "type": "string" },
+              "reference": { "type": "string" },
+              "review_by": { "type": "string", "format": "date" },
+              "expires": { "type": "string", "format": "date" }
+            },
+            "if": { "required": ["when"], "properties": { "when": { "const": "always" } } },
+            "then": {
+              "required": ["version", "author", "reference"],
+              "properties": { "package": { "pattern": "^[^*?]+$" }, "version": { "pattern": "^[^*?]+$" } }
+            }
+          }
+        },
+        "tiers": {
+          "type": "object",
+          "additionalProperties": { "type": "string", "enum": ["permissive", "weak-copyleft", "strong-copyleft", "proprietary", "unknown"] }
+        },
+        "allow": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["package"],
+            "properties": {
+              "package": { "type": "string", "minLength": 1, "description": "<name> or <nuget|npm>:<name>." },
+              "reason": { "type": "string", "description": "Justification or tracking ticket." },
+              "author": { "type": "string", "description": "Owner email or handle." },
+              "expires": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "Optional expiration date (YYYY-MM-DD, UTC end of day). Expired exceptions warn and exempt nothing." }
+            }
+          }
+        }
+      }
+    }
+  }
+}

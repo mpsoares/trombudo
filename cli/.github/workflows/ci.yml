@@ -1,0 +1,163 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  build-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet build -c Release
+      - run: dotnet test -c Release --no-build
+      - name: Single-file publish smoke test
+        shell: bash
+        run: |
+          rid=$([ "$RUNNER_OS" = "Windows" ] && echo win-x64 || echo linux-x64)
+          dotnet publish src/Tromba.Cli -c Release -r "$rid" --self-contained true -p:PublishSingleFile=true -o publish
+          ./publish/tromba --version
+      - name: Test Azure scan and baseline reuse offline
+        shell: pwsh
+        run: ./ci/azure-pipelines/test-scan.ps1 -Executable ./publish/tromba
+      - run: dotnet pack src/Tromba.Cli -c Release -o artifacts
+
+  # NativeAOT + trimmed publishes for every release RID. TreatWarningsAsErrors (Directory.Build.props) also covers ILLink/ILC,
+  # so any new trim/AOT warning fails the publish; the parity script then runs offline scenarios (all formats, config,
+  # baseline, split, fix, org, reachability over a real built app) and requires byte-identical output to the JIT build.
+  aot:
+    timeout-minutes: 20   # a stalled apt/docker fetch otherwise holds the job for the 6h default
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+            cross: linux-arm64
+          - os: windows-latest
+            rid: win-x64
+            cross: win-arm64
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Linux toolchain and glibc 2.27 sysroots
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q clang lld llvm qemu-user   # llvm-objcopy strips arm64 binaries
+          ci/aot-sysroot.sh x64
+          ci/aot-sysroot.sh arm64
+      - name: Publish (AOT + trimmed single-file + JIT reference)
+        run: |
+          sysroot() { case "$1" in linux-x64) echo "-p:SysRoot=/crossrootfs/x64 -p:LinkerFlavor=lld" ;; linux-arm64) echo "-p:SysRoot=/crossrootfs/arm64 -p:LinkerFlavor=lld" ;; esac; }
+          for rid in ${{ matrix.rid }} ${{ matrix.cross }}; do
+            dotnet publish src/Tromba.Cli -c Release -r "$rid" -p:PublishAot=true $(sysroot "$rid") -o "out/aot-$rid" -warnaserror
+          done
+          dotnet publish src/Tromba.Cli -c Release -r ${{ matrix.rid }} --self-contained true -p:PublishSingleFile=true -p:PublishTrimmed=true -o out/trim -warnaserror
+          dotnet build src/Tromba.Cli -c Release -o out/jit
+      - name: glibc floor and arm64 smoke test
+        if: runner.os == 'Linux'
+        run: |
+          for rid in linux-x64 linux-arm64; do
+            floor=$(objdump -T "out/aot-$rid/tromba" | grep -o 'GLIBC_[0-9.]*' | sed 's/GLIBC_//' | sort -V | tail -1)
+            echo "$rid requires glibc $floor"
+            [ "$(printf '%s\n2.27\n' "$floor" | sort -V | tail -1)" = "2.27" ] || { echo "::error::$rid needs glibc $floor (> 2.27)"; exit 1; }
+          done
+          qemu-aarch64 -L /crossrootfs/arm64 out/aot-linux-arm64/tromba --version
+      - name: Parity with the JIT build (AOT and trimmed)
+        run: |
+          exe=""; [ "$RUNNER_OS" = "Windows" ] && exe=".exe"
+          PARITY_KEEP=out/parity ci/aot-parity.sh "dotnet out/jit/tromba.dll" "out/aot-${{ matrix.rid }}/tromba$exe" "out/trim/tromba$exe"
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: aot-parity-${{ matrix.rid }}
+          path: out/parity/
+          if-no-files-found: ignore
+
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image (no push)
+        run: docker build --build-arg VERSION=0.0.0-ci -t tromba:ci .
+      - name: Smoke test (runs, non-root user set, offline scan)
+        run: |
+          docker run --rm tromba:ci --version
+          test "$(docker image inspect tromba:ci --format '{{.Config.User}}')" != ""
+          docker run --rm -v "$PWD/tests/Tromba.Tests/Fixtures:/f:ro" tromba:ci scan /f/mixed --source local:/f/advisories --no-tui --fail-on none --format json \
+            | jq -e '.findings | length > 0' > /dev/null
+      - name: Build arm64 image (cross-compiled AOT, no QEMU)
+        run: |
+          docker buildx build --platform linux/arm64 --build-arg VERSION=0.0.0-ci -t tromba:ci-arm64 --load .
+          test "$(docker image inspect tromba:ci-arm64 --format '{{.Architecture}}')" = arm64
+
+  packaging:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package-manager manifests from a synthetic SHA256SUMS
+        run: |
+          v=9.8.7
+          for a in linux-x64.tar.gz linux-arm64.tar.gz win-x64.zip win-arm64.zip osx-arm64.tar.gz; do
+            printf '%064d  tromba-%s-%s\n' 1 "$v" "$a"
+          done > /tmp/SHA256SUMS
+          ci/package-manifests.sh "$v" /tmp/SHA256SUMS /tmp/pkg /tmp/pkg/winget
+          jq -e --arg v "$v" '.version == $v and (.architecture | has("64bit") and has("arm64"))' /tmp/pkg/bucket/tromba.json
+          ruby -c /tmp/pkg/Formula/tromba.rb
+          grep -q 'osx-arm64' /tmp/pkg/Formula/tromba.rb && ! grep -q 'osx-x64' /tmp/pkg/Formula/tromba.rb
+          for f in /tmp/pkg/winget/*.yaml; do ruby -rdate -ryaml -e 'YAML.safe_load(File.read(ARGV[0]), permitted_classes: [Date])' "$f"; done
+          ci/package-manifests.sh "$v" /tmp/SHA256SUMS /tmp/pkg2 2>&1 && diff -r /tmp/pkg/bucket /tmp/pkg2/bucket
+
+  # Installs the committed manifests (the latest release's binaries) with the real package managers.
+  packaging-install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Homebrew (tap from the working tree)
+        if: runner.os == 'Linux'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          brew tap-new --no-git local/tromba
+          cp Formula/tromba.rb "$(brew --repository)/Library/Taps/local/homebrew-tromba/Formula/"
+          brew install local/tromba/tromba
+          brew test local/tromba/tromba
+          tromba --version
+      - name: Scoop (install from the manifest file)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Invoke-RestMethod https://get.scoop.sh -OutFile install-scoop.ps1
+          .\install-scoop.ps1 -RunAsAdmin
+          $env:PATH = "$env:USERPROFILE\scoop\shims;$env:PATH"
+          scoop install .\bucket\tromba.json
+          $v = tromba --version
+          $expected = "tromba " + (Get-Content bucket\tromba.json -Raw | ConvertFrom-Json).version
+          if ($v -ne $expected) { Write-Error "got '$v', expected '$expected'"; exit 1 }

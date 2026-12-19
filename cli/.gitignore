@@ -1,0 +1,14 @@
+bin/
+obj/
+artifacts/
+publish/
+*.user
+.vs/
+.idea/
+TestResults/
+*.nupkg
+
+# Test fixtures intentionally contain restore outputs and skipped dirs
+!tests/**/Fixtures/**/obj/
+!tests/**/Fixtures/**/bin/
+!tests/**/Fixtures/**/node_modules/

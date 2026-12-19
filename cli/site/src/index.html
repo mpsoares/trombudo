@@ -1,0 +1,197 @@
+<section class="hero">
+  <div class="inner">
+    <div class="copy-col">
+      <a class="eyebrow" href="https://github.com/mpsoares/tromba/releases/latest"><span data-latest-release>Latest release</span><span>· Windows and Linux · NativeAOT binaries</span></a>
+      <h1>Know which dependencies <em>hurt</em>, and fix them first.</h1>
+      <p class="lead">Tromba scans NuGet and npm (pnpm, Yarn) dependencies for known vulnerabilities. A strict CI gate, an interactive terminal UI for triage, risk-ordered remediation plans and a command that applies the upgrades for you.</p>
+      <div class="cta">
+        <a class="btn primary" href="docs/tutorial.html">Start the tutorial</a>
+        <a class="btn ghost" href="docs/index.html">Read the docs</a>
+        <a class="btn ghost" href="https://github.com/mpsoares/tromba/releases">Download</a>
+      </div>
+      <div class="install"><span class="prompt">&gt;</span><code>dotnet restore &amp;&amp; tromba scan .</code><button type="button" data-copy="dotnet restore && tromba scan .">Copy</button></div>
+      <div class="stats"><span><b>10</b> report formats</span><span><b>0</b> runtime dependencies</span><span><b>~15 MB</b> single binary</span><span><b>Offline</b> mode with local OSV data</span></div>
+    </div>
+    <div class="hero-shot shot"><img src="assets/screens/tui-results.png" alt="Tromba terminal UI: findings grouped by package with BLOCK policy badges, severity chips and fix versions"></div>
+  </div>
+</section>
+
+<section class="section" id="features">
+  <div class="inner">
+    <div class="kicker">What it does</div>
+    <h2>One tool from the first scan to the merged fix</h2>
+    <p class="sub">Tromba reads what restore and your package manager already produced. No build, no package-manager execution, nothing written into the repository.</p>
+    <div class="grid">
+      <div class="card"><div class="ico">⛨</div><h3>NuGet and npm, one report</h3><p>SDK-style projects, <code>packages.config</code>, Central Package Management, npm lockfile v2 and v3, pnpm lockfile 5, 6 and 9, Yarn classic and Berry. Run <code>tromba why</code> offline to trace every dependency path introducing any package.</p></div>
+      <div class="card"><div class="ico">⚑</div><h3>A gate CI can trust</h3><p>Exit 1 on policy failure, exit 2 on an incomplete assessment. Explains exact blocking rules and findings, never treats outages or suppressions as resolved, and includes <code>tromba doctor</code> for preflight checks (config, coverage, endpoint reachability, available updates).</p></div>
+      <div class="card"><div class="ico">◎</div><h3>Exploit-aware &amp; SBOM + VEX</h3><p>Optional CISA KEV and FIRST EPSS enrichment, risk-ordered P0–P3 remediation queues, and CycloneDX 1.5 SBOM exports with component hashes and embedded VEX analysis statements.</p></div>
+      <div class="card"><div class="ico">⌨</div><h3>Terminal UI for triage</h3><p>Compact setup profiles, blocking-finding view (<code>b</code>), contextual actions (<code>Space</code>) for dependency paths and read-only fix previews, diagnostics tab and scoped exports (current view or full assessment).</p></div>
+      <div class="card"><div class="ico">⇪</div><h3><code>tromba fix</code></h3><p>Plans upgrades as a diff, applies them to the files that declare each package, rebuilds, re-scans and rolls back if anything breaks or if a replacement version still has advisories.</p></div>
+      <div class="card"><div class="ico">▦</div><h3>Organization dashboard</h3><p><code>tromba org</code> scans a folder of checkouts into one page: risk-ordered repositories, trends across runs, preserved baselines across failed scans and vulnerable packages shared across repositories.</p></div>
+      <div class="card"><div class="ico">⚖</div><h3>License audits &amp; curation</h3><p>Dedicated <code>tromba licenses</code> compliance reports (interactive HTML, CSV, <code>THIRD-PARTY-NOTICES</code>), proprietary tier, <code>--suggest-overrides</code> and reviewed <code>.tromba/licenses.yaml</code> catalogs with full audit evidence.</p></div>
+      <div class="card"><div class="ico">✚</div><h3>Supply-chain signals</h3><p>Malicious packages, deprecated, unlisted and abandoned versions, and typosquat-like names that advisories miss.</p></div>
+      <div class="card"><div class="ico">↯</div><h3>Static reachability</h3><p>IL call graph for .NET, import graph for npm: see whether vulnerable code is reachable from your code before you spend the afternoon on it.</p></div>
+      <div class="card"><div class="ico">⊡</div><h3>Private feed approval</h3><p>Opt-in <code>tromba feeds check</code> and <code>--check-feeds</code> confirm every resolved NuGet and npm version exists on your Azure Artifacts feed or view before you push. Missing versions fail the gate, fixes are limited to approved versions, and <code>feeds requests</code> drafts the approval list.</p></div>
+      <div class="card"><div class="ico">◈</div><h3>Managed Trivy checks</h3><p>Opt-in <code>--trivy secrets,iac,containers</code> (plus <code>--image</code> / <code>--image-tar</code>) using your installed Trivy binary with <code>tromba doctor --trivy</code>, strict secret redaction, isolated suppressions and unified policy gating.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="section alt" id="tour">
+  <div class="inner">
+    <div class="kicker">Tour</div>
+    <h2>See it on a real repository</h2>
+    <p class="sub">Every image below is a real capture of Tromba scanning the <a href="https://github.com/mpsoares/tromba/tree/main/site/demo">demo workspace</a>, a small .NET and npm shop with deliberately old dependencies, against real OSV advisories.</p>
+
+    <div class="feature">
+      <div class="text">
+        <h3>Triage in the terminal</h3>
+        <p><code>tromba</code> on a terminal opens a compact setup screen with scan profiles and detected manifests (<code>F3</code> opens all options); results open in a keyboard-driven explorer with policy blockers, contextual actions and scoped exports.</p>
+        <ul>
+          <li><b>Focus blockers</b> with <code>b</code>, inspect policy and provider evidence with <code>i</code>, or open <b>Diagnostics</b> on tab <code>5</code>.</li>
+          <li><b>Act in context</b> with <code>Space</code>: trace every dependency path (<code>y</code>), preview the read-only fix diff or add a suppression straight into <code>.tromba/suppressions.yaml</code>.</li>
+          <li><b>Curate licenses</b> on tab <code>3</code> with <code>o</code>, review managed Trivy findings on tab <code>6</code>, and export either the current view or full assessment with <code>e</code>.</li>
+        </ul>
+        <a class="more" href="docs/tutorial.html#2-triage-in-the-terminal-ui">Walk through the UI →</a>
+      </div>
+      <div>
+        <div class="tabs" role="tablist">
+          <button role="tab" aria-selected="true" aria-controls="tui-1">Results</button>
+          <button role="tab" aria-selected="false" aria-controls="tui-2">Detail</button>
+          <button role="tab" aria-selected="false" aria-controls="tui-3">Dependency paths</button>
+          <button role="tab" aria-selected="false" aria-controls="tui-4">Search</button>
+          <button role="tab" aria-selected="false" aria-controls="tui-5">Licenses</button>
+          <button role="tab" aria-selected="false" aria-controls="tui-6">Setup</button>
+        </div>
+        <div class="tabpanel shot" id="tui-1"><img src="assets/screens/tui-results.png" alt="Results grouped by package with BLOCK badges and policy summary" loading="lazy"></div>
+        <div class="tabpanel shot" id="tui-2" hidden><img src="assets/screens/tui-detail.png" alt="Advisory detail with CVSS vector, locations and remediation candidates" loading="lazy"></div>
+        <div class="tabpanel shot" id="tui-3" hidden><img src="assets/screens/tui-why.png" alt="Dependency path tree (why) showing how a transitive package enters the project" loading="lazy"></div>
+        <div class="tabpanel shot" id="tui-4" hidden><img src="assets/screens/tui-search.png" alt="Searching findings" loading="lazy"></div>
+        <div class="tabpanel shot" id="tui-5" hidden><img src="assets/screens/tui-licenses.png" alt="License inventory by tier with curation shortcut" loading="lazy"></div>
+        <div class="tabpanel shot" id="tui-6" hidden><img src="assets/screens/tui-config.png" alt="Compact setup screen with scan profiles and detected manifests" loading="lazy"></div>
+      </div>
+    </div>
+
+    <div class="feature flip">
+      <div class="text">
+        <h3>Gate the pipeline</h3>
+        <p>Piped output, <code>--no-tui</code> or any output flag gives plain CLI output. The default policy fails on any high or critical finding; tighten it with KEV, EPSS, coverage, license and health gates, or gate only on what a pull request introduces.</p>
+        <ul>
+          <li><b>Baselines</b>: <code>--baseline main.json --fail-on-new-only</code>, keeping suppressed and unconfirmed findings separate from resolutions.</li>
+          <li><b>One scan, many reports</b>: JSON, SARIF, PR comment, CycloneDX SBOM + VEX and suppression register from one advisory query.</li>
+          <li><b>SARIF</b> points at the line to edit, so code-scanning alerts link to source.</li>
+        </ul>
+        <a class="more" href="docs/tutorial.html#4-gate-ci">Set up the gate →</a>
+      </div>
+      <div class="shot"><img src="assets/screens/cli-table.png" alt="CLI table output with severity counts, policy rules, coverage and findings" loading="lazy"></div>
+    </div>
+
+    <div class="feature">
+      <div class="text">
+        <h3>Interactive HTML remediation plans</h3>
+        <p>The <code>html</code> and <code>action-md</code> formats turn findings into one risk-ordered queue with fix commands per project, aware of Central Package Management. Add <code>--html-interactive</code> for offline browser search, combined filters, clickable KPI cards and sortable columns — still completely self-contained and script-free by default.</p>
+        <p><a class="more" href="samples/report.html">Open the interactive HTML report →</a> · <a class="more" href="docs/output-formats.html#html-reports">HTML report options →</a></p>
+      </div>
+      <div class="shot page"><img src="assets/screens/html-report.png" alt="Interactive HTML remediation plan with search, filters, KPI cards and queue" loading="lazy"></div>
+    </div>
+
+    <div class="feature flip">
+      <div class="text">
+        <h3>License compliance &amp; suppression registers</h3>
+        <p>Keep auditors happy with dedicated offline HTML, CSV and <code>THIRD-PARTY-NOTICES</code> reports from <code>tromba licenses</code>, plus a whole-scan <code>suppressions-html</code> register tracking applied, due-soon, expired and unmatched rules with owners and expiry dates.</p>
+        <ul>
+          <li><b>Curate missing metadata</b> with <code>--suggest-overrides</code>, reviewed <code>.tromba/licenses.yaml</code> catalogs and the opt-in <code>proprietary</code> tier.</li>
+          <li><b>Keep audit trails intact</b>: reports preserve detected vs. curated licenses, reviewer evidence and upstream <code>LICENSE</code>/<code>NOTICE</code> texts.</li>
+        </ul>
+        <p><a class="more" href="samples/licenses.html">Sample license audit →</a> · <a class="more" href="samples/suppressions.html">Sample suppression register →</a> · <a class="more" href="docs/licenses.html">License guide →</a></p>
+      </div>
+      <div>
+        <div class="tabs" role="tablist">
+          <button role="tab" aria-selected="true" aria-controls="audit-1">License audit</button>
+          <button role="tab" aria-selected="false" aria-controls="audit-2">Suppression register</button>
+        </div>
+        <div class="tabpanel shot page" id="audit-1"><img src="assets/screens/licenses-html.png" alt="Interactive HTML third-party license compliance report with KPI cards and filters" loading="lazy"></div>
+        <div class="tabpanel shot page" id="audit-2" hidden><img src="assets/screens/suppressions-html.png" alt="Interactive HTML suppression register with applied, expiring, expired and unmatched rules" loading="lazy"></div>
+      </div>
+    </div>
+
+    <div class="feature">
+      <div class="text">
+        <h3>Let it write the upgrade</h3>
+        <p><code>tromba fix</code> prints a unified diff of the manifest edits that clear fixable findings: central <code>PackageVersion</code> entries, transitive pins, npm <code>overrides</code>, pnpm and Yarn equivalents. <code>--verify</code> applies, rebuilds, re-scans and rolls back if any targeted project fails or if a replacement version still carries advisories.</p>
+        <ul>
+          <li><b>--max-upgrade</b> patch, minor or major: majors are skipped by default.</li>
+          <li><b>Transactional</b>: restore outputs are rolled back with the manifests.</li>
+        </ul>
+        <a class="more" href="docs/fix.html">tromba fix guide →</a>
+      </div>
+      <div class="shot"><img src="assets/screens/fix-dry-run.png" alt="tromba fix dry run listing planned edits and a diff" loading="lazy"></div>
+    </div>
+
+    <div class="feature flip">
+      <div class="text">
+        <h3>Every repository on one page</h3>
+        <p><code>tromba org</code> scans a folder of checkouts in parallel. Each run diffs against the last complete baseline, so the dashboard shows new and resolved findings per repository, a trend line, and the vulnerable versions shared by several repositories, where one upgrade pays off many times.</p>
+        <p><a class="more" href="samples/org/index.html">Open the sample dashboard →</a></p>
+      </div>
+      <div class="shot page"><img src="assets/screens/org-dashboard.png" alt="Organization dashboard with totals, trend chart and repositories" loading="lazy"></div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="start">
+  <div class="inner">
+    <div class="kicker">Get started</div>
+    <h2>Three commands to a first report</h2>
+    <p class="sub">Native binaries for Windows and Linux (x64, arm64) need no .NET install. A .NET tool package is also published with every release.</p>
+    <div class="steps">
+      <div class="card"><h3>Download</h3><p>With Scoop on Windows (or winget, Homebrew on Linux, or the archive for your platform from the releases page).</p>
+<pre><code>scoop bucket add tromba https://github.com/mpsoares/tromba &amp;&amp; scoop install tromba/tromba</code></pre></div>
+      <div class="card"><h3>Restore and scan</h3><p>Tromba reads <code>project.assets.json</code> and lockfiles. Run it at the repository root.</p>
+<pre><code>dotnet restore &amp;&amp; tromba scan .</code></pre></div>
+      <div class="card"><h3>Commit a config</h3><p>A commented starter <code>.tromba/config.yaml</code> with scan settings and policy.</p>
+<pre><code>tromba init</code></pre></div>
+    </div>
+    <p style="margin-top:28px"><a class="more" href="docs/index.html#install">All install options, checksums and attestations →</a></p>
+  </div>
+</section>
+
+<section class="section alt" id="ci">
+  <div class="inner">
+    <div class="feature">
+      <div class="text">
+        <div class="kicker">CI</div>
+        <h3>GitHub Actions and Azure DevOps</h3>
+        <p>Use the binary directly in any pipeline, or the Azure DevOps steps template that installs, restores, caches, scans, publishes SARIF, keeps one PR comment thread up to date and sets a PR status.</p>
+        <p><a class="more" href="docs/index.html#github-actions">GitHub Actions</a> · <a class="more" href="docs/azure-devops.html">Azure DevOps</a> · <a class="more" href="docs/pr-comment.html">Sample PR comment</a></p>
+      </div>
+<pre><code>- name: Scan
+  run: tromba scan . --no-tui --enrich all --format json --output tromba.json --emit sarif=tromba.sarif --emit pr-comment=comment.md
+- uses: github/codeql-action/upload-sarif@v3
+  if: always() &amp;&amp; hashFiles('tromba.sarif') != ''
+  with:
+    sarif_file: tromba.sarif</code></pre>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="privacy">
+  <div class="inner">
+    <div class="kicker">Privacy</div>
+    <h2>Only package coordinates leave the machine</h2>
+    <div class="grid">
+      <div class="card"><h3>Coordinates, not code</h3><p>OSV and GitHub receive deduplicated (ecosystem, package, exact version) tuples over HTTPS. No paths, project names or source.</p></div>
+      <div class="card"><h3>Fully offline</h3><p><code>--source local:&lt;dir&gt;</code> with no enrichment or feed check makes zero network calls. Mirror OSV data into air-gapped networks.</p></div>
+      <div class="card"><h3>Nothing executed</h3><p>Scans never run build tools or package managers, except <code>dotnet restore</code> when you opt in and <code>tromba fix --verify</code>.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="section" style="padding-top:0">
+  <div class="inner">
+    <div class="cta-band">
+      <div><h2>Ready to look under the rug?</h2><p>The tutorial takes a repository from first scan to a gated pipeline in about fifteen minutes.</p></div>
+      <div class="cta" style="margin:0"><a class="btn primary" href="docs/tutorial.html">Start the tutorial</a><a class="btn ghost" href="https://github.com/mpsoares/tromba">View on GitHub</a></div>
+    </div>
+  </div>
+</section>

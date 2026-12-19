@@ -1,0 +1,76 @@
+# Example consumer pipeline: PR validation + main-branch baseline for a mixed .NET / npm repository on Azure Repos.
+#
+# One-time setup:
+#   - Project Settings > Repositories > <repo> > Security > "<Project> Build Service (<org>)":
+#     Contribute to pull requests = Allow (PR comment + PR status only; the scan needs no permissions).
+#   - Repos > Branches > main > Branch policies > Build validation: this pipeline (blocks merge when the gate fails).
+#   - Optional: Branch policies > Status checks > tromba/scan (with prStatus: true) to require the named status.
+#   - Project Settings > Service connections > GitHub connection that can read mpsoares/tromba (template resource).
+
+trigger:
+  branches:
+    include: [main]
+
+resources:
+  repositories:
+    - repository: tromba
+      type: github
+      endpoint: github-tromba          # GitHub service connection name (adjust)
+      name: mpsoares/tromba
+      ref: refs/tags/vX.Y.Z            # pin a release tag (same version as trombaVersion); bump deliberately
+
+variables:
+  trombaVersion: X.Y.Z               # https://github.com/mpsoares/tromba/releases
+
+pool:
+  vmImage: ubuntu-latest
+
+steps:
+  - checkout: self
+    fetchDepth: 1
+
+  # Native release binary, checksum-verified. The package is not on NuGet.org yet; to use the .NET tool instead,
+  # drop this step and toolPath, and set toolVersion + toolFeed (Azure Artifacts, see publish-to-azure-artifacts.yml).
+  - bash: |
+      set -euo pipefail
+      cd "$(Agent.TempDirectory)"
+      v="$(trombaVersion)"; asset="tromba-$v-linux-x64.tar.gz"
+      curl -sSfLO "https://github.com/mpsoares/tromba/releases/download/v$v/$asset"
+      curl -sSfLO "https://github.com/mpsoares/tromba/releases/download/v$v/SHA256SUMS"
+      awk -v f="$asset" '$2 == f || $2 == "bin/" f { print $1 "  " f }' SHA256SUMS | sha256sum -c -
+      mkdir -p tromba-bin && tar -xzf "$asset" -C tromba-bin
+    displayName: Download Tromba $(trombaVersion)
+
+  - template: ci/azure-pipelines/tromba-scan.yml@tromba
+    parameters:
+      toolPath: $(Agent.TempDirectory)/tromba-bin/tromba
+      restoreProjects:
+        - '**/*.sln'
+      preScanSteps:
+        # Baseline = JSON report of the latest main build; PRs then gate only on findings they introduce.
+        - task: DownloadPipelineArtifact@2
+          displayName: 'Baseline from latest main build'
+          condition: eq(variables['Build.Reason'], 'PullRequest')
+          continueOnError: true        # first run: no baseline yet (the template warns and scans without it)
+          inputs:
+            source: specific
+            project: $(System.TeamProjectId)
+            pipeline: $(System.DefinitionId)
+            runVersion: latestFromBranch
+            runBranch: refs/heads/main
+            artifact: tromba
+            itemPattern: tromba.json
+            path: $(Pipeline.Workspace)/baseline
+      baseline: $(Pipeline.Workspace)/baseline/tromba.json
+      failOnNewOnly: true              # no effect without a baseline file (main builds)
+      enrich: all
+      failOn: high
+      extraArgs:
+        - --fail-on-kev
+        - --licenses
+        - --fail-on-license
+        - strong-copyleft
+      publishSarif: artifact           # advancedSecurity / both when GitHub Advanced Security for Azure DevOps is enabled
+      prComment: true
+      prStatus: true
+      gate: fail

@@ -1,0 +1,13 @@
+{
+  "name": "tromba-site",
+  "private": true,
+  "description": "Static site for https://mpsoares.github.io/tromba: landing page plus the docs/ folder rendered as HTML.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "marked": "18.4.1"
+  }
+}
