@@ -1,6 +1,6 @@
 # Admin Console (`ADM-01`)
 
-Status: planned
+Status: partial
 Owner: backend / frontend
 Scope: Centralized `/admin` area strictly restricted to `Admin` role, reusing existing API endpoints.
 
@@ -49,3 +49,21 @@ Use a sidebar/tab layout organized into 5 sections:
 2. Existing management workflows work through `/admin` without duplicating backend logic.
 3. Manual job trigger and `DeadLetter` retry work end-to-end and write `AuditLogs` entries.
 4. No secret values appear in API `GET` responses, DOM state, or audit logs.
+
+## 5. As Built (`ADM-01`)
+
+Implemented as a five-section `/admin` workspace (`access`, `projects`, `feeds`, `operations`, `integrations`) behind an Admin-only nav item and route guard, with `/admin/users` and `/integrations` kept working as compatibility routes:
+
+- **Access & Identity:** Reuses `UsersPage` (with a loopback-only warning banner in `Dev` auth mode) and adds global + project-scoped pipeline API key management (create with optional expiry, one-time secret display, revoke).
+- **Repositories & Projects:** Reuses `ProjectFormModal`, `ProjectGroupsModal`, `ProjectBadgesCard`, and links to `/projects` and `/projects/{id}` with a compact overview showing protected branches.
+- **Data Sources & Feeds:** Reuses `AdvisoryFeedsCard` (write-only GitHub token + connection test) alongside live `FeedSync` status and quick manual trigger from `GET /api/v1/admin/jobs`.
+- **Operations:** Displays the live background jobs table (`FeedSync`, `ActiveScan`, `ReportsDigest`, `OutboxDispatcher`, `SlaAlerts`), manual trigger buttons (enabled only for `FeedSync`, `ActiveScan`, `ReportsDigest`; disabled with reason for the rest), filtered run history, and paginated outbox dead-letter inspection with Retry.
+- **Integrations & System:** Extracts reusable `AzureDevOpsCard` (HTTPS-only, write-only PAT) and `ExecutiveDigestCard` (also reused by Reports Center), plus a link to `/audit`.
+- **Backend auditing & tests:** Added `Admin.JobRunRequested` and `Admin.OutboxRetried` audit log entries (without secrets) and integration tests covering those entries plus `403 Forbidden` for `Dev` and `Auditor` across `/api/v1/admin/*`.
+
+### Left out (tracked separately or cut)
+- **Microsoft Teams UI:** Omitted per decision `A6` (incoming webhooks being retired).
+- **Entra ID group mappings:** Deferred (`B6`).
+- **Infra Watchlist rules:** Deferred (`P4-10` has no endpoints yet).
+- **`ReportGenerator` and `ReportCleanup` job rows:** Not registered in host yet (deferred to `REP-01`).
+- **`/healthz`, `/readyz`, portal version, retention settings, observability deep links:** Deferred to `OBS-01`.
