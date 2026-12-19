@@ -16,7 +16,7 @@ Ad hoc `route:<path>` locks (for example `route:/admin`) are added as rows here 
 
 ## Key Decisions
 
-Owner decisions (`ENV`, `A1`..`A7`, `B1`..`B6`, `MONO-01`, ...) live in `plan/DECISIONS.md`. Still open: `B4` (watchlist feed source).
+Owner decisions (`ENV`, `A1`..`A7`, `B1`..`B6`, `MONO-01`, `MONO-COMP`, ...) live in `plan/DECISIONS.md`. Still open: `B4` (watchlist feed source).
 
 ## Specs Index
 
@@ -34,6 +34,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `plan/specs/reporting.md` — `/reports` workspace, `ReportModel`, report jobs (`REP-01`).
 * `plan/specs/cli-embedding.md` — The CLI under `cli/`: boundary, import record, pull procedure (`MONO-01`).
 * `plan/specs/explicit-project-creation.md` — Scan upload never creates a portal project unless asked (`--portal-create-project`) (`ING-02`, `CLI-03`).
+* `plan/specs/monorepo-components.md` — Repository components (`.csproj`/`package.json`), classification overrides, per-component attribution, partial scans, SLA exclusion (`COMP-01`..`COMP-03`, `CLI-04`).
 * `plan/specs/_TEMPLATE.md` — Template for new specs.
 
 ## Active & Next Tasks
@@ -49,6 +50,10 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **ING-02** | `[ ]` | `[backend]` `[frontend]` | — | — | `explicit-project-creation.md` | `POST /api/v1/scans` creates a project only with `createProject: true` (global key), else `404 project_not_found`; ingest creation audited; `Ingestion:ImplicitProjectCreation` (default off) for old CLIs; `schema.d.ts` regenerated |
 | **CLI-03** | `[ ]` | `[cli]` | — | — | `explicit-project-creation.md` | After `ING-02`: `--portal-create-project` / `TROMBA_PORTAL_CREATE_PROJECT`; unknown project is not uploaded (strict: exit 2 `PORTAL_PROJECT_NOT_FOUND`); slug source in messages; doctor wording |
 | **CLI-02** | `[ ]` | `[cli]` | — | — | `cli/` | Send/read `vexKind` (`P4-06`); verify upload parity for assessment metadata, license evidence (`P4-07`, frozen) and the `portal:` config block against the Portal contract |
+| **COMP-01** | `[ ]` | `[backend]` | — | — | `monorepo-components.md` | After `ING-02`: `ProjectComponents` / `ComponentDependencies` / `FindingComponents` + migration with `Unattributed` backfill; ingest reads `scanRoot`/`components[]`, partial scans update only covered components, legacy scans don't move a component-tracked baseline; active scan links components; portal contract note |
+| **COMP-02** | `[ ]` | `[backend]` | — | — | `monorepo-components.md` | After `COMP-01`: components list + audited `RequireAuditor` classification endpoint; findings/dependencies component filters and fields; SLA `Excluded` (KEV kept), metrics/MTTR and health score skip non-production; `docs/monorepo-components.md` |
+| **CLI-04** | `[ ]` | `[cli]` | — | — | `monorepo-components.md` | After `CLI-03` and `COMP-01`: send `scanRoot` (git-root relative), `components[]` with `.sln`/`.slnx` membership and suggested classification, `packages[].components[]`; local slug fallback = repo root dir name; CLI contract note |
+| **COMP-03** | `[ ]` | `[frontend]` | — | — | `monorepo-components.md` | After `COMP-02`: Findings tab component filter + solution → component → findings tree; drawer components; Settings → Components bulk classification; `schema.d.ts` regenerated |
 
 ## Completed Milestones (Summary)
 

@@ -144,7 +144,7 @@ No UI change. `frontend/src/api/schema.d.ts` is regenerated in `ING-02` (`plan/s
 
 ## 11. Out of Scope / Follow-ups
 
-* **Monorepo sub-project slugs.** In CI the slug comes from `GITHUB_REPOSITORY` / `CI_PROJECT_PATH` / `BUILD_REPOSITORY_NAME`, so every subfolder of a monorepo resolves to the **repository's** slug: a subfolder scan on a protected branch then replaces the repository project's baseline inventory. This spec stops accidental creation but not that overwrite. A follow-up should decide slug derivation for sub-projects (for example, require `--portal-project` when the target is not the repository root, or suffix the repo-relative path). Not created here.
+* **Monorepo sub-project slugs.** In CI the slug comes from `GITHUB_REPOSITORY` / `CI_PROJECT_PATH` / `BUILD_REPOSITORY_NAME`, so every subfolder of a monorepo resolves to the **repository's** slug: a subfolder scan on a protected branch then replaces the repository project's baseline inventory. This spec stops accidental creation but not that overwrite. Specified in `plan/specs/monorepo-components.md` (`COMP-01`, `CLI-04`): the repository stays one project and a sub-folder scan updates only the components under it.
 * Remove `Ingestion:ImplicitProjectCreation` (and the `null` branch of rule 3.1.2) once supported CLIs all send `createProject`.
 * Per-API-key "may create projects" permission, if global keys prove too broad.
 * Ingest into archived projects (today accepted silently) deserves its own rule.
