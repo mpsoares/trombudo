@@ -1,6 +1,6 @@
 # Create a project before the first scan
 
-For normal CI onboarding, have an Admin create the project, then give the pipeline a **project-scoped key**. A scan for an unknown slug fails by default. Check the slug before trying to create anything.
+For normal CI onboarding, have an Admin create the project, then give the pipeline a **project-scoped key**. By default, the bundled CLI skips upload when the portal reports an unknown slug. Check the slug before trying to create anything.
 
 ## Create in the portal
 
@@ -27,7 +27,7 @@ Use a **global API key** only when the pipeline is meant to provision a project.
 }
 ```
 
-On CLI versions that support `--portal-create-project`, use `tromba scan . --portal-project shop-api --portal-create-project` for that first upload. The CLI bundled with this portal change does **not** yet support the flag. With older versions, create the project in the portal first.
+With the bundled CLI, run `tromba scan . --portal-project shop-api --portal-create-project` for the first upload. Alternatively, set `TROMBA_PORTAL_CREATE_PROJECT=true` for that run only. The CLI prints a link to the new project on stderr when the portal confirms creation. With older clients that lack this flag, create the project in the portal first.
 
 A `201` response includes `projectCreated`. When true, the portal used the normalized slug as the name if none was supplied, defaulted the branch to `main` if omitted, and protected the default branch. The [audit log](suppression-review.md) records `Project.Created` with the API key principal, key ID and `Source` of `scan-ingest`. Switch to a project-scoped key for routine uploads.
 
@@ -40,6 +40,8 @@ When the project already exists, an authorized upload returns `projectCreated: f
 | `404` with `code: "project_not_found"` | Check `projectSlug` in the problem details. The portal trims and lowercases it. Correct the slug or create the project. No project, scan, package or audit record was written. |
 | `403` | A scoped key can upload only to its own existing project. Asking to create a project cannot expand that scope. |
 | `409 Duplicate project` | Another upload raced to create the same slug and the retry also conflicted. Verify the project and retry the upload against the existing slug. |
+
+Run `tromba doctor . --portal-project shop-api` to check the slug without uploading. If policy lookup reports a missing project, the bundled CLI identifies the slug source, skips upload and uses global policy for the local scan. With `--portal-strict` it stops before scanning with exit code `2` and `PORTAL_PROJECT_NOT_FOUND`. The same error applies if the project disappears before upload. See [CLI portal options](../cli/docs/configuration.md#tromba-portal).
 
 An older CLI can still fetch global policy after a project policy lookup returns `404`. That fallback does not authorize creation. With the default settings, the upload then produces an HTTP 404 warning, or exit code `2` (`PORTAL_UPLOAD_ERROR`) in strict mode.
 

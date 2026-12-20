@@ -121,6 +121,8 @@ public sealed class PortalIntegrationTests
         Assert.NotNull(uploadedBody);
         using var doc = JsonDocument.Parse(uploadedBody);
         Assert.Equal("demo-web", doc.RootElement.GetProperty("projectSlug").GetString());
+        Assert.False(doc.RootElement.GetProperty("createProject").GetBoolean());
+        Assert.DoesNotContain("created portal project", stderr.ToString()); // Older portal omits projectCreated.
         Assert.Equal("main", doc.RootElement.GetProperty("branch").GetString());
         Assert.Equal("CI", doc.RootElement.GetProperty("source").GetString());
 
@@ -194,7 +196,8 @@ public sealed class PortalIntegrationTests
                 }
                 if (req.Method == HttpMethod.Get && req.PathAndQuery == "/api/v1/policy")
                 {
-                    return MockHttpHandler.Json("""
+                    if (req.Headers.ContainsKey("If-None-Match")) return MockHttpHandler.Status(HttpStatusCode.NotModified);
+                    var response = MockHttpHandler.Json("""
                         {
                           "projectSlug": null,
                           "projectId": null,
@@ -221,10 +224,8 @@ public sealed class PortalIntegrationTests
                           ]
                         }
                         """);
-                }
-                if (req.Method == HttpMethod.Post && req.Path == "/api/v1/scans")
-                {
-                    return MockHttpHandler.Json("""{"scanId":"55555555-5555-5555-5555-555555555555","projectId":"66666666-6666-6666-6666-666666666666","projectSlug":"brand-new","branch":"main","commitSha":"unknown","defaultBranchUpdated":true}""", HttpStatusCode.Created);
+                    response.Headers.ETag = new System.Net.Http.Headers.EntityTagHeaderValue("\"global\"");
+                    return response;
                 }
                 return MockHttpHandler.Status(HttpStatusCode.InternalServerError);
             });
@@ -257,10 +258,21 @@ public sealed class PortalIntegrationTests
 
             Assert.Equal(ExitCodes.Ok, exit1);
             Assert.Equal(
-                ["GET /api/v1/policy?project=brand-new", "GET /api/v1/policy", "POST /api/v1/scans"],
+                ["GET /api/v1/policy?project=brand-new", "GET /api/v1/policy"],
                 requestedPaths);
+            Assert.Contains("portal project \"brand-new\" not found (slug from --portal-project); the scan will not be uploaded. " +
+                "Create the project in the portal, pass the right slug with --portal-project, or rerun with --portal-create-project", err1.ToString());
+            Assert.Single(err1.ToString().Split('\n'), line => line.Contains("not found (slug from", StringComparison.Ordinal));
 
-            // Second run: portal is offline, but cached policy still suppresses the vulnerability in degraded mode!
+            // The global 304 must not erase the project 404.
+            requestedPaths.Clear();
+            var revalidated = new StringWriter();
+            Assert.Equal(ExitCodes.Ok, await CliApp.RunAsync(cliArgs, TextWriter.Null, revalidated, false, onlineDeps, TestContext.Current.CancellationToken));
+            Assert.Equal(["GET /api/v1/policy?project=brand-new", "GET /api/v1/policy"], requestedPaths);
+            Assert.Contains("the scan will not be uploaded", revalidated.ToString());
+            Assert.Contains(onlineHandler.Requests, r => r.PathAndQuery == "/api/v1/policy" && r.Headers.ContainsKey("If-None-Match"));
+
+            // Offline, the cached policy still suppresses the vulnerability in degraded mode.
             var offlineDeps = new ScanDependencies
             {
                 Clock = () => TestSupport.FixedNow,
@@ -283,6 +295,140 @@ public sealed class PortalIntegrationTests
                 Directory.Delete(cacheDir, recursive: true);
             }
         }
+    }
+
+    private const string EmptyPolicy = """{"licenseRules":[],"suppressions":[]}""";
+
+    private static async Task<TestSupport.CliResult> ScanPortalAsync(
+        MockHttpHandler handler, string[] flags, string? createEnv = null, bool failIfScanning = false, string failOn = "none")
+    {
+        var deps = new ScanDependencies
+        {
+            Clock = () => TestSupport.FixedNow,
+            HttpHandler = handler,
+            Delay = (_, _) => Task.CompletedTask,
+            GetEnvironmentVariable = key => key == "TROMBA_PORTAL_CREATE_PROJECT" ? createEnv : null,
+            ProviderFactory = failIfScanning ? (_, _, _) => throw new InvalidOperationException("Scan started after a strict policy failure") : null,
+        };
+        var stdout = new StringWriter();
+        var stderr = new StringWriter();
+        var exit = await CliApp.RunAsync(
+            ["scan", WebFixture, "--source", $"local:{TestSupport.Advisories}",
+             "--portal-url", "https://portal.test", "--api-key", "trmb_test_secret", "--portal-project", "demo-web",
+             "--fail-on", failOn, "--format", "json", "--no-tui", "--no-config", "--no-cache", .. flags],
+            stdout, stderr, false, deps, TestContext.Current.CancellationToken);
+        return new TestSupport.CliResult(exit, stdout.ToString(), stderr.ToString());
+    }
+
+    [Fact]
+    public async Task Scan_StrictMissingProject_StopsBeforeBuildingProvider()
+    {
+        var handler = new MockHttpHandler(req => req.PathAndQuery == "/api/v1/policy"
+            ? MockHttpHandler.Json(EmptyPolicy)
+            : MockHttpHandler.Status(HttpStatusCode.NotFound));
+        var result = await ScanPortalAsync(handler, ["--portal-strict"], failIfScanning: true);
+
+        Assert.Equal(ExitCodes.OperationalError, result.ExitCode);
+        Assert.Contains("PORTAL_PROJECT_NOT_FOUND", result.Stderr);
+        Assert.Contains("demo-web\" not found (slug from --portal-project)", result.Stderr);
+        Assert.Equal(["/api/v1/policy?project=demo-web", "/api/v1/policy"], handler.Requests.Select(r => r.PathAndQuery));
+    }
+
+    [Fact]
+    public async Task Scan_GlobalPolicyFailure_DoesNotReenableUploadOrMaskLocalFailure()
+    {
+        var handler = new MockHttpHandler(req => MockHttpHandler.Status(
+            req.PathAndQuery == "/api/v1/policy" ? HttpStatusCode.Forbidden : HttpStatusCode.NotFound));
+        var result = await ScanPortalAsync(handler, [], createEnv: "false", failOn: "high");
+
+        Assert.Equal(ExitCodes.PolicyFailure, result.ExitCode);
+        Assert.Contains("the scan will not be uploaded", result.Stderr);
+        Assert.Contains("403 Forbidden", result.Stderr);
+        Assert.DoesNotContain(handler.Requests, r => r.Method == HttpMethod.Post);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Scan_ExplicitCreation_UploadsAndReportsCreatedProject(bool viaEnv)
+    {
+        var handler = new MockHttpHandler(req => req.PathAndQuery switch
+        {
+            "/api/v1/policy?project=demo-web" => MockHttpHandler.Status(HttpStatusCode.NotFound),
+            "/api/v1/policy" => MockHttpHandler.Json(EmptyPolicy),
+            "/api/v1/scans" => MockHttpHandler.Json("""
+                {"projectId":"11111111-1111-1111-1111-111111111111","projectSlug":"demo-web","projectCreated":true}
+                """, HttpStatusCode.Created),
+            _ => throw new InvalidOperationException(req.PathAndQuery),
+        });
+        var result = await ScanPortalAsync(handler, viaEnv ? [] : ["--portal-create-project"], viaEnv ? "true" : null);
+
+        Assert.Equal(ExitCodes.Ok, result.ExitCode);
+        var post = Assert.Single(handler.Requests, r => r.Method == HttpMethod.Post);
+        using var body = JsonDocument.Parse(post.Body);
+        Assert.True(body.RootElement.GetProperty("createProject").GetBoolean());
+        Assert.Contains("created portal project \"demo-web\" (https://portal.test/projects/11111111-1111-1111-1111-111111111111)", result.Stderr);
+        Assert.DoesNotContain("created portal project", result.Stdout);
+        Assert.DoesNotContain("will not be uploaded", result.Stderr);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Scan_ProjectRemovedAfterSync_HandlesTyped404OnceAndSanitizesDetail(bool strict)
+    {
+        var handler = new MockHttpHandler(req => req.Method == HttpMethod.Get
+            ? MockHttpHandler.Json(EmptyPolicy)
+            : MockHttpHandler.Json("""
+                {"status":404,"code":"project_not_found","projectSlug":"demo-web",
+                 "detail":"\u001b[31mProject removed.\nSee https://admin:secret@portal.test/help trmb_test_secret"}
+                """, HttpStatusCode.NotFound));
+        var result = await ScanPortalAsync(handler, strict ? ["--portal-strict"] : []);
+
+        Assert.Equal(strict ? ExitCodes.OperationalError : ExitCodes.Ok, result.ExitCode);
+        Assert.Single(handler.Requests, r => r.Method == HttpMethod.Post);
+        Assert.Contains(strict ? "PORTAL_PROJECT_NOT_FOUND" : "warning:", result.Stderr);
+        Assert.Contains("portal project \"demo-web\" not found (slug from --portal-project)", result.Stderr);
+        Assert.Contains("Project removed. See https://portal.test/help", result.Stderr);
+        Assert.DoesNotContain("secret", result.Stderr + result.Stdout);
+        Assert.DoesNotContain("\u001b", result.Stderr);
+    }
+
+    [Theory]
+    [InlineData("Not Found")]
+    [InlineData("""{"code":"route_not_found"}""")]
+    public async Task Scan_Unrelated404_RemainsGeneric(string body)
+    {
+        var handler = new MockHttpHandler(req => req.Method == HttpMethod.Get
+            ? MockHttpHandler.Json(EmptyPolicy)
+            : MockHttpHandler.Json(body, HttpStatusCode.NotFound));
+        var result = await ScanPortalAsync(handler, ["--portal-strict"]);
+
+        Assert.Equal(ExitCodes.OperationalError, result.ExitCode);
+        Assert.Contains("HTTP 404", result.Stderr);
+        Assert.DoesNotContain("PORTAL_PROJECT_NOT_FOUND", result.Stderr);
+        Assert.Single(handler.Requests, r => r.Method == HttpMethod.Post);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Scan_ScopedKeyDenied_ExplainsCreationOnlyWhenRequested(bool create)
+    {
+        var handler = new MockHttpHandler(req => req.Method == HttpMethod.Get
+            ? MockHttpHandler.Json(EmptyPolicy)
+            : MockHttpHandler.Status(HttpStatusCode.Forbidden));
+        var result = await ScanPortalAsync(handler, create ? ["--portal-create-project"] : []);
+
+        Assert.Contains("HTTP 403 Forbidden", result.Stderr);
+        Assert.Equal(create, result.Stderr.Contains("a project-scoped API key cannot create projects", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ArgParser_ProjectCreationDoesNotAcceptAValue()
+    {
+        var result = await TestSupport.RunCli("scan", WebFixture, "--portal-create-project=false", "--no-tui");
+        Assert.Contains("--portal-create-project does not take a value", result.Stderr);
     }
 
     [Fact]
