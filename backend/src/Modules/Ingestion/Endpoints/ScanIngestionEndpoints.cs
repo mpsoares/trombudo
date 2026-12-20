@@ -16,7 +16,7 @@ internal static class ScanIngestionEndpoints
     public static IEndpointRouteBuilder MapScanIngestionEndpoints(this IEndpointRouteBuilder endpoints)
     {
         // The body is read by hand so that an unknown enum value from a newer CLI becomes a warning instead of a 400
-        // (see ScanRequestReader). The contract is unchanged, so it is declared for OpenAPI.
+        // (see ScanRequestReader). Declare the body explicitly for OpenAPI.
         endpoints.MapPost("/api/v1/scans", async (
             HttpRequest httpRequest,
             ClaimsPrincipal user,
@@ -62,7 +62,9 @@ internal static class ScanIngestionEndpoints
 
             try
             {
-                var result = await ingestionService.IngestAsync(read.Request, scopedProjectId, ct, read.Notes);
+                var apiKeyId = Guid.Parse(user.FindFirstValue(AuthClaimTypes.ApiKeyId)!);
+                var result = await ingestionService.IngestAsync(
+                    read.Request, scopedProjectId, apiKeyId, user.Identity!.Name!, ct, read.Notes);
 
                 if (result.ValidationErrors is not null)
                 {
@@ -80,6 +82,27 @@ internal static class ScanIngestionEndpoints
                         title: "Forbidden",
                         detail: result.ForbiddenDetail,
                         statusCode: StatusCodes.Status403Forbidden);
+                }
+
+                if (result.MissingProjectSlug is { } slug)
+                {
+                    TrombaTelemetry.RecordIngestFailure("project_not_found");
+                    TrombaTelemetry.RecordIngestDuration(sw.Elapsed.TotalMilliseconds, "validation_error");
+                    return Results.Problem(
+                        title: "Project not found",
+                        detail: $"Project '{slug}' does not exist. Create it in the portal (Admin > Projects, or POST /api/v1/projects) or upload with createProject=true (tromba --portal-create-project) using a global API key.",
+                        statusCode: StatusCodes.Status404NotFound,
+                        extensions: new Dictionary<string, object?>
+                        {
+                            ["code"] = "project_not_found",
+                            ["projectSlug"] = slug
+                        });
+                }
+
+                if (result.ProjectConflict)
+                {
+                    TrombaTelemetry.RecordIngestDuration(sw.Elapsed.TotalMilliseconds, "failed");
+                    return Results.Problem(title: "Duplicate project", statusCode: StatusCodes.Status409Conflict);
                 }
 
                 var response = result.Response!;
@@ -106,7 +129,9 @@ internal static class ScanIngestionEndpoints
         .Produces<CreateScanResponse>(StatusCodes.Status201Created)
         .ProducesValidationProblem(StatusCodes.Status400BadRequest)
         .ProducesProblem(StatusCodes.Status401Unauthorized)
-        .ProducesProblem(StatusCodes.Status403Forbidden);
+        .ProducesProblem(StatusCodes.Status403Forbidden)
+        .ProducesProblem(StatusCodes.Status404NotFound)
+        .ProducesProblem(StatusCodes.Status409Conflict);
 
         return endpoints;
     }

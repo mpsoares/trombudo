@@ -15,7 +15,8 @@ public sealed record CreateScanRequest(
     IReadOnlyList<ScanPackageInput>? Packages = null,
     IReadOnlyList<ScanFindingInput>? Findings = null,
     IReadOnlyList<ScanLocalSuppressionInput>? LocalSuppressions = null,
-    AssessmentInput? Assessment = null);
+    AssessmentInput? Assessment = null,
+    bool? CreateProject = null);
 
 /// <summary>
 /// What the Tromba CLI report says about the assessment itself (report metadata <c>assessmentId</c>, <c>sourceRevision</c> and
@@ -226,7 +227,8 @@ public sealed record CreateScanResponse(
     ScanSummary Summary,
     int LicenseTextsOmitted = 0,
     AssessmentOutcome? Assessment = null,
-    IReadOnlyList<string>? Warnings = null);
+    IReadOnlyList<string>? Warnings = null,
+    bool ProjectCreated = false);
 
 public sealed record PagedResponse<T>(
     IReadOnlyList<T> Items,

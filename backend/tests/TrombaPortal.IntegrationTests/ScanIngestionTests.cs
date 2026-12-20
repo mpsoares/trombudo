@@ -2,8 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
@@ -45,6 +47,7 @@ public sealed class ScanIngestionTests(WebApplicationFactory<Program> factory)
             var scan1 = new CreateScanRequest(
                 ProjectSlug: slug.ToUpperInvariant(),
                 ProjectName: "Ingestion Test Project",
+                CreateProject: true,
                 DefaultBranch: "main",
                 RepositoryUrl: "https://dev.azure.com/org/proj/_git/repo",
                 Branch: "main",
@@ -287,9 +290,22 @@ public sealed class ScanIngestionTests(WebApplicationFactory<Program> factory)
             var forbiddenResp = await PostScanAsync(client, wrongProjectReq, scopedKey.RawKey);
             Assert.Equal(HttpStatusCode.Forbidden, forbiddenResp.StatusCode);
 
+            var denied = await PostScanAsync(client, wrongProjectReq with { CreateProject = true }, scopedKey.RawKey);
+            Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+            var problem = await denied.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("This API key is not authorized for the requested project.", problem.GetProperty("detail").GetString());
+            using (var scope = factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+                Assert.False(await db.Projects.AnyAsync(p => p.Slug == otherSlug));
+            }
+
             // Scoped API key on allowed project -> 201
             var okResp = await PostScanAsync(client, validRequest, scopedKey.RawKey);
             Assert.Equal(HttpStatusCode.Created, okResp.StatusCode);
+            var scoped = await PostScanAsync(client, validRequest with { CreateProject = true }, scopedKey.RawKey);
+            Assert.Equal(HttpStatusCode.Created, scoped.StatusCode);
+            Assert.False((await scoped.Content.ReadFromJsonAsync<CreateScanResponse>(JsonOptions))!.ProjectCreated);
 
             // Invalid payload -> 400 ProblemDetails
             var invalidReq = new CreateScanRequest(
@@ -333,7 +349,7 @@ public sealed class ScanIngestionTests(WebApplicationFactory<Program> factory)
                 Packages: [], Findings: []);
 
             var beforePost = DateTimeOffset.UtcNow;
-            var future = await PostScanAsync(client, Scan(new string('a', 40), beforePost.AddDays(30)), key.RawKey);
+            var future = await PostScanAsync(client, Scan(new string('a', 40), beforePost.AddDays(30)) with { CreateProject = true }, key.RawKey);
             Assert.Equal(HttpStatusCode.Created, future.StatusCode);
             var futureBody = await future.Content.ReadFromJsonAsync<CreateScanResponse>(JsonOptions);
             Assert.NotNull(futureBody);
@@ -351,6 +367,254 @@ public sealed class ScanIngestionTests(WebApplicationFactory<Program> factory)
             await CleanupAsync(projectId, apiKeyId, []);
         }
     }
+
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    public async Task MissingProject_RequiresOptInAndWritesNothing(bool legacy, bool? createProject)
+    {
+        var slug = $"missing-{Guid.NewGuid():N}";
+        var key = ApiKeyHasher.Generate();
+        var keyId = Guid.NewGuid();
+        await SeedApiKeyAsync(keyId, slug, key.Prefix, key.Hash, null);
+        try
+        {
+            await using var app = WithCreationSettings(legacy);
+            using var client = app.CreateClient();
+            client.DefaultRequestHeaders.Add(AuthHeaders.ApiKey, key.RawKey);
+            var body = new Dictionary<string, object>
+            {
+                ["projectSlug"] = $" {slug.ToUpperInvariant()} ",
+                ["branch"] = "main",
+                ["commitSha"] = slug,
+                ["packages"] = new[] { new ScanPackageInput("npm", slug, "1.0.0") }
+            };
+            if (createProject.HasValue) body["createProject"] = createProject.Value;
+
+            var response = await client.PostAsJsonAsync("/api/v1/scans", body);
+            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+            Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+            var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal(404, problem.GetProperty("status").GetInt32());
+            Assert.Equal("Project not found", problem.GetProperty("title").GetString());
+            Assert.Equal("project_not_found", problem.GetProperty("code").GetString());
+            Assert.Equal(slug, problem.GetProperty("projectSlug").GetString());
+            Assert.Equal($"Project '{slug}' does not exist. Create it in the portal (Admin > Projects, or POST /api/v1/projects) or upload with createProject=true (tromba --portal-create-project) using a global API key.",
+                problem.GetProperty("detail").GetString());
+
+            body["branch"] = "";
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/v1/scans", body)).StatusCode);
+
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            Assert.False(await db.Projects.AnyAsync(p => p.Slug == slug));
+            Assert.False(await db.Scans.AnyAsync(s => s.CommitSha == slug));
+            Assert.False(await db.Packages.AnyAsync(p => p.Name == slug));
+            Assert.False(await db.AuditLogs.AnyAsync(a => a.Actor == "apikey:" + slug));
+        }
+        finally
+        {
+            await CleanupAsync(null, keyId, [slug]);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CreateProject_AuditsOnlyTheFirstUpload_AndWarnsOnlyForLegacyClients(bool legacy)
+    {
+        var slug = $"create-{Guid.NewGuid():N}";
+        var key = ApiKeyHasher.Generate();
+        var keyId = Guid.NewGuid();
+        Guid? projectId = null;
+        await SeedApiKeyAsync(keyId, slug, key.Prefix, key.Hash, null);
+        try
+        {
+            await using var app = WithCreationSettings(legacy);
+            using var client = app.CreateClient();
+            client.DefaultRequestHeaders.Add(AuthHeaders.ApiKey, key.RawKey);
+            var body = new Dictionary<string, object>
+            {
+                ["projectSlug"] = $" {slug.ToUpperInvariant()} ",
+                ["projectName"] = "Payments",
+                ["defaultBranch"] = "trunk",
+                ["repositoryUrl"] = "https://example.test/payments",
+                ["branch"] = "trunk",
+                ["commitSha"] = "abc1234"
+            };
+            if (!legacy) body["createProject"] = true;
+
+            var response = await client.PostAsJsonAsync("/api/v1/scans", body);
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+            var created = await response.Content.ReadFromJsonAsync<CreateScanResponse>(JsonOptions);
+            Assert.NotNull(created);
+            projectId = created.ProjectId;
+            Assert.True(created.ProjectCreated);
+            Assert.True(created.DefaultBranchUpdated);
+            if (legacy)
+            {
+                Assert.Equal($"Project '{slug}' was created implicitly because this client did not send createProject. Implicit creation is deprecated and off by default; upgrade the CLI and pass --portal-create-project.",
+                    Assert.Single(created.Warnings!));
+            }
+            else
+            {
+                Assert.Empty(created.Warnings!);
+            }
+
+            // Existing projects accept both legacy requests and explicit flags, without warning.
+            foreach (var flag in new bool?[] { null, false, true })
+            {
+                if (flag.HasValue) body["createProject"] = flag.Value;
+                else body.Remove("createProject");
+                var again = await client.PostAsJsonAsync("/api/v1/scans", body);
+                Assert.Equal(HttpStatusCode.Created, again.StatusCode);
+                var json = await again.Content.ReadFromJsonAsync<JsonElement>();
+                Assert.False(json.GetProperty("projectCreated").GetBoolean());
+                Assert.Equal(projectId, json.GetProperty("projectId").GetGuid());
+                Assert.Equal(0, json.GetProperty("warnings").GetArrayLength());
+            }
+
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            var project = await db.Projects.SingleAsync(p => p.Slug == slug);
+            Assert.Equal(projectId, project.Id);
+            Assert.Equal("Payments", project.Name);
+            Assert.Equal("trunk", project.DefaultBranch);
+            Assert.Equal("trunk", Assert.Single(project.ProtectedBranches));
+            Assert.Equal("https://example.test/payments", project.RepositoryUrl);
+            Assert.NotEqual(default, project.CreatedAt);
+            var audit = await db.AuditLogs.SingleAsync(a => a.EntityId == project.Id.ToString());
+            Assert.Equal("Project.Created", audit.Action);
+            Assert.Equal("Project", audit.EntityType);
+            Assert.Equal("apikey:" + slug, audit.Actor);
+            var details = JsonSerializer.Deserialize<JsonElement>(audit.DetailsJson);
+            Assert.Equal(slug, details.GetProperty("Slug").GetString());
+            Assert.Equal("Payments", details.GetProperty("Name").GetString());
+            Assert.Equal("trunk", details.GetProperty("DefaultBranch").GetString());
+            Assert.Equal("trunk", details.GetProperty("ProtectedBranches")[0].GetString());
+            Assert.Equal("scan-ingest", details.GetProperty("Source").GetString());
+            Assert.Equal(keyId, details.GetProperty("ApiKeyId").GetGuid());
+            Assert.DoesNotContain(key.RawKey, audit.DetailsJson);
+        }
+        finally
+        {
+            await CleanupAsync(projectId, keyId, []);
+        }
+    }
+
+    [Fact]
+    public async Task ConcurrentCreation_RetriesTheSlugConflict_AndCommitsBothScansWithOneAudit()
+    {
+        var slug = $"race-{Guid.NewGuid():N}";
+        var key = ApiKeyHasher.Generate();
+        var keyId = Guid.NewGuid();
+        Guid? projectId = null;
+        await SeedApiKeyAsync(keyId, slug, key.Prefix, key.Hash, null);
+        try
+        {
+            var barrier = new ConcurrentProjectInserts();
+            await using var app = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+                services.ConfigureDbContext<TrombaDbContext>(options => options.AddInterceptors(barrier))));
+            using var client = app.CreateClient();
+            var request = new CreateScanRequest(slug, null, null, null, "main", "abc1234", CreateProject: true);
+            var responses = await Task.WhenAll(
+                PostScanAsync(client, request, key.RawKey),
+                PostScanAsync(client, request with { CommitSha = "def5678" }, key.RawKey));
+
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            var project = await db.Projects.SingleAsync(p => p.Slug == slug);
+            projectId = project.Id;
+            Assert.Equal(slug, project.Name);
+            Assert.Equal("main", Assert.Single(project.ProtectedBranches));
+            Assert.All(responses, r => Assert.Equal(HttpStatusCode.Created, r.StatusCode));
+            var scans = await Task.WhenAll(responses.Select(r => r.Content.ReadFromJsonAsync<CreateScanResponse>(JsonOptions)));
+            Assert.Single(scans, s => s!.ProjectCreated);
+            Assert.All(scans, s => Assert.Equal(projectId, s!.ProjectId));
+            Assert.Equal(2, await db.Scans.CountAsync(s => s.ProjectId == project.Id));
+            Assert.Equal(1, await db.AuditLogs.CountAsync(a => a.Actor == "apikey:" + slug && a.Action == "Project.Created"));
+        }
+        finally
+        {
+            await CleanupAsync(projectId, keyId, []);
+        }
+    }
+
+    [Fact]
+    public async Task RepeatedSlugConflict_Returns409AfterOneRetry_AndRollsBack()
+    {
+        var slug = $"conflict-{Guid.NewGuid():N}";
+        var key = ApiKeyHasher.Generate();
+        var keyId = Guid.NewGuid();
+        await SeedApiKeyAsync(keyId, slug, key.Prefix, key.Hash, null);
+        try
+        {
+            var duplicate = new DuplicateSlugOnSave(slug);
+            await using var app = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+                services.ConfigureDbContext<TrombaDbContext>(options => options.AddInterceptors(duplicate))));
+            using var client = app.CreateClient();
+            var request = new CreateScanRequest(slug, null, null, null, "main", slug, CreateProject: true);
+            var response = await PostScanAsync(client, request, key.RawKey);
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+            var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+            Assert.Equal("Duplicate project", problem.GetProperty("title").GetString());
+            Assert.Equal(2, duplicate.Attempts);
+
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            Assert.False(await db.Projects.AnyAsync(p => p.Slug == slug));
+            Assert.False(await db.Scans.AnyAsync(s => s.CommitSha == slug));
+            Assert.False(await db.AuditLogs.AnyAsync(a => a.Actor == "apikey:" + slug));
+        }
+        finally
+        {
+            await CleanupAsync(null, keyId, []);
+        }
+    }
+
+    // Force the real unique index to reject both attempts, with no committed winner to find.
+    private sealed class DuplicateSlugOnSave(string slug) : SaveChangesInterceptor
+    {
+        public int Attempts { get; private set; }
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            var db = eventData.Context!;
+            if (db.ChangeTracker.Entries<Project>().Any(e => e.State == EntityState.Added && e.Entity.Slug == slug))
+            {
+                Attempts++;
+                db.Add(new Project { Id = Guid.NewGuid(), Slug = slug, Name = slug, CreatedAt = DateTimeOffset.UtcNow });
+            }
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    // Both requests must observe a missing slug before either INSERT reaches PostgreSQL.
+    private sealed class ConcurrentProjectInserts : SaveChangesInterceptor
+    {
+        private readonly TaskCompletionSource bothReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int inserts;
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (eventData.Context!.ChangeTracker.Entries<Project>().Any(e => e.State == EntityState.Added))
+            {
+                if (Interlocked.Increment(ref inserts) == 2) bothReady.TrySetResult();
+                await bothReady.Task.WaitAsync(TimeSpan.FromSeconds(15), cancellationToken);
+            }
+            return result;
+        }
+    }
+
+    private WebApplicationFactory<Program> WithCreationSettings(bool legacy) =>
+        factory.WithWebHostBuilder(builder =>
+        {
+            if (legacy) builder.UseSetting("Ingestion:ImplicitProjectCreation", "true");
+        });
 
     private static Task<HttpResponseMessage> PostScanAsync(HttpClient client, CreateScanRequest body, string apiKey)
     {
@@ -388,6 +652,7 @@ public sealed class ScanIngestionTests(WebApplicationFactory<Program> factory)
 
         if (projectId is not null)
         {
+            await db.AuditLogs.Where(a => a.EntityType == "Project" && a.EntityId == projectId.Value.ToString()).ExecuteDeleteAsync();
             await db.ProjectDependencies.Where(d => d.ProjectId == projectId.Value).ExecuteDeleteAsync();
             await db.Findings.Where(f => f.ProjectId == projectId.Value).ExecuteDeleteAsync();
             await db.Scans.Where(s => s.ProjectId == projectId.Value).ExecuteDeleteAsync();

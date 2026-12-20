@@ -22,7 +22,7 @@ Pipeline calls use `X-Api-Key`. Dev, Auditor and Admin users can also read polic
 
 Cache the response and its `ETag` together for that scope. Send the tag in `If-None-Match` on the next request. On `304` reuse the cached body. A global key can omit `project` for the global policy. A project key must specify its own slug.
 
-**Check the slug before using a global key.** On this version, an unknown project returns `404` on policy lookup with a global key. The CLI then tries global policy, and a scan upload with that key can create the project. A project key cannot create a project or access another slug.
+**Check the slug before uploading.** For an unknown project, policy lookup with a global key returns `404`. Even if the CLI falls back to global policy, the upload requires [explicit project creation](project-creation.md) by default. A project key cannot create a project or access another slug.
 
 ## Upload and verify
 
@@ -43,11 +43,13 @@ This example illustrates the request shape on an unprotected feature branch.
 }
 ```
 
-On `201 Created`, record `scanId` and `projectId`, check `defaultBranchUpdated` and inspect `warnings` and `summary`. See [upload warnings](protected-branches.md) and the [contract sources](../contracts/README.md).
+On `201 Created`, record `scanId` and `projectId`, check `projectCreated` and `defaultBranchUpdated` and inspect `warnings` and `summary`. See [upload warnings](protected-branches.md) and the [contract sources](../contracts/README.md).
 
 | Response | Check |
 | --- | --- |
 | `400` | Read the problem details and validation errors. Check JSON, required fields and package coordinates. |
 | `401` | Check that the runner sent the correct, active key and that it has not expired or been revoked. |
 | `403` | Check the key's project scope and the slug sent in the policy query or upload. |
+| `404` | Check `projectSlug` in the `project_not_found` response and [create the project](project-creation.md) if needed. |
+| `409` | A duplicate slug conflict persisted after one retry. Check the project before resubmitting. |
 | `415` | Send the scan as JSON with the correct content type. |

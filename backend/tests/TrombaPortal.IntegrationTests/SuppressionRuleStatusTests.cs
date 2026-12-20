@@ -115,7 +115,7 @@ public sealed class SuppressionRuleStatusTests(WebApplicationFactory<Program> ro
     {
         var body = new CreateScanRequest(slug, slug, "main", "https://example.test/" + slug, "main",
             Guid.NewGuid().ToString("N").PadRight(40, '0'), ScanSource.CI, at,
-            findings.Select(f => new ScanPackageInput(f.Ecosystem, f.PackageName, f.PackageVersion)).Distinct().ToList(), findings, local);
+            findings.Select(f => new ScanPackageInput(f.Ecosystem, f.PackageName, f.PackageVersion)).Distinct().ToList(), findings, local, CreateProject: true);
         return await h.Client.SendAsync(Req(HttpMethod.Post, "/api/v1/scans", AuthRoles.Pipeline, body, h.ApiKey));
     }
 

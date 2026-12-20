@@ -109,7 +109,7 @@ public sealed class AssessmentMetadataIngestionTests(WebApplicationFactory<Progr
         AssessmentInput? assessment, IReadOnlyList<ScanPackageInput> packages, IReadOnlyList<ScanFindingInput>? findings = null)
     {
         var body = new CreateScanRequest(slug, slug, "main", "https://example.test/" + slug, branch,
-            Guid.NewGuid().ToString("N").PadRight(40, '0'), ScanSource.CI, at, packages, findings ?? [], Assessment: assessment);
+            Guid.NewGuid().ToString("N").PadRight(40, '0'), ScanSource.CI, at, packages, findings ?? [], Assessment: assessment, CreateProject: true);
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/scans") { Content = JsonContent.Create(body, options: Json) };
         request.Headers.Add(AuthHeaders.ApiKey, h.ApiKey);
         return await h.Client.SendAsync(request);

@@ -14,6 +14,7 @@ public static class IngestionModule
         services.AddMemoryCache();
         if (configuration is not null)
         {
+            services.Configure<IngestionOptions>(configuration.GetSection(IngestionOptions.SectionName));
             services.Configure<ReportOptions>(configuration.GetSection(ReportOptions.SectionName));
         }
         services.AddSingleton<ReportArtifactStorage>();

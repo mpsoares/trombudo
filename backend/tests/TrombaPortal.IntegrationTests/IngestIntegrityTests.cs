@@ -88,7 +88,7 @@ public sealed class IngestIntegrityTests(WebApplicationFactory<Program> root)
     private static CreateScanRequest Scan(string slug, string branch, string sha, DateTimeOffset at, string? defaultBranch = "main",
         params ScanFindingInput[] findings) =>
         new(slug, "Ing app", defaultBranch, null, branch, sha, ScanSource.CI, at,
-            findings.Select(f => new ScanPackageInput(f.Ecosystem, f.PackageName, f.PackageVersion)).Distinct().ToList(), findings);
+            findings.Select(f => new ScanPackageInput(f.Ecosystem, f.PackageName, f.PackageVersion)).Distinct().ToList(), findings, CreateProject: true);
 
     private static async Task<CreateScanResponse> UploadAsync(Harness h, CreateScanRequest body)
     {
@@ -250,7 +250,7 @@ public sealed class IngestIntegrityTests(WebApplicationFactory<Program> root)
 
         var response = await PostScanAsync(h, Raw($$"""
             {"ProjectSlug":"tolerant-app","ProjectName":"Tolerant","DefaultBranch":"main","Branch":"main","CommitSha":"{{Sha('1')}}",
-             "Source":"Nightly",
+             "Source":"Nightly","createProject":true,
              "Packages":[{"ecosystem":"npm","name":"lib-a","version":"1.0.0"}],
              "Findings":[
                {"ecosystem":"npm","packageName":"lib-a","packageVersion":"1.0.0","type":"Vulnerability","externalId":"CVE-A","severity":"Blocker"},
@@ -343,7 +343,15 @@ public sealed class IngestIntegrityTests(WebApplicationFactory<Program> root)
         var doc = JsonDocument.Parse(await h.App.CreateClient().GetStringAsync("/openapi/v1.json")).RootElement;
 
         var paths = doc.GetProperty("paths");
-        var scanBody = paths.GetProperty("/api/v1/scans").GetProperty("post").GetProperty("requestBody")
+        var scan = paths.GetProperty("/api/v1/scans").GetProperty("post");
+        Assert.Equal("CreateScan", scan.GetProperty("operationId").GetString());
+        foreach (var status in new[] { "404", "409" })
+        {
+            var problem = scan.GetProperty("responses").GetProperty(status)
+                .GetProperty("content").GetProperty("application/problem+json").GetProperty("schema");
+            Assert.Contains("ProblemDetails", problem.ToString());
+        }
+        var scanBody = scan.GetProperty("requestBody")
             .GetProperty("content").GetProperty("application/json").GetProperty("schema").ToString();
         Assert.Contains("CreateScanRequest", scanBody);
 
@@ -352,6 +360,8 @@ public sealed class IngestIntegrityTests(WebApplicationFactory<Program> root)
         Assert.True(upload.GetProperty("responses").TryGetProperty("200", out _));
 
         var schemas = doc.GetProperty("components").GetProperty("schemas");
+        Assert.True(schemas.GetProperty("CreateScanRequest").GetProperty("properties").TryGetProperty("createProject", out _));
+        Assert.True(schemas.GetProperty("CreateScanResponse").GetProperty("properties").TryGetProperty("projectCreated", out _));
         Assert.True(schemas.GetProperty("CreateScanResponse").GetProperty("properties").TryGetProperty("warnings", out _));
         // The enums the reader is tolerant of are still real enums to a client.
         Assert.True(schemas.GetProperty("ScanFindingInput").GetProperty("properties").TryGetProperty("severity", out var severity));

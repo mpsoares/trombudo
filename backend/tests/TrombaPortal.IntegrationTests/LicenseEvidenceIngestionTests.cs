@@ -100,7 +100,7 @@ public sealed class LicenseEvidenceIngestionTests(WebApplicationFactory<Program>
         params ScanPackageInput[] packages)
     {
         var body = new CreateScanRequest(slug, slug, "main", "https://example.test/" + slug, branch,
-            Guid.NewGuid().ToString("N").PadRight(40, '0'), ScanSource.CI, at, packages, []);
+            Guid.NewGuid().ToString("N").PadRight(40, '0'), ScanSource.CI, at, packages, [], CreateProject: true);
         return await h.Client.SendAsync(Req(HttpMethod.Post, "/api/v1/scans", body: body, apiKey: h.ApiKey));
     }
 
@@ -353,7 +353,7 @@ public sealed class LicenseEvidenceIngestionTests(WebApplicationFactory<Program>
         async Task<CreateScanResponse> Send(string slug, ScanPackageInput package)
         {
             var body = new CreateScanRequest(slug, slug, "main", null, "main", Guid.NewGuid().ToString("N").PadRight(40, '0'),
-                ScanSource.CI, DateTimeOffset.UtcNow.AddMinutes(-1), [package], findings);
+                ScanSource.CI, DateTimeOffset.UtcNow.AddMinutes(-1), [package], findings, CreateProject: true);
             var response = await h.Client.SendAsync(Req(HttpMethod.Post, "/api/v1/scans", body: body, apiKey: h.ApiKey));
             Assert.Equal(HttpStatusCode.Created, response.StatusCode);
             return (await response.Content.ReadFromJsonAsync<CreateScanResponse>(Json))!;
@@ -384,7 +384,7 @@ public sealed class LicenseEvidenceIngestionTests(WebApplicationFactory<Program>
     private static async Task<HttpResponseMessage> UploadWithKeyAsync(Harness h, string key, string slug, params ScanPackageInput[] packages)
     {
         var body = new CreateScanRequest(slug, slug, "main", null, "main", Guid.NewGuid().ToString("N").PadRight(40, '0'),
-            ScanSource.CI, DateTimeOffset.UtcNow.AddMinutes(-1), packages, []);
+            ScanSource.CI, DateTimeOffset.UtcNow.AddMinutes(-1), packages, [], CreateProject: true);
         return await h.Client.SendAsync(Req(HttpMethod.Post, "/api/v1/scans", body: body, apiKey: key));
     }
 

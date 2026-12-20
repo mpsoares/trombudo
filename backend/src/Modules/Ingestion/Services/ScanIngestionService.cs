@@ -1,6 +1,9 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Npgsql;
 using TrombaPortal.Infrastructure.Assessments;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Governance;
@@ -9,7 +12,10 @@ using TrombaPortal.Modules.Ingestion.Contracts;
 
 namespace TrombaPortal.Modules.Ingestion.Services;
 
-public sealed class ScanIngestionService(TrombaDbContext db)
+public sealed class ScanIngestionService(
+    TrombaDbContext db,
+    IOptions<IngestionOptions> options,
+    ILogger<ScanIngestionService> logger)
 {
     public static readonly JsonSerializerOptions SummaryJsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -19,6 +25,8 @@ public sealed class ScanIngestionService(TrombaDbContext db)
     public async Task<ScanIngestionResult> IngestAsync(
         CreateScanRequest request,
         Guid? scopedProjectId,
+        Guid apiKeyId,
+        string actor,
         CancellationToken ct,
         ScanReadNotes? readNotes = null)
     {
@@ -28,6 +36,28 @@ public sealed class ScanIngestionService(TrombaDbContext db)
             return ScanIngestionResult.ValidationFailed(errors);
         }
 
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            try
+            {
+                return await IngestOnceAsync(request, scopedProjectId, apiKeyId, actor, readNotes, ct);
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is PostgresException
+                { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_projects_Slug" })
+            {
+                // Disposing the failed transaction rolled it back. Drop the unsaved project, audit and
+                // scan before looking up the winner in a fresh transaction. Retry only this slug race.
+                db.ChangeTracker.Clear();
+            }
+        }
+
+        return ScanIngestionResult.DuplicateProject();
+    }
+
+    private async Task<ScanIngestionResult> IngestOnceAsync(
+        CreateScanRequest request, Guid? scopedProjectId, Guid apiKeyId, string actor,
+        ScanReadNotes? readNotes, CancellationToken ct)
+    {
         var warnings = new List<string>(readNotes?.Warnings ?? []);
 
         // The reader marks values it cannot read as anything safe. Those are left out, never stored under a guessed meaning.
@@ -74,6 +104,12 @@ public sealed class ScanIngestionService(TrombaDbContext db)
         var isNewProject = project is null;
         if (project is null)
         {
+            if (!(request.CreateProject ?? options.Value.ImplicitProjectCreation))
+            {
+                await tx.RollbackAsync(ct);
+                return ScanIngestionResult.ProjectNotFound(slug);
+            }
+
             project = new Project
             {
                 Id = Guid.NewGuid(),
@@ -86,6 +122,20 @@ public sealed class ScanIngestionService(TrombaDbContext db)
                 CreatedAt = now
             };
             db.Projects.Add(project);
+            db.AuditLogs.Add(new AuditLog
+            {
+                Id = Guid.NewGuid(),
+                Actor = actor,
+                Action = "Project.Created",
+                EntityType = nameof(Project),
+                EntityId = project.Id.ToString(),
+                DetailsJson = JsonSerializer.Serialize(new
+                {
+                    project.Slug, project.Name, project.DefaultBranch, project.ProtectedBranches,
+                    Source = "scan-ingest", ApiKeyId = apiKeyId
+                }),
+                Timestamp = now
+            });
         }
         else
         {
@@ -304,6 +354,17 @@ public sealed class ScanIngestionService(TrombaDbContext db)
         await SlaRecorder.SaveAsync(db, scannedAt, ct);
         await tx.CommitAsync(ct);
 
+        if (isNewProject)
+        {
+            logger.LogInformation("Project {Slug} created by scan ingest (api key {ApiKeyId}, explicit={Explicit})",
+                slug, apiKeyId, request.CreateProject == true);
+            if (request.CreateProject is null)
+            {
+                warnings.Add($"Project '{slug}' was created implicitly because this client did not send createProject. Implicit creation is deprecated and off by default; upgrade the CLI and pass --portal-create-project.");
+                logger.LogWarning("Deprecated implicit project creation for {Slug} by api key {ApiKeyId}", slug, apiKeyId);
+            }
+        }
+
         var response = new CreateScanResponse(
             ScanId: scan.Id,
             ProjectId: project.Id,
@@ -318,7 +379,8 @@ public sealed class ScanIngestionService(TrombaDbContext db)
             Assessment: assessment is null
                 ? null
                 : new AssessmentOutcome(assessment.Status, assessment.ViewKind, incomplete, inventoryKept, unconfirmedFindingsCount),
-            Warnings: warnings);
+            Warnings: warnings,
+            ProjectCreated: isNewProject);
 
         return ScanIngestionResult.Succeeded(response);
     }
@@ -974,6 +1036,12 @@ public sealed class ScanIngestionResult
     public CreateScanResponse? Response { get; private init; }
     public Dictionary<string, string[]>? ValidationErrors { get; private init; }
     public string? ForbiddenDetail { get; private init; }
+    public string? MissingProjectSlug { get; private init; }
+    public bool ProjectConflict { get; private init; }
+
+    public static ScanIngestionResult ProjectNotFound(string slug) => new() { MissingProjectSlug = slug };
+
+    public static ScanIngestionResult DuplicateProject() => new() { ProjectConflict = true };
 
     public static ScanIngestionResult Succeeded(CreateScanResponse response) =>
         new() { Response = response };

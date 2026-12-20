@@ -1704,6 +1704,7 @@ export interface components {
             findings?: null | components["schemas"]["ScanFindingInput"][];
             localSuppressions?: null | components["schemas"]["ScanLocalSuppressionInput"][];
             assessment?: null | components["schemas"]["AssessmentInput"];
+            createProject?: null | boolean;
         };
         CreateScanResponse: {
             /** Format: uuid */
@@ -1725,6 +1726,8 @@ export interface components {
             licenseTextsOmitted: number | string;
             assessment?: null | components["schemas"]["AssessmentOutcome"];
             warnings?: null | string[];
+            /** @default false */
+            projectCreated: boolean;
         };
         CreateSuppressionRequest: {
             /** Format: uuid */
@@ -3793,6 +3796,24 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
