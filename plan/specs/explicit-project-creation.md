@@ -1,6 +1,6 @@
 # Explicit Portal Project Creation (`ING-02`, `CLI-03`)
 
-Status: planned
+Status: partial
 Scope: `[backend]` `[frontend]` (generated `schema.d.ts` only) `[cli]`
 Depends on: decision `PROJ-CREATE` in `plan/DECISIONS.md`; `ING-02` lands before `CLI-03` (shared `portal-contract` lock)
 Locks: `ING-02`: `portal-contract`, `openapi-client`. `CLI-03`: `portal-contract`, `cli-flags`
@@ -151,4 +151,6 @@ No UI change. `frontend/src/api/schema.d.ts` is regenerated in `ING-02` (`plan/s
 
 ## 12. As Built
 
-Not built yet.
+ING-02 implements the portal rules and acceptance criteria 1–9, including the default-off compatibility setting, transactional audit, one retry on the project slug index and regenerated API types. See the [portal contract note](../../contracts/2026-12-20-explicit-project-creation-portal.md) and [project creation guide](../../docs/project-creation.md).
+
+CLI-03 (criteria 10–18) remains separate. Until a CLI with the new flag ships, create projects through the portal or use the API directly.
