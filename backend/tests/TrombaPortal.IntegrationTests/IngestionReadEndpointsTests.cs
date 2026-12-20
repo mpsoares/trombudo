@@ -61,6 +61,7 @@ public sealed class IngestionReadEndpointsTests(WebApplicationFactory<Program> f
             var p1Scan1 = await PostScanAsync(client, new CreateScanRequest(
                 ProjectSlug: slug1,
                 ProjectName: $"Alpha Service {suffix}",
+                CreateProject: true,
                 DefaultBranch: "main",
                 RepositoryUrl: "https://example.test/alpha",
                 Branch: "main",
@@ -110,6 +111,7 @@ public sealed class IngestionReadEndpointsTests(WebApplicationFactory<Program> f
             var p2Scan = await PostScanAsync(client, new CreateScanRequest(
                 ProjectSlug: slug2,
                 ProjectName: $"Beta Worker {suffix}",
+                CreateProject: true,
                 DefaultBranch: "main",
                 RepositoryUrl: null,
                 Branch: "main",
@@ -243,6 +245,7 @@ public sealed class IngestionReadEndpointsTests(WebApplicationFactory<Program> f
             await db.ApiKeys.Where(k => k.Id == keyId).ExecuteDeleteAsync();
             if (createdProjectIds.Count > 0)
             {
+                await db.AuditLogs.Where(a => a.Actor == $"apikey:read-test-{suffix}").ExecuteDeleteAsync();
                 await db.ProjectDependencies.Where(d => createdProjectIds.Contains(d.ProjectId)).ExecuteDeleteAsync();
                 await db.Findings.Where(f => createdProjectIds.Contains(f.ProjectId)).ExecuteDeleteAsync();
                 await db.Scans.Where(s => createdProjectIds.Contains(s.ProjectId)).ExecuteDeleteAsync();

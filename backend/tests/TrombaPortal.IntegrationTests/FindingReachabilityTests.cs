@@ -82,7 +82,7 @@ public sealed partial class FindingReachabilityTests(WebApplicationFactory<Progr
     {
         var body = new CreateScanRequest(slug, "Reach app", "main", "https://example.test/reach", branch,
             Guid.NewGuid().ToString("N").PadRight(40, '0'), ScanSource.CI, at,
-            findings.Select(f => new ScanPackageInput(f.Ecosystem, f.PackageName, f.PackageVersion)).Distinct().ToList(), findings);
+            findings.Select(f => new ScanPackageInput(f.Ecosystem, f.PackageName, f.PackageVersion)).Distinct().ToList(), findings, CreateProject: true);
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/scans") { Content = JsonContent.Create(body, options: Json) };
         request.Headers.Add(AuthHeaders.ApiKey, h.ApiKey);
         return await h.Client.SendAsync(request);

@@ -645,6 +645,7 @@ public sealed class LocalAuthTests(WebApplicationFactory<Program> factory)
             var scan = new CreateScanRequest(
                 ProjectSlug: slug,
                 ProjectName: "AUTH-01 pipeline probe",
+                CreateProject: true,
                 DefaultBranch: "main",
                 RepositoryUrl: null,
                 Branch: "main",
