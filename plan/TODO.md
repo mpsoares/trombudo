@@ -43,7 +43,6 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **BG-02** | `[ ]` | `[backend]` | — | — | `background-jobs.md` §3 | `ReportGenerator` and `AzureDevOpsConnector` no longer share advisory lock key `728391049`; every key comes from the registry |
 | **P4-10** | `[ ]` | `[backend]` `[frontend]` | — | — | — | Schema/matcher already in `main`; needs a spec (`WORKFLOW` §3) and decision `B4` before feed sync, endpoints, Outbox hook & `/watchlist` UI |
-| **OBS-01** | `[x]` | `[backend]` `[frontend]` `[infra]` | `feat/obs-01-monitoring` | `gemini` | `monitoring.md` | Structured logs, W3C trace propagation (`TraceParent` migration), RED/domain metrics, redaction, `/healthz` + `/readyz` |
 | **B3-APP** | `[ ]` | `[backend]` `[frontend]` | — | — | `package-license-approvals-spec.md` | Bulk/filtered package audit records + blacklist (after CLI reads `blacklistedPackages[]` & per-project license fix) |
 | **P4-09** | `[ ]` | `[backend]` | — | — | — | Portal-owned registry package health for stored SBOM (`B5`); needs a spec |
 | **ING-02** | `[ ]` | `[backend]` `[frontend]` | — | — | `explicit-project-creation.md` | `POST /api/v1/scans` creates a project only with `createProject: true` (global key), else `404 project_not_found`; ingest creation audited; `Ingestion:ImplicitProjectCreation` (default off) for old CLIs; `schema.d.ts` regenerated |
@@ -68,6 +67,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `[x]` **Plan hygiene (`DOC-02`):** `plan/specs/_TEMPLATE.md`, `plan/DECISIONS.md`, advisory lock key registry, scope tags, `route:` locks, single contract list in `contracts/README.md`, stale specs corrected.
 * `[x]` **CLI embedding (`MONO-01`, `CLI-01`, `GH-87`):** CLI embedded under `cli/` at upstream `7ce4d16` (CLI `0.33.1`), with `cli-ci.yml`, `contracts/` and the three CLI locks. `CLI-01` (`--portal-strict`, ETag, gzip) and `GH-87` (`--max-upgrade` bound) were already merged upstream.
 * `[x]` **Portal guides (`DOC-01`, PR #17)** — documented all seven topics in `docs/README.md`, including CI onboarding, protected branches, governance, triage, delivery and incident response.
+* `[x]` **Monitoring & observability (`OBS-01`, PR #18):** OpenTelemetry structured JSON logs with redaction, W3C `TraceParent` propagation (`outbox_messages` / `job_runs`), bounded RED & domain metrics, `/healthz` + `/readyz`, and `/admin/integrations` diagnostics card (`docs/monitoring.md`).
 
 ## Frozen / Deferred
 
