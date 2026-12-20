@@ -1,6 +1,6 @@
 # Explicit Portal Project Creation (`ING-02`, `CLI-03`)
 
-Status: partial
+Status: built
 Scope: `[backend]` `[frontend]` (generated `schema.d.ts` only) `[cli]`
 Depends on: decision `PROJ-CREATE` in `plan/DECISIONS.md`; `ING-02` lands before `CLI-03` (shared `portal-contract` lock)
 Locks: `ING-02`: `portal-contract`, `openapi-client`. `CLI-03`: `portal-contract`, `cli-flags`
@@ -153,4 +153,4 @@ No UI change. `frontend/src/api/schema.d.ts` is regenerated in `ING-02` (`plan/s
 
 ING-02 implements the portal rules and acceptance criteria 1–9, including the default-off compatibility setting, transactional audit, one retry on the project slug index and regenerated API types. See the [portal contract note](../../contracts/2026-12-20-explicit-project-creation-portal.md) and [project creation guide](../../docs/project-creation.md).
 
-CLI-03 (criteria 10–18) remains separate. Until a CLI with the new flag ships, create projects through the portal or use the API directly.
+CLI-03 implements criteria 10–18 in the bundled CLI. Policy sync records a missing project separately from policy availability, so even a cached global policy cannot re-enable upload after a project `404`. Without explicit creation, strict scans stop with `PORTAL_PROJECT_NOT_FOUND`. The CLI sends `createProject` on every upload and reports confirmed creation on stderr. See the [CLI contract note](../../contracts/2026-12-20-explicit-project-creation-cli.md) and [portal configuration](../../cli/docs/configuration.md#tromba-portal).

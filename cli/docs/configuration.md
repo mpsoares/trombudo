@@ -235,6 +235,37 @@ Cached: advisory lookups and records per source, the KEV catalog, EPSS scores, r
 | `TROMBA_NUGET_PROBE` / `TROMBA_NPM_PROBE` | known package names for `tromba doctor --feeds`, one per NuGet feed in the same comma order |
 | `NO_COLOR` | disable colored terminal output (same as `--no-color`) |
 
+## Tromba Portal
+
+Set `TROMBA_PORTAL_URL` and supply `TROMBA_API_KEY` through your CI secret store. For routine scans, create the project in **Admin > Projects** first and use a key scoped to that project.
+
+```sh
+tromba doctor . --portal-project shop-api
+tromba scan . --portal-project shop-api --portal-strict
+```
+
+| Option | Environment variable | Purpose |
+| --- | --- | --- |
+| `--portal-url <url>` | `TROMBA_PORTAL_URL` | Enable policy sync and scan upload. Without a URL, the portal options have no effect. |
+| `--api-key <key>` | `TROMBA_API_KEY` | Authenticate with the portal. Prefer the environment variable to keep the key out of shell history. |
+| `--portal-project <slug>` | `TROMBA_PORTAL_PROJECT` | Select the project. Set this explicitly for a subdirectory scan. |
+| `--portal-branch <name>` | `TROMBA_PORTAL_BRANCH` | Override the branch inferred from CI or Git. |
+| `--portal-default-branch <name>` | `TROMBA_PORTAL_DEFAULT_BRANCH` | Override the default branch inferred from CI or Git, which otherwise falls back to `main`. |
+| `--portal-strict` | `TROMBA_PORTAL_STRICT` | Exit 2 if policy sync or upload fails. |
+| `--portal-create-project` | `TROMBA_PORTAL_CREATE_PROJECT` | Allow a global API key to create a missing project during upload. |
+
+The slug comes from the first non-empty value in this order.
+
+1. `--portal-project`, then `TROMBA_PORTAL_PROJECT`.
+2. `GITHUB_REPOSITORY`, then `CI_PROJECT_PATH`.
+3. The project name, taken from `BUILD_REPOSITORY_NAME`, `CI_PROJECT_NAME`, the repository part of `GITHUB_REPOSITORY`, the target directory name, or finally `default-project`.
+
+The CLI lowercases the slug and converts spaces and path separators to hyphens. Check the source in the warning if the selected slug is unexpected. In CI, a subdirectory can resolve to the whole repository's project. A protected branch upload can replace that project's inventory.
+
+When the project lookup returns `404`, the CLI fetches global policy for local evaluation, warns and skips upload. The scan keeps its local exit code. With `--portal-strict`, the CLI stops before scanning with exit code `2` and `PORTAL_PROJECT_NOT_FOUND`. The same warning or strict error applies if the project disappears before upload and the portal returns `404 project_not_found`.
+
+For a first upload with a **global key**, run `tromba scan . --portal-project shop-api --portal-create-project`. The CLI prints the project link on stderr when the portal confirms creation. An existing project accepts an authorized scan as usual. Remove the flag or unset the variable after onboarding. Both boolean environment variables accept `1`, `true`, `yes` or `on` (case-insensitive). Repository config cannot enable creation.
+
 ## Managed Trivy integration
 
 Managed Trivy checks (`--trivy secrets,iac,containers`) are strictly opt-in from the command line or interactive UI. See [Tromba vs Trivy](trivy.md) for a capability comparison and adoption decision matrix. Install and pin Trivy (`>= 0.58.0`, tested with `0.77.0`) separately on `PATH` or pass an absolute path via `--trivy-path <abs-path>`. Tromba never auto-installs Trivy, never resolves a binary inside the scanned target, scrubs uncontrolled `TRIVY_*` variables (preserving `TRIVY_CACHE_DIR` and registry auth variables), and disables implicit `.trivyignore` / `trivy.yaml` files.

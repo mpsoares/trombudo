@@ -5,9 +5,11 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Tromba.Advisory;
 using Tromba.Cache;
 using Tromba.Config;
 using Tromba.Model;
+using Tromba.Render;
 using Tromba.Scanning;
 
 namespace Tromba.Portal;
@@ -87,7 +89,8 @@ public sealed record PortalScanUploadRequest(
     DateTimeOffset ScannedAt,
     IReadOnlyList<PortalScanPackage> Packages,
     IReadOnlyList<PortalScanFinding> Findings,
-    IReadOnlyList<PortalLocalSuppression>? LocalSuppressions = null);
+    IReadOnlyList<PortalLocalSuppression>? LocalSuppressions = null,
+    bool CreateProject = false);
 
 public sealed record PortalScanUploadResponse(
     Guid ScanId,
@@ -95,7 +98,8 @@ public sealed record PortalScanUploadResponse(
     string ProjectSlug,
     string Branch,
     string CommitSha,
-    bool DefaultBranchUpdated);
+    bool DefaultBranchUpdated,
+    bool ProjectCreated = false);
 
 public sealed record PortalUploadSummary(
     string ProjectUrl,
@@ -104,7 +108,8 @@ public sealed record PortalUploadSummary(
     Guid ScanId,
     bool DefaultBranchUpdated,
     int PackageCount,
-    int FindingCount);
+    int FindingCount,
+    bool ProjectCreated = false);
 
 public sealed record PortalProbeResult(
     bool Configured,
@@ -128,8 +133,14 @@ public sealed record PortalContext(
     string DefaultBranch,
     string CommitSha,
     string? RepositoryUrl,
-    bool Strict = false)
+    bool Strict = false,
+    bool CreateProject = false,
+    string ProjectSlugSource = "default")
 {
+    internal string MissingProjectWarning =>
+        $"portal project \"{ProjectSlug}\" not found (slug from {ProjectSlugSource}); the scan will not be uploaded. " +
+        "Create the project in the portal, pass the right slug with --portal-project, or rerun with --portal-create-project";
+
     public string BuildProjectUiUrl(Guid projectId) =>
         new Uri(BaseUri, $"projects/{projectId}").ToString();
 
@@ -170,21 +181,23 @@ public sealed record PortalContext(
             ? displayTarget
             : Path.GetDirectoryName(displayTarget) ?? displayTarget;
 
-        var rawProjectName = FirstNonEmpty(
-            opts.PortalProject,
-            env("TROMBA_PORTAL_PROJECT"),
-            env("BUILD_REPOSITORY_NAME"),
-            env("CI_PROJECT_NAME"),
-            ExtractRepoName(env("GITHUB_REPOSITORY")),
-            Path.GetFileName(repoDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)),
-            "default-project")!;
+        var project = env("TROMBA_PORTAL_PROJECT");
+        var github = env("GITHUB_REPOSITORY");
+        var (rawProjectName, nameSource) = FirstProjectValue(
+            (opts.PortalProject, "--portal-project"),
+            (project, "TROMBA_PORTAL_PROJECT"),
+            (env("BUILD_REPOSITORY_NAME"), "BUILD_REPOSITORY_NAME"),
+            (env("CI_PROJECT_NAME"), "CI_PROJECT_NAME"),
+            (ExtractRepoName(github), "GITHUB_REPOSITORY"),
+            (Path.GetFileName(repoDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)), "directory name"),
+            ("default-project", "default"));
 
-        var projectSlug = NormalizeSlug(FirstNonEmpty(
-            opts.PortalProject,
-            env("TROMBA_PORTAL_PROJECT"),
-            env("GITHUB_REPOSITORY"),
-            env("CI_PROJECT_PATH"),
-            rawProjectName)!);
+        var (rawSlug, slugSource) = FirstProjectValue(
+            (opts.PortalProject, "--portal-project"),
+            (project, "TROMBA_PORTAL_PROJECT"),
+            (github, "GITHUB_REPOSITORY"),
+            (env("CI_PROJECT_PATH"), "CI_PROJECT_PATH"),
+            (rawProjectName, nameSource));
 
         var (gitBranch, gitSha, gitDefaultBranch, gitRemoteUrl) = ReadGitMetadata(repoDir);
 
@@ -215,7 +228,7 @@ public sealed record PortalContext(
         var repoUrl = SanitizeRepositoryUrl(FirstNonEmpty(
             env("BUILD_REPOSITORY_URI"),
             env("CI_PROJECT_URL"),
-            CombineGitHubRepoUrl(env("GITHUB_SERVER_URL"), env("GITHUB_REPOSITORY")),
+            CombineGitHubRepoUrl(env("GITHUB_SERVER_URL"), github),
             gitRemoteUrl));
 
         var strict = opts.PortalStrict || ScanPipeline.IsTruthy(env("TROMBA_PORTAL_STRICT"));
@@ -224,13 +237,21 @@ public sealed record PortalContext(
         return new PortalContext(
             normalizedBase,
             apiKey,
-            projectSlug,
+            NormalizeSlug(rawSlug),
             rawProjectName,
             branch,
             defaultBranch,
             commitSha,
             repoUrl,
-            strict);
+            strict,
+            opts.PortalCreateProject || ScanPipeline.IsTruthy(env("TROMBA_PORTAL_CREATE_PROJECT")),
+            slugSource);
+    }
+
+    private static (string Value, string Source) FirstProjectValue(params (string? Value, string Source)[] candidates)
+    {
+        var (value, source) = candidates.First(c => !string.IsNullOrWhiteSpace(c.Value));
+        return (value!.Trim(), source);
     }
 
     private static string? FirstNonEmpty(params string?[] values)
@@ -454,12 +475,14 @@ public sealed record PortalPolicyFetchResult(
     PortalEffectivePolicy? Policy,
     bool Degraded,
     bool FromCache,
-    string? Warning);
+    string? Warning,
+    bool ProjectMissing = false);
 
 public sealed record PortalScanUploadResult(
     PortalScanUploadResponse? Response,
     bool Degraded,
-    string? Warning);
+    string? Warning,
+    bool ProjectMissing = false);
 
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
@@ -489,6 +512,17 @@ public static class PortalClient
     {
         var cacheKey = $"{context.BaseUri}::{context.ProjectSlug}";
         var cachedEntry = TryReadCachedPolicy(cache, cacheKey);
+        var projectMissing = false;
+        string? missingWarning = null;
+
+        // A failed global fetch must not undo the project 404, even when a cached policy is available.
+        PortalPolicyFetchResult Fallback(string warning)
+        {
+            if (missingWarning is not null) warning = $"{missingWarning}. {warning}";
+            if (cachedEntry is not null) warning += " (using cached portal policy)";
+            return new PortalPolicyFetchResult(cachedEntry?.Policy, Degraded: true, FromCache: cachedEntry is not null,
+                Warning: warning, ProjectMissing: projectMissing);
+        }
 
         try
         {
@@ -496,10 +530,19 @@ public static class PortalClient
             var (status, body, etag) = await GetWithApiKeyAsync(
                 http, projectUri, context.ApiKey, cachedEntry?.ETag, timeout, delay, ct).ConfigureAwait(false);
 
-            // First-ever scan for a new project slug: fall back to global policy endpoint.
             if (status == HttpStatusCode.NotFound)
             {
-                verbose($"portal project \"{context.ProjectSlug}\" not found yet; fetching global policy");
+                projectMissing = true;
+                if (context.CreateProject)
+                {
+                    verbose($"portal project \"{context.ProjectSlug}\" not found; it will be created on upload (--portal-create-project)");
+                }
+                else
+                {
+                    missingWarning = context.MissingProjectWarning;
+                }
+
+                // Global policy still applies to local evaluation when upload is skipped.
                 var globalUri = new Uri(context.BaseUri, "api/v1/policy");
                 (status, body, etag) = await GetWithApiKeyAsync(
                     http, globalUri, context.ApiKey, cachedEntry?.ETag, timeout, delay, ct).ConfigureAwait(false);
@@ -508,41 +551,33 @@ public static class PortalClient
             if (status == HttpStatusCode.NotModified && cachedEntry is not null)
             {
                 verbose($"portal policy unchanged (HTTP 304 Not Modified; {cachedEntry.Policy.LicenseRules.Count} license rule(s), {cachedEntry.Policy.Suppressions.Count} active suppression(s))");
-                return new PortalPolicyFetchResult(cachedEntry.Policy, Degraded: false, FromCache: true, Warning: null);
+                return new PortalPolicyFetchResult(cachedEntry.Policy, Degraded: false, FromCache: true, Warning: missingWarning, ProjectMissing: projectMissing);
             }
 
             if (status == HttpStatusCode.Unauthorized)
             {
-                return TryFallbackToCache(
-                    cachedEntry,
-                    "portal authentication failed (HTTP 401 Unauthorized): check --api-key / TROMBA_API_KEY (key may be invalid or revoked); continuing in degraded fallback mode with local policy");
+                return Fallback("portal authentication failed (HTTP 401 Unauthorized): check --api-key / TROMBA_API_KEY (key may be invalid or revoked); continuing in degraded fallback mode with local policy");
             }
 
             if (status == HttpStatusCode.Forbidden)
             {
-                return TryFallbackToCache(
-                    cachedEntry,
-                    $"portal access denied (HTTP 403 Forbidden) for project \"{context.ProjectSlug}\": API key may be scoped to a different project; continuing in degraded fallback mode with local policy");
+                return Fallback($"portal access denied (HTTP 403 Forbidden) for project \"{context.ProjectSlug}\": API key may be scoped to a different project; continuing in degraded fallback mode with local policy");
             }
 
             if ((int)status < 200 || (int)status >= 300)
             {
-                return TryFallbackToCache(
-                    cachedEntry,
-                    $"portal policy sync failed (HTTP {(int)status}); continuing in degraded fallback mode with local policy");
+                return Fallback($"portal policy sync failed (HTTP {(int)status}); continuing in degraded fallback mode with local policy");
             }
 
             var policy = JsonSerializer.Deserialize(body, PortalJsonContext.Default.PortalEffectivePolicy);
             if (policy is null)
             {
-                return TryFallbackToCache(
-                    cachedEntry,
-                    "portal returned an empty policy response; continuing in degraded fallback mode with local policy");
+                return Fallback("portal returned an empty policy response; continuing in degraded fallback mode with local policy");
             }
 
             cache?.Set(CacheNamespace, cacheKey, new PortalCachedPolicy(etag, policy), PortalJsonContext.Default.PortalCachedPolicy);
             verbose($"fetched portal policy ({policy.LicenseRules.Count} license rule(s), {policy.Suppressions.Count} active suppression(s))");
-            return new PortalPolicyFetchResult(policy, Degraded: false, FromCache: false, Warning: null);
+            return new PortalPolicyFetchResult(policy, Degraded: false, FromCache: false, Warning: missingWarning, ProjectMissing: projectMissing);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -551,9 +586,7 @@ public static class PortalClient
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or TimeoutException)
         {
             var reason = ex is TaskCanceledException ? $"request timed out after {(int)timeout.TotalSeconds}s" : ex.Message;
-            return TryFallbackToCache(
-                cachedEntry,
-                $"portal unreachable at {context.BaseUri} ({reason}); continuing in degraded fallback mode with local policy");
+            return Fallback($"portal unreachable at {context.BaseUri} ({reason}); continuing in degraded fallback mode with local policy");
         }
     }
 
@@ -588,12 +621,20 @@ public static class PortalClient
 
             var projectUri = new Uri(context.BaseUri, $"api/v1/policy?project={Uri.EscapeDataString(context.ProjectSlug)}");
             var (status, body, _) = await GetWithApiKeyAsync(http, projectUri, context.ApiKey, null, timeout, null, ct).ConfigureAwait(false);
-            var projectExists = status == HttpStatusCode.OK;
 
             if (status == HttpStatusCode.NotFound)
             {
-                var globalUri = new Uri(context.BaseUri, "api/v1/policy");
-                (status, body, _) = await GetWithApiKeyAsync(http, globalUri, context.ApiKey, null, timeout, null, ct).ConfigureAwait(false);
+                return new PortalProbeResult(
+                    Configured: true,
+                    Healthy: true,
+                    Authenticated: true,
+                    ProjectExists: false,
+                    StatusCode: status,
+                    LicenseRuleCount: 0,
+                    SuppressionCount: 0,
+                    Status: "warn",
+                    Summary: $"project \"{context.ProjectSlug}\" not found on the portal (slug from {context.ProjectSlugSource}); scans will not upload until it exists",
+                    NextStep: "Create it in the portal (Admin > Projects), pass --portal-project <existing-slug>, or run one scan with --portal-create-project using a global API key.");
             }
 
             if (status == HttpStatusCode.Unauthorized)
@@ -644,15 +685,13 @@ public static class PortalClient
             var policy = JsonSerializer.Deserialize(body, PortalJsonContext.Default.PortalEffectivePolicy);
             var ruleCount = policy?.LicenseRules.Count ?? 0;
             var supCount = policy?.Suppressions.Count ?? 0;
-            var projectNote = projectExists
-                ? $"project \"{context.ProjectSlug}\" registered"
-                : $"project \"{context.ProjectSlug}\" will auto-register on first scan";
+            var projectNote = $"project \"{context.ProjectSlug}\" registered";
 
             return new PortalProbeResult(
                 Configured: true,
                 Healthy: true,
                 Authenticated: true,
-                ProjectExists: projectExists,
+                ProjectExists: true,
                 StatusCode: status,
                 LicenseRuleCount: ruleCount,
                 SuppressionCount: supCount,
@@ -1044,7 +1083,8 @@ public static class PortalClient
             ScannedAt: scannedAt,
             Packages: packages,
             Findings: findingMap.Values.ToList(),
-            LocalSuppressions: localSuppressionList.Count > 0 ? localSuppressionList : null);
+            LocalSuppressions: localSuppressionList.Count > 0 ? localSuppressionList : null,
+            CreateProject: context.CreateProject);
     }
 
     public static async Task<PortalScanUploadResult> PushScanAsync(
@@ -1114,12 +1154,28 @@ public static class PortalClient
                 }
             }
 
+            if (lastStatus == HttpStatusCode.NotFound && IsMissingProject(lastBody, out var detail))
+            {
+                var warning = context.MissingProjectWarning;
+                if (!string.IsNullOrWhiteSpace(detail))
+                {
+                    var safeDetail = UrlRedaction.SanitizeErrorText(TerminalText.Sanitize(detail));
+                    warning += ". " + safeDetail.Replace(context.ApiKey, "[redacted]", StringComparison.Ordinal);
+                }
+                return new PortalScanUploadResult(null, Degraded: true, Warning: warning, ProjectMissing: true);
+            }
+
             var errorDetail = lastStatus switch
             {
                 HttpStatusCode.Unauthorized => "portal scan upload rejected (HTTP 401 Unauthorized): check --api-key / TROMBA_API_KEY",
                 HttpStatusCode.Forbidden => $"portal scan upload denied (HTTP 403 Forbidden) for project \"{context.ProjectSlug}\": API key may be scoped to a different project",
                 _ => $"portal scan upload failed (HTTP {(int)lastStatus} {lastStatus})",
             };
+
+            if (lastStatus == HttpStatusCode.Forbidden && context.CreateProject)
+            {
+                errorDetail += "; a project-scoped API key cannot create projects, use a global key or create the project in the portal";
+            }
 
             return new PortalScanUploadResult(
                 Response: null,
@@ -1137,6 +1193,31 @@ public static class PortalClient
                 Response: null,
                 Degraded: true,
                 Warning: $"portal unreachable during scan upload ({reason}); continuing in degraded fallback mode (local scan results unaffected)");
+        }
+    }
+
+    private static bool IsMissingProject(string body, out string? detail)
+    {
+        detail = null;
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            var problem = document.RootElement;
+            if (problem.ValueKind != JsonValueKind.Object || !problem.TryGetProperty("code", out var code)
+                || code.ValueKind != JsonValueKind.String || !code.ValueEquals("project_not_found"))
+            {
+                return false;
+            }
+            if (problem.TryGetProperty("detail", out var text) && text.ValueKind == JsonValueKind.String)
+            {
+                detail = text.GetString();
+            }
+            return true;
+        }
+        catch (JsonException)
+        {
+            // A proxy or older portal can return a plain HTTP 404.
+            return false;
         }
     }
 
@@ -1207,20 +1288,6 @@ public static class PortalClient
         }
 
         return null;
-    }
-
-    private static PortalPolicyFetchResult TryFallbackToCache(PortalCachedPolicy? cached, string baseWarning)
-    {
-        if (cached is not null)
-        {
-            return new PortalPolicyFetchResult(
-                cached.Policy,
-                Degraded: true,
-                FromCache: true,
-                Warning: $"{baseWarning} (using cached portal policy)");
-        }
-
-        return new PortalPolicyFetchResult(null, Degraded: true, FromCache: false, Warning: baseWarning);
     }
 
     /// <summary>

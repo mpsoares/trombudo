@@ -38,7 +38,7 @@ public static class ArgParser
         "--fixable-only", "--unfixable-only", "--prod-only", "--exclude-dev", "--exclude-optional", "--exclude-test-projects",
         "--quick-wins-only", "--direct-only", "--no-color", "--html-interactive", "--verbose", "--no-tui",
         "--kev-only", "--fail-on-kev", "--fail-on-new-only", "--licenses", "--no-config", "--no-baseline", "--no-license-overrides", "--no-cache", "--check-feeds", "--allow-restore", "--tui",
-        "--reachability", "--hide-unreachable", "--ignore-unreachable-in-policy",
+        "--reachability", "--hide-unreachable", "--ignore-unreachable-in-policy", "--portal-create-project",
     };
 
     private static readonly HashSet<string> CliOutputFlags = new(StringComparer.Ordinal)
@@ -665,6 +665,7 @@ public static class ArgParser
         var o = parsed.Options;
         switch (flag)
         {
+            case "--portal-create-project": o.PortalCreateProject = true; break;
             case "--fail-on-unknown": o.FailOnUnknown = true; break;
             case "--fail-on-fixable-only": o.FailOnFixableOnly = true; break;
             case "--ignore-dev-in-policy": o.IgnoreDevInPolicy = true; break;

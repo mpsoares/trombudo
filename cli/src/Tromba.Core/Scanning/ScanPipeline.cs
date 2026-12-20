@@ -271,6 +271,14 @@ public static class ScanPipeline
         using var http = CreateHttpClient(deps);
         var portalContext = PortalContext.Resolve(opts, displayTarget, SourceRevision(displayTarget, deps.GetEnvironmentVariable), deps.GetEnvironmentVariable, warnings);
         PortalEffectivePolicy? portalPolicy = null;
+        var skipPortalUpload = false;
+
+        ScanOutcome MissingPortalProject(PortalContext context, string? warning)
+        {
+            const string code = "PORTAL_PROJECT_NOT_FOUND";
+            return Fatal(code, context.BaseUri.ToString(), $"[{code}] --portal-strict enabled: {warning}");
+        }
+
         if (portalContext is not null)
         {
             // Zero-network license discovery ensures full SBOM SPDX licenses are exposed to the Portal.
@@ -283,6 +291,11 @@ public static class ScanPipeline
                 verbose,
                 ct,
                 deps.Delay).ConfigureAwait(false);
+            skipPortalUpload = sync.ProjectMissing && !portalContext.CreateProject;
+            if (skipPortalUpload && portalContext.Strict)
+            {
+                return MissingPortalProject(portalContext, sync.Warning);
+            }
             if (sync.Warning is not null)
             {
                 if (portalContext.Strict && sync.Degraded)
@@ -640,7 +653,7 @@ public static class ScanPipeline
         ReportViews.Evaluate(report, active, report.Managed is null ? null : allActiveManaged);
 
         PortalUploadSummary? portalUpload = null;
-        if (portalContext is not null)
+        if (portalContext is not null && !skipPortalUpload)
         {
             var uploadPayload = PortalClient.BuildUploadRequest(
                 portalContext,
@@ -664,6 +677,10 @@ public static class ScanPipeline
             {
                 if (portalContext.Strict && upload.Degraded)
                 {
+                    if (upload.ProjectMissing)
+                    {
+                        return MissingPortalProject(portalContext, upload.Warning);
+                    }
                     return Fatal("PORTAL_UPLOAD_ERROR", portalContext.BaseUri.ToString(), $"--portal-strict enabled: {upload.Warning}");
                 }
                 warnings.Add(upload.Warning);
@@ -677,7 +694,8 @@ public static class ScanPipeline
                     ScanId: resp.ScanId,
                     DefaultBranchUpdated: resp.DefaultBranchUpdated,
                     PackageCount: uploadPayload.Packages.Count,
-                    FindingCount: uploadPayload.Findings.Count);
+                    FindingCount: uploadPayload.Findings.Count,
+                    ProjectCreated: resp.ProjectCreated);
             }
         }
 
