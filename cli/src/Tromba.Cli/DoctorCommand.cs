@@ -79,7 +79,7 @@ internal static class DoctorCommand
         "Doctor does not scan files, pull images, auto-install Trivy, download DBs, or test registry credentials. Registry reachability and DB freshness for your target are unknown until a scan runs.";
 
     private static readonly string[] SecretEnvVars = ["GITHUB_TOKEN", "TROMBA_ADO_TOKEN", "SYSTEM_ACCESSTOKEN", "TROMBA_NUGET_TOKEN", "TROMBA_NPM_TOKEN", "TROMBA_API_KEY"];
-    private static readonly string[] RuntimeEnvVars = ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "TROMBA_CACHE_DIR", "TROMBA_NO_CACHE", "TRIVY_CACHE_DIR", "NO_COLOR", "TROMBA_NUGET_FEED", "TROMBA_NPM_FEED", "TROMBA_NUGET_PROBE", "TROMBA_NPM_PROBE", "TROMBA_PORTAL_URL", "TROMBA_PORTAL_PROJECT", "TROMBA_PORTAL_BRANCH", "TROMBA_PORTAL_DEFAULT_BRANCH", "TROMBA_PORTAL_STRICT"];
+    private static readonly string[] RuntimeEnvVars = ["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "TROMBA_CACHE_DIR", "TROMBA_NO_CACHE", "TRIVY_CACHE_DIR", "NO_COLOR", "TROMBA_NUGET_FEED", "TROMBA_NPM_FEED", "TROMBA_NUGET_PROBE", "TROMBA_NPM_PROBE", "TROMBA_PORTAL_URL", "TROMBA_PORTAL_PROJECT", "TROMBA_PORTAL_BRANCH", "TROMBA_PORTAL_DEFAULT_BRANCH", "TROMBA_PORTAL_STRICT", "TROMBA_PORTAL_CREATE_PROJECT"];
     private static readonly string[] ToolchainNames = ["dotnet", "npm", "pnpm", "yarn"];
 
     private sealed record DoctorCheck(

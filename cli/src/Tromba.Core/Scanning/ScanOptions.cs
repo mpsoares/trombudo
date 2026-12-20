@@ -128,6 +128,8 @@ public sealed class ScanOptions
     public string? PortalDefaultBranch { get; set; }
     /// <summary>--portal-strict (or TROMBA_PORTAL_STRICT): Fail closed (exit 2) if Portal policy sync or scan upload fails.</summary>
     public bool PortalStrict { get; set; }
+    /// <summary>--portal-create-project (or TROMBA_PORTAL_CREATE_PROJECT): Allow a global key to create a missing project.</summary>
+    public bool PortalCreateProject { get; set; }
 
     public EffectiveOptions ToEffectiveOptions() => new()
     {

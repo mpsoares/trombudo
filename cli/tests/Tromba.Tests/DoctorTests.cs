@@ -52,6 +52,35 @@ public sealed class DoctorTests
         return dir;
     }
 
+    [Fact]
+    public async Task UnknownPortalProject_WarnsWithSlugSourceAndExplicitCreationSteps()
+    {
+        var http = new MockHttpHandler(r => r.PathAndQuery == "/api/v1/policy?project=demo-web"
+            ? MockHttpHandler.Status(HttpStatusCode.NotFound)
+            : MockHttpHandler.Status(HttpStatusCode.OK));
+        var deps = OfflineDeps(key => key switch
+        {
+            "TROMBA_API_KEY" => "trmb_doctor_secret",
+            "TROMBA_PORTAL_PROJECT" => "demo-web",
+            "TROMBA_PORTAL_CREATE_PROJECT" => "true",
+            _ => null,
+        }, http);
+        var result = await RunWith(deps, "doctor", Path.Combine(TestSupport.Mixed, "web"),
+            "--portal-url", "https://portal.test", "--no-config", "--json");
+
+        using var doc = JsonDocument.Parse(result.Stdout);
+        var check = doc.RootElement.GetProperty("checks").EnumerateArray().Single(c => c.GetProperty("id").GetString() == "portal");
+        Assert.Equal("warn", check.GetProperty("status").GetString());
+        Assert.Equal("project \"demo-web\" not found on the portal (slug from TROMBA_PORTAL_PROJECT); scans will not upload until it exists",
+            check.GetProperty("summary").GetString());
+        Assert.Equal("Create it in the portal (Admin > Projects), pass --portal-project <existing-slug>, or run one scan with --portal-create-project using a global API key.",
+            check.GetProperty("nextStep").GetString());
+        Assert.Contains("TROMBA_PORTAL_CREATE_PROJECT", result.Stdout);
+        Assert.DoesNotContain("will auto-register", result.Stdout);
+        Assert.DoesNotContain("trmb_doctor_secret", result.Stdout + result.Stderr);
+        Assert.DoesNotContain(http.Requests, r => r.Uri.Host == "portal.test" && r.Method == HttpMethod.Post);
+    }
+
     /// <summary>A machine with no network: every request fails like an unreachable host.</summary>
     private static readonly MockHttpHandler Unreachable = new((Func<MockHttpHandler.Request, HttpResponseMessage>)(_ => throw new HttpRequestException("no route to host")));
 

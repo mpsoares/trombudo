@@ -155,7 +155,9 @@ internal static class HelpText
         PORTAL (Tromba Portal policy sync & scan upload; degrades gracefully to local policy if unreachable)
           --portal-url <url>           Tromba Portal base URL (or TROMBA_PORTAL_URL).
           --api-key <key>              Pipeline API key for X-Api-Key auth (or TROMBA_API_KEY; never written to reports).
-          --portal-project <slug>      Override project slug (default: CI repo name or target directory name).
+          --portal-project <slug>      Override project slug (default: CI repository or target directory name).
+          --portal-create-project      Create the Portal project if it does not exist (global API key only; or TROMBA_PORTAL_CREATE_PROJECT=true).
+                                       Without it, a scan for an unknown project is not uploaded.
           --portal-branch <name>       Override git branch (default: CI env or .git/HEAD).
           --portal-default-branch <n>  Override default branch for SBOM replacement (default: main).
           --portal-strict              Fail closed (exit 2) if Portal policy sync or scan upload fails (or TROMBA_PORTAL_STRICT=true).

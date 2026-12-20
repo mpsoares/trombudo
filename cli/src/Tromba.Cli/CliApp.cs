@@ -174,6 +174,11 @@ public static class CliApp
             return ExitCodes.OperationalError;
         }
 
+        if (outcome.PortalUpload is { ProjectCreated: true } created)
+        {
+            await stderr.WriteLineAsync($"created portal project \"{TerminalText.Sanitize(created.ProjectSlug)}\" ({TerminalText.Sanitize(created.ProjectUrl)})").ConfigureAwait(false);
+        }
+
         foreach (var w in outcome.Warnings)
         {
             await stderr.WriteLineAsync($"warning: {TerminalText.Sanitize(w)}").ConfigureAwait(false);
