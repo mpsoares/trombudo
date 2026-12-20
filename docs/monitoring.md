@@ -17,6 +17,28 @@ OTLP export is **disabled by default** when no OTLP endpoint is configured.
 
 Only `http://` and `https://` URLs without embedded credentials are accepted for external links.
 
+## Local demo viewer (Aspire Dashboard)
+
+For local development and demos, `docker-compose.yml` includes the standalone .NET Aspire Dashboard (`mcr.microsoft.com/dotnet/aspire-dashboard:13.6.5`) under the optional **`observability`** profile (`OBS-DEMO` in `plan/DECISIONS.md`). Plain `docker compose up` does not start it and leaves OTLP export disabled.
+
+```powershell
+# Start the full stack with the Aspire Dashboard
+docker compose --profile observability up -d
+
+# If the stack was already running without the profile, recreate backend and frontend
+# (frontend's nginx caches the backend container IP at startup)
+docker compose --profile observability up -d --force-recreate backend frontend
+```
+
+- **Dashboard UI:** `http://127.0.0.1:18888` (override the host port with `ASPIRE_DASHBOARD_PORT`).
+- **OTLP gRPC ingest:** `http://aspire-dashboard:18889` on the internal Docker Compose network only (port `18889` is not published to the host). When no external `OTEL_EXPORTER_OTLP_ENDPOINT` is set, the `backend` container automatically exports directly to `http://aspire-dashboard:18889` (no OpenTelemetry Collector).
+- **Viewing telemetry:**
+  - **Structured Logs** (`http://127.0.0.1:18888/structuredlogs`): JSON log records with `TraceId`/`SpanId`, redacted secrets, and job/ingest attributes.
+  - **Traces** (`http://127.0.0.1:18888/traces`): End-to-end HTTP, PostgreSQL (`Npgsql`), and background job spans (`job.*`, `outbox.dispatch` with W3C `ActivityLink` to the originating request).
+  - **Metrics** (`http://127.0.0.1:18888/metrics`): ASP.NET Core RED metrics (`http.server.request.duration`) and `TrombaPortal` domain metrics (`tromba.ingest.*`, `tromba.jobs.runs`, `tromba.outbox.*`, `tromba.feeds.failures`, `tromba.auth.rejections`).
+- **Optional Admin Console deep links:** Set `OBSERVABILITY_LOGS_URL=http://127.0.0.1:18888/structuredlogs`, `OBSERVABILITY_TRACES_URL=http://127.0.0.1:18888/traces`, and `OBSERVABILITY_DASHBOARDS_URL=http://127.0.0.1:18888/metrics` in `.env` to surface one-click links in **Admin Console → Integrations & System**.
+- **Demo-only limits:** Authentication is disabled (`ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS=true`, loopback-only) and telemetry is kept strictly in memory (lost on container restart). Do not use this container as a production observability stack.
+
 ## Structured JSON logging & redaction
 
 The backend writes single-line structured JSON logs to stdout in all environments (and exports them via OTLP when configured). Each log record includes `timestamp`, `level`, `category`, `traceId`, `spanId`, `message`, and active scope attributes (`ProjectSlug`, `JobName`, `RunId`, `Outcome`).
