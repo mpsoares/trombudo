@@ -16,7 +16,33 @@ public sealed record CreateScanRequest(
     IReadOnlyList<ScanFindingInput>? Findings = null,
     IReadOnlyList<ScanLocalSuppressionInput>? LocalSuppressions = null,
     AssessmentInput? Assessment = null,
-    bool? CreateProject = null);
+    bool? CreateProject = null,
+    string? ScanRoot = null,
+    IReadOnlyList<ScanComponentInput>? Components = null);
+
+public sealed record ScanComponentInput(
+    string Path,
+    string? Kind = null,
+    string? Ecosystem = null,
+    string? Name = null,
+    IReadOnlyList<string>? Solutions = null,
+    string? WorkspaceRoot = null,
+    string? Classification = null,
+    string? ClassificationReason = null);
+
+public sealed record ScanPackageComponentInput(
+    string Path,
+    bool IsTransitive = false,
+    bool? IsDev = null);
+
+public sealed record ComponentOutcome(
+    string ScanRoot,
+    int Reported,
+    int Created,
+    int Reactivated,
+    int Removed,
+    int OutOfCoverage,
+    bool BaselineMoved);
 
 /// <summary>
 /// What the Tromba CLI report says about the assessment itself (report metadata <c>assessmentId</c>, <c>sourceRevision</c> and
@@ -64,7 +90,8 @@ public sealed record ScanPackageInput(
     bool IsTestProject = false,
     bool Excluded = false,
     string? ExcludedBy = null,
-    IReadOnlyList<PackageHashInput>? Hashes = null);
+    IReadOnlyList<PackageHashInput>? Hashes = null,
+    IReadOnlyList<ScanPackageComponentInput>? Components = null);
 
 /// <summary>
 /// What a license curation rule decided for a package. <see cref="Status"/> is curated, preserved, conflict, overdue or expired.
@@ -228,7 +255,8 @@ public sealed record CreateScanResponse(
     int LicenseTextsOmitted = 0,
     AssessmentOutcome? Assessment = null,
     IReadOnlyList<string>? Warnings = null,
-    bool ProjectCreated = false);
+    bool ProjectCreated = false,
+    ComponentOutcome? Components = null);
 
 public sealed record PagedResponse<T>(
     IReadOnlyList<T> Items,

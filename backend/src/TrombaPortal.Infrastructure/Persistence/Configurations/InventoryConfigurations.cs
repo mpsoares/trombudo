@@ -41,6 +41,7 @@ public sealed class ProjectConfiguration : IEntityTypeConfiguration<Project>
             .HasDefaultValue(ProjectCriticalityTier.Tier2)
             .HasSentinel((ProjectCriticalityTier)(-1));
         builder.Property(x => x.TagsJson).HasColumnType("jsonb").IsRequired().HasDefaultValue("[]");
+        builder.Property(x => x.SlaIncludesNonProduction).HasDefaultValue(false).IsRequired();
         builder.Property(x => x.BaselineAssessmentStatus).HasConversion<string>().HasMaxLength(16);
         builder.Property(x => x.BaselineReportView).HasMaxLength(16);
         builder.HasIndex(x => x.BaselineAssessmentStatus);
@@ -75,6 +76,7 @@ public sealed class ScanConfiguration : IEntityTypeConfiguration<Scan>
         builder.Property(x => x.AssessmentStatus).HasConversion<string>().HasMaxLength(16);
         builder.Property(x => x.ReportViewKind).HasMaxLength(16);
         builder.Property(x => x.ReportViewSplitKey).HasMaxLength(200);
+        builder.Property(x => x.ScanRoot).HasMaxLength(1024);
 
         builder.HasOne(x => x.Project)
             .WithMany(p => p.Scans)
@@ -175,6 +177,7 @@ public sealed class FindingConfiguration : IEntityTypeConfiguration<Finding>
         builder.Property(x => x.ReachabilityLevel).HasConversion<string>().HasMaxLength(16);
         builder.Property(x => x.ReachabilityReason).HasMaxLength(500);
         builder.Property(x => x.ReachabilitySourceRevision).HasMaxLength(64);
+        builder.Property(x => x.IsNonProduction).HasDefaultValue(false).IsRequired();
 
         builder.HasOne(x => x.Project)
             .WithMany(p => p.Findings)
@@ -188,5 +191,6 @@ public sealed class FindingConfiguration : IEntityTypeConfiguration<Finding>
 
         builder.HasIndex(x => new { x.ProjectId, x.PackageId, x.ExternalId }).IsUnique();
         builder.HasIndex(x => new { x.ProjectId, x.Status, x.Severity });
+        builder.HasIndex(x => new { x.ProjectId, x.IsNonProduction, x.Status });
     }
 }

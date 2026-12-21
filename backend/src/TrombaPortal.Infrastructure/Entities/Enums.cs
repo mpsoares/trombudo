@@ -136,3 +136,25 @@ public enum PackageRegistryStatus
     VersionNotFound = 2,
     Error = 3
 }
+
+public enum ComponentKind
+{
+    DotnetProject = 0,
+    NpmPackage = 1,
+    NuGetPackagesConfig = 2,
+    Other = 3,
+    Unattributed = 4
+}
+
+public enum ComponentClassification
+{
+    Production = 0,
+    Test = 1,
+    DevOnly = 2
+}
+
+public enum ComponentStatus
+{
+    Active = 0,
+    Removed = 1
+}

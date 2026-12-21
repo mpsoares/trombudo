@@ -74,6 +74,18 @@ public sealed class ActiveScanCoordinator(
                     .ToListAsync(ct);
                 var existingByKey = existingFindings.ToDictionary(f => (f.PackageId, f.ExternalId));
 
+                var projectPackageIds = projectGroup.Select(d => d.PackageId).Distinct().ToArray();
+                var activeCompDeps = await db.ComponentDependencies
+                    .AsNoTracking()
+                    .Where(cd => cd.Component.ProjectId == projectId
+                        && cd.Component.Status == ComponentStatus.Active
+                        && projectPackageIds.Contains(cd.PackageId))
+                    .Select(cd => new { cd.PackageId, cd.ComponentId, cd.IsTransitive, cd.Component.EffectiveClassification })
+                    .ToListAsync(ct);
+                var activeCompDepsByPackage = activeCompDeps
+                    .GroupBy(cd => cd.PackageId)
+                    .ToDictionary(g => g.Key, g => g.ToList());
+
                 var projectNewFindings = 0;
                 var projectCritical = 0;
                 var projectHigh = 0;
@@ -159,6 +171,11 @@ public sealed class ActiveScanCoordinator(
                         }
                         else
                         {
+                            var pkgCompLinks = activeCompDepsByPackage.GetValueOrDefault(dep.PackageId);
+                            var isNonProduction = pkgCompLinks is { Count: > 0 }
+                                && pkgCompLinks.All(c => c.EffectiveClassification != ComponentClassification.Production);
+                            var isExcluded = isNonProduction && !project.SlaIncludesNonProduction;
+
                             var finding = new Finding
                             {
                                 Id = Guid.NewGuid(),
@@ -172,9 +189,23 @@ public sealed class ActiveScanCoordinator(
                                 IsKev = isKev,
                                 Status = FindingStatus.Open,
                                 FirstSeenAt = now,
-                                LastSeenAt = now
+                                LastSeenAt = now,
+                                IsNonProduction = isNonProduction,
+                                SlaCountedSince = isExcluded ? null : now
                             };
                             db.Findings.Add(finding);
+                            if (pkgCompLinks is { Count: > 0 })
+                            {
+                                foreach (var compLink in pkgCompLinks)
+                                {
+                                    db.FindingComponents.Add(new FindingComponent
+                                    {
+                                        FindingId = finding.Id,
+                                        ComponentId = compLink.ComponentId,
+                                        IsDirect = !compLink.IsTransitive
+                                    });
+                                }
+                            }
                             existingByKey[key] = finding;
                             newFindingsTotal++;
                             projectNewFindings++;

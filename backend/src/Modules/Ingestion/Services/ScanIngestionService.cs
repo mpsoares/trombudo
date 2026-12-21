@@ -164,15 +164,92 @@ public sealed class ScanIngestionService(
         // Only a protected branch may move the baseline, and the newest protected scan (of any protected branch) is the high-water mark.
         var protectedBranches = project.EffectiveProtectedBranches();
         var isProtectedBranch = project.IsProtectedBranch(branch);
-        var lastBaselineScan = isNewProject ? null : await db.Scans.AsNoTracking()
-            .Where(s => s.ProjectId == project.Id && protectedBranches.Contains(s.Branch))
-            .MaxAsync(s => (DateTimeOffset?)s.ScannedAt, ct);
-        // Keep late uploads in the scan log without reopening or resolving a newer baseline.
-        var shouldUpdateBaseline = isProtectedBranch && (lastBaselineScan == null || scannedAt >= lastBaselineScan);
-        if (!isProtectedBranch && lastBaselineScan == null)
+        var existingComponents = isNewProject
+            ? []
+            : await db.ProjectComponents
+                .Where(c => c.ProjectId == project.Id)
+                .ToListAsync(ct);
+
+        var isComponentAware = request.Components is not null;
+        ComponentIngestion.NormalizedComponentPayload? componentPayload = null;
+        var hasTrackedComponents = existingComponents.Any(c =>
+            c.Status == ComponentStatus.Active && c.Kind != ComponentKind.Unattributed);
+
+        bool shouldUpdateBaseline;
+        var coveredExistingIds = new HashSet<Guid>();
+        var outOfCoverageCount = 0;
+
+        if (isComponentAware)
         {
-            warnings.Add($"This project has no baseline yet and branch '{branch}' is not protected ({string.Join(", ", protectedBranches)}), so the scan was recorded without a dependency list or findings.");
+            componentPayload = ComponentIngestion.NormalizePayload(request);
+            warnings.AddRange(componentPayload.Warnings);
+
+            foreach (var existingComp in existingComponents)
+            {
+                var key = ComponentIngestion.NormalizeKey(existingComp.Path);
+                if (ComponentIngestion.IsUnderScanRoot(existingComp.Path, componentPayload.ScanRoot)
+                    || componentPayload.ComponentsByKey.ContainsKey(key))
+                {
+                    coveredExistingIds.Add(existingComp.Id);
+                }
+                else if (existingComp.Status == ComponentStatus.Active)
+                {
+                    outOfCoverageCount++;
+                }
+            }
+
+            if (!isProtectedBranch)
+            {
+                shouldUpdateBaseline = false;
+                var hasAnyBaseline = existingComponents.Any(c => c.LastBaselineScanAt != null);
+                if (!hasAnyBaseline)
+                {
+                    warnings.Add($"This project has no baseline yet and branch '{branch}' is not protected ({string.Join(", ", protectedBranches)}), so the scan was recorded without a dependency list or findings.");
+                }
+            }
+            else
+            {
+                var olderCount = existingComponents.Count(c =>
+                    c.Status == ComponentStatus.Active
+                    && coveredExistingIds.Contains(c.Id)
+                    && c.LastBaselineScanAt is { } baselineAt
+                    && scannedAt < baselineAt);
+
+                if (olderCount > 0)
+                {
+                    shouldUpdateBaseline = false;
+                    warnings.Add($"Scan of '{componentPayload.ScanRoot}' is older than the current baseline of {olderCount} component(s) under it; recorded without changing the baseline.");
+                }
+                else
+                {
+                    shouldUpdateBaseline = true;
+                }
+            }
         }
+        else if (hasTrackedComponents)
+        {
+            shouldUpdateBaseline = false;
+            warnings.Add("This project is tracked by component; this client did not send components, so the scan was recorded without changing the baseline. Upgrade the Tromba CLI.");
+            logger.LogWarning("Legacy scan without components refused baseline update for component-tracked project {Slug}", slug);
+        }
+        else
+        {
+            var lastBaselineScan = isNewProject ? null : await db.Scans.AsNoTracking()
+                .Where(s => s.ProjectId == project.Id && protectedBranches.Contains(s.Branch))
+                .MaxAsync(s => (DateTimeOffset?)s.ScannedAt, ct);
+            // Keep late uploads in the scan log without reopening or resolving a newer baseline.
+            shouldUpdateBaseline = isProtectedBranch && (lastBaselineScan == null || scannedAt >= lastBaselineScan);
+            if (!isProtectedBranch && lastBaselineScan == null)
+            {
+                warnings.Add($"This project has no baseline yet and branch '{branch}' is not protected ({string.Join(", ", protectedBranches)}), so the scan was recorded without a dependency list or findings.");
+            }
+        }
+
+        string? persistedScanRoot = isComponentAware
+            ? componentPayload!.ScanRoot
+            : (request.ScanRoot is not null && ComponentIngestion.TryNormalizePath(request.ScanRoot, allowEmpty: true, out var legacyRoot)
+                ? legacyRoot
+                : null);
 
         var scan = new Scan
         {
@@ -182,7 +259,9 @@ public sealed class ScanIngestionService(
             CommitSha = commitSha,
             Source = request.Source,
             ScannedAt = scannedAt,
-            SummaryJson = "{}"
+            SummaryJson = "{}",
+            ScanRoot = persistedScanRoot,
+            ComponentCount = isComponentAware ? componentPayload!.ComponentsByKey.Count : null
         };
         ApplyAssessment(scan, assessment);
         db.Scans.Add(scan);
@@ -219,132 +298,631 @@ public sealed class ScanIngestionService(
 
         // A failed assessment cannot describe the inventory, so the previous dependency list (and everything on it) stays.
         var inventoryKept = shouldUpdateBaseline && (assessment?.KeepsInventory ?? false);
-        if (shouldUpdateBaseline && !inventoryKept)
-        {
-            var texts = SelectLicenseTexts(dedupedPackages);
-            licenseTextsOmitted = texts.Omitted;
-
-            await db.ProjectDependencies
-                .Where(d => d.ProjectId == project.Id)
-                .ExecuteDeleteAsync(ct);
-
-            foreach (var (pkgKey, pkgInfo) in dedupedPackages)
-            {
-                var dependency = new ProjectDependency
-                {
-                    ProjectId = project.Id,
-                    PackageId = packageIdMap[pkgKey],
-                    IsTransitive = pkgInfo.IsTransitive,
-                    LastSeenScanId = scan.Id,
-                    License = pkgInfo.License
-                };
-                ApplyLicenseEvidence(dependency, pkgInfo.Evidence);
-                ApplyScope(dependency, pkgInfo.Scope);
-                if (texts.Links.TryGetValue(pkgKey, out var link))
-                {
-                    dependency.LicenseTextSha256 = link.License;
-                    dependency.NoticeTextSha256 = link.Notice;
-                }
-
-                db.ProjectDependencies.Add(dependency);
-            }
-
-            await StoreLicenseTextsAsync(texts.Accepted, now, ct);
-        }
 
         var newFindingsCount = 0;
         var resolvedFindingsCount = 0;
         var unconfirmedFindingsCount = 0;
+        ComponentOutcome? componentOutcome = null;
 
-        if (shouldUpdateBaseline)
+        if (isComponentAware)
         {
-            var existingFindings = await db.Findings
-                .Where(f => f.ProjectId == project.Id)
-                .ToListAsync(ct);
+            var payload = componentPayload!;
+            var createdComponents = 0;
+            var reactivatedComponents = 0;
+            var removedComponents = 0;
 
-            var existingByKey = existingFindings.ToDictionary(f => (f.PackageId, f.ExternalId));
-            var incomingKeys = new HashSet<(Guid PackageId, string ExternalId)>();
-
-            foreach (var incoming in dedupedFindings.Values)
+            if (shouldUpdateBaseline)
             {
-                var packageId = packageIdMap[incoming.PackageKey];
-                var findingKey = (packageId, incoming.ExternalId);
-                incomingKeys.Add(findingKey);
+                var existingComponentsByKey = existingComponents.ToDictionary(
+                    c => ComponentIngestion.NormalizeKey(c.Path),
+                    StringComparer.Ordinal);
+                var coveredAllIds = new HashSet<Guid>(coveredExistingIds);
+                var reportedComponentsByKey = new Dictionary<string, ProjectComponent>(StringComparer.Ordinal);
 
-                if (existingByKey.TryGetValue(findingKey, out var existing))
+                foreach (var (compKey, incomingComp) in payload.ComponentsByKey)
                 {
-                    existing.Type = incoming.Type;
-                    existing.Severity = incoming.Severity;
-                    existing.FixedVersion = incoming.FixedVersion;
-                    existing.EpssScore = incoming.EpssScore;
-                    existing.IsKev = incoming.IsKev;
-                    ApplyReachability(existing, incoming.Reachability, commitSha, scannedAt);
-                    existing.LastSeenAt = scannedAt;
-                    existing.IsUnconfirmed = false;
+                    if (existingComponentsByKey.TryGetValue(compKey, out var existingComp))
+                    {
+                        if (existingComp.Status == ComponentStatus.Removed)
+                        {
+                            reactivatedComponents++;
+                        }
 
-                    if (incoming.IsSuppressed)
-                    {
-                        existing.Status = FindingStatus.Suppressed;
+                        existingComp.Path = incomingComp.Path;
+                        existingComp.Kind = incomingComp.Kind;
+                        existingComp.Ecosystem = incomingComp.Ecosystem;
+                        existingComp.Name = incomingComp.Name;
+                        existingComp.SolutionPaths = incomingComp.SolutionPaths;
+                        existingComp.WorkspaceRoot = incomingComp.WorkspaceRoot;
+                        existingComp.SuggestedClassification = incomingComp.SuggestedClassification;
+                        existingComp.SuggestedReason = incomingComp.SuggestedReason;
+                        existingComp.RecomputeEffectiveClassification();
+                        existingComp.Status = ComponentStatus.Active;
+                        existingComp.LastSeenAt = scannedAt;
+                        existingComp.LastBaselineScanId = scan.Id;
+                        existingComp.LastBaselineScanAt = scannedAt;
+                        reportedComponentsByKey[compKey] = existingComp;
+                        coveredAllIds.Add(existingComp.Id);
                     }
-                    else if (existing.Status == FindingStatus.Resolved)
+                    else
                     {
-                        existing.Status = FindingStatus.Open;
+                        var created = new ProjectComponent
+                        {
+                            Id = Guid.NewGuid(),
+                            ProjectId = project.Id,
+                            Path = incomingComp.Path,
+                            Kind = incomingComp.Kind,
+                            Ecosystem = incomingComp.Ecosystem,
+                            Name = incomingComp.Name,
+                            SolutionPaths = incomingComp.SolutionPaths,
+                            WorkspaceRoot = incomingComp.WorkspaceRoot,
+                            SuggestedClassification = incomingComp.SuggestedClassification,
+                            SuggestedReason = incomingComp.SuggestedReason,
+                            EffectiveClassification = incomingComp.SuggestedClassification,
+                            Status = ComponentStatus.Active,
+                            FirstSeenAt = scannedAt,
+                            LastSeenAt = scannedAt,
+                            LastBaselineScanId = scan.Id,
+                            LastBaselineScanAt = scannedAt
+                        };
+                        db.ProjectComponents.Add(created);
+                        existingComponents.Add(created);
+                        reportedComponentsByKey[compKey] = created;
+                        coveredAllIds.Add(created.Id);
+                        createdComponents++;
+                    }
+                }
+
+                // Any covered component not reported by this scan becomes Removed (including Unattributed on full coverage).
+                foreach (var comp in existingComponents)
+                {
+                    if (!coveredAllIds.Contains(comp.Id)) continue;
+                    var key = ComponentIngestion.NormalizeKey(comp.Path);
+                    if (payload.ComponentsByKey.ContainsKey(key)) continue;
+
+                    if (comp.Status == ComponentStatus.Active)
+                    {
+                        comp.Status = ComponentStatus.Removed;
+                        removedComponents++;
+                    }
+                }
+
+                await db.SaveChangesAsync(ct);
+
+                var coveredIdsArray = coveredAllIds.ToArray();
+                var activeComponentsById = existingComponents
+                    .Where(c => c.Status == ComponentStatus.Active)
+                    .ToDictionary(c => c.Id);
+
+                if (!inventoryKept)
+                {
+                    var texts = SelectLicenseTexts(dedupedPackages);
+                    licenseTextsOmitted = texts.Omitted;
+
+                    if (coveredIdsArray.Length > 0)
+                    {
+                        await db.ComponentDependencies
+                            .Where(cd => coveredIdsArray.Contains(cd.ComponentId))
+                            .ExecuteDeleteAsync(ct);
+                    }
+
+                    // Insert new ComponentDependencies for reported components.
+                    var compDepAdded = new HashSet<(Guid ComponentId, Guid PackageId)>();
+                    foreach (var (pkgKey, links) in payload.PackageLinks)
+                    {
+                        var packageId = packageIdMap[pkgKey];
+                        foreach (var link in links)
+                        {
+                            if (!reportedComponentsByKey.TryGetValue(link.ComponentKey, out var comp)) continue;
+                            if (!compDepAdded.Add((comp.Id, packageId))) continue;
+
+                            db.ComponentDependencies.Add(new ComponentDependency
+                            {
+                                ComponentId = comp.Id,
+                                PackageId = packageId,
+                                IsTransitive = link.IsTransitive,
+                                IsDev = link.IsDev,
+                                LastSeenScanId = scan.Id
+                            });
+                        }
+                    }
+
+                    await db.SaveChangesAsync(ct);
+
+                    // Rebuild ProjectDependencies as the union over active components (+ unattributed scan packages per rule 3.4.10).
+                    var activeComponentIds = activeComponentsById.Keys.ToArray();
+                    var activeCompDeps = activeComponentIds.Length == 0
+                        ? []
+                        : await db.ComponentDependencies
+                            .AsNoTracking()
+                            .Where(cd => activeComponentIds.Contains(cd.ComponentId))
+                            .ToListAsync(ct);
+
+                    var compDepsByPackage = activeCompDeps
+                        .GroupBy(cd => cd.PackageId)
+                        .ToDictionary(g => g.Key, g => g.ToList());
+
+                    var existingProjectDeps = await db.ProjectDependencies
+                        .Where(d => d.ProjectId == project.Id)
+                        .ToDictionaryAsync(d => d.PackageId, ct);
+
+                    var scanPackageById = dedupedPackages.ToDictionary(
+                        kvp => packageIdMap[kvp.Key],
+                        kvp => (Key: kvp.Key, Info: kvp.Value));
+
+                    var desiredPackageIds = new HashSet<Guid>(compDepsByPackage.Keys);
+                    foreach (var pkgId in scanPackageById.Keys)
+                    {
+                        desiredPackageIds.Add(pkgId);
+                    }
+
+                    foreach (var (pkgId, dep) in existingProjectDeps)
+                    {
+                        if (!desiredPackageIds.Contains(pkgId))
+                        {
+                            db.ProjectDependencies.Remove(dep);
+                        }
+                    }
+
+                    foreach (var pkgId in desiredPackageIds)
+                    {
+                        var hasScanInfo = scanPackageById.TryGetValue(pkgId, out var scanPkg);
+                        var hasCompDeps = compDepsByPackage.TryGetValue(pkgId, out var pkgCompDeps);
+
+                        if (!existingProjectDeps.TryGetValue(pkgId, out var dep))
+                        {
+                            dep = new ProjectDependency
+                            {
+                                ProjectId = project.Id,
+                                PackageId = pkgId,
+                                LastSeenScanId = scan.Id
+                            };
+                            db.ProjectDependencies.Add(dep);
+                        }
+
+                        if (hasScanInfo)
+                        {
+                            dep.LastSeenScanId = scan.Id;
+                            dep.License = scanPkg.Info.License;
+                            ApplyLicenseEvidence(dep, scanPkg.Info.Evidence);
+                            ApplyScope(dep, scanPkg.Info.Scope);
+                            if (texts.Links.TryGetValue(scanPkg.Key, out var link))
+                            {
+                                dep.LicenseTextSha256 = link.License;
+                                dep.NoticeTextSha256 = link.Notice;
+                            }
+                            else
+                            {
+                                dep.LicenseTextSha256 = null;
+                                dep.NoticeTextSha256 = null;
+                            }
+                        }
+
+                        if (hasCompDeps)
+                        {
+                            dep.IsTransitive = pkgCompDeps!.All(cd => cd.IsTransitive);
+                            var (isTest, isDev) = ComponentIngestion.DerivePackageScope(
+                                pkgCompDeps!.Select(cd => (activeComponentsById[cd.ComponentId].EffectiveClassification, cd.IsDev)));
+                            dep.IsTestProject = isTest;
+                            dep.IsDev = isDev;
+                        }
+                        else if (hasScanInfo)
+                        {
+                            dep.IsTransitive = scanPkg.Info.IsTransitive;
+                        }
+                    }
+
+                    await StoreLicenseTextsAsync(texts.Accepted, now, ct);
+                }
+
+                // Snapshot existing finding links before replacing covered links.
+                var existingFindings = await db.Findings
+                    .Where(f => f.ProjectId == project.Id)
+                    .ToListAsync(ct);
+
+                var existingFindingIds = existingFindings.Select(f => f.Id).ToArray();
+                var existingLinksBefore = existingFindingIds.Length == 0
+                    ? []
+                    : await db.FindingComponents
+                        .AsNoTracking()
+                        .Where(fc => existingFindingIds.Contains(fc.FindingId))
+                        .ToListAsync(ct);
+
+                var hadAnyLinkBefore = new HashSet<Guid>(existingLinksBefore.Select(fc => fc.FindingId));
+                var hadCoveredLinkBefore = new HashSet<Guid>(
+                    existingLinksBefore.Where(fc => coveredAllIds.Contains(fc.ComponentId)).Select(fc => fc.FindingId));
+
+                var existingByKey = existingFindings.ToDictionary(f => (f.PackageId, f.ExternalId));
+                var incomingKeys = new HashSet<(Guid PackageId, string ExternalId)>();
+
+                foreach (var incoming in dedupedFindings.Values)
+                {
+                    var packageId = packageIdMap[incoming.PackageKey];
+                    var findingKey = (packageId, incoming.ExternalId);
+                    incomingKeys.Add(findingKey);
+
+                    if (existingByKey.TryGetValue(findingKey, out var existing))
+                    {
+                        existing.Type = incoming.Type;
+                        existing.Severity = incoming.Severity;
+                        existing.FixedVersion = incoming.FixedVersion;
+                        existing.EpssScore = incoming.EpssScore;
+                        existing.IsKev = incoming.IsKev;
+                        ApplyReachability(existing, incoming.Reachability, commitSha, scannedAt);
+                        existing.LastSeenAt = scannedAt;
+                        existing.IsUnconfirmed = false;
+
+                        if (incoming.IsSuppressed)
+                        {
+                            existing.Status = FindingStatus.Suppressed;
+                        }
+                        else if (existing.Status == FindingStatus.Resolved)
+                        {
+                            existing.Status = FindingStatus.Open;
+                        }
+                    }
+                    else
+                    {
+                        var created = new Finding
+                        {
+                            Id = Guid.NewGuid(),
+                            ProjectId = project.Id,
+                            PackageId = packageId,
+                            Type = incoming.Type,
+                            ExternalId = incoming.ExternalId,
+                            Severity = incoming.Severity,
+                            FixedVersion = incoming.FixedVersion,
+                            EpssScore = incoming.EpssScore,
+                            IsKev = incoming.IsKev,
+                            Status = incoming.IsSuppressed ? FindingStatus.Suppressed : FindingStatus.Open,
+                            FirstSeenAt = scannedAt,
+                            LastSeenAt = scannedAt
+                        };
+                        ApplyReachability(created, incoming.Reachability, commitSha, scannedAt);
+                        db.Findings.Add(created);
+                        existingFindings.Add(created);
+                        existingByKey[findingKey] = created;
+                        newFindingsCount++;
+                    }
+                }
+
+                await db.SaveChangesAsync(ct);
+
+                // Replace covered component links and attribute findings from active ComponentDependencies (§3.3.1, §3.4.5).
+                var activeIdsForLinks = activeComponentsById.Keys.ToArray();
+                var allActiveCompDeps = activeIdsForLinks.Length == 0
+                    ? []
+                    : await db.ComponentDependencies
+                        .AsNoTracking()
+                        .Where(cd => activeIdsForLinks.Contains(cd.ComponentId))
+                        .ToListAsync(ct);
+
+                var activeDepsByPkg = allActiveCompDeps
+                    .GroupBy(cd => cd.PackageId)
+                    .ToDictionary(g => g.Key, g => g.ToList());
+
+                var currentLinksByFinding = new Dictionary<Guid, List<(Guid ComponentId, bool IsDirect)>>();
+
+                if (!inventoryKept)
+                {
+                    if (coveredIdsArray.Length > 0)
+                    {
+                        await db.FindingComponents
+                            .Where(fc => coveredIdsArray.Contains(fc.ComponentId))
+                            .ExecuteDeleteAsync(ct);
+                    }
+
+                    var remainingLinks = existingFindingIds.Length == 0
+                        ? []
+                        : await db.FindingComponents
+                            .AsNoTracking()
+                            .Where(fc => existingFindingIds.Contains(fc.FindingId))
+                            .ToListAsync(ct);
+
+                    var existingLinkKeys = new HashSet<(Guid FindingId, Guid ComponentId)>();
+                    foreach (var rl in remainingLinks)
+                    {
+                        existingLinkKeys.Add((rl.FindingId, rl.ComponentId));
+                        if (!currentLinksByFinding.TryGetValue(rl.FindingId, out var list))
+                        {
+                            list = [];
+                            currentLinksByFinding[rl.FindingId] = list;
+                        }
+                        list.Add((rl.ComponentId, rl.IsDirect));
+                    }
+
+                    foreach (var finding in existingFindings)
+                    {
+                        if (!activeDepsByPkg.TryGetValue(finding.PackageId, out var pkgDeps)) continue;
+
+                        foreach (var cd in pkgDeps)
+                        {
+                            if (!existingLinkKeys.Add((finding.Id, cd.ComponentId))) continue;
+                            var isDirect = !cd.IsTransitive;
+                            db.FindingComponents.Add(new FindingComponent
+                            {
+                                FindingId = finding.Id,
+                                ComponentId = cd.ComponentId,
+                                IsDirect = isDirect
+                            });
+                            if (!currentLinksByFinding.TryGetValue(finding.Id, out var list))
+                            {
+                                list = [];
+                                currentLinksByFinding[finding.Id] = list;
+                            }
+                            list.Add((cd.ComponentId, isDirect));
+                        }
                     }
                 }
                 else
                 {
-                    var created = new Finding
+                    // Failed assessment keeps covered components' existing links.
+                    foreach (var rl in existingLinksBefore)
                     {
-                        Id = Guid.NewGuid(),
+                        if (!currentLinksByFinding.TryGetValue(rl.FindingId, out var list))
+                        {
+                            list = [];
+                            currentLinksByFinding[rl.FindingId] = list;
+                        }
+                        list.Add((rl.ComponentId, rl.IsDirect));
+                    }
+                }
+
+                // Resolve or hold unlisted findings per rule 3.4.5.
+                var isFullCoverage = payload.ScanRoot.Length == 0;
+                foreach (var existing in existingFindings)
+                {
+                    if (incomingKeys.Contains((existing.PackageId, existing.ExternalId)))
+                    {
+                        continue;
+                    }
+
+                    if (existing.Status == FindingStatus.Resolved)
+                    {
+                        existing.IsUnconfirmed = false;
+                        continue;
+                    }
+
+                    var linksNow = currentLinksByFinding.GetValueOrDefault(existing.Id, []);
+                    var hasOutsideActiveLink = linksNow.Any(l => !coveredAllIds.Contains(l.ComponentId));
+                    var shouldResolveOrHold =
+                        (linksNow.Count == 0 && hadCoveredLinkBefore.Contains(existing.Id))
+                        || (!hasOutsideActiveLink && hadCoveredLinkBefore.Contains(existing.Id))
+                        || (!hadAnyLinkBefore.Contains(existing.Id) && isFullCoverage);
+
+                    if (!shouldResolveOrHold)
+                    {
+                        continue;
+                    }
+
+                    if (holdUnlisted)
+                    {
+                        existing.IsUnconfirmed = true;
+                        unconfirmedFindingsCount++;
+                    }
+                    else
+                    {
+                        existing.Status = FindingStatus.Resolved;
+                        existing.IsUnconfirmed = false;
+                        resolvedFindingsCount++;
+                    }
+                }
+
+                // Recompute IsNonProduction and SlaCountedSince for every finding (§3.3.3, §3.3.4, §3.5.3).
+                foreach (var finding in existingFindings)
+                {
+                    var wasExcluded = finding.IsNonProduction && !project.SlaIncludesNonProduction;
+                    var linksNow = currentLinksByFinding.GetValueOrDefault(finding.Id, []);
+                    var linkedClasses = linksNow
+                        .Where(l => activeComponentsById.ContainsKey(l.ComponentId))
+                        .Select(l => activeComponentsById[l.ComponentId].EffectiveClassification);
+
+                    finding.IsNonProduction = ComponentIngestion.ComputeIsNonProduction(linkedClasses);
+                    var isExcludedNow = finding.IsNonProduction && !project.SlaIncludesNonProduction;
+
+                    if (!isExcludedNow && (finding.SlaCountedSince is null || wasExcluded))
+                    {
+                        finding.SlaCountedSince = scannedAt;
+                    }
+                }
+
+                if (localSuppressionInputs.Count > 0)
+                {
+                    await ImportLocalSuppressionsAsPendingAsync(project, localSuppressionInputs, now, ct);
+                }
+
+                logger.LogInformation(
+                    "Scan {ScanId} of {Slug} root '{ScanRoot}': {Reported} reported, {Removed} removed, {OutOfCoverage} out of coverage",
+                    scan.Id, slug, payload.ScanRoot, payload.ComponentsByKey.Count, removedComponents, outOfCoverageCount);
+            }
+
+            componentOutcome = new ComponentOutcome(
+                ScanRoot: payload.ScanRoot,
+                Reported: payload.ComponentsByKey.Count,
+                Created: createdComponents,
+                Reactivated: reactivatedComponents,
+                Removed: removedComponents,
+                OutOfCoverage: outOfCoverageCount,
+                BaselineMoved: shouldUpdateBaseline);
+        }
+        else
+        {
+            var unattributed = existingComponents.FirstOrDefault(c => c.Kind == ComponentKind.Unattributed);
+
+            if (shouldUpdateBaseline && !inventoryKept)
+            {
+                var texts = SelectLicenseTexts(dedupedPackages);
+                licenseTextsOmitted = texts.Omitted;
+
+                await db.ProjectDependencies
+                    .Where(d => d.ProjectId == project.Id)
+                    .ExecuteDeleteAsync(ct);
+
+                foreach (var (pkgKey, pkgInfo) in dedupedPackages)
+                {
+                    var dependency = new ProjectDependency
+                    {
                         ProjectId = project.Id,
-                        PackageId = packageId,
-                        Type = incoming.Type,
-                        ExternalId = incoming.ExternalId,
-                        Severity = incoming.Severity,
-                        FixedVersion = incoming.FixedVersion,
-                        EpssScore = incoming.EpssScore,
-                        IsKev = incoming.IsKev,
-                        Status = incoming.IsSuppressed ? FindingStatus.Suppressed : FindingStatus.Open,
-                        FirstSeenAt = scannedAt,
-                        LastSeenAt = scannedAt
+                        PackageId = packageIdMap[pkgKey],
+                        IsTransitive = pkgInfo.IsTransitive,
+                        LastSeenScanId = scan.Id,
+                        License = pkgInfo.License
                     };
-                    ApplyReachability(created, incoming.Reachability, commitSha, scannedAt);
-                    db.Findings.Add(created);
-                    newFindingsCount++;
+                    ApplyLicenseEvidence(dependency, pkgInfo.Evidence);
+                    ApplyScope(dependency, pkgInfo.Scope);
+                    if (texts.Links.TryGetValue(pkgKey, out var link))
+                    {
+                        dependency.LicenseTextSha256 = link.License;
+                        dependency.NoticeTextSha256 = link.Notice;
+                    }
+
+                    db.ProjectDependencies.Add(dependency);
+                }
+
+                await StoreLicenseTextsAsync(texts.Accepted, now, ct);
+
+                if (unattributed is not null)
+                {
+                    unattributed.Status = ComponentStatus.Active;
+                    unattributed.LastSeenAt = scannedAt;
+                    unattributed.LastBaselineScanId = scan.Id;
+                    unattributed.LastBaselineScanAt = scannedAt;
+
+                    await db.ComponentDependencies
+                        .Where(cd => cd.ComponentId == unattributed.Id)
+                        .ExecuteDeleteAsync(ct);
+
+                    foreach (var (pkgKey, pkgInfo) in dedupedPackages)
+                    {
+                        db.ComponentDependencies.Add(new ComponentDependency
+                        {
+                            ComponentId = unattributed.Id,
+                            PackageId = packageIdMap[pkgKey],
+                            IsTransitive = pkgInfo.IsTransitive,
+                            IsDev = pkgInfo.Scope?.IsDev,
+                            LastSeenScanId = scan.Id
+                        });
+                    }
                 }
             }
 
-            foreach (var existing in existingFindings)
+            if (shouldUpdateBaseline)
             {
-                if (incomingKeys.Contains((existing.PackageId, existing.ExternalId)))
+                var existingFindings = await db.Findings
+                    .Where(f => f.ProjectId == project.Id)
+                    .ToListAsync(ct);
+
+                var existingByKey = existingFindings.ToDictionary(f => (f.PackageId, f.ExternalId));
+                var incomingKeys = new HashSet<(Guid PackageId, string ExternalId)>();
+
+                foreach (var incoming in dedupedFindings.Values)
                 {
-                    continue;
+                    var packageId = packageIdMap[incoming.PackageKey];
+                    var findingKey = (packageId, incoming.ExternalId);
+                    incomingKeys.Add(findingKey);
+
+                    if (existingByKey.TryGetValue(findingKey, out var existing))
+                    {
+                        existing.Type = incoming.Type;
+                        existing.Severity = incoming.Severity;
+                        existing.FixedVersion = incoming.FixedVersion;
+                        existing.EpssScore = incoming.EpssScore;
+                        existing.IsKev = incoming.IsKev;
+                        ApplyReachability(existing, incoming.Reachability, commitSha, scannedAt);
+                        existing.LastSeenAt = scannedAt;
+                        existing.IsUnconfirmed = false;
+                        existing.SlaCountedSince ??= scannedAt;
+
+                        if (incoming.IsSuppressed)
+                        {
+                            existing.Status = FindingStatus.Suppressed;
+                        }
+                        else if (existing.Status == FindingStatus.Resolved)
+                        {
+                            existing.Status = FindingStatus.Open;
+                        }
+                    }
+                    else
+                    {
+                        var created = new Finding
+                        {
+                            Id = Guid.NewGuid(),
+                            ProjectId = project.Id,
+                            PackageId = packageId,
+                            Type = incoming.Type,
+                            ExternalId = incoming.ExternalId,
+                            Severity = incoming.Severity,
+                            FixedVersion = incoming.FixedVersion,
+                            EpssScore = incoming.EpssScore,
+                            IsKev = incoming.IsKev,
+                            Status = incoming.IsSuppressed ? FindingStatus.Suppressed : FindingStatus.Open,
+                            FirstSeenAt = scannedAt,
+                            LastSeenAt = scannedAt,
+                            IsNonProduction = false,
+                            SlaCountedSince = scannedAt
+                        };
+                        ApplyReachability(created, incoming.Reachability, commitSha, scannedAt);
+                        db.Findings.Add(created);
+                        existingFindings.Add(created);
+                        newFindingsCount++;
+                    }
                 }
 
-                if (existing.Status == FindingStatus.Resolved)
+                foreach (var existing in existingFindings)
                 {
-                    existing.IsUnconfirmed = false;
-                }
-                else if (holdUnlisted)
-                {
-                    // The assessment could not look at everything (or left findings out of this view or out of the upload), so a
-                    // finding missing from it has not been shown to be fixed. Keep it open and say so.
-                    existing.IsUnconfirmed = true;
-                    unconfirmedFindingsCount++;
-                }
-                else
-                {
-                    existing.Status = FindingStatus.Resolved;
-                    existing.IsUnconfirmed = false;
-                    resolvedFindingsCount++;
-                }
-            }
+                    if (incomingKeys.Contains((existing.PackageId, existing.ExternalId)))
+                    {
+                        continue;
+                    }
 
-            // Surface local .tromba/suppressions.yaml rules as Pending suppression requests for Auditor review
-            // (deduplicated against existing Pending/Approved suppressions; never auto-approved).
-            if (localSuppressionInputs.Count > 0)
-            {
-                await ImportLocalSuppressionsAsPendingAsync(project, localSuppressionInputs, now, ct);
+                    if (existing.Status == FindingStatus.Resolved)
+                    {
+                        existing.IsUnconfirmed = false;
+                    }
+                    else if (holdUnlisted)
+                    {
+                        // The assessment could not look at everything (or left findings out of this view or out of the upload), so a
+                        // finding missing from it has not been shown to be fixed. Keep it open and say so.
+                        existing.IsUnconfirmed = true;
+                        unconfirmedFindingsCount++;
+                    }
+                    else
+                    {
+                        existing.Status = FindingStatus.Resolved;
+                        existing.IsUnconfirmed = false;
+                        resolvedFindingsCount++;
+                    }
+                }
+
+                if (unattributed is not null && !inventoryKept)
+                {
+                    await db.SaveChangesAsync(ct);
+                    await db.FindingComponents
+                        .Where(fc => fc.ComponentId == unattributed.Id)
+                        .ExecuteDeleteAsync(ct);
+
+                    var pkgTransitiveById = dedupedPackages.ToDictionary(
+                        kvp => packageIdMap[kvp.Key],
+                        kvp => kvp.Value.IsTransitive);
+
+                    foreach (var finding in existingFindings.Where(f => f.Status != FindingStatus.Resolved))
+                    {
+                        var isDirect = pkgTransitiveById.TryGetValue(finding.PackageId, out var isTrans) && !isTrans;
+                        db.FindingComponents.Add(new FindingComponent
+                        {
+                            FindingId = finding.Id,
+                            ComponentId = unattributed.Id,
+                            IsDirect = isDirect
+                        });
+                    }
+                }
+
+                // Surface local .tromba/suppressions.yaml rules as Pending suppression requests for Auditor review
+                // (deduplicated against existing Pending/Approved suppressions; never auto-approved).
+                if (localSuppressionInputs.Count > 0)
+                {
+                    await ImportLocalSuppressionsAsPendingAsync(project, localSuppressionInputs, now, ct);
+                }
             }
         }
 
@@ -380,7 +958,8 @@ public sealed class ScanIngestionService(
                 ? null
                 : new AssessmentOutcome(assessment.Status, assessment.ViewKind, incomplete, inventoryKept, unconfirmedFindingsCount),
             Warnings: warnings,
-            ProjectCreated: isNewProject);
+            ProjectCreated: isNewProject,
+            Components: componentOutcome);
 
         return ScanIngestionResult.Succeeded(response);
     }
@@ -939,6 +1518,11 @@ public sealed class ScanIngestionService(
         }
 
         foreach (var (field, message) in AssessmentEvidence.Validate(request.Assessment))
+        {
+            AddError(field, message);
+        }
+
+        foreach (var (field, message) in ComponentIngestion.Validate(request))
         {
             AddError(field, message);
         }

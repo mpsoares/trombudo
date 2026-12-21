@@ -1,6 +1,6 @@
 # Monorepo Components (`COMP-01`, `COMP-02`, `COMP-03`, `CLI-04`)
 
-Status: planned
+Status: partial
 Scope: `[backend]` `[frontend]` `[cli]`
 Depends on: decision `MONO-COMP` in `plan/DECISIONS.md`; `ING-02` and `CLI-03` (`plan/specs/explicit-project-creation.md`) merged first, because they hold `portal-contract` on the same files. Order inside this spec: `COMP-01` → `COMP-02` and `CLI-04` (in parallel) → `COMP-03`.
 Locks: `COMP-01`: `migrations`, `portal-contract`. `COMP-02`: none (it reads `COMP-01`'s schema; it does not migrate). `CLI-04`: `portal-contract`. `COMP-03`: `openapi-client`, `route:/projects` (`frontend/src/features/projects/**`, `frontend/src/features/findings/**`).
@@ -331,4 +331,5 @@ Project detail page (`ProjectDetailPage`, router case `projects`), all roles; ed
 
 ## 12. As Built
 
-Not built yet.
+- **`COMP-01` (backend model & ingest):** Built. Added EF migration `AddProjectComponents` (`project_components`, `component_dependencies`, `finding_components`, case-insensitive unique index on `(ProjectId, lower("Path"))`, `Findings.IsNonProduction`/`SlaCountedSince`, `Projects.SlaIncludesNonProduction`, `Scans.ScanRoot`/`ComponentCount`, `sla_checkpoints.Excluded`, `SlaStatus.Excluded`, and §4.6 `Unattributed` data backfill), `ComponentIngestion` + `ScanIngestionService` component-aware full/partial scan coverage & legacy-scan refusal, `ActiveScanCoordinator` component linking and `IsNonProduction` calculation, and `contracts/2026-12-21-monorepo-components-portal.md`.
+- **`COMP-02`, `CLI-04`, `COMP-03`:** Not built yet (follow-up tasks after `COMP-01` merges).
