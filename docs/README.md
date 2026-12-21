@@ -23,6 +23,7 @@ The CLI has its own documentation in `cli/docs/` (imported from upstream; see `p
 | [monitoring.md](monitoring.md) | OpenTelemetry logging/tracing/metrics, secret redaction, `/healthz` + `/readyz`, Admin diagnostics |
 | [sla-engine.md](sla-engine.md) | SLA policies, clocks, checkpoints, `SlaAlerts` job |
 | [advisory-feeds.md](advisory-feeds.md) | Finding details drawer, advisory lookups |
+| [package-health.md](package-health.md) | Portal-owned NuGet/npm package health signals, sync job, and settings |
 | [reachability.md](reachability.md) | Reachability verdicts from the CLI |
 | [assessment-metadata.md](assessment-metadata.md) | Assessment completeness and dependency scope |
 | [license-compliance.md](license-compliance.md) | License obligations, curation and notice evidence |

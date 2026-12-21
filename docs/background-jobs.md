@@ -17,6 +17,7 @@ The API host runs the jobs. Each job has an `Enabled` setting under `BackgroundJ
 | `SlaAlerts` | `IntervalMinutes=5` | No | Record [SLA events](sla-engine.md) |
 | `ReportGenerator` | `PollSeconds=15`, also wakes on queueing | Yes | Render [report artifacts](reporting.md) |
 | `ReportCleanup` | `IntervalHours=24` | Yes | Remove expired report files and mark artifacts expired |
+| `PackageHealthSync` | `IntervalHours=6`, `RunOnStartup=false`, `RefreshHours=24`, `ErrorRetryHours=6`, `MaxNamesPerRun=2000`, `MaxConcurrency=4` | Yes | Refresh public NuGet/npm [package health](package-health.md) metadata and offline typosquat checks |
 
 All schedules except `ReportsDigest` start enabled. Disabling a schedule leaves other jobs running. Manual runs are available for the jobs marked **Yes**, even if their schedule is disabled.
 

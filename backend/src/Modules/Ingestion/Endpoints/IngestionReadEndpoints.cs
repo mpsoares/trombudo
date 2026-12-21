@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using TrombaPortal.Infrastructure.Assessments;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Health;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Ingestion.Contracts;
@@ -39,6 +40,16 @@ internal static class IngestionReadEndpoints
             .WithName("GetProjectDependencies")
             .WithTags("Ingestion")
             .Produces<PagedResponse<ProjectDependencyItem>>(StatusCodes.Status200OK)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        endpoints.MapGet("/api/v1/projects/{id:guid}/package-health", GetProjectPackageHealthAsync)
+            .RequireAuthorization(AuthPolicies.RequireDev)
+            .WithName("GetProjectPackageHealth")
+            .WithTags("Ingestion")
+            .Produces<ProjectPackageHealthSummary>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound);
@@ -401,6 +412,7 @@ internal static class IngestionReadEndpoints
         string? search = null,
         string? scope = null,
         bool? excluded = null,
+        string? health = null,
         int? page = null,
         int? pageSize = null,
         CancellationToken ct = default)
@@ -416,6 +428,19 @@ internal static class IngestionReadEndpoints
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["scope"] = [scopeError!] });
         }
 
+        if (!PackageHealthRules.TryParseFilter(health, out var healthSignals, out var healthAny, out var healthError))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["health"] = [healthError!] });
+        }
+
+        var (healthEnabled, abandonedAfterDays) = await LoadPackageHealthSettingsAsync(db, ct);
+        var hasHealthFilter = healthAny || healthSignals is not null;
+        if (hasHealthFilter && !healthEnabled)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["health"] = ["Package health is disabled."] });
+        }
+
+        var now = DateTimeOffset.UtcNow;
         var currentPage = Math.Max(1, page ?? 1);
         var currentPageSize = Math.Clamp(pageSize ?? 50, 1, 200);
 
@@ -448,6 +473,11 @@ internal static class IngestionReadEndpoints
         if (excluded is not null)
         {
             query = query.Where(d => d.IsExcluded == excluded.Value);
+        }
+
+        if (hasHealthFilter)
+        {
+            query = ApplyDependencyHealthFilter(query, healthAny, healthSignals, now.AddDays(-abandonedAfterDays));
         }
 
         if (vulnerableOnly == true)
@@ -489,7 +519,8 @@ internal static class IngestionReadEndpoints
                 d.IsTestProject,
                 d.IsExcluded,
                 d.ExcludedBy,
-                d.Hashes
+                d.Hashes,
+                Health = d.Package.Health
             })
             .ToListAsync(ct);
 
@@ -534,10 +565,88 @@ internal static class IngestionReadEndpoints
                 {
                     var (algorithm, content) = AssessmentRules.SplitHash(h);
                     return new PackageHash(algorithm, content);
-                }).ToList());
+                }).ToList(),
+                Health: ToPackageHealthInfo(d.Ecosystem, d.Health, healthEnabled, now, abandonedAfterDays));
         }).ToList();
 
         return Results.Ok(new PagedResponse<ProjectDependencyItem>(items, totalCount, currentPage, currentPageSize));
+    }
+
+    private static async Task<IResult> GetProjectPackageHealthAsync(
+        Guid id,
+        TrombaDbContext db,
+        CancellationToken ct = default)
+    {
+        var exists = await db.Projects.AsNoTracking().AnyAsync(p => p.Id == id, ct);
+        if (!exists)
+        {
+            return ProjectNotFound(id);
+        }
+
+        var (enabled, abandonedAfterDays) = await LoadPackageHealthSettingsAsync(db, ct);
+        if (!enabled)
+        {
+            return Results.Ok(new ProjectPackageHealthSummary(false, 0, 0, 0, 0, 0, 0, 0, null));
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var rows = await db.ProjectDependencies
+            .AsNoTracking()
+            .Where(d => d.ProjectId == id)
+            .Select(d => new { d.Package.Ecosystem, d.Package.Health })
+            .ToListAsync(ct);
+
+        int deprecated = 0, unlisted = 0, abandoned = 0, typosquat = 0, anySignal = 0, notChecked = 0, notOnPublicRegistry = 0;
+        DateTimeOffset? oldestCheckedAt = null;
+
+        foreach (var row in rows)
+        {
+            if (!PackageHealthRules.IsSupportedEcosystem(row.Ecosystem) || row.Health is null)
+            {
+                notChecked++;
+                continue;
+            }
+
+            var health = row.Health;
+            if (oldestCheckedAt is null || health.CheckedAt < oldestCheckedAt.Value)
+            {
+                oldestCheckedAt = health.CheckedAt;
+            }
+
+            if (health.RegistryStatus is PackageRegistryStatus.NotFound or PackageRegistryStatus.VersionNotFound)
+            {
+                notOnPublicRegistry++;
+            }
+
+            var signals = PackageHealthRules.Signals(health, now, abandonedAfterDays);
+            if (signals.Count == 0)
+            {
+                continue;
+            }
+
+            anySignal++;
+            foreach (var signal in signals)
+            {
+                switch (signal)
+                {
+                    case PackageHealthSignal.Deprecated: deprecated++; break;
+                    case PackageHealthSignal.Unlisted: unlisted++; break;
+                    case PackageHealthSignal.Abandoned: abandoned++; break;
+                    case PackageHealthSignal.Typosquat: typosquat++; break;
+                }
+            }
+        }
+
+        return Results.Ok(new ProjectPackageHealthSummary(
+            Enabled: true,
+            Deprecated: deprecated,
+            Unlisted: unlisted,
+            Abandoned: abandoned,
+            Typosquat: typosquat,
+            AnySignal: anySignal,
+            NotChecked: notChecked,
+            NotOnPublicRegistry: notOnPublicRegistry,
+            OldestCheckedAt: oldestCheckedAt));
     }
 
     private static async Task<IResult> GetProjectScansAsync(
@@ -841,11 +950,18 @@ internal static class IngestionReadEndpoints
         string? version = null,
         string? ecosystem = null,
         bool includeUnused = false,
+        string? health = null,
         int? page = null,
         int? pageSize = null,
         CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(name))
+        if (!PackageHealthRules.TryParseFilter(health, out var healthSignals, out var healthAny, out var healthError))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["health"] = [healthError!] });
+        }
+
+        var hasHealthFilter = healthAny || healthSignals is not null;
+        if (string.IsNullOrWhiteSpace(name) && !hasHealthFilter)
         {
             return Results.ValidationProblem(new Dictionary<string, string[]>
             {
@@ -853,13 +969,30 @@ internal static class IngestionReadEndpoints
             });
         }
 
+        var (healthEnabled, abandonedAfterDays) = await LoadPackageHealthSettingsAsync(db, ct);
+        if (hasHealthFilter && !healthEnabled)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["health"] = ["Package health is disabled."] });
+        }
+
+        var now = DateTimeOffset.UtcNow;
         var currentPage = Math.Max(1, page ?? 1);
         var currentPageSize = Math.Clamp(pageSize ?? 50, 1, 200);
 
-        var pattern = $"%{EscapeLike(name.Trim())}%";
         var query = db.Packages
             .AsNoTracking()
-            .Where(p => EF.Functions.ILike(p.Name, pattern, "\\"));
+            .Include(p => p.Health)
+            .AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            var pattern = $"%{EscapeLike(name.Trim())}%";
+            query = query.Where(p => EF.Functions.ILike(p.Name, pattern, "\\"));
+        }
+        else if (hasHealthFilter)
+        {
+            includeUnused = false;
+        }
 
         if (!string.IsNullOrWhiteSpace(version))
         {
@@ -871,6 +1004,11 @@ internal static class IngestionReadEndpoints
         {
             var normalizedEco = ecosystem.Trim().ToLowerInvariant();
             query = query.Where(p => p.Ecosystem == normalizedEco);
+        }
+
+        if (hasHealthFilter)
+        {
+            query = ApplyPackageHealthFilter(query, healthAny, healthSignals, now.AddDays(-abandonedAfterDays));
         }
 
         if (!includeUnused)
@@ -925,9 +1063,95 @@ internal static class IngestionReadEndpoints
             Ecosystem: p.Ecosystem,
             Name: p.Name,
             Version: p.Version,
-            Projects: usagesByPackage.GetValueOrDefault(p.Id, []))).ToList();
+            Projects: usagesByPackage.GetValueOrDefault(p.Id, []),
+            Health: ToPackageHealthInfo(p.Ecosystem, p.Health, healthEnabled, now, abandonedAfterDays))).ToList();
 
         return Results.Ok(new PagedResponse<PackageSearchResultItem>(items, totalCount, currentPage, currentPageSize));
+    }
+
+    private static async Task<(bool Enabled, int AbandonedAfterDays)> LoadPackageHealthSettingsAsync(
+        TrombaDbContext db,
+        CancellationToken ct)
+    {
+        var row = await db.PackageHealthSettings.AsNoTracking().FirstOrDefaultAsync(ct);
+        return row is null
+            ? (PackageHealthRules.DefaultEnabled, PackageHealthRules.DefaultAbandonedAfterDays)
+            : (row.Enabled, row.AbandonedAfterDays);
+    }
+
+    private static IQueryable<ProjectDependency> ApplyDependencyHealthFilter(
+        IQueryable<ProjectDependency> query,
+        bool anySignal,
+        IReadOnlySet<PackageHealthSignal>? signals,
+        DateTimeOffset abandonedCutoff)
+    {
+        var wantDeprecated = anySignal || (signals?.Contains(PackageHealthSignal.Deprecated) == true);
+        var wantUnlisted = anySignal || (signals?.Contains(PackageHealthSignal.Unlisted) == true);
+        var wantAbandoned = anySignal || (signals?.Contains(PackageHealthSignal.Abandoned) == true);
+        var wantTyposquat = anySignal || (signals?.Contains(PackageHealthSignal.Typosquat) == true);
+
+        return query.Where(d =>
+            (d.Package.Ecosystem == "nuget" || d.Package.Ecosystem == "npm")
+            && d.Package.Health != null
+            && (
+                (wantDeprecated && d.Package.Health.RegistryStatus == PackageRegistryStatus.Ok && d.Package.Health.IsDeprecated)
+                || (wantUnlisted && d.Package.Health.RegistryStatus == PackageRegistryStatus.Ok && d.Package.Health.IsUnlisted)
+                || (wantAbandoned && d.Package.Health.RegistryStatus == PackageRegistryStatus.Ok && d.Package.Health.LatestPublishedAt != null && d.Package.Health.LatestPublishedAt < abandonedCutoff)
+                || (wantTyposquat && d.Package.Health.TyposquatOf != null && d.Package.Health.TyposquatOf != "")
+            ));
+    }
+
+    private static IQueryable<Package> ApplyPackageHealthFilter(
+        IQueryable<Package> query,
+        bool anySignal,
+        IReadOnlySet<PackageHealthSignal>? signals,
+        DateTimeOffset abandonedCutoff)
+    {
+        var wantDeprecated = anySignal || (signals?.Contains(PackageHealthSignal.Deprecated) == true);
+        var wantUnlisted = anySignal || (signals?.Contains(PackageHealthSignal.Unlisted) == true);
+        var wantAbandoned = anySignal || (signals?.Contains(PackageHealthSignal.Abandoned) == true);
+        var wantTyposquat = anySignal || (signals?.Contains(PackageHealthSignal.Typosquat) == true);
+
+        return query.Where(p =>
+            (p.Ecosystem == "nuget" || p.Ecosystem == "npm")
+            && p.Health != null
+            && (
+                (wantDeprecated && p.Health.RegistryStatus == PackageRegistryStatus.Ok && p.Health.IsDeprecated)
+                || (wantUnlisted && p.Health.RegistryStatus == PackageRegistryStatus.Ok && p.Health.IsUnlisted)
+                || (wantAbandoned && p.Health.RegistryStatus == PackageRegistryStatus.Ok && p.Health.LatestPublishedAt != null && p.Health.LatestPublishedAt < abandonedCutoff)
+                || (wantTyposquat && p.Health.TyposquatOf != null && p.Health.TyposquatOf != "")
+            ));
+    }
+
+    private static PackageHealthInfo? ToPackageHealthInfo(
+        string ecosystem,
+        Infrastructure.Entities.PackageHealth? row,
+        bool enabled,
+        DateTimeOffset now,
+        int abandonedAfterDays)
+    {
+        if (!enabled || !PackageHealthRules.IsSupportedEcosystem(ecosystem) || row is null)
+        {
+            return null;
+        }
+
+        var isOk = row.RegistryStatus == PackageRegistryStatus.Ok;
+        var isAbandoned = PackageHealthRules.IsAbandoned(row, now, abandonedAfterDays);
+        var signals = PackageHealthRules.Signals(row, now, abandonedAfterDays);
+
+        return new PackageHealthInfo(
+            Signals: signals,
+            RegistryStatus: row.RegistryStatus,
+            IsDeprecated: isOk && row.IsDeprecated,
+            DeprecationMessage: isOk ? row.DeprecationMessage : null,
+            DeprecationReasons: isOk ? row.DeprecationReasons : null,
+            AlternativePackage: isOk ? row.AlternativePackage : null,
+            IsUnlisted: isOk && row.IsUnlisted,
+            IsAbandoned: isAbandoned,
+            LatestVersion: isOk ? row.LatestVersion : null,
+            LatestPublishedAt: isOk ? row.LatestPublishedAt : null,
+            TyposquatOf: row.TyposquatOf,
+            CheckedAt: row.CheckedAt);
     }
 
     private static IResult ProjectNotFound(Guid id) =>

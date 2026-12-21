@@ -8,4 +8,8 @@
     <ProjectReference Include="..\..\TrombaPortal.Infrastructure\TrombaPortal.Infrastructure.csproj" />
     <ProjectReference Include="..\Integrations\TrombaPortal.Modules.Integrations.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Services\PackageHealth\popular-packages.json" />
+  </ItemGroup>
 </Project>
