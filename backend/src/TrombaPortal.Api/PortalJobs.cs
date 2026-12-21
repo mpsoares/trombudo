@@ -136,7 +136,7 @@ internal sealed class PortalWorker(PortalJobs jobs, IServiceScopeFactory scopes,
             switch (job.Name)
             {
                 case "FeedSync":
-                    var sync = await runner.RunAsync(job.Name, 728391044L, cadence,
+                    var sync = await runner.RunAsync(job.Name, AdvisoryLockKeys.FeedSync, cadence,
                         async token => new { Count = await sp.GetRequiredService<FeedSyncService>().RefreshAsync(token) },
                         r => r.Count, ct);
                     var scan = jobs.Schedules.Single(j => j.Name == "ActiveScan");
@@ -150,22 +150,22 @@ internal sealed class PortalWorker(PortalJobs jobs, IServiceScopeFactory scopes,
                     await sp.GetRequiredService<OutboxDispatcherService>().TryDispatchAsync(cadence, ct);
                     break;
                 case "ReportsDigest":
-                    await runner.RunAsync(job.Name, 728391047L, cadence,
+                    await runner.RunAsync(job.Name, AdvisoryLockKeys.ReportsDigest, cadence,
                         token => sp.GetRequiredService<ExecutiveDigestService>().SendNowAsync("system:reports", token),
                         _ => 1, ct);
                     break;
                 case "SlaAlerts":
-                    await runner.RunAsync(job.Name, 728391048L, cadence, async token =>
+                    await runner.RunAsync(job.Name, AdvisoryLockKeys.SlaAlerts, cadence, async token =>
                         new { Count = await SlaAlerts.EnqueueAsync(sp.GetRequiredService<TrombaDbContext>(),
                             DateTimeOffset.UtcNow, token) }, r => r.Count, ct);
                     break;
                 case "ReportGenerator":
-                    await runner.RunAsync(job.Name, 728391049L, cadence, async token =>
+                    await runner.RunAsync(job.Name, AdvisoryLockKeys.ReportGenerator, cadence, async token =>
                         new { Count = await sp.GetRequiredService<ReportJobService>().GeneratePendingAsync(token) },
                         r => r.Count, ct);
                     break;
                 case "ReportCleanup":
-                    await runner.RunAsync(job.Name, 728391050L, cadence, async token =>
+                    await runner.RunAsync(job.Name, AdvisoryLockKeys.ReportCleanup, cadence, async token =>
                         new { Count = await sp.GetRequiredService<ReportJobService>().CleanupExpiredAsync(token) },
                         r => r.Count, ct);
                     break;

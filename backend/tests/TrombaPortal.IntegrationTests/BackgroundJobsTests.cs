@@ -275,4 +275,45 @@ public sealed partial class AdvisoryFeedsTests
         Assert.Equal("OutboxMessage", outboxAudit.EntityType);
         Assert.DoesNotContain(pat, outboxAudit.DetailsJson);
     }
+
+    [Fact]
+    public async Task ReportGenerator_And_AzureDevOpsConnector_DoNotShareAdvisoryLockKey()
+    {
+        await using var app = Start(_ => Json(new { results = Array.Empty<object>() }));
+
+        await using var reportConn = new NpgsqlConnection(connection);
+        await reportConn.OpenAsync();
+        await using var azdoConn = new NpgsqlConnection(connection);
+        await azdoConn.OpenAsync();
+
+        try
+        {
+            await using (var lockReport = new NpgsqlCommand(
+                $"SELECT pg_try_advisory_lock({AdvisoryLockKeys.ReportGenerator})", reportConn))
+            {
+                Assert.Equal(true, await lockReport.ExecuteScalarAsync());
+            }
+
+            // Confirm ReportGenerator's key is actually contested on another session.
+            await using (var retryReport = new NpgsqlCommand(
+                $"SELECT pg_try_advisory_lock({AdvisoryLockKeys.ReportGenerator})", azdoConn))
+            {
+                Assert.Equal(false, await retryReport.ExecuteScalarAsync());
+            }
+
+            // AzureDevOpsConnector uses its own key and is not blocked while ReportGenerator holds its lock.
+            await using (var lockAzdo = new NpgsqlCommand(
+                $"SELECT pg_try_advisory_lock({AzureDevOpsConnector.AdvisoryLockKey})", azdoConn))
+            {
+                Assert.Equal(true, await lockAzdo.ExecuteScalarAsync());
+            }
+        }
+        finally
+        {
+            await using var unlockAll1 = new NpgsqlCommand("SELECT pg_advisory_unlock_all()", reportConn);
+            await unlockAll1.ExecuteNonQueryAsync();
+            await using var unlockAll2 = new NpgsqlCommand("SELECT pg_advisory_unlock_all()", azdoConn);
+            await unlockAll2.ExecuteNonQueryAsync();
+        }
+    }
 }

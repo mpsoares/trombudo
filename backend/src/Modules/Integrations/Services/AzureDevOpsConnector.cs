@@ -38,10 +38,12 @@ public sealed class AzureDevOpsConnector(
         });
     }
 
+    public const long AdvisoryLockKey = AdvisoryLockKeys.AzureDevOpsWorkItem;
+
     // Keep manual and queued creation serialized through local persistence, including incidents
     // that can attach a single remote ticket to multiple findings.
     internal async Task<SessionLock> AcquireAsync(CancellationToken ct) =>
-        await SessionLock.TryAcquireAsync(db, 728391049L, ct)
+        await SessionLock.TryAcquireAsync(db, AdvisoryLockKey, ct)
             ?? throw new InvalidOperationException("Another Azure DevOps operation is in progress.");
 
     public async Task HandleAsync(OutboxMessage message, CancellationToken ct)

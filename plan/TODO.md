@@ -43,7 +43,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 
 | ID | Status | Scope | Branch | Owner | Spec / Ref | Done When |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **BG-02** | `[ ]` | `[backend]` | — | — | `background-jobs.md` §3 | `ReportGenerator` and `AzureDevOpsConnector` no longer share advisory lock key `728391049`; every key comes from the registry |
+| **BG-02** | `[x]` | `[backend]` | `feat/bg-02-advisory-lock-keys` | `gemini` | `background-jobs.md` §3 | `ReportGenerator` and `AzureDevOpsConnector` no longer share advisory lock key `728391049`; every key comes from the registry |
 | **P4-10** | `[ ]` | `[backend]` `[frontend]` | — | — | — | Schema/matcher already in `main`; needs a spec (`WORKFLOW` §3) and decision `B4` before feed sync, endpoints, Outbox hook & `/watchlist` UI |
 | **OBS-02** | `[x]` | `[infra]` | `feat/obs-02-aspire-dashboard` | `gemini` | `monitoring.md`, `DECISIONS.md` `OBS-DEMO` | Compose service `aspire-dashboard` (`mcr.microsoft.com/dotnet/aspire-dashboard`, pinned tag) under profile `observability`, so `docker compose up` without the profile is unchanged; UI on `127.0.0.1:${ASPIRE_DASHBOARD_PORT:-18888}`, OTLP gRPC `18889` on the compose network only; unsecured auth (loopback only); in-memory telemetry, lost on restart; backend exports directly via `OTEL_EXPORTER_OTLP_ENDPOINT=http://aspire-dashboard:18889` (no Collector); `docs/monitoring.md` shows how to start it and see traces, logs and metrics |
 | **B3-APP** | `[ ]` | `[backend]` `[frontend]` | — | — | `package-license-approvals-spec.md` | Bulk/filtered package audit records + blacklist (after CLI reads `blacklistedPackages[]` & per-project license fix) |
