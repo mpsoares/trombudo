@@ -9,8 +9,14 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { HashList, ScopeBadges, ScopeFilterSelect } from '@/features/assessment/Assessment'
+import {
+  HealthFilterSelect,
+  PackageHealthBadges,
+  usePackageHealthSettings,
+  type HealthFilterValue,
+} from '@/features/packages/PackageHealthBadges'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
-import { severityBadgeClass, toNumber } from '@/lib/format'
+import { formatDateTime, severityBadgeClass, toNumber } from '@/lib/format'
 
 const PAGE_SIZE = 50
 
@@ -24,7 +30,26 @@ export function ProjectDependenciesTab({ projectId }: { projectId: string }) {
   const [vulnerableOnly, setVulnerableOnly] = useState(false)
   const [scope, setScope] = useState('')
   const [excludedOnly, setExcludedOnly] = useState(false)
+  const [healthFilter, setHealthFilter] = useState<HealthFilterValue>('')
   const [page, setPage] = useState(1)
+
+  const healthSettingsQuery = usePackageHealthSettings()
+  const healthEnabled = healthSettingsQuery.data?.enabled === true
+  const activeHealthFilter = healthEnabled ? healthFilter : ''
+
+  const healthSummaryQuery = useQuery({
+    queryKey: ['projects', projectId, 'package-health'],
+    enabled: healthEnabled,
+    queryFn: async () => {
+      const { data, error } = await apiClient.GET('/api/v1/projects/{id}/package-health', {
+        params: { path: { id: projectId } },
+      })
+      if (error || !data) {
+        throw new Error(extractErrorMessage(error, 'Failed to load package health summary'))
+      }
+      return data
+    },
+  })
 
   const depsQuery = useQuery({
     queryKey: [
@@ -39,6 +64,7 @@ export function ProjectDependenciesTab({ projectId }: { projectId: string }) {
         vulnerableOnly,
         scope,
         excludedOnly,
+        health: activeHealthFilter,
         page,
         pageSize: PAGE_SIZE,
       },
@@ -55,6 +81,7 @@ export function ProjectDependenciesTab({ projectId }: { projectId: string }) {
             vulnerableOnly: vulnerableOnly ? true : undefined,
             scope: scope || undefined,
             excluded: excludedOnly ? true : undefined,
+            health: activeHealthFilter || undefined,
             page,
             pageSize: PAGE_SIZE,
           },
@@ -70,6 +97,12 @@ export function ProjectDependenciesTab({ projectId }: { projectId: string }) {
   const items = depsQuery.data?.items ?? []
   const totalCount = toNumber(depsQuery.data?.totalCount)
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
+  const healthSummary = healthEnabled && healthSummaryQuery.data?.enabled ? healthSummaryQuery.data : null
+
+  const toggleHealthChip = (signal: HealthFilterValue) => {
+    setHealthFilter((current) => (current === signal ? '' : signal))
+    setPage(1)
+  }
 
   return (
     <Card>
@@ -83,6 +116,42 @@ export function ProjectDependenciesTab({ projectId }: { projectId: string }) {
           </div>
           <Badge variant="secondary">{totalCount} packages</Badge>
         </div>
+
+        {healthSummary && (
+          <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/20 px-3 py-2 text-xs">
+            {(
+              [
+                { key: 'deprecated', label: 'Deprecated', count: toNumber(healthSummary.deprecated) },
+                { key: 'unlisted', label: 'Unlisted', count: toNumber(healthSummary.unlisted) },
+                { key: 'abandoned', label: 'Abandoned', count: toNumber(healthSummary.abandoned) },
+                { key: 'typosquat', label: 'Typosquat', count: toNumber(healthSummary.typosquat) },
+              ] as const
+            ).map((chip) => {
+              const active = healthFilter === chip.key
+              return (
+                <Button
+                  key={chip.key}
+                  type="button"
+                  size="sm"
+                  variant={active ? 'default' : 'outline'}
+                  disabled={chip.count === 0 && !active}
+                  className="h-7 px-2.5 text-xs"
+                  onClick={() => toggleHealthChip(chip.key)}
+                >
+                  {chip.label} {chip.count}
+                </Button>
+              )
+            })}
+            <span className="text-muted-foreground">
+              {toNumber(healthSummary.notOnPublicRegistry)} not on public registry
+            </span>
+            {healthSummary.oldestCheckedAt && (
+              <span className="text-muted-foreground">
+                · checked as of {formatDateTime(healthSummary.oldestCheckedAt)}
+              </span>
+            )}
+          </div>
+        )}
 
         <form
           className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6"
@@ -147,6 +216,16 @@ export function ProjectDependenciesTab({ projectId }: { projectId: string }) {
             }}
           />
 
+          {healthEnabled && (
+            <HealthFilterSelect
+              value={healthFilter}
+              onChange={(value) => {
+                setHealthFilter(value)
+                setPage(1)
+              }}
+            />
+          )}
+
           <div className="flex gap-2">
             <label className="flex h-9 flex-1 cursor-pointer items-center gap-1.5 rounded-md border border-input bg-background px-2.5 text-xs">
               <input
@@ -201,6 +280,7 @@ export function ProjectDependenciesTab({ projectId }: { projectId: string }) {
                   <TableHead>Scope</TableHead>
                   <TableHead>SPDX License</TableHead>
                   <TableHead>Integrity</TableHead>
+                  {healthEnabled && <TableHead>Health</TableHead>}
                   <TableHead>Vulnerabilities</TableHead>
                 </TableRow>
               </TableHeader>
@@ -238,6 +318,11 @@ export function ProjectDependenciesTab({ projectId }: { projectId: string }) {
                       <TableCell>
                         <HashList hashes={dep.hashes} />
                       </TableCell>
+                      {healthEnabled && (
+                        <TableCell>
+                          <PackageHealthBadges health={dep.health} />
+                        </TableCell>
+                      )}
                       <TableCell>
                         {openVulns > 0 && dep.maxSeverity ? (
                           <Badge

@@ -27,3 +27,12 @@ Malware advisories (`MAL-*`) remain covered as vulnerability findings via OSV (`
 - `GET /api/v1/projects/{id}/package-health`: returns distinct-package counts per signal, `anySignal`, `notChecked`, `notOnPublicRegistry`, and `oldestCheckedAt`.
 - `GET /api/v1/packages/search?health=...`: includes `health` on each item and allows omitting `name` when `health` is specified (org-wide search of in-use packages).
 - `POST /api/v1/admin/jobs/PackageHealthSync/run` (`Admin`): queues an immediate run (`202 Accepted`). When `enabled = false`, the run records `Skipped` without making registry requests.
+
+## UI
+
+When package health is enabled (`GET /api/v1/package-health/settings`), the portal surfaces health signals in three places (all hidden when disabled):
+
+- **Project → Dependencies tab:** Displays a summary chip bar (`Deprecated`, `Unlisted`, `Abandoned`, `Typosquat`, count of packages not on the public registry, and oldest check timestamp), a **Health** filter dropdown, and a **Health** column with signal badges and plain-text tooltips (deprecation reason/message, alternative package, latest version/publish date, typosquat match, check time). Clicking a chip filters the table to that signal.
+- **Package Search (`/packages`):** Displays a **Health** filter dropdown and health badges on matching packages. Selecting a health filter allows searching without entering a package name to list all in-use packages across the organization with that signal.
+- **Admin Console → Data Sources & Feeds (`/admin/feeds`):** Includes the **Package Health (`PackageHealthSync`)** card where Admins can toggle package health on/off, adjust `AbandonedAfterDays` (`90`–`3650`), view last run status, and trigger **Run PackageHealthSync now**.
+
