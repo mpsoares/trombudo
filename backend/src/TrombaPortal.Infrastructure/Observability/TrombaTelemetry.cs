@@ -60,6 +60,11 @@ public static class TrombaTelemetry
         unit: "{rejection}",
         description: "HTTP 401/403 authentication and authorization rejections.");
 
+    private static readonly Counter<long> PackageHealthFetches = Meter.CreateCounter<long>(
+        "tromba.package_health.fetches",
+        unit: "{fetch}",
+        description: "Public package registry lookups for PackageHealthSync.");
+
     // Lock-free snapshots for observable outbox gauges (refreshed asynchronously, never blocking DB in scrape callbacks)
     private static double _oldestPendingAgeSeconds;
     private static readonly ConcurrentDictionary<string, long> DeadLettersByDestination = new(StringComparer.Ordinal);
@@ -128,7 +133,7 @@ public static class TrombaTelemetry
         var boundedJob = jobName switch
         {
             "FeedSync" or "ActiveScan" or "ReportsDigest" or "OutboxDispatcher" or "SlaAlerts"
-                or "ReportGenerator" or "ReportCleanup" => jobName,
+                or "ReportGenerator" or "ReportCleanup" or "PackageHealthSync" => jobName,
             _ => "Other"
         };
         var boundedStatus = status is "Succeeded" or "Failed" or "Skipped" ? status : "Failed";
@@ -175,5 +180,19 @@ public static class TrombaTelemetry
             1,
             new KeyValuePair<string, object?>("status_code", statusCode.ToString()),
             new KeyValuePair<string, object?>("scheme", boundedScheme));
+    }
+
+    public static void RecordPackageHealthFetch(string registry, string outcome)
+    {
+        var boundedRegistry = registry.Equals("npm", StringComparison.OrdinalIgnoreCase) ? "npm" : "nuget";
+        var boundedOutcome = outcome switch
+        {
+            "ok" or "not_found" or "error" or "rate_limited" => outcome,
+            _ => "error"
+        };
+        PackageHealthFetches.Add(
+            1,
+            new KeyValuePair<string, object?>("registry", boundedRegistry),
+            new KeyValuePair<string, object?>("outcome", boundedOutcome));
     }
 }

@@ -380,6 +380,31 @@ public sealed record ProjectAssessment(
     int UnconfirmedFindings,
     DependencyScopeCounts Dependencies);
 
+public sealed record PackageHealthInfo(
+    IReadOnlyList<PackageHealthSignal> Signals,
+    PackageRegistryStatus RegistryStatus,
+    bool IsDeprecated,
+    string? DeprecationMessage,
+    IReadOnlyList<string>? DeprecationReasons,
+    string? AlternativePackage,
+    bool IsUnlisted,
+    bool IsAbandoned,
+    string? LatestVersion,
+    DateTimeOffset? LatestPublishedAt,
+    string? TyposquatOf,
+    DateTimeOffset CheckedAt);
+
+public sealed record ProjectPackageHealthSummary(
+    bool Enabled,
+    int Deprecated,
+    int Unlisted,
+    int Abandoned,
+    int Typosquat,
+    int AnySignal,
+    int NotChecked,
+    int NotOnPublicRegistry,
+    DateTimeOffset? OldestCheckedAt);
+
 public sealed record ProjectDependencyItem(
     Guid PackageId,
     string Ecosystem,
@@ -393,7 +418,8 @@ public sealed record ProjectDependencyItem(
     DependencyScope Scope = DependencyScope.Production,
     bool IsExcluded = false,
     string? ExcludedBy = null,
-    IReadOnlyList<PackageHash>? Hashes = null);
+    IReadOnlyList<PackageHash>? Hashes = null,
+    PackageHealthInfo? Health = null);
 
 /// <summary>A lockfile integrity digest: <see cref="Algorithm"/> is SHA-512, SHA-384, SHA-256 or SHA-1, <see cref="Content"/> lowercase hex.</summary>
 public sealed record PackageHash(string Algorithm, string Content);
@@ -453,4 +479,5 @@ public sealed record PackageSearchResultItem(
     string Ecosystem,
     string Name,
     string Version,
-    IReadOnlyList<PackageUsageProject> Projects);
+    IReadOnlyList<PackageUsageProject> Projects,
+    PackageHealthInfo? Health = null);

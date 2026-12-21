@@ -97,4 +97,51 @@ public sealed class SchemaConstraintTests(WebApplicationFactory<Program> factory
         await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
         await tx.RollbackAsync();
     }
+
+    [Fact]
+    public async Task PackageHealth_ConstraintsAndCascadeDeleteWork()
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+
+        var pkg = new Package
+        {
+            Id = Guid.NewGuid(),
+            Ecosystem = "nuget",
+            Name = $"Health.Cascade.{Guid.NewGuid():N}",
+            Version = "1.0.0"
+        };
+        db.Packages.Add(pkg);
+        db.PackageHealth.Add(new PackageHealth
+        {
+            PackageId = pkg.Id,
+            RegistryStatus = PackageRegistryStatus.Ok,
+            IsDeprecated = true,
+            DeprecationMessage = "Old",
+            DeprecationReasons = ["Legacy"],
+            AlternativePackage = "Health.New",
+            CheckedAt = DateTimeOffset.UtcNow
+        });
+        await db.SaveChangesAsync();
+
+        Assert.True(await db.PackageHealth.AnyAsync(h => h.PackageId == pkg.Id));
+
+        // Deleting the package cascades to package_health (spec §4.1, criterion #1).
+        db.Packages.Remove(pkg);
+        await db.SaveChangesAsync();
+        Assert.False(await db.PackageHealth.AnyAsync(h => h.PackageId == pkg.Id));
+
+        // Check constraint rejects out-of-range AbandonedAfterDays (< 90).
+        db.PackageHealthSettings.Add(new PackageHealthSettings
+        {
+            Id = Guid.NewGuid(),
+            Enabled = true,
+            AbandonedAfterDays = 30
+        });
+        await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+
+        await tx.RollbackAsync();
+    }
 }

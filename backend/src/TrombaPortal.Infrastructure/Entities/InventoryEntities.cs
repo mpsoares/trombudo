@@ -91,6 +91,7 @@ public sealed class Package
 
     public ICollection<ProjectDependency> ProjectDependencies { get; set; } = [];
     public ICollection<Finding> Findings { get; set; } = [];
+    public PackageHealth? Health { get; set; }
 }
 
 public sealed class ProjectDependency

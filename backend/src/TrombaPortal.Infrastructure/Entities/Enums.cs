@@ -120,3 +120,19 @@ public enum ProjectCriticalityTier
     Tier3 = 2,
     Experimental = 3
 }
+
+public enum PackageHealthSignal
+{
+    Deprecated = 0,
+    Unlisted = 1,
+    Abandoned = 2,
+    Typosquat = 3
+}
+
+public enum PackageRegistryStatus
+{
+    Ok = 0,
+    NotFound = 1,
+    VersionNotFound = 2,
+    Error = 3
+}

@@ -1,8 +1,10 @@
+using System.Net;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using TrombaPortal.Modules.Scanning.Endpoints;
 using TrombaPortal.Modules.Scanning.Services;
+using TrombaPortal.Modules.Scanning.Services.PackageHealth;
 
 namespace TrombaPortal.Modules.Scanning;
 
@@ -27,11 +29,30 @@ public static class ScanningModule
             client.DefaultRequestHeaders.UserAgent.ParseAdd("TrombaPortal/1.0");
         });
 
+        services.AddHttpClient(HttpPackageRegistryClient.HttpClientName, client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(20);
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("TrombaPortal/1.0");
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+        {
+            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
+        });
+
         services.AddScoped<IVulnerabilityFeedClient, HttpVulnerabilityFeedClient>();
-        services.Configure<ScanningOptions>(o => o.ProjectBatchSize =
-            configuration?.GetValue<int?>("BackgroundJobs:ActiveScan:ProjectBatchSize") ?? 20);
+        services.AddSingleton<TyposquatMatcher>();
+        services.AddScoped<IPackageRegistryClient, HttpPackageRegistryClient>();
+        services.Configure<ScanningOptions>(o =>
+        {
+            o.ProjectBatchSize = configuration?.GetValue<int?>("BackgroundJobs:ActiveScan:ProjectBatchSize") ?? 20;
+            o.PackageHealthRefreshHours = configuration?.GetValue<int?>("BackgroundJobs:PackageHealthSync:RefreshHours") ?? 24;
+            o.PackageHealthErrorRetryHours = configuration?.GetValue<int?>("BackgroundJobs:PackageHealthSync:ErrorRetryHours") ?? 6;
+            o.PackageHealthMaxNamesPerRun = configuration?.GetValue<int?>("BackgroundJobs:PackageHealthSync:MaxNamesPerRun") ?? 2000;
+            o.PackageHealthMaxConcurrency = configuration?.GetValue<int?>("BackgroundJobs:PackageHealthSync:MaxConcurrency") ?? 4;
+            o.PackageHealthNpmMaxBytes = configuration?.GetValue<long?>("BackgroundJobs:PackageHealthSync:NpmMaxBytes") ?? 67_108_864L;
+        });
         services.AddScoped<FeedSyncService>();
         services.AddScoped<ActiveScanCoordinator>();
+        services.AddScoped<PackageHealthSyncService>();
 
         return services;
     }
@@ -39,6 +60,7 @@ public static class ScanningModule
     public static IEndpointRouteBuilder MapScanningEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapActiveScanningEndpoints();
+        endpoints.MapPackageHealthEndpoints();
         return endpoints;
     }
 }

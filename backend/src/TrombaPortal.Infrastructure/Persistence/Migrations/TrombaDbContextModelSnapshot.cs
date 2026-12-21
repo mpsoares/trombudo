@@ -411,6 +411,107 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.ToTable("packages", (string)null);
                 });
 
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.PackageHealth", b =>
+                {
+                    b.Property<Guid>("PackageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AlternativePackage")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<DateTimeOffset>("CheckedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeprecationMessage")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.PrimitiveCollection<string[]>("DeprecationReasons")
+                        .HasColumnType("text[]");
+
+                    b.Property<bool>("IsDeprecated")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("IsUnlisted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("LatestPublishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("LatestVersion")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("RegistryStatus")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("TyposquatOf")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.HasKey("PackageId");
+
+                    b.HasIndex("CheckedAt");
+
+                    b.HasIndex("LatestPublishedAt");
+
+                    b.HasIndex(new[] { "PackageId" }, "IX_package_health_PackageId_deprecated")
+                        .HasFilter("\"IsDeprecated\"");
+
+                    b.HasIndex(new[] { "PackageId" }, "IX_package_health_PackageId_typosquat")
+                        .HasFilter("\"TyposquatOf\" IS NOT NULL");
+
+                    b.HasIndex(new[] { "PackageId" }, "IX_package_health_PackageId_unlisted")
+                        .HasFilter("\"IsUnlisted\"");
+
+                    b.ToTable("package_health", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_package_health_registry_status", "\"RegistryStatus\" IN ('Ok', 'NotFound', 'VersionNotFound', 'Error')");
+                        });
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.PackageHealthSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("AbandonedAfterDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(730);
+
+                    b.Property<bool>("Enabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("package_health_settings", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_package_health_settings_abandoned_days", "\"AbandonedAfterDays\" >= 90 AND \"AbandonedAfterDays\" <= 3650");
+                        });
+                });
+
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.Project", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1504,6 +1605,17 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Navigation("Project");
                 });
 
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.PackageHealth", b =>
+                {
+                    b.HasOne("TrombaPortal.Infrastructure.Entities.Package", "Package")
+                        .WithOne("Health")
+                        .HasForeignKey("TrombaPortal.Infrastructure.Entities.PackageHealth", "PackageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Package");
+                });
+
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.Project", b =>
                 {
                     b.HasOne("TrombaPortal.Infrastructure.Entities.ProjectGroup", "Group")
@@ -1633,6 +1745,8 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.Package", b =>
                 {
                     b.Navigation("Findings");
+
+                    b.Navigation("Health");
 
                     b.Navigation("ProjectDependencies");
                 });

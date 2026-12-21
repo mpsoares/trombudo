@@ -29,6 +29,8 @@ public sealed class TrombaDbContext(DbContextOptions<TrombaDbContext> options) :
     public DbSet<SystemAdvisory> SystemAdvisories => Set<SystemAdvisory>();
     public DbSet<ReportArtifact> ReportArtifacts => Set<ReportArtifact>();
     public DbSet<ReportSettings> ReportSettings => Set<ReportSettings>();
+    public DbSet<PackageHealth> PackageHealth => Set<PackageHealth>();
+    public DbSet<PackageHealthSettings> PackageHealthSettings => Set<PackageHealthSettings>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
