@@ -43,6 +43,8 @@ Every `pg_try_advisory_lock` key the portal uses. A new job or serialized operat
 | `728391049` | `ReportGenerator` **and** Azure DevOps manual/queued work item creation (`AzureDevOpsConnector.AcquireAsync`) | `PortalJobs.cs`, `AzureDevOpsConnector.cs`. **Collision; fix tracked as `BG-02`.** |
 | `728391050` | `ReportCleanup` | `PortalJobs.cs` |
 | `728391051` | next free | — |
+| `728391052` | reserved: `LicenseEvaluation` (`SBOM-03`, `plan/specs/sbom-import.md`) | not built yet |
+| `728391053` | next free after `728391051` is taken | — |
 
 ## 4. Configuration (`appsettings.json`)
 

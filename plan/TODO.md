@@ -36,6 +36,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `plan/specs/explicit-project-creation.md` — Scan upload never creates a portal project unless asked (`--portal-create-project`) (`ING-02`, `CLI-03`).
 * `plan/specs/monorepo-components.md` — Repository components (`.csproj`/`package.json`), classification overrides, per-component attribution, partial scans, SLA exclusion (`COMP-01`..`COMP-03`, `CLI-04`).
 * `plan/specs/package-health.md` — Portal-owned package health for stored SBOMs: deprecated, unlisted, abandoned, typosquat; information only (`PH-01`, `PH-02`; replaces `P4-09`).
+* `plan/specs/sbom-import.md` — Create a project and import a CycloneDX/SPDX JSON SBOM (portal UI or pipeline API key) as its baseline inventory; vulnerability findings from `ActiveScan`, license findings from a portal evaluation job, registry license fill-in (`SBOM-01`..`SBOM-04`).
 * `plan/specs/_TEMPLATE.md` — Template for new specs.
 
 ## Active & Next Tasks
@@ -54,6 +55,10 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **COMP-02** | `[ ]` | `[backend]` | — | — | `monorepo-components.md` | After `COMP-01`: components list + audited `RequireAuditor` classification endpoint; findings/dependencies component filters and fields; SLA `Excluded` (KEV included), metrics/MTTR and health score skip non-production unless the per-repo `SlaIncludesNonProduction` setting is on; `docs/monorepo-components.md` |
 | **CLI-04** | `[ ]` | `[cli]` | — | — | `monorepo-components.md` | After `CLI-03` and `COMP-01`: send `scanRoot` (git-root relative), `components[]` with `.sln`/`.slnx` membership and suggested classification, `packages[].components[]`; local slug fallback = repo root dir name; CLI contract note |
 | **COMP-03** | `[ ]` | `[frontend]` | — | — | `monorepo-components.md` | After `COMP-02`: Findings tab component filter + solution → component → findings tree; drawer components; Settings → Components bulk classification; `schema.d.ts` regenerated |
+| **SBOM-01** | `[ ]` | `[backend]` | — | — | `sbom-import.md` | `POST /api/v1/projects/{id}/sbom-imports` (Admin) + `POST /api/v1/sbom-imports` (pipeline, `ING-02` creation rules); CycloneDX 1.4–1.6 / SPDX 2.2–2.3 JSON, purl types nuget/npm/pypi/maven/golang/cargo; inventory-only findings mode (no findings created, resolve only packages that left); `ScanSource.SbomImport` + `Scans` import columns migration; queues `ActiveScan` (trigger `SbomImport`); `Scan.SbomImported` audit; refusals write nothing; contract note; `docs/sbom-import.md` |
+| **SBOM-02** | `[ ]` | `[frontend]` | — | — | `sbom-import.md` | After `SBOM-01`: Initial SBOM field in the create-project modal (`/admin/projects`), **Import SBOM** modal on the project Scans tab (Admin), CLI-baseline confirmation, result summary, `SBOM import` badge with provenance |
+| **SBOM-03** | `[ ]` | `[backend]` | — | — | `sbom-import.md` | After `SBOM-01`: `LicenseEvaluation` job (lock key `728391052`, reserved) evaluates import-fed projects only against the effective license policy with CLI-equivalent SPDX expression rules: `Denied` → `High`, `ReviewRequired` → `Medium`, suppressions applied, resolves what no longer violates; queued after imports and license policy/suppression changes; CLI-fed projects untouched |
+| **SBOM-04** | `[ ]` | `[backend]` `[frontend]` | — | — | `sbom-import.md` | After `SBOM-03` and `PH-01`: `PackageHealthSync` fills null `Packages.License` from nuget.org `licenseExpression` / npm `license` (`LicenseSource = registry`, migration); ingest clears the source when it writes a license; dependencies DTO `EffectiveLicense`/`EffectiveLicenseSource`, Dependencies tab marker |
 
 ## Completed Milestones (Summary)
 
