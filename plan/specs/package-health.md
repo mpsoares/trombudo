@@ -1,6 +1,6 @@
 # Portal Package Health (`PH-01`, `PH-02`; replaces `P4-09`)
 
-Status: partial
+Status: built
 Scope: `[backend]` `[frontend]`
 Depends on: decisions `B5` and `PKG-HEALTH` in `plan/DECISIONS.md`. Order: `PH-01` (backend) → `PH-02` (frontend). `PH-02` and `COMP-03` both hold `route:/projects`, so they run one after the other, never in parallel.
 Locks: `PH-01`: `migrations`. `PH-02`: `openapi-client`, `route:/projects` (`frontend/src/features/projects/**`), `route:/packages` (`frontend/src/features/packages/**`), `route:/admin` (`frontend/src/features/admin/**`, the feeds section only).
@@ -240,4 +240,4 @@ All views read `GET /api/v1/package-health/settings`. When `Enabled = false` the
 ## 12. As Built
 
 - **`PH-01` (backend):** Built. Added EF migration `AddPackageHealth` (`package_health`, `package_health_settings`), `PackageHealthRules`, embedded `popular-packages.json` + `TyposquatMatcher`, `HttpPackageRegistryClient` (`PackageRegistry` HTTP client), `PackageHealthSyncService` (advisory lock key `728391053`, registered in `plan/specs/background-jobs.md` §3.1 — leaving `728391051` for `BG-02` and `728391052` for `SBOM-03`), settings endpoints (`GET`/`PUT /api/v1/package-health/settings` with `PackageHealth.SettingsUpdated` audit), `GET /api/v1/projects/{id}/package-health`, `health` filter + `Health` field on `GET /api/v1/projects/{id}/dependencies` and `GET /api/v1/packages/search`, optional `tromba.package_health.fetches` metric, and `docs/package-health.md`.
-- **`PH-02` (frontend):** Not built yet (depends on `PH-01` merge).
+- **`PH-02` (frontend):** Built. Regenerated `frontend/src/api/schema.d.ts` via `npm run gen:api`, added shared `PackageHealthBadges` + `HealthFilterSelect` + `usePackageHealthSettings` (`frontend/src/features/packages/PackageHealthBadges.tsx`), wired summary chips, Health filter, and Health column in `ProjectDependenciesTab.tsx`, added Health filter (optional name for org-wide search) and Health display in `PackageSearchPage.tsx`, added the **Package Health (`PackageHealthSync`)** card with settings edit and manual run in `AdminFeedsSection.tsx` (all health UI hidden when disabled), and documented the UI in `docs/package-health.md`.

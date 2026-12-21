@@ -277,6 +277,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/package-health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetProjectPackageHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/scans": {
         parameters: {
             query?: never;
@@ -1215,6 +1231,22 @@ export interface paths {
         };
         get: operations["GetSlaPolicies"];
         put: operations["UpdateSlaPolicies"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/package-health/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetPackageHealthSettings"];
+        put: operations["UpdatePackageHealthSettings"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2402,6 +2434,34 @@ export interface components {
             algorithm: string;
             content: string;
         };
+        PackageHealthInfo: {
+            signals: components["schemas"]["PackageHealthSignal"][];
+            registryStatus: components["schemas"]["PackageRegistryStatus"];
+            isDeprecated: boolean;
+            deprecationMessage: null | string;
+            deprecationReasons: null | string[];
+            alternativePackage: null | string;
+            isUnlisted: boolean;
+            isAbandoned: boolean;
+            latestVersion: null | string;
+            /** Format: date-time */
+            latestPublishedAt: null | string;
+            typosquatOf: null | string;
+            /** Format: date-time */
+            checkedAt: string;
+        };
+        PackageHealthSettingsResponse: {
+            enabled: boolean;
+            /** Format: int32 */
+            abandonedAfterDays: number | string;
+            updatedBy: null | string;
+            /** Format: date-time */
+            updatedAtUtc: null | string;
+        };
+        /** @enum {unknown} */
+        PackageHealthSignal: "Deprecated" | "Unlisted" | "Abandoned" | "Typosquat";
+        /** @enum {unknown} */
+        PackageRegistryStatus: "Ok" | "NotFound" | "VersionNotFound" | "Error";
         PackageSearchResultItem: {
             /** Format: uuid */
             packageId: string;
@@ -2409,6 +2469,7 @@ export interface components {
             name: string;
             version: string;
             projects: components["schemas"]["PackageUsageProject"][];
+            health?: null | components["schemas"]["PackageHealthInfo"];
         };
         PackageUsageProject: {
             /** Format: uuid */
@@ -2567,6 +2628,7 @@ export interface components {
             isExcluded: boolean;
             excludedBy?: null | string;
             hashes?: null | components["schemas"]["PackageHash"][];
+            health?: null | components["schemas"]["PackageHealthInfo"];
         };
         ProjectDetailResponse: {
             /** Format: uuid */
@@ -2653,6 +2715,25 @@ export interface components {
             cliCommand: string;
             azurePipelinesYaml: string;
             gitHubActionsYaml: string;
+        };
+        ProjectPackageHealthSummary: {
+            enabled: boolean;
+            /** Format: int32 */
+            deprecated: number | string;
+            /** Format: int32 */
+            unlisted: number | string;
+            /** Format: int32 */
+            abandoned: number | string;
+            /** Format: int32 */
+            typosquat: number | string;
+            /** Format: int32 */
+            anySignal: number | string;
+            /** Format: int32 */
+            notChecked: number | string;
+            /** Format: int32 */
+            notOnPublicRegistry: number | string;
+            /** Format: date-time */
+            oldestCheckedAt: null | string;
         };
         QuickWinRemediationItem: {
             ecosystem: string;
@@ -3200,6 +3281,11 @@ export interface components {
         };
         UpdateLicensePolicyRequest: {
             decision: components["schemas"]["LicenseDecision"];
+        };
+        UpdatePackageHealthSettingsRequest: {
+            enabled: boolean;
+            /** Format: int32 */
+            abandonedAfterDays: number | string;
         };
         UpdateProjectGroupRequest: {
             name: string;
@@ -4106,6 +4192,7 @@ export interface operations {
                 search?: string;
                 scope?: string;
                 excluded?: boolean;
+                health?: string;
                 page?: number | string;
                 pageSize?: number | string;
             };
@@ -4124,6 +4211,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PagedResponseOfProjectDependencyItem"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetProjectPackageHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectPackageHealthSummary"];
                 };
             };
             /** @description Unauthorized */
@@ -4328,6 +4473,7 @@ export interface operations {
                 version?: string;
                 ecosystem?: string;
                 includeUnused?: boolean;
+                health?: string;
                 page?: number | string;
                 pageSize?: number | string;
             };
@@ -7415,6 +7561,95 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetPackageHealthSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageHealthSettingsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdatePackageHealthSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePackageHealthSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageHealthSettingsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

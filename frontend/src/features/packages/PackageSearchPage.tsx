@@ -7,6 +7,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import {
+  HealthFilterSelect,
+  PackageHealthBadges,
+  usePackageHealthSettings,
+  type HealthFilterValue,
+} from '@/features/packages/PackageHealthBadges'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { formatDateTime, toNumber } from '@/lib/format'
 import { Link } from '@/lib/router'
@@ -17,27 +23,40 @@ export function PackageSearchPage() {
   const [nameInput, setNameInput] = useState('')
   const [versionInput, setVersionInput] = useState('')
   const [ecosystemInput, setEcosystemInput] = useState('')
+  const [healthInput, setHealthInput] = useState<HealthFilterValue>('')
   const [includeUnused, setIncludeUnused] = useState(false)
+
+  const healthSettingsQuery = usePackageHealthSettings()
+  const healthEnabled = healthSettingsQuery.data?.enabled === true
+  const activeHealthInput: HealthFilterValue = healthEnabled ? healthInput : ''
 
   const [submitted, setSubmitted] = useState<{
     name: string
     version: string
     ecosystem: string
+    health: HealthFilterValue
     includeUnused: boolean
   } | null>(null)
   const [page, setPage] = useState(1)
 
+  const canSubmit = nameInput.trim().length > 0 || activeHealthInput.length > 0
+  const effectiveSubmittedHealth: HealthFilterValue = healthEnabled && submitted ? submitted.health : ''
+
   const searchQuery = useQuery({
-    queryKey: ['packages', 'search', submitted, page, PAGE_SIZE],
-    enabled: Boolean(submitted && submitted.name.trim().length > 0),
+    queryKey: ['packages', 'search', submitted, effectiveSubmittedHealth, page, PAGE_SIZE],
+    enabled: Boolean(
+      submitted && (submitted.name.trim().length > 0 || effectiveSubmittedHealth.length > 0),
+    ),
     queryFn: async () => {
+      const hasName = submitted!.name.trim().length > 0
       const { data, error } = await apiClient.GET('/api/v1/packages/search', {
         params: {
           query: {
-            name: submitted!.name,
+            name: hasName ? submitted!.name : undefined,
             version: submitted!.version || undefined,
             ecosystem: submitted!.ecosystem || undefined,
-            includeUnused: submitted!.includeUnused,
+            health: effectiveSubmittedHealth || undefined,
+            includeUnused: hasName ? submitted!.includeUnused : false,
             page,
             pageSize: PAGE_SIZE,
           },
@@ -74,23 +93,28 @@ export function PackageSearchPage() {
             onSubmit={(e) => {
               e.preventDefault()
               const trimmed = nameInput.trim()
-              if (!trimmed) return
+              if (!trimmed && !activeHealthInput) return
               setSubmitted({
                 name: trimmed,
                 version: versionInput.trim(),
                 ecosystem: ecosystemInput.trim(),
+                health: activeHealthInput,
                 includeUnused,
               })
               setPage(1)
             }}
           >
-            <div className="relative sm:col-span-2 lg:col-span-4">
+            <div className={healthEnabled ? 'relative sm:col-span-2 lg:col-span-3' : 'relative sm:col-span-2 lg:col-span-4'}>
               <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
-                required
+                required={!activeHealthInput}
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
-                placeholder="Package name (e.g., lodash, Newtonsoft.Json)"
+                placeholder={
+                  healthEnabled
+                    ? 'Package name (optional with Health filter)'
+                    : 'Package name (e.g., lodash, Newtonsoft.Json)'
+                }
                 className="pl-8"
               />
             </div>
@@ -119,19 +143,29 @@ export function PackageSearchPage() {
               </Select>
             </div>
 
+            {healthEnabled && (
+              <div className="lg:col-span-2">
+                <HealthFilterSelect
+                  value={healthInput}
+                  onChange={(value) => setHealthInput(value)}
+                />
+              </div>
+            )}
+
             <label className="flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 text-xs lg:col-span-2">
               <input
                 type="checkbox"
                 checked={includeUnused}
+                disabled={!nameInput.trim() && Boolean(activeHealthInput)}
                 onChange={(e) => setIncludeUnused(e.target.checked)}
                 className="h-4 w-4 rounded border-input"
               />
               <span className="truncate font-medium">Include unused</span>
             </label>
 
-            <div className="lg:col-span-2">
-              <Button type="submit" className="w-full" disabled={!nameInput.trim()}>
-                Search SBOMs
+            <div className={healthEnabled ? 'lg:col-span-1' : 'lg:col-span-2'}>
+              <Button type="submit" className="w-full" disabled={!canSubmit}>
+                Search
               </Button>
             </div>
           </form>
@@ -162,9 +196,17 @@ export function PackageSearchPage() {
       ) : items.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center text-sm text-muted-foreground">
-            No matching packages found for{' '}
-            <code className="rounded bg-muted px-1.5 py-0.5 font-mono">{submitted.name}</code>
-            {submitted.version ? `@${submitted.version}` : ''}.
+            No matching packages found
+            {submitted.name ? (
+              <>
+                {' '}
+                for <code className="rounded bg-muted px-1.5 py-0.5 font-mono">{submitted.name}</code>
+                {submitted.version ? `@${submitted.version}` : ''}
+              </>
+            ) : (
+              <> for the selected health filter</>
+            )}
+            .
           </CardContent>
         </Card>
       ) : (
@@ -186,6 +228,7 @@ export function PackageSearchPage() {
                   <CardTitle className="font-mono text-base">
                     {pkg.name}@{pkg.version}
                   </CardTitle>
+                  {healthEnabled && <PackageHealthBadges health={pkg.health} />}
                 </div>
                 <Badge variant={pkg.projects.length > 0 ? 'default' : 'outline'}>
                   {pkg.projects.length} project{pkg.projects.length === 1 ? '' : 's'}
@@ -205,6 +248,7 @@ export function PackageSearchPage() {
                         <TableHead>Project</TableHead>
                         <TableHead>Default Branch</TableHead>
                         <TableHead>Dependency Type</TableHead>
+                        {healthEnabled && <TableHead>Health</TableHead>}
                         <TableHead>Last Scan</TableHead>
                         <TableHead className="text-right">View</TableHead>
                       </TableRow>
@@ -236,6 +280,11 @@ export function PackageSearchPage() {
                               {proj.isTransitive ? 'Transitive' : 'Direct'}
                             </Badge>
                           </TableCell>
+                          {healthEnabled && (
+                            <TableCell>
+                              <PackageHealthBadges health={pkg.health} />
+                            </TableCell>
+                          )}
                           <TableCell className="text-xs text-muted-foreground">
                             {formatDateTime(proj.lastScanAt)}
                           </TableCell>
