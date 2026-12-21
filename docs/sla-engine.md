@@ -39,6 +39,7 @@ Open **Posture → SLA Analytics** (`/sla`). Select a UTC period, new or existin
 
 * Outside SLA and approaching SLA count active deadlines at the end of the selected period. A deadline is breached only after its due time.
 * Fixed within SLA and fixed after SLA count resolutions during the period. Episodes without a deadline count toward MTTR but neither fixed classification.
+* Findings used only by `Test` or `DevOnly` components receive SLA status `Excluded` by default (KEV included) unless the repository enables `SlaIncludesNonProduction` (`docs/monorepo-components.md`). Excluded findings never fire `SlaAlerts`, are omitted from SLA counters and MTTR, and are reported in `excludedNonProduction`. When an excluded finding becomes counted (via component reclassification to `Production` or enabling `SlaIncludesNonProduction`), a fresh SLA clock starts at `SlaCountedSince` rather than `FirstSeenAt`.
 * New only uses the episode opening date. Each reopening starts a separate clock. A later policy change never rewrites an earlier fix.
 * Each day shows the open counts at that day's end and the fixes on that day. Today's cutoff is the current time. History before the first checkpoint is unavailable.
 

@@ -133,7 +133,7 @@ public static class DashboardAndTriageEndpoints
                 f.Status,
                 f.FirstSeenAt,
                 f.LastSeenAt,
-                f.IsUnconfirmed, f.Reachability))
+                f.IsUnconfirmed, f.Reachability, f.IsNonProduction))
             .ToListAsync(ct);
 
         // 3. Load dependency count & license summary across scoped projects
@@ -164,7 +164,10 @@ public static class DashboardAndTriageEndpoints
             s.Status == SuppressionStatus.Approved && s.ExpiresAt > now && s.ExpiresAt <= expiringCutoff);
 
         // 4. Compute open findings aggregates & per-project health scores
-        var openFindings = findings.Where(f => f.Status == FindingStatus.Open).ToList();
+        // Counted findings govern health score & dashboard KPIs (§3.5.6): non-production findings are skipped unless SlaIncludesNonProduction is on.
+        var openFindings = findings.Where(f =>
+            f.Status == FindingStatus.Open
+            && (!f.IsNonProduction || projectById[f.ProjectId].SlaIncludesNonProduction)).ToList();
         var openByProject = openFindings.GroupBy(f => f.ProjectId).ToDictionary(g => g.Key, g => g.ToList());
 
         var policies = await SlaHistory.LoadAsync(db, ct, findings.Select(f => f.Id).ToArray());
@@ -475,6 +478,9 @@ public static class DashboardAndTriageEndpoints
         [FromQuery] string? reachability,
         [FromQuery] string? scope,
         [FromQuery] bool? unconfirmed,
+        [FromQuery] string? componentId,
+        [FromQuery] string? solution,
+        [FromQuery] string? nonProduction,
         [FromQuery] int? page,
         [FromQuery] int? pageSize,
         TrombaDbContext db,
@@ -488,6 +494,16 @@ public static class DashboardAndTriageEndpoints
         if (!DependencyScopeFilter.TryParse(scope, out var scopeFilter, out var scopeError))
         {
             return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["scope"] = [scopeError!] });
+        }
+
+        if (!ProjectComponentEndpoints.TryParseComponentIds(componentId, out var componentIds, out var compError))
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["componentId"] = [compError!] });
+        }
+
+        if (!ProjectComponentEndpoints.TryParseNonProduction(nonProduction, out var nonProdMode, out var nonProdError))
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["nonProduction"] = [nonProdError!] });
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -531,6 +547,26 @@ public static class DashboardAndTriageEndpoints
         if (unconfirmed.HasValue)
         {
             query = query.Where(f => f.IsUnconfirmed == unconfirmed.Value);
+        }
+
+        if (componentIds is { Length: > 0 })
+        {
+            query = query.Where(f => f.Components.Any(fc => componentIds.Contains(fc.ComponentId)));
+        }
+
+        if (!string.IsNullOrWhiteSpace(solution))
+        {
+            var sol = solution.Trim();
+            query = query.Where(f => f.Components.Any(fc => fc.Component.SolutionPaths.Contains(sol)));
+        }
+
+        if (nonProdMode == "exclude")
+        {
+            query = query.Where(f => !f.IsNonProduction);
+        }
+        else if (nonProdMode == "only")
+        {
+            query = query.Where(f => f.IsNonProduction);
         }
 
         if (minEpss.HasValue)
@@ -646,12 +682,15 @@ public static class DashboardAndTriageEndpoints
                 f.ReachabilitySourceRevision,
                 f.ReachabilityAnalyzedAt,
                 f.IsUnconfirmed,
+                f.IsNonProduction,
             })
             .ToListAsync(ct);
 
-        policies ??= await SlaHistory.LoadAsync(db, ct, rows.Select(f => f.Id).ToArray());
+        var pageFindingIds = rows.Select(f => f.Id).ToArray();
+        policies ??= await SlaHistory.LoadAsync(db, ct, pageFindingIds);
         var scopes = await DependencyScopeLookup.LoadAsync(
             db, rows.Select(r => r.ProjectId).ToArray(), rows.Select(r => r.PackageId).ToArray(), ct);
+        var findingComponents = await ProjectComponentEndpoints.LoadFindingComponentsAsync(db, pageFindingIds, ct);
 
         var items = rows.Select(r =>
         {
@@ -659,6 +698,7 @@ public static class DashboardAndTriageEndpoints
             var sla = policies.Evaluate(r.Id, r.ProjectId, r.ProjectCriticalityTier, r.Severity, r.IsKev,
                 r.Reachability, r.Status, r.FirstSeenAt, now);
             var ageDays = Math.Max(0, (int)Math.Floor((now - r.FirstSeenAt).TotalDays));
+            var (comps, compCount) = findingComponents.TryGetValue(r.Id, out var cInfo) ? cInfo : ((IReadOnlyList<FindingComponentRef>)[], 0);
 
             return new GlobalFindingListItem(
                 Id: r.Id,
@@ -690,7 +730,10 @@ public static class DashboardAndTriageEndpoints
                 Scope: scopeEntry.Scope,
                 IsExcluded: scopeEntry.Excluded,
                 IsUnconfirmed: r.IsUnconfirmed,
-                Sla: sla);
+                Sla: sla,
+                IsNonProduction: r.IsNonProduction,
+                Components: comps,
+                ComponentCount: compCount);
         }).ToList();
 
         return TypedResults.Ok(new PagedResponse<GlobalFindingListItem>(items, totalCount, currentPage, currentPageSize));
@@ -890,7 +933,8 @@ public static class DashboardAndTriageEndpoints
         DateTimeOffset FirstSeenAt,
         DateTimeOffset LastSeenAt,
         bool IsUnconfirmed,
-        ReachabilityStatus? Reachability);
+        ReachabilityStatus? Reachability,
+        bool IsNonProduction);
 
     private sealed class TupleIgnoreCaseComparer : IEqualityComparer<(string Ecosystem, string PackageName)>
     {

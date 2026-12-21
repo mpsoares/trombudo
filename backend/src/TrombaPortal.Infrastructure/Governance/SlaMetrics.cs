@@ -3,7 +3,7 @@ using TrombaPortal.Infrastructure.Entities;
 namespace TrombaPortal.Infrastructure.Governance;
 
 /// <summary>One episode per finding in the snapshot at the end of the reporting period.</summary>
-public sealed record SlaIssue(Guid FindingId, Guid ProjectId, FindingSeverity Severity, bool IsKev, SlaClock Clock);
+public sealed record SlaIssue(Guid FindingId, Guid ProjectId, FindingSeverity Severity, bool IsKev, SlaClock Clock, bool Excluded = false);
 
 public sealed record SlaMetrics(
     int Breached, int AtRisk, int FixedWithinSla, int FixedAfterSla,
@@ -22,6 +22,7 @@ public sealed record SlaMetrics(
         var bySeverity = new Dictionary<FindingSeverity, (int Count, double Hours)>();
         foreach (var issue in snapshot)
         {
+            if (issue.Excluded) continue;
             var clock = issue.Clock;
             if (clock.FirstSeenAt > asOf || (newOnly && clock.FirstSeenAt < from) ||
                 (projectId.HasValue && issue.ProjectId != projectId) || clock.ResolvedAt < from) continue;
