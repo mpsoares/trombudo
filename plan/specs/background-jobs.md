@@ -36,14 +36,14 @@ Every `pg_try_advisory_lock` key the portal uses. A new job or serialized operat
 
 | Key | Holder | Defined in |
 | :--- | :--- | :--- |
-| `728391044` | `FeedSync` | `PortalJobs.cs` |
-| `728391045` | `ActiveScan` | `ActiveScanCoordinator.AdvisoryLockKey` |
-| `728391046` | `OutboxDispatcher` | `OutboxDispatcherService.AdvisoryLockKey` |
-| `728391047` | `ReportsDigest` | `PortalJobs.cs` |
-| `728391048` | `SlaAlerts` | `PortalJobs.cs` |
-| `728391049` | `ReportGenerator` **and** Azure DevOps manual/queued work item creation (`AzureDevOpsConnector.AcquireAsync`) | `PortalJobs.cs`, `AzureDevOpsConnector.cs`. **Collision; fix tracked as `BG-02`.** |
-| `728391050` | `ReportCleanup` | `PortalJobs.cs` |
-| `728391051` | next free | — |
+| `728391044` | `FeedSync` | `AdvisoryLockKeys.FeedSync` (`PortalJobs.cs`) |
+| `728391045` | `ActiveScan` | `AdvisoryLockKeys.ActiveScan` (`ActiveScanCoordinator.AdvisoryLockKey`) |
+| `728391046` | `OutboxDispatcher` | `AdvisoryLockKeys.OutboxDispatcher` (`OutboxDispatcherService.AdvisoryLockKey`) |
+| `728391047` | `ReportsDigest` | `AdvisoryLockKeys.ReportsDigest` (`PortalJobs.cs`) |
+| `728391048` | `SlaAlerts` | `AdvisoryLockKeys.SlaAlerts` (`PortalJobs.cs`) |
+| `728391049` | `ReportGenerator` | `AdvisoryLockKeys.ReportGenerator` (`PortalJobs.cs`) |
+| `728391050` | `ReportCleanup` | `AdvisoryLockKeys.ReportCleanup` (`PortalJobs.cs`) |
+| `728391051` | Azure DevOps manual/queued work item creation (`AzureDevOpsConnector.AcquireAsync`) | `AdvisoryLockKeys.AzureDevOpsWorkItem` (`AzureDevOpsConnector.AdvisoryLockKey`) |
 | `728391052` | reserved: `LicenseEvaluation` (`SBOM-03`, `plan/specs/sbom-import.md`) | not built yet |
 | `728391053` | `PackageHealthSync` | `PackageHealthSyncService.AdvisoryLockKey` |
 | `728391054` | next free | — |
