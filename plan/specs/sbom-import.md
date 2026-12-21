@@ -1,9 +1,9 @@
-# SBOM Import (`SBOM-01`, `SBOM-02`)
+# SBOM Import (`SBOM-01`..`SBOM-04`)
 
 Status: planned
-Scope: `[backend]` (`SBOM-01`) `[frontend]` (`SBOM-02`)
-Depends on: decision `SBOM-IMPORT` in `plan/DECISIONS.md`; `ING-02` (built). `SBOM-02` after `SBOM-01`. Interaction with `COMP-01` is defined either way it lands (rule 3.6).
-Locks: `SBOM-01`: `migrations`, `portal-contract` (one enum value on `POST /api/v1/scans`, rule 3.7), `openapi-client`. `SBOM-02`: `openapi-client` only if `SBOM-01` did not regenerate, `route:/projects`, `route:/admin`
+Scope: `[backend]` (`SBOM-01`, `SBOM-03`, `SBOM-04`) `[frontend]` (`SBOM-02`)
+Depends on: decision `SBOM-IMPORT` in `plan/DECISIONS.md`; `ING-02` (built). `SBOM-02` and `SBOM-03` after `SBOM-01`; `SBOM-04` after `SBOM-03` and `PH-01` (`plan/specs/package-health.md`). Interaction with `COMP-01` is defined either way it lands (rule 3.6).
+Locks: `SBOM-01`: `migrations`, `portal-contract` (one enum value on `POST /api/v1/scans`, rule 3.7), `openapi-client`. `SBOM-02`: `openapi-client` only if `SBOM-01` did not regenerate, `route:/projects`, `route:/admin`. `SBOM-03`: none (no migration, no API change; reserved lock key `728391052`). `SBOM-04`: `migrations`, `openapi-client`
 Contract impact: yes, small: `POST /api/v1/scans` request field `source` gains the value `SbomImport` in the OpenAPI enum, which a client may not set (rule 3.7). Note `contracts/YYYY-MM-DD-sbom-import-portal.md`. The two new import endpoints are **not** CLI-facing and are not added to `contracts/README.md`. `GET /api/v1/policy`, the reachability upload and `cli/schemas/*.json` are unchanged.
 
 **Baseline (2026-12-21, `main` at `f9d779a`):**
@@ -19,14 +19,16 @@ Contract impact: yes, small: `POST /api/v1/scans` request field `source` gains t
 
 ## 1. Objective
 
-Today a project's inventory can only come from the Tromba CLI, which supports NuGet and npm and must run in the repository. Teams that already produce a CycloneDX or SPDX SBOM (syft, cdxgen, Trivy, `dotnet CycloneDX`, Maven/Gradle plugins), or whose stack the CLI does not support, cannot use the portal. This task adds **SBOM import**: an Admin creates a project and uploads an SBOM in the portal, or a pipeline uploads one with an API key (optionally creating the project, same rules as `ING-02`). The SBOM becomes the project's baseline inventory exactly like a CLI scan of a protected branch. Vulnerability findings come from the portal's existing `ActiveScan` match, woken right after the import. The import is an inventory source, not a second scanner: it never creates findings itself and never asserts that an unlisted finding is fixed unless its package version left the inventory.
+Today a project's inventory can only come from the Tromba CLI, which supports NuGet and npm and must run in the repository. Teams that already produce a CycloneDX or SPDX SBOM (syft, cdxgen, Trivy, `dotnet CycloneDX`, Maven/Gradle plugins), or whose stack the CLI does not support, cannot use the portal. This task adds **SBOM import**: an Admin creates a project and uploads an SBOM in the portal, or a pipeline uploads one with an API key (optionally creating the project, same rules as `ING-02`). The SBOM becomes the project's baseline inventory exactly like a CLI scan of a protected branch. Vulnerability findings come from the portal's existing `ActiveScan` match, woken right after the import. The import is an inventory source, not a second scanner: it never creates findings itself and never asserts that an unlisted finding is fixed unless its package version left the inventory. License findings for import-fed projects come from a portal license evaluation job (`SBOM-03`) that applies the license policy the CLI would sync, and missing licenses of `nuget`/`npm` packages are filled from the registry metadata `PH-01` already fetches (`SBOM-04`).
 
 ## 2. Scope
 
 * **Allowed (`SBOM-01`):** `backend/src/Modules/Ingestion/**` (new `Sbom/` folder: parsers, `PackageUrl`, `SbomImportService`; new `SbomImportEndpoints`; `ScanIngestionService` gains the inventory-only findings mode; contracts), `backend/src/TrombaPortal.Infrastructure/Entities/Enums.cs` (`ScanSource.SbomImport`), `Entities/Scan.cs` + one EF migration, `backend/src/TrombaPortal.Api/PortalJobs.cs` (implement the wake interface, carry a trigger), `backend/src/TrombaPortal.Infrastructure/Observability/TrombaTelemetry.cs` (bounded trigger and outcome values), `appsettings*.json` (new section), `backend/tests/**`, `frontend/src/api/schema.d.ts` (regenerated, never hand-edited), `docs/sbom-import.md` (new), `docs/README.md`, `docs/project-creation.md`, `docs/scan-upload.md`, `plan/ARCHITECTURE.md`, the contract note, its `plan/TODO.md` row and locks.
+* **Allowed (`SBOM-03`):** `backend/src/Modules/Scanning/**` (new `Services/LicenseEvaluation/`: `LicenseExpressionEvaluator`, `LicenseEvaluationCoordinator`; registration), `backend/src/TrombaPortal.Api/PortalJobs.cs` (schedule, manual allow-list, wake), `backend/src/Modules/Governance/Endpoints/LicensePolicyEndpoints.cs` and `SuppressionEndpoints.cs` (call the wake interface after a successful change only), `appsettings*.json`, `backend/tests/**`, `docs/sbom-import.md`, `docs/background-jobs.md`, `plan/specs/background-jobs.md` (job row; the key is already reserved), `plan/ARCHITECTURE.md`, its row.
+* **Allowed (`SBOM-04`):** the `PH-01` registry client and `PackageHealthSyncService` (capture the license from the payload they already download), `ScanIngestionService.UpsertPackagesAsync` (rule 3.10.4), `IngestionReadEndpoints` dependency DTO (effective license and source), one EF migration, `frontend/src/api/schema.d.ts` (regenerated) and the Dependencies tab source label, `backend/tests/**`, `docs/sbom-import.md`, `docs/package-health.md`, its row.
 * **Allowed (`SBOM-02`):** `frontend/src/features/projects/**` (import modal, Scans tab), `frontend/src/features/admin/AdminProjectsSection.tsx`, `ProjectFormModal.tsx`, shared components only if reused unchanged, `docs/sbom-import.md` (UI section), its row and locks.
 * **Forbidden:** `cli/**`; the `POST /api/v1/scans` decision table from `ING-02`; `ActiveScanCoordinator` matching logic (it is only woken); writing findings from SBOM content; storing the uploaded file; any outbound fetch of anything an SBOM references (`externalReferences`, URLs, license texts).
-* **Non-goals:** XML SBOMs; SPDX 3.0 / tag-value; CycloneDX VEX/`vulnerabilities[]` import; server-side license policy evaluation (§11); monorepo components from an SBOM; SBOM retention or re-download of the original file; Dependency-Track-style multi-version projects.
+* **Non-goals:** XML SBOMs; SPDX 3.0 / tag-value; CycloneDX VEX/`vulnerabilities[]` import; portal license evaluation for projects whose baseline came from the CLI (the CLI stays the evaluator there); license tiers (`fail_on`) and repo-local allow rules, which exist only in a repository's `.tromba` config; license lookups for ecosystems other than `nuget` and `npm`; monorepo components from an SBOM; SBOM retention or re-download of the original file; Dependency-Track-style multi-version projects.
 
 ## 3. Rules
 
@@ -82,9 +84,9 @@ In `InventoryOnly` mode, when the scan moves the baseline:
 1. No finding is created or reopened by the import.
 2. A non-resolved finding (any type) whose `PackageId` is **not** in the new inventory becomes `Resolved` (`IsUnconfirmed = false`), counted in `summary.resolvedFindings`. That package version is no longer in the project; the CLI path would resolve it the same way.
 3. A finding whose package is still in the inventory keeps its status, severity, `FixedVersion`, EPSS, KEV, suppression and `LastSeenAt`. Its reachability goes through `ReachabilityRollup.KeepOrClear(finding, commitSha)`: kept only when the import's `commitSha` equals the verdict's revision (`B1`), so a CLI verdict for another commit does not survive an import.
-4. CLI license findings on packages still present stay as they are (no evaluator re-checks them, §11).
+4. License findings on packages still present are left to `SBOM-03`: the import does not touch them, and the next `LicenseEvaluation` run (queued by rule 3.4.6) reconciles them, including any the CLI wrote before the project switched to imports.
 5. When the scan does not move the baseline (unprotected branch, or older than the baseline), it is recorded with its summary only, exactly as ingest does today, including the existing warnings.
-6. After the transaction commits and **only** when the baseline moved, the import calls `IActiveScanNotifier.Requested()` (new interface in `Ingestion`, implemented by `PortalJobs`, like `IReportGenerationNotifier`). `PortalJobs` writes the `ActiveScan` job to its manual channel with trigger `SbomImport` (the channel carries the trigger; `Manual` stays the trigger for the admin run endpoint). If `BackgroundJobs:ActiveScan:Enabled` is `false` or the channel is full, nothing is queued and the response says so (rule 3.5.4). The run covers all projects; `FeedSyncService`'s per-package cache keeps the cost to the newly seen packages.
+6. After the transaction commits and **only** when the baseline moved, the import calls `IActiveScanNotifier.Requested()` (and, once `SBOM-03` is built, `ILicenseEvaluationNotifier.Requested()`, same mechanism, trigger `SbomImport`) (new interface in `Ingestion`, implemented by `PortalJobs`, like `IReportGenerationNotifier`). `PortalJobs` writes the `ActiveScan` job to its manual channel with trigger `SbomImport` (the channel carries the trigger; `Manual` stays the trigger for the admin run endpoint). If `BackgroundJobs:ActiveScan:Enabled` is `false` or the channel is full, nothing is queued and the response says so (rule 3.5.4). The run covers all projects; `FeedSyncService`'s per-package cache keeps the cost to the newly seen packages.
 7. A full `ActiveScan` already running when the import commits may have passed this project; the import's queued run catches it afterwards. If `JobRunner` skips the queued run because the lock is held by a scheduled run, the next scheduled run (`6h`) covers it. The response never promises a time.
 
 ### 3.5 Responses
@@ -110,6 +112,34 @@ In `InventoryOnly` mode, when the scan moves the baseline:
 2. **Create and import in the portal:** two calls from the UI: `POST /api/v1/projects` (unchanged) then the import. If the import fails, the project stays (empty) and the UI says so with a retry; no atomic create-and-import endpoint for users.
 3. **Pipeline:** `POST /api/v1/sbom-imports`, `RequirePipeline`. Project resolution reuses the `ING-02` decision table verbatim (`projectSlug`, `createProject`; scoped key never creates → `403`; unknown slug without `createProject: true` → `404 project_not_found` with the same `detail`). `Ingestion:ImplicitProjectCreation` does **not** apply: an absent `createProject` is `false` here (new endpoint, no legacy clients). A project created here writes `Project.Created` with `Source: "sbom-import"`.
 
+### 3.9 License evaluation (`SBOM-03`)
+
+1. **Which projects.** Only active (not archived) projects whose current baseline scan (`Projects.BaselineScanId`) has `Source == SbomImport`. A project whose baseline is a CLI scan is never touched: the CLI remains its evaluator. When a project's baseline moves from an import back to a CLI scan, the CLI scan's reconciliation (`FindingsMode.Reported`) owns its license findings again from that scan on.
+2. **Effective license of a dependency:** `ProjectDependency.License`, else (after `SBOM-04`) `Package.License`. Null or an unknown marker (`NOASSERTION`, `NONE`, `UNKNOWN`, empty) → no finding. The portal has no tier policy (`fail_on` is repo-local), so an unknown license is never a violation here; it stays visible as unknown in the license views.
+3. **Effective policy per project:** the same merge as `GET /api/v1/policy` (`PolicySyncEndpoints`): global `LicensePolicies` plus the project's, the project rule winning for the same SPDX ID compared case-insensitively. The evaluator reads `LicensePolicies` directly (shared `TrombaDbContext`), like the policy simulation does; it does not call the HTTP endpoint.
+4. **Expression semantics,** reimplemented in the backend to match the CLI's `LicensePolicy` (`cli/src/Tromba.Core/Engine/Licenses.cs`; read for reference only, never referenced, `MONO-01`):
+   * Canonical id: trimmed, upper-cased; a trailing `+` becomes `-OR-LATER`; a deprecated bare `GPL-`/`LGPL-`/`AGPL-n.n` becomes `-ONLY`; a ` WITH <exception>` suffix is kept (exception upper-cased).
+   * Deny set = canonical ids of `Denied` rules; allow set = canonical ids of `Approved` rules.
+   * Leaf: violates when the full canonical leaf is denied, or it has a `WITH` part, the full leaf is not allowed, and its base id is denied. The matched leaf (as written) is the finding's `ExternalId`.
+   * `OR` complies when any branch complies; when none does, the first branch's violation is used. `AND` violates on the first violating branch. Outer parentheses are stripped; nesting deeper than 64 is treated as unknown (no finding).
+   * Test vectors: the evaluator's unit tests copy the CLI's deny/allow cases from `cli/tests` (as data) so both sides agree.
+5. **Findings written,** keyed `(ProjectId, PackageId, ExternalId)` like every finding:
+   * Denied violation → `Type = License`, `Severity = High`, `ExternalId` = matched leaf (CLI rule `deny-license`).
+   * Not denied, and the whole effective license (trimmed, case-insensitive) equals the SPDX ID of a `ReviewRequired` rule → `Type = License`, `Severity = Medium`, `ExternalId` = that ID (the CLI's ReviewRequired surfacing).
+   * Suppression: an approved, unexpired `License` suppression for that ID, or a `Package` suppression matching the package (name or `ecosystem:name`, optional `@version`, `SuppressionRuleEvaluator.ParsePackageTarget`), in the project's or global scope → `Status = Suppressed`; the suppression ending → `Open` on the next run.
+6. **Reconciliation** per evaluated project, one transaction per project: a new violation creates an `Open` (or `Suppressed`) finding with `FirstSeenAt = LastSeenAt = now`; an existing one updates `Severity`, `LastSeenAt` and reopens a `Resolved` one; a non-resolved `License` finding with no current violation becomes `Resolved`. Vulnerability findings are never touched. `SlaRecorder.SaveAsync` runs before commit, as ingest does. A project whose evaluation throws is logged and skipped; the run continues and ends `Failed` only if every project failed.
+7. **Alerts:** a new `High` license finding enqueues nothing (the CLI path does not alert on license findings either). Information for SLA follows the existing SLA policy by type and severity, unchanged.
+8. **When it runs:** job `LicenseEvaluation` (§6): scheduled, on manual run, after an import that moved a baseline (rule 3.4.6), and after any successful `POST`/`PUT`/`DELETE /api/v1/license-policies…` or successful `POST /api/v1/suppressions` (direct create), `POST …/{id}/review`, `PUT` or `DELETE /api/v1/suppressions/{id}` (`ILicenseEvaluationNotifier.Requested()` from Governance, after commit; a full channel is ignored, the schedule catches up).
+
+### 3.10 License fill-in from registries (`SBOM-04`)
+
+1. Runs inside `PH-01`'s `PackageHealthSync`: from the metadata it already downloads for a `(ecosystem, name, version)`, take the license: nuget.org registration leaf `catalogEntry.licenseExpression` (ignore `licenseUrl`-only packages); npm packument `versions[v].license` when it is a string (legacy object/array forms → none). No extra HTTP request, no new source.
+2. Write `Packages.License` and `Packages.LicenseSource = 'registry'` only when `Packages.License` is null. Never overwrite a license that came from a CLI or an SBOM.
+3. Applies to every `nuget`/`npm` package `PH-01` checks, not only imported ones: a CLI dependency already has its own `ProjectDependency.License`, which wins (rule 3.9.2), so this only fills gaps.
+4. Ingest's package upsert (`UpsertPackagesAsync`) sets `LicenseSource = NULL` whenever it writes a non-null license, so a later CLI or SBOM license replaces a registry one and the source stays truthful.
+5. Read model: the project dependencies DTO (`ProjectDependencyItem`) gains `EffectiveLicense` (`License ?? Package.License`) and `EffectiveLicenseSource` (`LicenseSource` of the dependency, `"registry"` when the package row supplied it). The Dependencies tab shows a "from registry" marker next to such a license. Existing `License` field unchanged.
+6. When `PackageHealth` is disabled (global off), no fill-in happens; licenses already filled stay.
+
 ## 4. Data Model (claim `migrations`)
 
 EF migration `AddScanSbomImport`, `Scans` only, all nullable, no backfill, no index:
@@ -124,6 +154,10 @@ EF migration `AddScanSbomImport`, `Scans` only, all nullable, no backfill, no in
 
 `ScanSource.SbomImport = 2` needs no migration (`Source` is `varchar(32)` with string conversion). `Down` drops the five columns.
 
+`SBOM-03`: no schema change.
+
+`SBOM-04`: EF migration `AddPackageLicenseSource`: `packages."LicenseSource" varchar(16) null` (`registry` or null). No backfill. `Down` drops it.
+
 ## 5. Endpoints
 
 Both read the form by hand (`HttpRequest.ReadFormAsync` with `FormOptions.MultipartBodyLengthLimit = MaxFileBytes + 64 KiB`), like `/api/v1/scans` reads its body, so no implicit antiforgery or binding applies; declare `.Accepts<…>("multipart/form-data")`, `.DisableAntiforgery()` only if the framework adds it anyway (the cookie session is already protected by the existing Origin check, `docs/local-auth.md`). Exactly one `file` part; another count → `400`.
@@ -136,7 +170,11 @@ Not idempotent: the same file twice creates two scans; the second resolves nothi
 
 ## 6. Background Jobs
 
-No new job and no new lock key. `ActiveScan` gains trigger value `SbomImport` (`job_runs.Trigger`, telemetry bounded set in `TrombaTelemetry`), queued by rule 3.4.6. Update `plan/specs/background-jobs.md` §3 (the `ActiveScan` row: "also queued after an SBOM import that moved a baseline").
+`SBOM-01`: no new job and no new lock key. `ActiveScan` gains trigger value `SbomImport` (`job_runs.Trigger`, telemetry bounded set in `TrombaTelemetry`), queued by rule 3.4.6. Update `plan/specs/background-jobs.md` §3 (the `ActiveScan` row: "also queued after an SBOM import that moved a baseline").
+
+`SBOM-03`: new job `LicenseEvaluation` in `PortalJobs`, advisory lock key **`728391052`** (reserved in the registry by this spec, so it cannot collide with `PH-01` taking `728391051`). Config `BackgroundJobs:LicenseEvaluation:` `Enabled` (`true`), `IntervalHours` (`6`), `RunOnStartup` (`false`), `ProjectBatchSize` (`50`). Manual run: yes (added to the allow-list). Triggers `Scheduled`, `Manual`, `SbomImport`, `PolicyChange` (bounded telemetry set). `job_runs.ItemsProcessed` = projects evaluated. No outbound HTTP, so the whole per-project evaluation may run inside its transaction.
+
+`SBOM-04`: no new job; extends `PackageHealthSync` (rule 3.10.1).
 
 ## 7. UI (`SBOM-02`)
 
@@ -149,6 +187,8 @@ No new job and no new lock key. `ActiveScan` gains trigger value `SbomImport` (`
 
 ## 8. Audit, Security & Observability
 
+* `SBOM-03` writes no audit rows (system re-evaluation, like `ActiveScan`); a run's counts (`created`, `reopened`, `resolved`, `suppressed`) go to its `job_runs` summary and an `Information` log per run. `SBOM-04` writes none either.
+
 * Audit `Scan.SbomImported` (entity `Scan`/`<id>`), actor = user name or `apikey:<name>`, details `{ ProjectSlug, Branch, CommitSha, BaselineMoved, Format, SpecVersion, Sha256, FileName, Generator, DocumentTimestamp, Components, Imported, Skipped, ResolvedFindings, ApiKeyId? }`. Written in the ingest transaction, so a failed import writes none. `Project.Created` with `Source: "sbom-import"` for rule 3.8.3.
 * The file is untrusted input: content-detected format only, bounded size and component count, `JsonDocument` depth limit, no XML parser, no URL or reference is ever fetched, nothing from the file is rendered as HTML (generator and file name are text in the UI).
 * No file content is logged. Logs (`Information`): `SBOM import {ScanId} for {Slug}: {Format} {SpecVersion}, {Imported}/{Components} imported, baseline moved {BaselineMoved}`; parse failures at `Information` with the `code` only.
@@ -157,6 +197,8 @@ No new job and no new lock key. `ActiveScan` gains trigger value `SbomImport` (`
 ## 9. Docs to Update
 
 * `SBOM-01`: new `docs/sbom-import.md` (when to use it vs the CLI; formats and limits; purl type table and what is skipped; directness and license reading; what happens to findings: vulnerability match by `ActiveScan`, resolution only for packages that left, no license findings; reachability cleared for other commits; pipeline `curl` example with a project-scoped key and with `createProject`; component-tracked projects), row in `docs/README.md`; a "From an SBOM" section in `docs/project-creation.md`; one line in `docs/scan-upload.md` pointing to it; `plan/ARCHITECTURE.md` §1 diagram line and §3 "Added after Phase 0" (`Scans` import columns, `ScanSource.SbomImport`); `plan/specs/background-jobs.md` §3 `ActiveScan` row; contract note `contracts/YYYY-MM-DD-sbom-import-portal.md` (rule 3.7, compatibility: no CLI change needed; old portals ignore nothing because the CLI never sends the value).
+* `SBOM-03`: `docs/sbom-import.md` "License findings" section (which projects, expression rules, ReviewRequired, no tier policy, when it re-runs); `docs/background-jobs.md` job row; `docs/license-compliance.md` one paragraph on who evaluates (CLI vs portal); `plan/specs/background-jobs.md` §3 job row; `plan/ARCHITECTURE.md` (Scanning writes `License` findings for import-fed projects; read of `LicensePolicies`/`Suppressions` documented as a cross-module read like the policy simulation).
+* `SBOM-04`: `docs/package-health.md` and `docs/sbom-import.md` (license fill-in, `registry` source); `plan/ARCHITECTURE.md` `Packages.LicenseSource`.
 * `SBOM-02`: UI section in `docs/sbom-import.md`; `docs/admin-console.md` one line under "Repositories & Projects".
 
 ## 10. Acceptance Criteria
@@ -182,9 +224,28 @@ No new job and no new lock key. `ActiveScan` gains trigger value `SbomImport` (`
 14. Scans tab: Admin sees **Import SBOM**, Dev/Auditor do not; the CLI-baseline confirmation appears only when the latest baseline scan is `CI`; `SBOM import` badge and provenance tooltip render for imported scans.
 15. `npm run typecheck` and `npm run build` pass.
 
+**`SBOM-03` (license evaluation):**
+
+16. `LicenseExpressionEvaluatorTests` (unit): canonicalisation (`GPL-2.0+`, bare `GPL-3.0`, `WITH`), deny vs allow precedence with `WITH`, `OR`/`AND`/nesting, unknown markers, depth limit; vectors copied from the CLI's tests agree.
+17. `LicenseEvaluationTests` (integration): an import-fed project with packages under `GPL-3.0-only` (global `Denied`), `MIT OR GPL-3.0-only`, `LGPL-2.1-only` (project `ReviewRequired`) and `MIT` → one `High` finding (`ExternalId == "GPL-3.0-only"`), one `Medium`, none for the `OR` and `MIT`.
+18. A project rule `Approved` for `GPL-3.0-only` then a policy-change run resolves the `High` finding; deleting the rule reopens it.
+19. An approved `License` suppression marks the finding `Suppressed`; its expiry and a run make it `Open`.
+20. A CLI-fed project (baseline `Source == CI`) with the same packages is untouched: no finding created, resolved or changed.
+21. A project switched from CLI to import: CLI license findings that the portal rules do not confirm become `Resolved` on the first run; confirmed ones keep their id and `FirstSeenAt`.
+22. `LicenseEvaluation` appears in `GET /api/v1/admin/jobs`, runs manually, writes `job_runs` with lock key `728391052`, and is queued after an import and after a license policy change (fake notifier).
+
+**`SBOM-04` (license fill-in):**
+
+23. `PackageHealthSync` with fake registries: a `nuget` package with `licenseExpression: "MIT"` and null `Packages.License` gets `License == "MIT"`, `LicenseSource == "registry"`; a package with an existing license is unchanged; an npm object-form license writes nothing.
+24. A later ingest that sends a license for that package replaces it and clears `LicenseSource`.
+25. `LicenseEvaluation` uses the registry license for an import-fed dependency whose SBOM had none.
+26. Dependencies endpoint returns `EffectiveLicense`/`EffectiveLicenseSource`; migration applies and reverts; `schema.d.ts` regenerated; `npm run typecheck` and `npm run build` pass.
+
 ## 11. Out of Scope / Follow-ups
 
-* **License findings for imported inventories.** The portal does not evaluate license policy into findings; the CLI does (with repo-local rules, curation and compound expressions). Imported projects show licenses in the inventory, the license views and the policy preview, but get no `License` findings and no license gate. A follow-up spec would add a portal-side evaluator (`Denied` single SPDX IDs at minimum) and must decide how it coexists with CLI license findings.
+* A portal license **tier** policy (`fail_on`-style) so unknown or strong-copyleft licenses can be flagged without an explicit `Denied` rule; today tiers exist only in a repository's CLI config.
+* License lookups for `pypi`, `maven`, `go`, `cargo` (PyPI JSON API, Maven Central POM, deps.dev): new sources, new spec.
+* Portal license evaluation for CLI-fed projects (would replace the CLI as evaluator; needs its own decision).
 * Importing CycloneDX VEX / `vulnerabilities[]` as suppression requests.
 * XML CycloneDX, SPDX tag-value and SPDX 3.0.
 * Components (monorepo) from an SBOM's nested `metadata.component` / sub-BOMs.
