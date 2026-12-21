@@ -18,7 +18,7 @@ public sealed class ActiveScanCoordinator(
     IOptions<ScanningOptions> options,
     ILogger<ActiveScanCoordinator> logger)
 {
-    public const long AdvisoryLockKey = 728391045L;
+    public const long AdvisoryLockKey = AdvisoryLockKeys.ActiveScan;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {

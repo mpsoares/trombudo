@@ -17,7 +17,7 @@ public sealed class OutboxDispatcherService(
     IOptions<IntegrationsOptions> options,
     ILogger<OutboxDispatcherService> logger)
 {
-    public const long AdvisoryLockKey = 728391046L;
+    public const long AdvisoryLockKey = AdvisoryLockKeys.OutboxDispatcher;
 
     public async Task<OutboxDispatchResponse> DispatchBatchAsync(CancellationToken ct) =>
         await TryDispatchAsync(null, ct) ?? new OutboxDispatchResponse(0, 0, 0);
