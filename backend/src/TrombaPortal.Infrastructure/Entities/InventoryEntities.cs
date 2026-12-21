@@ -30,6 +30,7 @@ public sealed class Project
     public string? OwnerEmail { get; set; }
     public ProjectCriticalityTier CriticalityTier { get; set; } = ProjectCriticalityTier.Tier2;
     public string TagsJson { get; set; } = "[]";
+    public bool SlaIncludesNonProduction { get; set; }
     public bool IsArchived { get; set; }
     public DateTimeOffset? ArchivedAt { get; set; }
     public DateTimeOffset? LastScanAt { get; set; }
@@ -47,6 +48,7 @@ public sealed class Project
     public ICollection<Scan> Scans { get; set; } = [];
     public ICollection<ProjectDependency> Dependencies { get; set; } = [];
     public ICollection<Finding> Findings { get; set; } = [];
+    public ICollection<ProjectComponent> Components { get; set; } = [];
 
     /// <summary>The default branch first, then the other protected branches, without duplicates.</summary>
     public string[] EffectiveProtectedBranches() =>
@@ -77,6 +79,9 @@ public sealed class Scan
     public int? ReportViewVisible { get; set; }
     public string[]? ReportViewFilters { get; set; }
     public string? ReportViewSplitKey { get; set; }
+    /// <summary>Repository-relative scan target root; null for legacy scans without component payloads.</summary>
+    public string? ScanRoot { get; set; }
+    public int? ComponentCount { get; set; }
 
     public Project Project { get; set; } = null!;
 }
@@ -202,7 +207,12 @@ public sealed class Finding
     /// resolved because that scan could not show it was fixed. Cleared when a scan lists it again or a complete scan resolves it.
     /// </summary>
     public bool IsUnconfirmed { get; set; }
+    /// <summary>True when the finding has at least one active component link and every linked component is Test or DevOnly.</summary>
+    public bool IsNonProduction { get; set; }
+    /// <summary>Timestamp when the finding started counting toward SLA (set on creation or excluded → counted transition).</summary>
+    public DateTimeOffset? SlaCountedSince { get; set; }
 
     public Project Project { get; set; } = null!;
     public Package Package { get; set; } = null!;
+    public ICollection<FindingComponent> Components { get; set; } = [];
 }

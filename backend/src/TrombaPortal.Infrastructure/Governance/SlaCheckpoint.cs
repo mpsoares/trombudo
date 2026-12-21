@@ -16,6 +16,7 @@ public sealed class SlaCheckpoint
     public bool IsKev { get; set; }
     public DateTimeOffset? PauseUntil { get; set; }
     public DateTimeOffset? ResolvedAt { get; set; }
+    public string? Excluded { get; set; }
     public SlaClock Clock { get; set; } = null!;
 
     // Expiration is deterministic even when a worker is offline. An earlier rejection
@@ -34,6 +35,7 @@ internal sealed class SlaCheckpointConfiguration : IEntityTypeConfiguration<SlaC
         builder.HasIndex(c => new { c.FindingId, c.At, c.Id });
         builder.HasIndex(c => c.ResolvedAt);
         builder.Property(c => c.Severity).HasConversion<string>().HasMaxLength(32);
+        builder.Property(c => c.Excluded).HasMaxLength(32);
         builder.Property(c => c.Clock).HasColumnType("jsonb").HasConversion(
             clock => JsonSerializer.Serialize(clock, JsonSerializerOptions.Default),
             json => JsonSerializer.Deserialize<SlaClock>(json, JsonSerializerOptions.Default)!);

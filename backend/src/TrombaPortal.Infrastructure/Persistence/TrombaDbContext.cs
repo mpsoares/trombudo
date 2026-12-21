@@ -31,6 +31,9 @@ public sealed class TrombaDbContext(DbContextOptions<TrombaDbContext> options) :
     public DbSet<ReportSettings> ReportSettings => Set<ReportSettings>();
     public DbSet<PackageHealth> PackageHealth => Set<PackageHealth>();
     public DbSet<PackageHealthSettings> PackageHealthSettings => Set<PackageHealthSettings>();
+    public DbSet<ProjectComponent> ProjectComponents => Set<ProjectComponent>();
+    public DbSet<ComponentDependency> ComponentDependencies => Set<ComponentDependency>();
+    public DbSet<FindingComponent> FindingComponents => Set<FindingComponent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

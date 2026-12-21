@@ -133,6 +133,32 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.ToTable("audit_logs", (string)null);
                 });
 
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ComponentDependency", b =>
+                {
+                    b.Property<Guid>("ComponentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PackageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool?>("IsDev")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsTransitive")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("LastSeenScanId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ComponentId", "PackageId");
+
+                    b.HasIndex("LastSeenScanId");
+
+                    b.HasIndex("PackageId");
+
+                    b.ToTable("component_dependencies", (string)null);
+                });
+
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ExecutiveDigestSettings", b =>
                 {
                     b.Property<Guid>("Id")
@@ -194,6 +220,11 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsKev")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsNonProduction")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<bool>("IsUnconfirmed")
                         .HasColumnType("boolean");
 
@@ -236,6 +267,9 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
+                    b.Property<DateTimeOffset?>("SlaCountedSince")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(32)
@@ -254,12 +288,32 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("PackageId");
 
+                    b.HasIndex("ProjectId", "IsNonProduction", "Status");
+
                     b.HasIndex("ProjectId", "PackageId", "ExternalId")
                         .IsUnique();
 
                     b.HasIndex("ProjectId", "Status", "Severity");
 
                     b.ToTable("findings", (string)null);
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.FindingComponent", b =>
+                {
+                    b.Property<Guid>("FindingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ComponentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsDirect")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("FindingId", "ComponentId");
+
+                    b.HasIndex("ComponentId");
+
+                    b.ToTable("finding_components", (string)null);
                 });
 
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.LicensePolicy", b =>
@@ -577,6 +631,11 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<bool>("SlaIncludesNonProduction")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("Slug")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -703,6 +762,103 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("project_badges", (string)null);
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ProjectComponent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ClassificationOverride")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Ecosystem")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("EffectiveClassification")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("Production");
+
+                    b.Property<DateTimeOffset>("FirstSeenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset?>("LastBaselineScanAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("LastBaselineScanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<DateTimeOffset?>("OverriddenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("OverriddenBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("OverrideReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.PrimitiveCollection<string[]>("SolutionPaths")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("Active");
+
+                    b.Property<string>("SuggestedClassification")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("Production");
+
+                    b.Property<string>("SuggestedReason")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("WorkspaceRoot")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LastBaselineScanId");
+
+                    b.HasIndex("ProjectId", "Status", "EffectiveClassification");
+
+                    b.ToTable("project_components", (string)null);
                 });
 
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ProjectDependency", b =>
@@ -1041,6 +1197,9 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<int?>("ComponentCount")
+                        .HasColumnType("integer");
+
                     b.Property<Guid>("ProjectId")
                         .HasColumnType("uuid");
 
@@ -1060,6 +1219,10 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
 
                     b.Property<int?>("ReportViewVisible")
                         .HasColumnType("integer");
+
+                    b.Property<string>("ScanRoot")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
 
                     b.Property<DateTimeOffset>("ScannedAt")
                         .HasColumnType("timestamp with time zone");
@@ -1473,6 +1636,10 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb");
 
+                    b.Property<string>("Excluded")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<Guid>("FindingId")
                         .HasColumnType("uuid");
 
@@ -1566,6 +1733,33 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Navigation("Project");
                 });
 
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ComponentDependency", b =>
+                {
+                    b.HasOne("TrombaPortal.Infrastructure.Entities.ProjectComponent", "Component")
+                        .WithMany("Dependencies")
+                        .HasForeignKey("ComponentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TrombaPortal.Infrastructure.Entities.Scan", "LastSeenScan")
+                        .WithMany()
+                        .HasForeignKey("LastSeenScanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TrombaPortal.Infrastructure.Entities.Package", "Package")
+                        .WithMany()
+                        .HasForeignKey("PackageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Component");
+
+                    b.Navigation("LastSeenScan");
+
+                    b.Navigation("Package");
+                });
+
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.Finding", b =>
                 {
                     b.HasOne("TrombaPortal.Infrastructure.Entities.Package", "Package")
@@ -1583,6 +1777,25 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Navigation("Package");
 
                     b.Navigation("Project");
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.FindingComponent", b =>
+                {
+                    b.HasOne("TrombaPortal.Infrastructure.Entities.ProjectComponent", "Component")
+                        .WithMany("FindingLinks")
+                        .HasForeignKey("ComponentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TrombaPortal.Infrastructure.Entities.Finding", "Finding")
+                        .WithMany("Components")
+                        .HasForeignKey("FindingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Component");
+
+                    b.Navigation("Finding");
                 });
 
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.LicensePolicy", b =>
@@ -1643,6 +1856,24 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ProjectId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Project");
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ProjectComponent", b =>
+                {
+                    b.HasOne("TrombaPortal.Infrastructure.Entities.Scan", "LastBaselineScan")
+                        .WithMany()
+                        .HasForeignKey("LastBaselineScanId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("TrombaPortal.Infrastructure.Entities.Project", "Project")
+                        .WithMany("Components")
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("LastBaselineScan");
 
                     b.Navigation("Project");
                 });
@@ -1742,6 +1973,11 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade);
                 });
 
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.Finding", b =>
+                {
+                    b.Navigation("Components");
+                });
+
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.Package", b =>
                 {
                     b.Navigation("Findings");
@@ -1753,11 +1989,20 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.Project", b =>
                 {
+                    b.Navigation("Components");
+
                     b.Navigation("Dependencies");
 
                     b.Navigation("Findings");
 
                     b.Navigation("Scans");
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ProjectComponent", b =>
+                {
+                    b.Navigation("Dependencies");
+
+                    b.Navigation("FindingLinks");
                 });
 
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ProjectGroup", b =>

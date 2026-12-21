@@ -1,0 +1,500 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Npgsql;
+using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Persistence;
+using TrombaPortal.Infrastructure.Security;
+using TrombaPortal.Modules.Ingestion.Contracts;
+using TrombaPortal.Modules.Scanning.Services;
+using Xunit;
+
+namespace TrombaPortal.IntegrationTests;
+
+public sealed class MonorepoComponentIngestionTests(WebApplicationFactory<Program> root)
+    : IClassFixture<WebApplicationFactory<Program>>, IAsyncLifetime
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    private readonly string _schema = "comp_ing_" + Guid.NewGuid().ToString("N");
+    private readonly DirectoryInfo _keys = Directory.CreateTempSubdirectory("trombudo-comp-test-");
+    private string _connection = null!;
+
+    public async Task InitializeAsync()
+    {
+        using var scope = root.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        _connection = new NpgsqlConnectionStringBuilder(db.Database.GetConnectionString())
+            { SearchPath = _schema, Pooling = false }.ConnectionString;
+        await using var sql = new NpgsqlConnection(_connection);
+        await sql.OpenAsync();
+        await new NpgsqlCommand($"CREATE SCHEMA {_schema}", sql).ExecuteNonQueryAsync();
+    }
+
+    public async Task DisposeAsync()
+    {
+        keysSafeDelete(_keys);
+        await using var sql = new NpgsqlConnection(_connection);
+        await sql.OpenAsync();
+        await new NpgsqlCommand($"DROP SCHEMA {_schema} CASCADE", sql).ExecuteNonQueryAsync();
+    }
+
+    private static void keysSafeDelete(DirectoryInfo dir)
+    {
+        if (dir.Exists) dir.Delete(true);
+    }
+
+    private WebApplicationFactory<Program> Start(IVulnerabilityFeedClient? fakeFeed = null)
+    {
+        return root.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("ConnectionStrings:DefaultConnection", _connection);
+            builder.UseSetting("Database:AutoMigrate", "true");
+            builder.UseSetting("DataProtection:KeyDirectory", _keys.FullName);
+            builder.UseSetting("BackgroundJobs:FeedSync:Enabled", "false");
+            builder.UseSetting("BackgroundJobs:ActiveScan:Enabled", "false");
+            builder.UseSetting("BackgroundJobs:OutboxDispatcher:Enabled", "false");
+            builder.UseSetting("BackgroundJobs:SlaAlerts:Enabled", "false");
+            builder.UseSetting("BackgroundJobs:ReportGenerator:Enabled", "false");
+            builder.UseSetting("BackgroundJobs:ReportCleanup:Enabled", "false");
+            builder.UseSetting("BackgroundJobs:PackageHealthSync:Enabled", "false");
+            if (fakeFeed is not null)
+            {
+                builder.ConfigureServices(services =>
+                {
+                    services.RemoveAll<IVulnerabilityFeedClient>();
+                    services.AddSingleton(fakeFeed);
+                });
+            }
+        });
+    }
+
+    private static async Task<string> CreateGlobalApiKeyAsync(WebApplicationFactory<Program> app)
+    {
+        var key = ApiKeyHasher.Generate();
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        db.ApiKeys.Add(new ApiKey
+        {
+            Id = Guid.NewGuid(),
+            Name = "comp-test-key",
+            KeyPrefix = key.Prefix,
+            KeyHash = key.Hash,
+            CreatedBy = "test@local",
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        await db.SaveChangesAsync();
+        return key.RawKey;
+    }
+
+    private static async Task<CreateScanResponse> PostScanAsync(HttpClient client, string apiKey, CreateScanRequest request)
+    {
+        using var msg = new HttpRequestMessage(HttpMethod.Post, "/api/v1/scans")
+        {
+            Content = JsonContent.Create(request, options: JsonOptions)
+        };
+        msg.Headers.Add(AuthHeaders.ApiKey, apiKey);
+        var resp = await client.SendAsync(msg);
+        Assert.Equal(HttpStatusCode.Created, resp.StatusCode);
+        return (await resp.Content.ReadFromJsonAsync<CreateScanResponse>(JsonOptions))!;
+    }
+
+    [Fact]
+    public async Task FullPartialLegacyReactivateIncompleteAndTolerantIngest_MeetComp01Criteria()
+    {
+        await using var app = Start();
+        var apiKey = await CreateGlobalApiKeyAsync(app);
+        using var client = app.CreateClient();
+
+        var t0 = DateTimeOffset.UtcNow.AddMinutes(-30);
+        var t1 = DateTimeOffset.UtcNow.AddMinutes(-20);
+        var t2 = DateTimeOffset.UtcNow.AddMinutes(-15);
+        var t3 = DateTimeOffset.UtcNow.AddMinutes(-10);
+        var t4 = DateTimeOffset.UtcNow.AddMinutes(-5);
+        var t5 = DateTimeOffset.UtcNow.AddMinutes(-2);
+
+        // Seed an Unattributed project first via legacy scan, then verify full-coverage scan removes Unattributed (criteria #2, #3).
+        var legacyInit = await PostScanAsync(client, apiKey, new CreateScanRequest(
+            ProjectSlug: "mono-repo",
+            ProjectName: "Monorepo",
+            CreateProject: true,
+            DefaultBranch: "main",
+            RepositoryUrl: null,
+            Branch: "main",
+            CommitSha: "0000000000000000000000000000000000000000",
+            ScannedAt: t0,
+            Packages: [new ScanPackageInput("npm", "shared-lib", "1.0.0", IsTransitive: true)],
+            Findings: [new ScanFindingInput("npm", "shared-lib", "1.0.0", FindingType.Vulnerability, "CVE-2026-1001", FindingSeverity.High)]));
+
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            db.ProjectComponents.Add(new ProjectComponent
+            {
+                Id = Guid.NewGuid(),
+                ProjectId = legacyInit.ProjectId,
+                Path = string.Empty,
+                Kind = ComponentKind.Unattributed,
+                Name = "Unattributed (before components)",
+                Status = ComponentStatus.Active,
+                FirstSeenAt = t0,
+                LastSeenAt = t0,
+                LastBaselineScanId = legacyInit.ScanId,
+                LastBaselineScanAt = t0
+            });
+            await db.SaveChangesAsync();
+        }
+
+        // Criterion #2 & #3: Full-coverage scan with A (.csproj in X.sln), B (frontend), C (test project).
+        var fullScan = await PostScanAsync(client, apiKey, new CreateScanRequest(
+            ProjectSlug: "mono-repo",
+            ProjectName: null,
+            DefaultBranch: null,
+            RepositoryUrl: null,
+            Branch: "main",
+            CommitSha: "1111111111111111111111111111111111111111",
+            ScannedAt: t1,
+            ScanRoot: "",
+            Components:
+            [
+                new ScanComponentInput("src/backend/Api.csproj", "dotnet-project", "nuget", "Api", ["X.sln"], null, "production", "default"),
+                new ScanComponentInput("src/frontend/app/package.json", "npm-package", "npm", "app", [], "src/frontend/package.json", "production", "default"),
+                new ScanComponentInput("src/frontend/e2e/package.json", "npm-package", "npm", "e2e", [], "src/frontend/package.json", "test", "test path pattern")
+            ],
+            Packages:
+            [
+                new ScanPackageInput("npm", "shared-lib", "1.0.0", IsTransitive: false, Components:
+                [
+                    new ScanPackageComponentInput("src/backend/Api.csproj", IsTransitive: false, IsDev: false),
+                    new ScanPackageComponentInput("src/frontend/app/package.json", IsTransitive: true, IsDev: false)
+                ]),
+                new ScanPackageInput("npm", "fe-only", "2.0.0", IsTransitive: false, Components:
+                [
+                    new ScanPackageComponentInput("src/frontend/app/package.json", IsTransitive: false, IsDev: false)
+                ]),
+                new ScanPackageInput("npm", "e2e-only", "3.0.0", IsTransitive: false, Components:
+                [
+                    new ScanPackageComponentInput("src/frontend/e2e/package.json", IsTransitive: false, IsDev: true)
+                ])
+            ],
+            Findings:
+            [
+                new ScanFindingInput("npm", "shared-lib", "1.0.0", FindingType.Vulnerability, "CVE-2026-1001", FindingSeverity.High),
+                new ScanFindingInput("npm", "fe-only", "2.0.0", FindingType.Vulnerability, "CVE-2026-1002", FindingSeverity.Medium),
+                new ScanFindingInput("npm", "e2e-only", "3.0.0", FindingType.Vulnerability, "CVE-2026-1003", FindingSeverity.Low)
+            ]));
+
+        Assert.True(fullScan.DefaultBranchUpdated);
+        Assert.NotNull(fullScan.Components);
+        Assert.Equal(3, fullScan.Components!.Created);
+        Assert.Equal(1, fullScan.Components.Removed); // Unattributed removed
+
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            var comps = await db.ProjectComponents.Where(c => c.ProjectId == legacyInit.ProjectId).ToListAsync();
+            Assert.Equal(ComponentStatus.Removed, comps.Single(c => c.Kind == ComponentKind.Unattributed).Status);
+            Assert.Equal(["X.sln"], comps.Single(c => c.Path == "src/backend/Api.csproj").SolutionPaths);
+
+            // Set an override on e2e so criterion #5 verifies reactivation keeps overrides intact.
+            var e2eComp = comps.Single(c => c.Path == "src/frontend/e2e/package.json");
+            e2eComp.ClassificationOverride = ComponentClassification.DevOnly;
+            e2eComp.OverrideReason = "Verified dev-only";
+            e2eComp.RecomputeEffectiveClassification();
+            await db.SaveChangesAsync();
+
+            // Criterion #3: shared-lib finding has 1 Findings row and 2 FindingComponents links with per-component IsDirect.
+            var sharedFinding = await db.Findings.SingleAsync(f => f.ExternalId == "CVE-2026-1001");
+            Assert.Equal(FindingStatus.Open, sharedFinding.Status);
+            Assert.False(sharedFinding.IsNonProduction);
+            var sharedLinks = await db.FindingComponents.Include(fc => fc.Component)
+                .Where(fc => fc.FindingId == sharedFinding.Id).ToListAsync();
+            Assert.Equal(2, sharedLinks.Count);
+            Assert.True(sharedLinks.Single(l => l.Component.Path == "src/backend/Api.csproj").IsDirect);
+            Assert.False(sharedLinks.Single(l => l.Component.Path == "src/frontend/app/package.json").IsDirect);
+
+            // e2e-only finding is non-production.
+            var e2eFinding = await db.Findings.SingleAsync(f => f.ExternalId == "CVE-2026-1003");
+            Assert.True(e2eFinding.IsNonProduction);
+        }
+
+        // Criterion #4 & #5: Partial scan under src/frontend reporting ONLY app (drops fe-only & shared-lib from app; drops e2e component).
+        var partialScan = await PostScanAsync(client, apiKey, new CreateScanRequest(
+            ProjectSlug: "mono-repo",
+            ProjectName: null,
+            DefaultBranch: null,
+            RepositoryUrl: null,
+            Branch: "main",
+            CommitSha: "2222222222222222222222222222222222222222",
+            ScannedAt: t2,
+            ScanRoot: "src/frontend",
+            Components:
+            [
+                new ScanComponentInput("src/frontend/app/package.json", "npm-package", "npm", "app", [], "src/frontend/package.json", "production", "default")
+            ],
+            Packages:
+            [
+                new ScanPackageInput("npm", "fe-fresh", "1.0.0", IsTransitive: false, Components:
+                [
+                    new ScanPackageComponentInput("src/frontend/app/package.json", IsTransitive: false, IsDev: false)
+                ])
+            ],
+            Findings: []));
+
+        Assert.True(partialScan.DefaultBranchUpdated);
+        Assert.Equal(1, partialScan.Components!.Removed); // e2e removed
+        Assert.Equal(1, partialScan.Components.OutOfCoverage); // Api.csproj out of coverage
+
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            // fe-only finding resolved; shared-lib stays Open with 1 link (Api.csproj); e2e marked Removed.
+            Assert.Equal(FindingStatus.Resolved, (await db.Findings.SingleAsync(f => f.ExternalId == "CVE-2026-1002")).Status);
+            var sharedFinding = await db.Findings.SingleAsync(f => f.ExternalId == "CVE-2026-1001");
+            Assert.Equal(FindingStatus.Open, sharedFinding.Status);
+            var remainingLink = Assert.Single(await db.FindingComponents.Include(fc => fc.Component)
+                .Where(fc => fc.FindingId == sharedFinding.Id).ToListAsync());
+            Assert.Equal("src/backend/Api.csproj", remainingLink.Component.Path);
+
+            Assert.Equal(ComponentStatus.Removed,
+                (await db.ProjectComponents.SingleAsync(c => c.Path == "src/frontend/e2e/package.json")).Status);
+
+            // ProjectDependencies equals union of active components: shared-lib (from Api) + fe-fresh (from app).
+            var depNames = await db.ProjectDependencies.Where(d => d.ProjectId == legacyInit.ProjectId)
+                .Select(d => d.Package.Name).ToListAsync();
+            Assert.Equal(2, depNames.Count);
+            Assert.Contains("shared-lib", depNames);
+            Assert.Contains("fe-fresh", depNames);
+        }
+
+        // Criterion #5: Reactivating e2e restores Active and keeps ClassificationOverride == DevOnly intact.
+        var reactivateScan = await PostScanAsync(client, apiKey, new CreateScanRequest(
+            ProjectSlug: "mono-repo",
+            ProjectName: null,
+            DefaultBranch: null,
+            RepositoryUrl: null,
+            Branch: "main",
+            CommitSha: "3333333333333333333333333333333333333333",
+            ScannedAt: t3,
+            ScanRoot: "src/frontend",
+            Components:
+            [
+                new ScanComponentInput("src/frontend/app/package.json", "npm-package", "npm", "app", [], null, "production", "default"),
+                new ScanComponentInput("src/frontend/e2e/package.json", "npm-package", "npm", "e2e", [], null, "test", "test path pattern")
+            ],
+            Packages:
+            [
+                new ScanPackageInput("npm", "fe-fresh", "1.0.0", IsTransitive: false, Components:
+                [
+                    new ScanPackageComponentInput("src/frontend/app/package.json", IsTransitive: false, IsDev: false)
+                ])
+            ],
+            Findings: [new ScanFindingInput("npm", "fe-fresh", "1.0.0", FindingType.Vulnerability, "CVE-2026-2001", FindingSeverity.Medium)]));
+
+        Assert.Equal(1, reactivateScan.Components!.Reactivated);
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            var e2eComp = await db.ProjectComponents.SingleAsync(c => c.Path == "src/frontend/e2e/package.json");
+            Assert.Equal(ComponentStatus.Active, e2eComp.Status);
+            Assert.Equal(ComponentClassification.DevOnly, e2eComp.ClassificationOverride);
+            Assert.Equal(ComponentClassification.DevOnly, e2eComp.EffectiveClassification);
+        }
+
+        // Criterion #6: Partial scan older than covered component's LastBaselineScanAt -> recorded, baseline unchanged, warning.
+        var olderScan = await PostScanAsync(client, apiKey, new CreateScanRequest(
+            ProjectSlug: "mono-repo",
+            ProjectName: null,
+            DefaultBranch: null,
+            RepositoryUrl: null,
+            Branch: "main",
+            CommitSha: "old0000000000000000000000000000000000000",
+            ScannedAt: t1,
+            ScanRoot: "src/frontend",
+            Components:
+            [
+                new ScanComponentInput("src/frontend/app/package.json", "npm-package", "npm", "app", [], null, "production", "default")
+            ],
+            Packages: [],
+            Findings: []));
+        Assert.False(olderScan.DefaultBranchUpdated);
+        Assert.False(olderScan.Components!.BaselineMoved);
+        Assert.Contains(olderScan.Warnings!, w => w.Contains("older than the current baseline", StringComparison.OrdinalIgnoreCase));
+
+        // Criterion #7: Legacy scan on component-tracked project -> 201, DefaultBranchUpdated=false, exact rule 3.4.8 warning.
+        var legacyBlocked = await PostScanAsync(client, apiKey, new CreateScanRequest(
+            ProjectSlug: "mono-repo",
+            ProjectName: null,
+            DefaultBranch: null,
+            RepositoryUrl: null,
+            Branch: "main",
+            CommitSha: "4444444444444444444444444444444444444444",
+            ScannedAt: t4,
+            Packages: [],
+            Findings: []));
+        Assert.False(legacyBlocked.DefaultBranchUpdated);
+        Assert.Null(legacyBlocked.Components);
+        Assert.Contains(legacyBlocked.Warnings!, w => w.Contains("tracked by component", StringComparison.OrdinalIgnoreCase));
+
+        // Criterion #8: Incomplete partial scan holds unlisted covered finding as Open + IsUnconfirmed.
+        var partialIncomplete = await PostScanAsync(client, apiKey, new CreateScanRequest(
+            ProjectSlug: "mono-repo",
+            ProjectName: null,
+            DefaultBranch: null,
+            RepositoryUrl: null,
+            Branch: "main",
+            CommitSha: "5555555555555555555555555555555555555555",
+            ScannedAt: t4,
+            ScanRoot: "src/frontend",
+            Assessment: new AssessmentInput(Status: "partial"),
+            Components:
+            [
+                new ScanComponentInput("src/frontend/app/package.json", "npm-package", "npm", "app", [], null, "production", "default")
+            ],
+            Packages: [],
+            Findings: []));
+        Assert.True(partialIncomplete.DefaultBranchUpdated);
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            var f = await db.Findings.SingleAsync(x => x.ExternalId == "CVE-2026-2001");
+            Assert.Equal(FindingStatus.Open, f.Status);
+            Assert.True(f.IsUnconfirmed);
+        }
+
+        // Criterion #9: Unknown kind/classification, invalid path (/abs, ../bad), and unmatched package component path -> 201 + warnings, never 400.
+        var tolerant = await PostScanAsync(client, apiKey, new CreateScanRequest(
+            ProjectSlug: "mono-repo",
+            ProjectName: null,
+            DefaultBranch: null,
+            RepositoryUrl: null,
+            Branch: "main",
+            CommitSha: "6666666666666666666666666666666666666666",
+            ScannedAt: t5,
+            ScanRoot: "src/tolerant",
+            Components:
+            [
+                new ScanComponentInput("src/tolerant/ok/package.json", "future-kind", "npm", "ok", [], null, "weird-class", "custom"),
+                new ScanComponentInput("/etc/passwd", "npm-package", "npm", "abs"),
+                new ScanComponentInput("../escape/package.json", "npm-package", "npm", "dotdot")
+            ],
+            Packages:
+            [
+                new ScanPackageInput("npm", "unmatched-pkg", "1.0.0", false, Components:
+                [
+                    new ScanPackageComponentInput("src/tolerant/does-not-exist/package.json", false, false)
+                ])
+            ],
+            Findings: []));
+        Assert.True(tolerant.DefaultBranchUpdated);
+        Assert.Contains(tolerant.Warnings!, w => w.Contains("invalid repository-relative path", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(tolerant.Warnings!, w => w.Contains("components[].kind", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(tolerant.Warnings!, w => w.Contains("components[].classification", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(tolerant.Warnings!, w => w.Contains("did not match any entry in components[]", StringComparison.OrdinalIgnoreCase));
+
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            var okComp = await db.ProjectComponents.SingleAsync(c => c.Path == "src/tolerant/ok/package.json");
+            Assert.Equal(ComponentKind.Other, okComp.Kind);
+            Assert.Equal(ComponentClassification.Production, okComp.SuggestedClassification);
+            Assert.Equal(ComponentClassification.Production, okComp.EffectiveClassification);
+        }
+    }
+
+    [Fact]
+    public async Task ActiveScanCoordinator_LinksNewFindingsToActiveComponentsAndSetsIsNonProduction()
+    {
+        var fakeFeed = new StubVulnFeed();
+        await using var app = Start(fakeFeed);
+        var apiKey = await CreateGlobalApiKeyAsync(app);
+        using var client = app.CreateClient();
+
+        // Seed project with two components: test-only package and prod+test shared package, zero findings initially.
+        await PostScanAsync(client, apiKey, new CreateScanRequest(
+            ProjectSlug: "active-comp-proj",
+            ProjectName: "Active Comp Proj",
+            CreateProject: true,
+            DefaultBranch: "main",
+            RepositoryUrl: null,
+            Branch: "main",
+            CommitSha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            ScanRoot: "",
+            Components:
+            [
+                new ScanComponentInput("src/App/App.csproj", "dotnet-project", "nuget", "App", [], null, "production", "default"),
+                new ScanComponentInput("tests/App.Tests/App.Tests.csproj", "dotnet-project", "nuget", "App.Tests", [], null, "test", "msbuild IsTestProject")
+            ],
+            Packages:
+            [
+                new ScanPackageInput("nuget", "Shared.Vuln", "1.0.0", false, Components:
+                [
+                    new ScanPackageComponentInput("src/App/App.csproj", IsTransitive: false, IsDev: false),
+                    new ScanPackageComponentInput("tests/App.Tests/App.Tests.csproj", IsTransitive: true, IsDev: false)
+                ]),
+                new ScanPackageInput("nuget", "TestOnly.Vuln", "1.0.0", false, Components:
+                [
+                    new ScanPackageComponentInput("tests/App.Tests/App.Tests.csproj", IsTransitive: false, IsDev: false)
+                ])
+            ],
+            Findings: []));
+
+        using var scope = app.Services.CreateScope();
+        var coordinator = scope.ServiceProvider.GetRequiredService<ActiveScanCoordinator>();
+        var result = await coordinator.RunOnceAsync(CancellationToken.None);
+        Assert.Equal(2, result.NewFindings);
+
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        var sharedFinding = await db.Findings.Include(f => f.Components).ThenInclude(fc => fc.Component)
+            .SingleAsync(f => f.ExternalId == "CVE-2026-SHARED");
+        Assert.False(sharedFinding.IsNonProduction);
+        Assert.NotNull(sharedFinding.SlaCountedSince);
+        Assert.Equal(2, sharedFinding.Components.Count);
+
+        var testOnlyFinding = await db.Findings.Include(f => f.Components).ThenInclude(fc => fc.Component)
+            .SingleAsync(f => f.ExternalId == "CVE-2026-TESTONLY");
+        Assert.True(testOnlyFinding.IsNonProduction);
+        Assert.Null(testOnlyFinding.SlaCountedSince);
+        var onlyLink = Assert.Single(testOnlyFinding.Components);
+        Assert.Equal("tests/App.Tests/App.Tests.csproj", onlyLink.Component.Path);
+        Assert.True(onlyLink.IsDirect);
+    }
+
+    private sealed class StubVulnFeed : IVulnerabilityFeedClient
+    {
+        public Task<Dictionary<Guid, IReadOnlyList<FeedAdvisory>>> QueryOsvAsync(
+            IReadOnlyList<FeedPackageQuery> packages,
+            CancellationToken ct)
+        {
+            var map = new Dictionary<Guid, IReadOnlyList<FeedAdvisory>>();
+            foreach (var p in packages)
+            {
+                if (p.Name == "Shared.Vuln")
+                {
+                    map[p.PackageId] = [new FeedAdvisory("CVE-2026-SHARED", FindingSeverity.High, "1.0.1", "CVE-2026-SHARED")];
+                }
+                else if (p.Name == "TestOnly.Vuln")
+                {
+                    map[p.PackageId] = [new FeedAdvisory("CVE-2026-TESTONLY", FindingSeverity.Critical, "1.0.1", "CVE-2026-TESTONLY")];
+                }
+            }
+
+            return Task.FromResult(map);
+        }
+
+        public Task<HashSet<string>> FetchKevCvesAsync(CancellationToken ct) =>
+            Task.FromResult(new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+
+        public Task<Dictionary<string, decimal>> FetchEpssScoresAsync(IReadOnlyList<string> cves, CancellationToken ct) =>
+            Task.FromResult(new Dictionary<string, decimal>());
+    }
+}

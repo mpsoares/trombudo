@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace TrombaPortal.Infrastructure.Governance;
 
-public enum SlaStatus { OnTrack, AtRisk, Breached, Paused, NotApplicable, FixedWithinSla, FixedAfterSla }
+public enum SlaStatus { OnTrack, AtRisk, Breached, Paused, NotApplicable, FixedWithinSla, FixedAfterSla, Excluded }
 
 /// <summary>
 /// Immutable lifecycle of a single finding episode. Supply transitions in timestamp order.
