@@ -62,9 +62,9 @@ public static class ReportRenderers
         {
             case ReportTypes.Executive:
                 sb.AppendLine("section,identifier,severity_or_grade,is_kev,metric_a,metric_b,detail");
-                sb.AppendLine(CsvRow("Summary", model.Metadata.ScopeLabel, model.Summary.HealthGrade,
+                sb.AppendLine(CsvRow("Summary", model.Metadata.ScopeLabel, model.Summary.HealthGrade ?? "No data",
                     model.Summary.KevCount > 0 ? "true" : "false",
-                    model.Summary.HealthScore.ToString(CultureInfo.InvariantCulture),
+                    model.Summary.HealthScore?.ToString(CultureInfo.InvariantCulture) ?? "",
                     model.Summary.OpenFindings.ToString(CultureInfo.InvariantCulture),
                     $"Projects={model.Summary.ActiveProjects};OverdueSLA={model.Summary.OverdueSlaCount}"));
                 if (model.Executive is not null)
@@ -86,8 +86,8 @@ public static class ReportRenderers
                     }
                     foreach (var g in model.Executive.ByGroup)
                     {
-                        sb.AppendLine(CsvRow("Group", g.Name, g.HealthGrade, "false",
-                            g.HealthScore.ToString(CultureInfo.InvariantCulture),
+                        sb.AppendLine(CsvRow("Group", g.Name, g.HealthGrade ?? "No data", "false",
+                            g.HealthScore?.ToString(CultureInfo.InvariantCulture) ?? "",
                             g.ProjectCount.ToString(CultureInfo.InvariantCulture),
                             $"Critical={g.OpenCritical};High={g.OpenHigh};OverdueSLA={g.OverdueSlaCount}"));
                     }
@@ -197,7 +197,7 @@ public static class ReportRenderers
         sb.AppendLine("</div></div>");
 
         sb.AppendLine("<div class=\"kpis\">");
-        sb.AppendLine($"<div class=\"kpi\"><div class=\"label\">Health Grade</div><div class=\"val\">{H(s.HealthGrade)} ({s.HealthScore}/100)</div></div>");
+        sb.AppendLine($"<div class=\"kpi\"><div class=\"label\">Health Grade</div><div class=\"val\">{H(PostureCalculator.FormatHealth(s.HealthGrade, s.HealthScore))}</div></div>");
         sb.AppendLine($"<div class=\"kpi\"><div class=\"label\">Projects</div><div class=\"val\">{s.ActiveProjects}</div></div>");
         sb.AppendLine($"<div class=\"kpi\"><div class=\"label\">Open Findings</div><div class=\"val\">{s.OpenFindings} ({s.CriticalCount}C / {s.HighCount}H)</div></div>");
         sb.AppendLine($"<div class=\"kpi\"><div class=\"label\">KEV / Reachable</div><div class=\"val\">{s.KevCount} / {s.ReachableCount}</div></div>");

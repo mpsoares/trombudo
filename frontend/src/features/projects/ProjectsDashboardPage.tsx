@@ -27,6 +27,7 @@ import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import {
   formatDateTime,
+  NO_DATA_BADGE_CLASS,
   severityBadgeClass,
   tierBadgeClass,
   tierLabel,
@@ -452,7 +453,15 @@ export function ProjectsDashboardPage() {
                         </TableCell>
 
                         <TableCell>
-                          {totalOpen === 0 ? (
+                          {totalOpen === 0 && toNumber(project.dependencyCount) === 0 ? (
+                            <Badge
+                              variant="outline"
+                              className={NO_DATA_BADGE_CLASS}
+                              title="The portal has no packages for this project, so it cannot tell whether it is clean."
+                            >
+                              No data
+                            </Badge>
+                          ) : totalOpen === 0 ? (
                             <Badge
                               variant="outline"
                               className="border-emerald-200 bg-emerald-50 text-emerald-700"

@@ -7,6 +7,7 @@ Use the dashboard to find where risk is concentrated, then use the findings inbo
 Open `/dashboard` and select a product group, owner team or criticality tier. Choose 30, 90 or 180 days for the trend window. The dashboard starts at 30 days.
 
 - Check assessment coverage and **Stale** before interpreting the health grade. The stale list shows up to 15 projects with no scan or a last scan older than 14 days. A recent feature branch scan can leave the [baseline](protected-branches.md) unchanged.
+- **No data** means the portal holds no package and no unresolved finding for a project, so it cannot tell whether the project is clean. Such a project has no grade, stays out of the organization, group and team scores, and is counted under the health grade (`noDataProjectsCount`). `healthScore` and `healthGrade` are `null` when nothing in scope can be scored. The digest and reports follow the same rule.
 - Compare open findings, known exploited vulnerabilities (KEV), [SLA and resolution metrics](sla-engine.md) and the burn-down trend. Check incomplete assessments before treating a drop in findings as a fix.
 - Use **Blast-Radius Hotspots** to identify advisories affecting several projects. Use the **Quick-Win Remediation Leaderboard** to find packages with reported fixes. Check version compatibility in each repository before upgrading.
 

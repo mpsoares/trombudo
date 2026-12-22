@@ -78,6 +78,24 @@ public sealed class BadgeRendererTests
         Assert.Equal(("A · 100 · stale", BadgeRenderer.Grey), (stale.Message, stale.Color));
     }
 
+    [Fact]
+    public void NeverCallsMissingDataHealthy()
+    {
+        var clean = Health();
+        foreach (var kind in Enum.GetValues<BadgeKind>())
+        {
+            var empty = BadgeRenderer.Describe(kind, clean, Now, Now, 14, hasData: false);
+            Assert.Equal(("no data", BadgeRenderer.Grey), (empty.Message, empty.Color));
+        }
+
+        var unknown = BadgeRenderer.Describe(BadgeKind.Licenses, clean, Now, Now, 14, unknownLicenses: 63);
+        Assert.Equal(("63 unknown", BadgeRenderer.Yellow), (unknown.Message, unknown.Color));
+        // A real violation matters more than an unknown license.
+        var violation = Health((FindingSeverity.High, false, FindingType.License));
+        Assert.Equal("1 violation", BadgeRenderer.Describe(BadgeKind.Licenses, violation, Now, Now, 14, unknownLicenses: 63).Message);
+        Assert.Equal("A · 100", BadgeRenderer.Describe(BadgeKind.Health, clean, Now, Now, 14, unknownLicenses: 63).Message);
+    }
+
     [Theory]
     [InlineData("A", BadgeRenderer.Green)]
     [InlineData("B", BadgeRenderer.YellowGreen)]

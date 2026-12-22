@@ -30,6 +30,7 @@ import {
   formatDateTime,
   formatDurationHours,
   formatEpss,
+  formatGrade,
   gradeBadgeClass,
   licenseDecisionBadgeClass,
   severityBadgeClass,
@@ -106,8 +107,9 @@ export function ExecutiveDashboardPage() {
     .filter(([, value]) => value > 0)
     .map(([label, value]) => `${value} ${label}`)
     .join(' · ')
-  const healthScore = toNumber(data?.healthScore)
-  const healthGrade = data?.healthGrade ?? '—'
+  const healthScore = data?.healthScore == null ? null : toNumber(data.healthScore)
+  const healthGrade = data?.healthGrade ?? null
+  const noDataProjects = toNumber(data?.noDataProjectsCount)
   const fixablePct = openTotal > 0 ? Math.round((fixableOpen / openTotal) * 100) : 0
 
   return (
@@ -225,12 +227,14 @@ export function ExecutiveDashboardPage() {
                   <span
                     className={`inline-flex h-11 w-11 items-center justify-center rounded-lg border text-xl font-bold ${gradeBadgeClass(healthGrade)}`}
                   >
-                    {healthGrade}
+                    {healthGrade ?? '—'}
                   </span>
                   <div>
                     <p className="text-2xl font-bold leading-none">
-                      {healthScore}
-                      <span className="text-xs font-normal text-muted-foreground">/100</span>
+                      {healthScore ?? 'No data'}
+                      {healthScore !== null && (
+                        <span className="text-xs font-normal text-muted-foreground">/100</span>
+                      )}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {toNumber(data.activeProjectsCount)} active project
@@ -241,9 +245,15 @@ export function ExecutiveDashboardPage() {
                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-secondary">
                   <div
                     className="h-full rounded-full bg-primary transition-all"
-                    style={{ width: `${healthScore}%` }}
+                    style={{ width: `${healthScore ?? 0}%` }}
                   />
                 </div>
+                {noDataProjects > 0 && (
+                  <p className="text-xs text-amber-700">
+                    {noDataProjects} project{noDataProjects === 1 ? ' has' : 's have'} no data and{' '}
+                    {noDataProjects === 1 ? 'is' : 'are'} not scored.
+                  </p>
+                )}
               </CardContent>
             </Card>
 
@@ -743,7 +753,7 @@ export function ExecutiveDashboardPage() {
                           </TableCell>
                           <TableCell className="py-2 text-right">
                             <Badge variant="outline" className={gradeBadgeClass(row.healthGrade)}>
-                              {row.healthGrade} · {toNumber(row.healthScore)}
+                              {formatGrade(row.healthGrade, row.healthScore)}
                             </Badge>
                           </TableCell>
                         </TableRow>
@@ -795,7 +805,7 @@ export function ExecutiveDashboardPage() {
                 {radarTab === 'at-risk' ? (
                   data.atRiskProjects.length === 0 ? (
                     <p className="py-6 text-center text-xs text-muted-foreground">
-                      No active projects yet.
+                      No projects with data yet.
                     </p>
                   ) : (
                     <Table>

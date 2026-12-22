@@ -552,7 +552,7 @@ public static class ComplianceReportBuilder
         sb.AppendLine();
         sb.AppendLine("| Metric | Value |");
         sb.AppendLine("|---|---|");
-        sb.AppendLine($"| Security Health Grade | **{overview.HealthGrade}** ({overview.HealthScore}/100) |");
+        sb.AppendLine($"| Security Health Grade | **{PostureCalculator.FormatHealth(overview.HealthGrade, overview.HealthScore)}** |");
         sb.AppendLine($"| Active Projects | {overview.ActiveProjectsCount} |");
         sb.AppendLine($"| Tracked Dependencies | {overview.TotalDependenciesCount} |");
         sb.AppendLine($"| Open Findings | {overview.OpenFindings.Total} (Critical: {overview.OpenFindings.Critical}, High: {overview.OpenFindings.High}, Medium: {overview.OpenFindings.Medium}, Low: {overview.OpenFindings.Low}) |");
@@ -597,7 +597,7 @@ public static class ComplianceReportBuilder
             sb.AppendLine("|---|---:|---|---:|---:|---:|");
             foreach (var g in overview.ByGroup)
             {
-                sb.AppendLine($"| {g.Name} | {g.ProjectCount} | **{g.HealthGrade}** | {g.HealthScore} | {g.OpenFindings.Total} ({g.OpenFindings.Critical}/{g.OpenFindings.High}) | {g.OverdueSlaCount} |");
+                sb.AppendLine($"| {g.Name} | {g.ProjectCount} | **{g.HealthGrade ?? "No data"}** | {g.HealthScore?.ToString(CultureInfo.InvariantCulture) ?? "-"} | {g.OpenFindings.Total} ({g.OpenFindings.Critical}/{g.OpenFindings.High}) | {g.OverdueSlaCount} |");
             }
             sb.AppendLine();
         }
@@ -625,7 +625,7 @@ public static class ComplianceReportBuilder
         body.AppendLine($"<p class=\"meta\">Scope: <strong>{H(scopeLabel)}</strong> &middot; Window: Last {overview.WindowDays} days &middot; Generated: {overview.GeneratedAt:yyyy-MM-dd HH:mm} UTC</p>");
 
         body.AppendLine("<div class=\"kpi-grid\">");
-        body.AppendLine($"<div class=\"kpi\"><div class=\"kpi-label\">Health Grade</div><div class=\"kpi-value grade-{H(overview.HealthGrade.ToLowerInvariant())}\">{H(overview.HealthGrade)} ({overview.HealthScore}/100)</div><div class=\"kpi-sub\">{overview.ActiveProjectsCount} active projects</div></div>");
+        body.AppendLine($"<div class=\"kpi\"><div class=\"kpi-label\">Health Grade</div><div class=\"kpi-value grade-{H(overview.HealthGrade?.ToLowerInvariant() ?? "none")}\">{H(PostureCalculator.FormatHealth(overview.HealthGrade, overview.HealthScore))}</div><div class=\"kpi-sub\">{overview.ActiveProjectsCount} active projects</div></div>");
         body.AppendLine($"<div class=\"kpi\"><div class=\"kpi-label\">Open Findings</div><div class=\"kpi-value\">{overview.OpenFindings.Total}</div><div class=\"kpi-sub\">{overview.OpenFindings.Critical} Crit &middot; {overview.OpenFindings.High} High &middot; {overview.KevOpenCount} KEV</div></div>");
         body.AppendLine($"<div class=\"kpi\"><div class=\"kpi-label\">SLA Overdue</div><div class=\"kpi-value\">{overview.OverdueSlaCount}</div><div class=\"kpi-sub\">MTTR: {H(FormatHours(overview.SlaMetrics.OverallMttrHours))} ({overview.SlaMetrics.ResolvedInWindowCount} resolved)</div></div>");
         body.AppendLine($"<div class=\"kpi\"><div class=\"kpi-label\">Governance</div><div class=\"kpi-value\">{overview.TotalDependenciesCount:N0}</div><div class=\"kpi-sub\">Deps &middot; {overview.PendingSuppressionsCount} pending sup. &middot; {overview.StaleProjects.Count} stale</div></div>");

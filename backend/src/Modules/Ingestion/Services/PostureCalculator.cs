@@ -53,7 +53,11 @@ public static class PostureCalculator
             Count(FindingSeverity.High), Count(FindingSeverity.Medium), Count(FindingSeverity.Low), kev, license);
     }
 
-    public static int ComputeWeightedScore(IEnumerable<(int Score, ProjectCriticalityTier Tier)> projects)
+    /// <summary>
+    /// The tier-weighted average, or null when there is nothing to average. Leave out projects without data (no package and no
+    /// unresolved finding): nothing is known about them, so they must not count as healthy.
+    /// </summary>
+    public static int? ComputeWeightedScore(IEnumerable<(int Score, ProjectCriticalityTier Tier)> projects)
     {
         double weightedSum = 0;
         double totalWeight = 0;
@@ -66,7 +70,7 @@ public static class PostureCalculator
 
         if (totalWeight <= 0)
         {
-            return 100;
+            return null;
         }
 
         return Math.Clamp((int)Math.Round(weightedSum / totalWeight), 0, 100);
@@ -80,6 +84,10 @@ public static class PostureCalculator
         >= 55 => "D",
         _ => "F",
     };
+
+    public static string? ScoreToGrade(int? score) => score is { } known ? ScoreToGrade(known) : null;
+
+    public static string FormatHealth(string? grade, int? score) => score is { } known ? $"{grade} ({known}/100)" : "No data";
 
     public static int SeverityRank(FindingSeverity severity) => severity switch
     {

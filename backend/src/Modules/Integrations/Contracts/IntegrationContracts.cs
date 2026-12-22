@@ -97,8 +97,8 @@ public sealed record UpdateExecutiveDigestSettingsRequest(
 
 public sealed record ExecutiveDigestSnapshot(
     DateTimeOffset GeneratedAt,
-    int HealthScore,
-    string HealthGrade,
+    int? HealthScore,
+    string? HealthGrade,
     int ActiveProjectsCount,
     int OpenTotal,
     int OpenCritical,

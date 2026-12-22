@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
-import { formatDateTime, gradeBadgeClass, toNumber } from '@/lib/format'
+import { formatDateTime, formatGrade, gradeBadgeClass, toNumber } from '@/lib/format'
 
 type DayOfWeek = components['schemas']['DayOfWeek']
 
@@ -234,8 +234,11 @@ export function ExecutiveDigestCard() {
                     variant="outline"
                     className={gradeBadgeClass(sendMutation.data.snapshot.healthGrade)}
                   >
-                    Grade {sendMutation.data.snapshot.healthGrade} (
-                    {toNumber(sendMutation.data.snapshot.healthScore)}/100)
+                    Grade{' '}
+                    {formatGrade(
+                      sendMutation.data.snapshot.healthGrade,
+                      sendMutation.data.snapshot.healthScore,
+                    )}
                   </Badge>
                   <span>
                     {toNumber(sendMutation.data.snapshot.activeProjectsCount)} projects ·{' '}

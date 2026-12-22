@@ -1,3 +1,4 @@
+using TrombaPortal.Modules.Ingestion.Services;
 using Microsoft.EntityFrameworkCore;
 using TrombaPortal.Infrastructure.Assessments;
 using TrombaPortal.Infrastructure.Entities;
@@ -355,8 +356,8 @@ public static class ReportModelBuilder
 
         // Executive section (reuses DashboardAndTriageEndpoints.BuildOverviewAsync)
         ReportExecutiveSection? executive = null;
-        int healthScore;
-        string healthGrade;
+        int? healthScore;
+        string? healthGrade;
         int resolvedInWindow;
         double? overallMttrHours;
 
@@ -398,8 +399,9 @@ public static class ReportModelBuilder
                         + Math.Min(32.0, high * 4.0)
                         + Math.Min(15.0, med * 1.0)
                         + Math.Min(5.0, low * 0.25);
-            healthScore = Math.Clamp((int)Math.Round(100.0 - penalty), 0, 100);
-            healthGrade = healthScore switch { >= 90 => "A", >= 80 => "B", >= 70 => "C", >= 55 => "D", _ => "F" };
+            // No package and no finding in scope means nothing is known, not that everything is fine.
+            healthScore = depRows.Count == 0 && openList.Count == 0 ? null : Math.Clamp((int)Math.Round(100.0 - penalty), 0, 100);
+            healthGrade = PostureCalculator.ScoreToGrade(healthScore);
             resolvedInWindow = 0;
             overallMttrHours = null;
         }

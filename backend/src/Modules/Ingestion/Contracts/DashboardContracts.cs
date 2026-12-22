@@ -3,12 +3,16 @@ using TrombaPortal.Infrastructure.Entities;
 
 namespace TrombaPortal.Modules.Ingestion.Contracts;
 
+/// <summary>
+/// A project has no data when the portal holds no package and no unresolved finding for it. Such a project has no health score:
+/// it is counted in <c>NoDataProjectsCount</c> and left out of every score. A score over no scored project is null.
+/// </summary>
 public sealed record DashboardOverviewResponse(
     DateTimeOffset GeneratedAt,
     int WindowDays,
     int StaleDaysThreshold,
-    int HealthScore,
-    string HealthGrade,
+    int? HealthScore,
+    string? HealthGrade,
     int ActiveProjectsCount,
     int TotalDependenciesCount,
     FindingSeverityCounts OpenFindings,
@@ -27,7 +31,8 @@ public sealed record DashboardOverviewResponse(
     IReadOnlyList<AtRiskProjectItem> AtRiskProjects,
     IReadOnlyList<OrgLicenseSummaryItem> TopLicenses,
     AssessmentHealth? AssessmentHealth = null,
-    ScopeBreakdown? Scope = null);
+    ScopeBreakdown? Scope = null,
+    int NoDataProjectsCount = 0);
 
 /// <summary>
 /// How trustworthy the inventory behind the numbers is. A project whose latest assessment was partial, failed or a filtered view
@@ -116,8 +121,8 @@ public sealed record PostureBreakdownItem(
     Guid? Id,
     string Name,
     int ProjectCount,
-    int HealthScore,
-    string HealthGrade,
+    int? HealthScore,
+    string? HealthGrade,
     FindingSeverityCounts OpenFindings,
     int OverdueSlaCount);
 

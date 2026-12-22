@@ -23,13 +23,14 @@ A README cannot sign in, so badges are the one part of the portal that does not 
 | --- | --- | --- | --- |
 | Security health | `health` (default) | Grade and score, for example `B · 83` | A green, B yellow-green, C yellow, D orange, F red |
 | Critical / high | `findings` | `critical / high` counts, for example `1 / 3` | Red with any Critical, orange with any High, green otherwise |
-| Licenses | `licenses` | `compliant` or `2 violations` | Green or red |
+| Licenses | `licenses` | `compliant`, `63 unknown` or `2 violations` | Green, yellow or red |
 
-The grade is the same one the dashboard shows for the project, from its open findings (see the health score rules in the posture dashboard). Suppressed and resolved findings are not counted. A license violation is an open finding of type License.
+The grade is the same one the dashboard shows for the project, from its open findings (see the health score rules in the posture dashboard). Suppressed and resolved findings are not counted. A license violation is an open finding of type License. With no violation, the badge shows how many packages have an unknown license, because nobody can call those compliant.
 
-Two states are never graded:
+Three states are never graded:
 
 - **not scanned** (grey): the project has no scan yet, so there is nothing honest to grade.
+- **no data** (grey): the project was scanned, but the portal holds no package and no unresolved finding for it.
 - **`· stale`** (grey): the last scan is more than 14 days old, so a broken pipeline cannot keep showing a green badge.
 
 ## Use in a README

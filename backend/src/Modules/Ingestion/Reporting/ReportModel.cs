@@ -133,8 +133,8 @@ public sealed record ReportMetadata(
     IReadOnlyDictionary<string, string> AppliedFilters);
 
 public sealed record ReportSummaryMetrics(
-    int HealthScore,
-    string HealthGrade,
+    int? HealthScore,
+    string? HealthGrade,
     int ActiveProjects,
     int TotalPackages,
     int DirectPackages,
@@ -186,8 +186,8 @@ public sealed record ReportHotspot(
 public sealed record ReportGroupBreakdown(
     string Name,
     int ProjectCount,
-    int HealthScore,
-    string HealthGrade,
+    int? HealthScore,
+    string? HealthGrade,
     int OpenCritical,
     int OpenHigh,
     int OverdueSlaCount);

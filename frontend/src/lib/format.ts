@@ -121,7 +121,15 @@ export function tierLabel(tier: ProjectCriticalityTier): string {
   }
 }
 
-export function gradeBadgeClass(grade: string): string {
+export const NO_DATA_BADGE_CLASS = 'border-slate-300 bg-slate-100 text-slate-700'
+
+/** A project or group without data has no score. Never show it as a grade. */
+export function formatGrade(grade: string | null, score: number | string | null): string {
+  return grade === null || score === null ? 'No data' : `${grade} · ${score}`
+}
+
+export function gradeBadgeClass(grade: string | null): string {
+  if (grade === null) return NO_DATA_BADGE_CLASS
   switch (grade.toUpperCase()) {
     case 'A':
       return 'border-emerald-300 bg-emerald-100 text-emerald-800'
