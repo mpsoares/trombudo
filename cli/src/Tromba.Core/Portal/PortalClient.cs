@@ -8,6 +8,7 @@ using System.Text.Json.Serialization;
 using Tromba.Advisory;
 using Tromba.Cache;
 using Tromba.Config;
+using Tromba.Discovery;
 using Tromba.Model;
 using Tromba.Render;
 using Tromba.Scanning;
@@ -39,12 +40,30 @@ public sealed record PortalSuppressionRule(
     DateTimeOffset ExpiresAt,
     string Scope);
 
+public sealed record PortalScanComponent(
+    string Path,
+    string Kind,
+    string Ecosystem,
+    string Name,
+    IReadOnlyList<string> Solutions,
+    string? WorkspaceRoot,
+    string Classification,
+    string ClassificationReason);
+
+public sealed record PortalScanPackageComponent(
+    string Path,
+    bool IsTransitive,
+    bool? IsDev = null);
+
 public sealed record PortalScanPackage(
     string Ecosystem,
     string Name,
     string Version,
     bool IsTransitive,
-    string? License = null);
+    string? License = null,
+    bool? IsDev = null,
+    bool IsTestProject = false,
+    IReadOnlyList<PortalScanPackageComponent>? Components = null);
 
 /// <summary>
 /// Static reachability verdict for one finding (report schema 1.4.0 <c>reachability</c>). Information only: the portal
@@ -90,7 +109,9 @@ public sealed record PortalScanUploadRequest(
     IReadOnlyList<PortalScanPackage> Packages,
     IReadOnlyList<PortalScanFinding> Findings,
     IReadOnlyList<PortalLocalSuppression>? LocalSuppressions = null,
-    bool CreateProject = false);
+    bool CreateProject = false,
+    string? ScanRoot = null,
+    IReadOnlyList<PortalScanComponent>? Components = null);
 
 public sealed record PortalScanUploadResponse(
     Guid ScanId,
@@ -135,7 +156,9 @@ public sealed record PortalContext(
     string? RepositoryUrl,
     bool Strict = false,
     bool CreateProject = false,
-    string ProjectSlugSource = "default")
+    string ProjectSlugSource = "default",
+    string? TargetDirectory = null,
+    string? RepoRoot = null)
 {
     internal string MissingProjectWarning =>
         $"portal project \"{ProjectSlug}\" not found (slug from {ProjectSlugSource}); the scan will not be uploaded. " +
@@ -181,6 +204,10 @@ public sealed record PortalContext(
             ? displayTarget
             : Path.GetDirectoryName(displayTarget) ?? displayTarget;
 
+        var (gitBranch, gitSha, gitDefaultBranch, gitRemoteUrl, gitRoot) = ReadGitMetadata(repoDir);
+        var localDirPath = gitRoot ?? repoDir;
+        var localDirSource = gitRoot is not null ? "repository directory name" : "directory name";
+
         var project = env("TROMBA_PORTAL_PROJECT");
         var github = env("GITHUB_REPOSITORY");
         var (rawProjectName, nameSource) = FirstProjectValue(
@@ -189,7 +216,7 @@ public sealed record PortalContext(
             (env("BUILD_REPOSITORY_NAME"), "BUILD_REPOSITORY_NAME"),
             (env("CI_PROJECT_NAME"), "CI_PROJECT_NAME"),
             (ExtractRepoName(github), "GITHUB_REPOSITORY"),
-            (Path.GetFileName(repoDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)), "directory name"),
+            (Path.GetFileName(localDirPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)), localDirSource),
             ("default-project", "default"));
 
         var (rawSlug, slugSource) = FirstProjectValue(
@@ -198,8 +225,6 @@ public sealed record PortalContext(
             (github, "GITHUB_REPOSITORY"),
             (env("CI_PROJECT_PATH"), "CI_PROJECT_PATH"),
             (rawProjectName, nameSource));
-
-        var (gitBranch, gitSha, gitDefaultBranch, gitRemoteUrl) = ReadGitMetadata(repoDir);
 
         var branch = FirstNonEmpty(
             opts.PortalBranch,
@@ -245,7 +270,9 @@ public sealed record PortalContext(
             repoUrl,
             strict,
             opts.PortalCreateProject || ScanPipeline.IsTruthy(env("TROMBA_PORTAL_CREATE_PROJECT")),
-            slugSource);
+            slugSource,
+            TargetDirectory: Path.GetFullPath(repoDir),
+            RepoRoot: gitRoot ?? Path.GetFullPath(repoDir));
     }
 
     private static (string Value, string Source) FirstProjectValue(params (string? Value, string Source)[] candidates)
@@ -389,7 +416,7 @@ public sealed record PortalContext(
         return null;
     }
 
-    private static (string? Branch, string? CommitSha, string? DefaultBranch, string? RemoteUrl) ReadGitMetadata(string startDir)
+    private static (string? Branch, string? CommitSha, string? DefaultBranch, string? RemoteUrl, string? GitRoot) ReadGitMetadata(string startDir)
     {
         try
         {
@@ -445,7 +472,7 @@ public sealed record PortalContext(
                 }
 
                 var headPath = Path.Combine(gitDir, "HEAD");
-                if (!File.Exists(headPath)) return (null, null, defaultBranch, remoteUrl);
+                if (!File.Exists(headPath)) return (null, null, defaultBranch, remoteUrl, cur);
 
                 var head = File.ReadAllText(headPath).Trim();
                 if (head.StartsWith("ref:", StringComparison.OrdinalIgnoreCase))
@@ -456,10 +483,10 @@ public sealed record PortalContext(
                         : refName;
                     var refFile = Path.Combine(commonGitDir, refName.Replace('/', Path.DirectorySeparatorChar));
                     string? sha = File.Exists(refFile) ? File.ReadAllText(refFile).Trim() : null;
-                    return (branch, sha is { Length: >= 7 } ? sha : null, defaultBranch, remoteUrl);
+                    return (branch, sha is { Length: >= 7 } ? sha : null, defaultBranch, remoteUrl, cur);
                 }
 
-                return (null, head.Length >= 7 ? head : null, defaultBranch, remoteUrl);
+                return (null, head.Length >= 7 ? head : null, defaultBranch, remoteUrl, cur);
             }
         }
         catch
@@ -467,7 +494,7 @@ public sealed record PortalContext(
             // Best-effort git metadata discovery; never fail a scan.
         }
 
-        return (null, null, null, null);
+        return (null, null, null, null, null);
     }
 }
 
@@ -826,8 +853,14 @@ public static class PortalClient
             }
         }
 
+        var discovery = ComponentDiscovery.Build(context.RepoRoot, context.TargetDirectory, occurrences);
+        var componentClassByPath = discovery.Components.ToDictionary(
+            c => c.Path,
+            c => c.Classification,
+            StringComparer.OrdinalIgnoreCase);
+
         // Deduplicate SBOM packages; direct wins over transitive if a package appears in both roles.
-        var packageMap = new Dictionary<(string Eco, string Name, string Ver), (bool IsTransitive, string? License)>();
+        var packageMap = new Dictionary<(string Eco, string Name, string Ver), (bool IsTransitive, string? License, Dictionary<string, (bool IsTransitive, bool? IsDev)> ComponentLinks)>();
         foreach (var occ in occurrences)
         {
             var eco = occ.Ecosystem.Trim().ToLowerInvariant();
@@ -842,21 +875,81 @@ public static class PortalClient
                 ? detectedLic
                 : string.IsNullOrWhiteSpace(occ.License) ? null : occ.License.Trim();
 
-            if (packageMap.TryGetValue(key, out var existing))
+            if (!packageMap.TryGetValue(key, out var existing))
             {
-                packageMap[key] = (existing.IsTransitive && isTransitive, existing.License ?? lic);
+                existing = (isTransitive, lic, new Dictionary<string, (bool IsTransitive, bool? IsDev)>(StringComparer.OrdinalIgnoreCase));
             }
             else
             {
-                packageMap[key] = (isTransitive, lic);
+                existing = (existing.IsTransitive && isTransitive, existing.License ?? lic, existing.ComponentLinks);
             }
+
+            if (discovery.TryGetComponentPath(occ, out var compPath))
+            {
+                if (existing.ComponentLinks.TryGetValue(compPath, out var existingLink))
+                {
+                    bool? mergedDev = (existingLink.IsDev, occ.IsDev) switch
+                    {
+                        (true, true) => true,
+                        (false, _) or (_, false) => false,
+                        (true, null) or (null, true) => true,
+                        _ => null,
+                    };
+                    existing.ComponentLinks[compPath] = (existingLink.IsTransitive && isTransitive, mergedDev);
+                }
+                else
+                {
+                    existing.ComponentLinks[compPath] = (isTransitive, occ.IsDev);
+                }
+            }
+
+            packageMap[key] = existing;
         }
 
         var packages = packageMap
             .OrderBy(kvp => kvp.Key.Eco, StringComparer.Ordinal)
             .ThenBy(kvp => kvp.Key.Name, StringComparer.Ordinal)
             .ThenBy(kvp => kvp.Key.Ver, StringComparer.Ordinal)
-            .Select(kvp => new PortalScanPackage(kvp.Key.Eco, kvp.Key.Name, kvp.Key.Ver, kvp.Value.IsTransitive, kvp.Value.License))
+            .Select(kvp =>
+            {
+                var compLinks = kvp.Value.ComponentLinks
+                    .OrderBy(c => c.Key, StringComparer.OrdinalIgnoreCase)
+                    .Select(c => new PortalScanPackageComponent(c.Key, c.Value.IsTransitive, c.Value.IsDev))
+                    .ToList();
+
+                // Derive package-level isTestProject / isDev per rule 3.3.5 for portals before COMP-01.
+                var isTestProject = compLinks.Count > 0 && compLinks.All(c =>
+                    componentClassByPath.TryGetValue(c.Path, out var cls) && cls == "test");
+                bool? isDev = compLinks.Count == 0
+                    ? null
+                    : isTestProject
+                        ? false
+                        : compLinks.All(c =>
+                            (componentClassByPath.TryGetValue(c.Path, out var cls) && cls == "dev-only")
+                            || c.IsDev == true);
+
+                return new PortalScanPackage(
+                    kvp.Key.Eco,
+                    kvp.Key.Name,
+                    kvp.Key.Ver,
+                    kvp.Value.IsTransitive,
+                    kvp.Value.License,
+                    IsDev: isDev,
+                    IsTestProject: isTestProject,
+                    Components: compLinks.Count > 0 ? compLinks : null);
+            })
+            .ToList();
+
+        var portalComponents = discovery.Components
+            .Select(c => new PortalScanComponent(
+                c.Path,
+                c.Kind,
+                c.Ecosystem,
+                c.Name,
+                c.Solutions,
+                c.WorkspaceRoot,
+                c.Classification,
+                c.ClassificationReason))
             .ToList();
 
         // Include active + suppressed vulnerability findings so the Portal keeps suppressed findings
@@ -1084,7 +1177,9 @@ public static class PortalClient
             Packages: packages,
             Findings: findingMap.Values.ToList(),
             LocalSuppressions: localSuppressionList.Count > 0 ? localSuppressionList : null,
-            CreateProject: context.CreateProject);
+            CreateProject: context.CreateProject,
+            ScanRoot: discovery.ScanRoot,
+            Components: portalComponents);
     }
 
     public static async Task<PortalScanUploadResult> PushScanAsync(

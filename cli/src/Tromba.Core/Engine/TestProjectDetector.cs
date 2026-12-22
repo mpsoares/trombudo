@@ -13,11 +13,11 @@ public static class TestProjectDetector
 
     private static readonly string[] DirSuffixes =
     [
-        ".test", ".tests", "_test", "_tests", "-test", "-tests", ".unittest", ".unittests", ".integrationtest", ".integrationtests",
+        ".test", ".tests", "_test", "_tests", "-test", "-tests", ".e2e", "_e2e", "-e2e", ".unittest", ".unittests", ".integrationtest", ".integrationtests",
         ".functionaltests", ".acceptancetests", ".e2etests", ".testing", "unittests", "integrationtests", "functionaltests", "acceptancetests", "e2etests",
     ];
 
-    private static readonly string[] FileSuffixes = [".test", ".tests", "_test", "_tests", "-test", "-tests", "tests", "test", ".testing"];
+    private static readonly string[] FileSuffixes = [".test", ".tests", "_test", "_tests", "-test", "-tests", ".e2e", "_e2e", "-e2e", "tests", "test", ".testing"];
 
     private static readonly string[] Infixes = ["testclient", "testservice", "testdbcontext", "testhelpers", "testutils"];
 

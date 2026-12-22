@@ -258,9 +258,9 @@ The slug comes from the first non-empty value in this order.
 
 1. `--portal-project`, then `TROMBA_PORTAL_PROJECT`.
 2. `GITHUB_REPOSITORY`, then `CI_PROJECT_PATH`.
-3. The project name, taken from `BUILD_REPOSITORY_NAME`, `CI_PROJECT_NAME`, the repository part of `GITHUB_REPOSITORY`, the target directory name, or finally `default-project`.
+3. The project name, taken from `BUILD_REPOSITORY_NAME`, `CI_PROJECT_NAME`, the repository part of `GITHUB_REPOSITORY`, the repository root directory name (when inside a Git work tree; otherwise the target directory name), or finally `default-project`.
 
-The CLI lowercases the slug and converts spaces and path separators to hyphens. Check the source in the warning if the selected slug is unexpected. In CI, a subdirectory can resolve to the whole repository's project. A protected branch upload can replace that project's inventory.
+The CLI lowercases the slug and converts spaces and path separators to hyphens. Check the source in the warning if the selected slug is unexpected. When uploading to Tromba Portal, the CLI sends `scanRoot` (the scan target relative to the Git root, `""` at the root), `components[]` (one entry per manifest with `.sln`/`.slnx` membership, npm `workspaceRoot`, and suggested classification: `test` for MSBuild `IsTestProject`, test framework references, or test/e2e path patterns; `dev-only` for benchmark/sample/example/tools/eng paths or `devDependencies`-only `package.json`; otherwise `production`), and per-component occurrences on each package (`packages[].components[]`). Subdirectory scans update only components under `scanRoot` on component-aware portals.
 
 When the project lookup returns `404`, the CLI fetches global policy for local evaluation, warns and skips upload. The scan keeps its local exit code. With `--portal-strict`, the CLI stops before scanning with exit code `2` and `PORTAL_PROJECT_NOT_FOUND`. The same warning or strict error applies if the project disappears before upload and the portal returns `404 project_not_found`.
 
