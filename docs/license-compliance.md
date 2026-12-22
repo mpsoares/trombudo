@@ -4,6 +4,8 @@ The Tromba CLI works out more about a package's license than the license name: w
 
 **This is evidence, not enforcement.** It never changes a finding, score, SLA, alert, ticket rule or license policy decision. Policies on the same page still decide Approved, Review required and Denied from the license name alone.
 
+**Who evaluates license policies:** For repositories scanned with the Tromba CLI (`Source == CI`), the CLI evaluates the synced license policy on the runner and uploads license findings with the scan. For projects fed by [SBOM imports](sbom-import.md) (`Source == SbomImport`), the portal's `LicenseEvaluation` background job evaluates the effective global and project rules with CLI-equivalent SPDX expression semantics and reconciles `License` findings automatically after imports and policy or suppression changes.
+
 ## What you see
 
 Open **License Policies** and switch to the **Inventory & curation** tab.

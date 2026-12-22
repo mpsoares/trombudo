@@ -18,12 +18,13 @@ The API host runs the jobs. Each job has an `Enabled` setting under `BackgroundJ
 | `ReportGenerator` | `PollSeconds=15`, also wakes on queueing | Yes | Render [report artifacts](reporting.md) |
 | `ReportCleanup` | `IntervalHours=24` | Yes | Remove expired report files and mark artifacts expired |
 | `PackageHealthSync` | `IntervalHours=6`, `RunOnStartup=false`, `RefreshHours=24`, `ErrorRetryHours=6`, `MaxNamesPerRun=2000`, `MaxConcurrency=4` | Yes | Refresh public NuGet/npm [package health](package-health.md) metadata and offline typosquat checks |
+| `LicenseEvaluation` | `IntervalHours=6`, `RunOnStartup=false`, `ProjectBatchSize=50` (also queued after SBOM imports and policy/suppression changes) | Yes | Evaluate effective license policies and suppressions for [SBOM-import-fed projects](sbom-import.md) |
 
 All schedules except `ReportsDigest` start enabled. Disabling a schedule leaves other jobs running. Manual runs are available for the jobs marked **Yes**, even if their schedule is disabled.
 
 1. Inspect `GET /api/v1/admin/jobs` for the latest status, duration, error and outbox totals.
 2. Select **Run now** or call `POST /api/v1/admin/jobs/{jobName}/run`. A `202` queues the request. An unsupported job returns `404`. If the queue is full (`429`), wait for it to drain.
-3. Check `GET /api/v1/admin/jobs/runs?name=ActiveScan&limit=20`. History is newest first (default 50, range 1–200). Check the trigger (`Manual`, `Scheduled` or `PostFeedSync`), items processed and status. PostgreSQL locks prevent overlapping executions across replicas. A busy lock can produce `Skipped`. Check the other run before triggering again. After a run finishes the portal keeps the latest 100 finished runs per job.
+3. Check `GET /api/v1/admin/jobs/runs?name=ActiveScan&limit=20`. History is newest first (default 50, range 1–200). Check the trigger (`Manual`, `Scheduled`, `PostFeedSync`, `SbomImport`, or `PolicyChange`), items processed and status. PostgreSQL locks prevent overlapping executions across replicas. A busy lock can produce `Skipped`. Check the other run before triggering again. After a run finishes the portal keeps the latest 100 finished runs per job.
 
 **Known contention.** Report generation and Azure DevOps work item creation currently share a database lock. If a render skips or a ticket operation reports another operation in progress, check both activities and retry after the lock clears.
 

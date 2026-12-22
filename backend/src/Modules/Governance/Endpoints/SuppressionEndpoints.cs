@@ -247,6 +247,7 @@ internal static class SuppressionEndpoints
         ClaimsPrincipal user,
         TrombaDbContext db,
         PolicyCache policyCache,
+        ILicenseEvaluationNotifier? licenseEvaluationNotifier = null,
         CancellationToken ct = default)
     {
         var now = DateTimeOffset.UtcNow;
@@ -337,6 +338,7 @@ internal static class SuppressionEndpoints
 
         await SlaRecorder.SaveAsync(db, now, ct, refresh: true, projectId: entity.ProjectId);
         policyCache.Invalidate();
+        licenseEvaluationNotifier?.Requested("PolicyChange");
 
         var response = new SuppressionResponse(
             entity.Id,
@@ -362,6 +364,7 @@ internal static class SuppressionEndpoints
         ClaimsPrincipal user,
         TrombaDbContext db,
         PolicyCache policyCache,
+        ILicenseEvaluationNotifier? licenseEvaluationNotifier = null,
         CancellationToken ct = default)
     {
         var entity = await db.Suppressions
@@ -448,6 +451,7 @@ internal static class SuppressionEndpoints
 
         await SlaRecorder.SaveAsync(db, now, ct, refresh: true, projectId: entity.ProjectId);
         policyCache.Invalidate();
+        licenseEvaluationNotifier?.Requested("PolicyChange");
 
         return Results.Ok(new SuppressionResponse(
             entity.Id,
@@ -604,6 +608,7 @@ internal static class SuppressionEndpoints
         ClaimsPrincipal user,
         TrombaDbContext db,
         PolicyCache policyCache,
+        ILicenseEvaluationNotifier? licenseEvaluationNotifier = null,
         CancellationToken ct = default)
     {
         var entity = await db.Suppressions
@@ -680,6 +685,7 @@ internal static class SuppressionEndpoints
         {
             policyCache.Invalidate();
         }
+        licenseEvaluationNotifier?.Requested("PolicyChange");
 
         return Results.Ok(new SuppressionResponse(
             entity.Id,
@@ -702,6 +708,7 @@ internal static class SuppressionEndpoints
         ClaimsPrincipal user,
         TrombaDbContext db,
         PolicyCache policyCache,
+        ILicenseEvaluationNotifier? licenseEvaluationNotifier = null,
         CancellationToken ct = default)
     {
         var entity = await db.Suppressions
@@ -736,6 +743,7 @@ internal static class SuppressionEndpoints
 
         await SlaRecorder.SaveAsync(db, now, ct, refresh: true, projectId: entity.ProjectId);
         policyCache.Invalidate();
+        licenseEvaluationNotifier?.Requested("PolicyChange");
 
         return Results.NoContent();
     }
