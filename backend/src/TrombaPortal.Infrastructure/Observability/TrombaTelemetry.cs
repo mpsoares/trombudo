@@ -101,31 +101,41 @@ public static class TrombaTelemetry
         }
     }
 
-    public static void RecordIngestDuration(double durationMs, string outcome)
+    public static void RecordIngestDuration(double durationMs, string outcome, string ingestKind = "cli")
     {
         var bounded = outcome switch
         {
             "succeeded" or "failed" or "validation_error" => outcome,
             _ => "failed"
         };
-        IngestDurationMs.Record(durationMs, new KeyValuePair<string, object?>("outcome", bounded));
+        var boundedKind = ingestKind == "sbom" ? "sbom" : "cli";
+        IngestDurationMs.Record(
+            durationMs,
+            new KeyValuePair<string, object?>("outcome", bounded),
+            new KeyValuePair<string, object?>("ingest_kind", boundedKind));
     }
 
     public static void RecordIngestWarnings(long count, string source)
     {
         if (count <= 0) return;
-        var bounded = source is "scan" or "reachability" ? source : "scan";
+        var bounded = source is "scan" or "reachability" or "sbom" ? source : "scan";
         IngestWarnings.Add(count, new KeyValuePair<string, object?>("source", bounded));
     }
 
-    public static void RecordIngestFailure(string reason)
+    public static void RecordIngestFailure(string reason, string ingestKind = "cli")
     {
         var bounded = reason switch
         {
-            "validation" or "project_not_found" or "schema" or "unexpected" => reason,
+            "validation" or "project_not_found" or "schema" or "unexpected"
+                or "sbom_unsupported_format" or "sbom_invalid" or "sbom_too_large"
+                or "sbom_too_many_components" or "sbom_empty" => reason,
             _ => "unexpected"
         };
-        IngestFailures.Add(1, new KeyValuePair<string, object?>("reason", bounded));
+        var boundedKind = ingestKind == "sbom" ? "sbom" : "cli";
+        IngestFailures.Add(
+            1,
+            new KeyValuePair<string, object?>("reason", bounded),
+            new KeyValuePair<string, object?>("ingest_kind", boundedKind));
     }
 
     public static void RecordJobRun(string jobName, string status, string trigger)
@@ -137,7 +147,7 @@ public static class TrombaTelemetry
             _ => "Other"
         };
         var boundedStatus = status is "Succeeded" or "Failed" or "Skipped" ? status : "Failed";
-        var boundedTrigger = trigger is "Scheduled" or "Manual" or "PostFeedSync" ? trigger : "Manual";
+        var boundedTrigger = trigger is "Scheduled" or "Manual" or "PostFeedSync" or "SbomImport" ? trigger : "Manual";
         JobRuns.Add(
             1,
             new KeyValuePair<string, object?>("job_name", boundedJob),

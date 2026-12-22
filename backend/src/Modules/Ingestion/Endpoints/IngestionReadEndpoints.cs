@@ -1181,7 +1181,23 @@ internal static class IngestionReadEndpoints
             Source: scan.Source,
             ScannedAt: scan.ScannedAt,
             Summary: summary,
-            Assessment: ToScanAssessmentInfo(scan));
+            Assessment: ToScanAssessmentInfo(scan),
+            Import: ToScanImportInfo(scan));
+    }
+
+    private static ScanImportInfo? ToScanImportInfo(Scan scan)
+    {
+        if (scan.ImportFormat is null || scan.ImportSpecVersion is null || scan.ImportSha256 is null)
+        {
+            return null;
+        }
+
+        return new ScanImportInfo(
+            scan.ImportFormat,
+            scan.ImportSpecVersion,
+            scan.ImportSha256.Trim(),
+            scan.ImportFileName,
+            scan.ImportGenerator);
     }
 
     private static ScanAssessmentInfo? ToScanAssessmentInfo(Scan scan)

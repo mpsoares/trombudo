@@ -3,7 +3,8 @@ namespace TrombaPortal.Infrastructure.Entities;
 public enum ScanSource
 {
     CI = 0,
-    ActiveScan = 1
+    ActiveScan = 1,
+    SbomImport = 2
 }
 
 public enum FindingType

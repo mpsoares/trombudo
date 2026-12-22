@@ -1,0 +1,83 @@
+# Import an SBOM
+
+Use SBOM import when a project already produces a CycloneDX or SPDX JSON SBOM (for example from syft, cdxgen, Trivy, `dotnet CycloneDX`, or Maven/Gradle plugins) or uses an ecosystem the Tromba CLI does not scan directly (`pypi`, `maven`, `go`, `cargo`). For NuGet and npm repositories where you want local CI gates, reachability, license evidence/curation, or monorepo component attribution, keep using the [Tromba CLI](scan-upload.md).
+
+## Accepted formats and limits
+
+Format is detected strictly from the uploaded file's content, never from its filename or HTTP part `Content-Type`.
+
+- **CycloneDX JSON:** `bomFormat == "CycloneDX"` with `specVersion` `1.4`, `1.5`, or `1.6`.
+- **SPDX JSON:** `spdxVersion` `SPDX-2.2` or `SPDX-2.3`.
+- XML CycloneDX, SPDX tag-value, SPDX 3.0, older CycloneDX versions, and non-JSON files are refused with `400` (`code: "sbom_unsupported_format"`).
+- Default limits (`SbomImport` config section): **25 MiB** max file size (`413` `sbom_too_large`), **50,000** components after flattening and before filtering (`400` `sbom_too_many_components`), JSON nesting depth **128** (`400` `sbom_invalid`).
+- The uploaded file is hashed (SHA-256) and parsed in memory; the file itself is never stored on disk or in the database, and no external URLs or references in the SBOM are fetched.
+
+## Package URLs (`purl`) and skipped components
+
+Only components carrying a valid Package URL (`purl`) in one of the six supported ecosystems are imported:
+
+| `purl` type | Portal ecosystem | Stored package name | Version handling |
+| :--- | :--- | :--- | :--- |
+| `nuget` | `nuget` | Exact name; reuses existing catalog casing if matched case-insensitively | As given |
+| `npm` | `npm` | `@namespace/name` when scoped, else `name` | As given |
+| `pypi` | `pypi` | PEP 503 normalized (lowercase, runs of `-`, `_`, `.` → `-`) | As given |
+| `maven` | `maven` | `namespace:name` (OSV Maven form) | As given |
+| `golang` | `go` | `namespace/name` (full module path) | Leading `v` before digit stripped (OSV Go form) |
+| `cargo` | `cargo` | Crate name | As given |
+
+Components are skipped (counted in `counts.skipped` and summarized in `warnings[]`) when they lack a `purl` (`noPurl`), have a malformed `purl` (`invalidPurl`), use an unsupported `purl` type (`unsupportedType:<type>` such as `gem`, `deb`, `apk`, `oci`, `generic`), lack a version (`noVersion`), or exceed column length limits (`tooLong`). An SBOM with zero importable packages is refused with `422` (`code: "sbom_empty"`) without writing anything.
+
+## Directness, scope, licenses, and hashes
+
+- **Directness:** CycloneDX reads `dependencies[]` for `metadata.component.bom-ref`; SPDX reads `DEPENDS_ON` / `DEPENDENCY_OF` (falling back to `CONTAINS` if no `DEPENDS_ON` relationships exist) from the described subject. When no subject dependency graph is present, every imported package is marked direct and a warning is returned.
+- **Scope:** CycloneDX `scope == "excluded"` maps to `isDev = true`; all other CycloneDX scopes and SPDX packages leave `isDev = null`.
+- **Licenses:** CycloneDX reads `expression` first, then joins `license.id` entries with ` AND ` (name-only entries become unknown with a warning). SPDX reads `licenseConcluded`, then `licenseDeclared`, treating `NOASSERTION` and `NONE` as unknown and keeping `LicenseRef-*` values. Stored licenses get `LicenseSource = "sbom"`.
+- **Hashes:** `SHA-512`, `SHA-384`, `SHA-256`, and `SHA-1` digests are imported onto the project dependency row.
+- **Ignored sections:** CycloneDX `vulnerabilities[]` is ignored (with a warning); findings always come from the portal's own feeds.
+
+## Baseline updates and findings
+
+An SBOM import uses the same protected-branch baseline rules as CLI scans (`Source = SbomImport`, provenance stored on the scan row and audited as `Scan.SbomImported`):
+
+- **Inventory-only reconciliation:** An import never creates or reopens findings itself. When it moves the baseline, any open/suppressed finding whose package version left the inventory is marked `Resolved` (`resolvedFindings`), while findings on packages still present keep their status, severity, suppression, and `LastSeenAt`.
+- **Reachability:** Retained findings keep an existing CLI reachability verdict only when the import's `commitSha` matches the verdict's revision; otherwise the verdict is cleared.
+- **Vulnerability matching:** After a baseline-moving import commits, the portal queues an immediate `ActiveScan` run (`Trigger = SbomImport`) to match the inventory against OSV, KEV, and EPSS (`vulnerabilityMatchQueued: true`). If `ActiveScan` is disabled or its queue is full, `vulnerabilityMatchQueued` is `false` and a warning is returned.
+- **License findings:** SBOM import does not create license findings on upload. (Portal-side license evaluation for import-fed projects is planned in `SBOM-03`.)
+
+## Component-tracked projects
+
+Projects tracked by monorepo components from Tromba CLI scans refuse SBOM imports before writing anything (`409` `code: "component_tracked_project"`). Import into a separate project or remove the tracked components first. Projects that only have the legacy `Unattributed` component accept SBOM imports normally.
+
+## Importing via API
+
+### Admin endpoint (`RequireAdmin`)
+
+`POST /api/v1/projects/{id}/sbom-imports` (`multipart/form-data`) accepts `file` (required) plus optional `branch` (defaults to the project's `DefaultBranch`), `commitSha` (defaults to `sbom-<first 12 hex of SHA-256>`), and `scannedAt` (ISO 8601). Archived projects return `409`.
+
+### Pipeline endpoint (`RequirePipeline`, `X-Api-Key`)
+
+`POST /api/v1/sbom-imports` (`multipart/form-data`) requires `file`, `projectSlug`, `branch`, and `commitSha`, and accepts optional `scannedAt`, `createProject` (`false` by default; `Ingestion:ImplicitProjectCreation` does not apply), `projectName`, `defaultBranch`, and `repositoryUrl`.
+
+Project-scoped key uploading to an existing project:
+
+```sh
+curl -fsS -X POST "$TROMBA_PORTAL_URL/api/v1/sbom-imports" \
+  -H "X-Api-Key: $TROMBA_API_KEY" \
+  -F "file=@sbom.cdx.json" \
+  -F "projectSlug=payments-py" \
+  -F "branch=main" \
+  -F "commitSha=$GITHUB_SHA"
+```
+
+Global key creating a new project on first import:
+
+```sh
+curl -fsS -X POST "$TROMBA_PORTAL_URL/api/v1/sbom-imports" \
+  -H "X-Api-Key: $TROMBA_GLOBAL_API_KEY" \
+  -F "file=@sbom.spdx.json" \
+  -F "projectSlug=payments-py" \
+  -F "projectName=Payments Python Service" \
+  -F "branch=main" \
+  -F "commitSha=$GITHUB_SHA" \
+  -F "createProject=true"
+```

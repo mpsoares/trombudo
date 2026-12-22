@@ -1,6 +1,6 @@
 # SBOM Import (`SBOM-01`..`SBOM-04`)
 
-Status: planned
+Status: partial
 Scope: `[backend]` (`SBOM-01`, `SBOM-03`, `SBOM-04`) `[frontend]` (`SBOM-02`)
 Depends on: decision `SBOM-IMPORT` in `plan/DECISIONS.md`; `ING-02` (built). `SBOM-02` and `SBOM-03` after `SBOM-01`; `SBOM-04` after `SBOM-03` and `PH-01` (`plan/specs/package-health.md`). Interaction with `COMP-01` is defined either way it lands (rule 3.6).
 Locks: `SBOM-01`: `migrations`, `portal-contract` (one enum value on `POST /api/v1/scans`, rule 3.7), `openapi-client`. `SBOM-02`: `openapi-client` only if `SBOM-01` did not regenerate, `route:/projects`, `route:/admin`. `SBOM-03`: none (no migration, no API change; reserved lock key `728391052`). `SBOM-04`: `migrations`, `openapi-client`
@@ -255,4 +255,5 @@ Not idempotent: the same file twice creates two scans; the second resolves nothi
 
 ## 12. As Built
 
-Not built yet.
+- **`SBOM-01` (backend SBOM import):** Built. Added EF migration `AddScanSbomImport` (`scans.ImportFormat`/`ImportSpecVersion`/`ImportSha256`/`ImportFileName`/`ImportGenerator`), `ScanSource.SbomImport`, `PackageUrl` parser (6 ecosystems: `nuget`, `npm`, `pypi`, `maven`, `go` with leading-`v` stripped, `cargo`), `SbomParser` (CycloneDX 1.4–1.6 and SPDX 2.2–2.3 JSON), `FindingsMode.InventoryOnly` in `ScanIngestionService` (with NuGet case-insensitive catalog reuse, component-tracked refusal `409 component_tracked_project`, reachability revision check, and `Scan.SbomImported` audit), `SbomImportService`, `POST /api/v1/projects/{id}/sbom-imports` (`RequireAdmin`) + `POST /api/v1/sbom-imports` (`RequirePipeline`), `ScanListItem.Import` provenance, `IActiveScanNotifier` trigger `SbomImport` in `PortalJobs` + `TrombaTelemetry`, `ScanRequestReader` guard for `source: "SbomImport"`, regenerated `frontend/src/api/schema.d.ts`, `docs/sbom-import.md`, and `contracts/2026-12-22-sbom-import-portal.md`.
+- **`SBOM-02`, `SBOM-03`, `SBOM-04`:** Not built yet (follow-up tasks after `SBOM-01` merges).

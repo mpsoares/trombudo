@@ -1,6 +1,6 @@
 # Connect CI to the portal
 
-Use a project-scoped API key to fetch the effective policy before a scan and upload the result afterwards. The CLI evaluates the gate on the runner. The portal keeps the scan history and uses the [protected branch baseline](protected-branches.md) for ongoing analysis.
+Use a project-scoped API key to fetch the effective policy before a scan and upload the result afterwards. The CLI evaluates the gate on the runner. The portal keeps the scan history and uses the [protected branch baseline](protected-branches.md) for ongoing analysis. If your repository already generates CycloneDX or SPDX JSON SBOMs instead of running the CLI, see [Import an SBOM](sbom-import.md).
 
 ## Create and rotate a key
 
