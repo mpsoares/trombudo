@@ -469,6 +469,89 @@ public sealed class MonorepoComponentIngestionTests(WebApplicationFactory<Progra
         Assert.True(onlyLink.IsDirect);
     }
 
+    [Fact]
+    public async Task DeleteProject_WithComponentInventory_RemovesProjectAndInventory()
+    {
+        await using var app = Start();
+        var apiKey = await CreateGlobalApiKeyAsync(app);
+        using var client = app.CreateClient();
+        var scan = await PostScanAsync(client, apiKey, ComponentScan("delete-proj"));
+        var other = await PostScanAsync(client, apiKey, ComponentScan("keep-proj"));
+
+        var response = await DeleteProjectAsync(client, scan.ProjectId);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        Assert.False(await db.Projects.AnyAsync(p => p.Id == scan.ProjectId));
+        Assert.False(await db.Scans.AnyAsync(s => s.ProjectId == scan.ProjectId));
+        Assert.False(await db.Findings.AnyAsync(f => f.ProjectId == scan.ProjectId));
+        Assert.False(await db.ProjectDependencies.AnyAsync(d => d.ProjectId == scan.ProjectId));
+        Assert.False(await db.ProjectComponents.AnyAsync(c => c.ProjectId == scan.ProjectId));
+        Assert.Equal(1, await db.AuditLogs.CountAsync(a =>
+            a.Action == "Project.Deleted" && a.EntityId == scan.ProjectId.ToString()));
+
+        // The other project keeps its whole inventory.
+        Assert.Equal(1, await db.ProjectDependencies.CountAsync(d => d.ProjectId == other.ProjectId));
+        Assert.Equal(1, await db.ComponentDependencies.CountAsync(d => d.Component.ProjectId == other.ProjectId));
+    }
+
+    [Fact]
+    public async Task DeleteProject_WhenDatabaseRejectsIt_KeepsInventoryAndWritesNoAudit()
+    {
+        await using var app = Start();
+        var apiKey = await CreateGlobalApiKeyAsync(app);
+        using var client = app.CreateClient();
+        var scan = await PostScanAsync(client, apiKey, ComponentScan("blocked-proj"));
+
+        // Any reference that restricts the delete must leave the project exactly as it was.
+        await using (var sql = new NpgsqlConnection(_connection))
+        {
+            await sql.OpenAsync();
+            await using var block = new NpgsqlCommand(
+                """
+                CREATE TABLE delete_blocker (scan_id uuid NOT NULL REFERENCES scans ("Id") ON DELETE RESTRICT);
+                INSERT INTO delete_blocker SELECT "Id" FROM scans;
+                """, sql);
+            await block.ExecuteNonQueryAsync();
+        }
+
+        var response = await DeleteProjectAsync(client, scan.ProjectId);
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        Assert.True(await db.Projects.AnyAsync(p => p.Id == scan.ProjectId));
+        Assert.Equal(1, await db.ProjectDependencies.CountAsync(d => d.ProjectId == scan.ProjectId));
+        Assert.Equal(1, await db.ComponentDependencies.CountAsync(d => d.Component.ProjectId == scan.ProjectId));
+        Assert.False(await db.AuditLogs.AnyAsync(a =>
+            a.Action == "Project.Deleted" && a.EntityId == scan.ProjectId.ToString()));
+    }
+
+    private static CreateScanRequest ComponentScan(string slug) => new(
+        ProjectSlug: slug,
+        ProjectName: slug,
+        CreateProject: true,
+        DefaultBranch: "main",
+        RepositoryUrl: null,
+        Branch: "main",
+        CommitSha: "cccccccccccccccccccccccccccccccccccccccc",
+        ScanRoot: "",
+        Components: [new ScanComponentInput("src/App/App.csproj", "dotnet-project", "nuget", "App", [], null, "production", "default")],
+        Packages:
+        [
+            new ScanPackageInput("nuget", "Delete.Pkg", "1.0.0", false, Components:
+                [new ScanPackageComponentInput("src/App/App.csproj", IsTransitive: false, IsDev: false)])
+        ],
+        Findings: [new ScanFindingInput("nuget", "Delete.Pkg", "1.0.0", FindingType.Vulnerability, "CVE-2026-2001", FindingSeverity.High)]);
+
+    private static async Task<HttpResponseMessage> DeleteProjectAsync(HttpClient client, Guid projectId)
+    {
+        using var msg = new HttpRequestMessage(HttpMethod.Delete, $"/api/v1/projects/{projectId}");
+        msg.Headers.Add(AuthHeaders.DevRole, AuthRoles.Admin);
+        return await client.SendAsync(msg);
+    }
+
     private sealed class StubVulnFeed : IVulnerabilityFeedClient
     {
         public Task<Dictionary<Guid, IReadOnlyList<FeedAdvisory>>> QueryOsvAsync(

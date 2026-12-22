@@ -451,6 +451,12 @@ internal static class ProjectManagementEndpoints
         TrombaDbContext db,
         CancellationToken ct = default)
     {
+        // All or nothing: ExecuteDelete commits on its own, so a failed delete would otherwise leave a project without inventory.
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+        // Waits for an in-flight scan ingest and blocks new ones: inserting a scan takes a key share lock on this row.
+        await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM projects WHERE "Id" = {id} FOR UPDATE""", ct);
+
         var entity = await db.Projects.FirstOrDefaultAsync(p => p.Id == id, ct);
         if (entity is null)
         {
@@ -458,11 +464,13 @@ internal static class ProjectManagementEndpoints
         }
 
         var now = DateTimeOffset.UtcNow;
-        // Clear ProjectDependencies first because LastSeenScan FK uses Restrict
+        // Both tables reference scans through LastSeenScanId with Restrict, so clear them before the cascade reaches scans.
+        await db.ComponentDependencies.Where(d => d.Component.ProjectId == id).ExecuteDeleteAsync(ct);
         await db.ProjectDependencies.Where(d => d.ProjectId == id).ExecuteDeleteAsync(ct);
         db.Projects.Remove(entity);
         AddAudit(db, user, "Project.Deleted", "Project", entity.Id, new { entity.Slug, entity.Name }, now);
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
         return Results.NoContent();
     }
 
