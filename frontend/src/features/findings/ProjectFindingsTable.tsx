@@ -1,11 +1,13 @@
 import { SlaIndicator } from '@/features/sla/SlaIndicator'
 import { FindingDrawer } from './FindingDrawer'
+import { ProjectFindingsComponentTree } from './ProjectFindingsComponentTree'
 import { ReachabilityBadge, ReachabilityFilterSelect } from './Reachability'
 import { ScopeBadges, ScopeFilterSelect, UnconfirmedBadge } from '@/features/assessment/Assessment'
+import { ComponentMultiSelect, FindingComponentChips } from '@/features/projects/ComponentPrimitives'
 import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Flame, Search, ShieldOff, Ticket } from 'lucide-react'
+import { Flame, FolderTree, List, Search, ShieldOff, Ticket } from 'lucide-react'
 import type { components } from '@/api/schema'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -22,16 +24,29 @@ import {
   severityBadgeClass,
   toNumber,
 } from '@/lib/format'
+import { useRouter } from '@/lib/router'
 
 type FindingListItem = components['schemas']['FindingListItem']
 type FindingSeverity = components['schemas']['FindingSeverity']
 type FindingStatus = components['schemas']['FindingStatus']
 type FindingType = components['schemas']['FindingType']
+type NonProductionFilter = 'include' | 'exclude' | 'only'
 
 const PAGE_SIZE = 25
 
-export function ProjectFindingsTable({ projectId }: { projectId: string }) {
+export function ProjectFindingsTable({
+  projectId,
+  slaIncludesNonProduction = false,
+}: {
+  projectId: string
+  slaIncludesNonProduction?: boolean
+}) {
   const queryClient = useQueryClient()
+  const { pathname, search, navigate } = useRouter()
+  const urlView = new URLSearchParams(search).get('view') === 'tree' ? 'tree' : 'list'
+  const [viewMode, setViewMode] = useState<'list' | 'tree'>(urlView)
+  const [selectedComponentIds, setSelectedComponentIds] = useState<string[]>([])
+  const [nonProduction, setNonProduction] = useState<NonProductionFilter>('include')
   const [severity, setSeverity] = useState<FindingSeverity | ''>('')
   const [status, setStatus] = useState<FindingStatus | ''>('Open')
   const [type, setType] = useState<FindingType | ''>('')
@@ -73,13 +88,37 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
     },
   })
 
+  const switchView = (next: 'list' | 'tree') => {
+    setViewMode(next)
+    const params = new URLSearchParams(search)
+    params.set('view', next)
+    const qs = params.toString()
+    navigate(qs ? `${pathname}?${qs}` : pathname, { replace: true })
+  }
+
+  const componentIdParam = selectedComponentIds.length > 0 ? selectedComponentIds.join(',') : undefined
+
   const findingsQuery = useQuery({
     queryKey: [
       'projects',
       projectId,
       'findings',
-      { severity, status, type, kevOnly, reachability, scope, unconfirmedOnly, search: submittedSearch, page, pageSize: PAGE_SIZE },
+      {
+        severity,
+        status,
+        type,
+        kevOnly,
+        reachability,
+        scope,
+        unconfirmedOnly,
+        componentId: componentIdParam,
+        nonProduction,
+        search: submittedSearch,
+        page,
+        pageSize: PAGE_SIZE,
+      },
     ],
+    enabled: viewMode === 'list',
     queryFn: async () => {
       const { data, error } = await apiClient.GET('/api/v1/projects/{id}/findings', {
         params: {
@@ -92,6 +131,8 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
             reachability: reachability || undefined,
             scope: scope || undefined,
             unconfirmed: unconfirmedOnly ? true : undefined,
+            componentId: componentIdParam,
+            nonProduction: nonProduction === 'include' ? undefined : nonProduction,
             search: submittedSearch || undefined,
             page,
             pageSize: PAGE_SIZE,
@@ -112,14 +153,40 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
   return (
     <Card>
       <CardHeader className="space-y-4">
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle>Findings</CardTitle>
             <CardDescription>
               Vulnerability and license findings deduplicated across scans (sorted by severity).
             </CardDescription>
           </div>
-          <Badge variant="secondary">{totalCount} matching</Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-md border bg-muted/30 p-0.5" role="group" aria-label="Findings view">
+              <Button
+                type="button"
+                size="sm"
+                variant={viewMode === 'list' ? 'default' : 'ghost'}
+                className="h-7 gap-1.5 px-2.5 text-xs"
+                aria-pressed={viewMode === 'list'}
+                onClick={() => switchView('list')}
+              >
+                <List className="h-3.5 w-3.5" />
+                List
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={viewMode === 'tree' ? 'default' : 'ghost'}
+                className="h-7 gap-1.5 px-2.5 text-xs"
+                aria-pressed={viewMode === 'tree'}
+                onClick={() => switchView('tree')}
+              >
+                <FolderTree className="h-3.5 w-3.5" />
+                By component
+              </Button>
+            </div>
+            {viewMode === 'list' && <Badge variant="secondary">{totalCount} matching</Badge>}
+          </div>
         </div>
 
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-7">
@@ -188,6 +255,28 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
             <option value="License">License</option>
           </Select>
 
+          <ComponentMultiSelect
+            projectId={projectId}
+            selectedIds={selectedComponentIds}
+            onChange={(ids) => {
+              setSelectedComponentIds(ids)
+              setPage(1)
+            }}
+          />
+
+          <Select
+            aria-label="Filter non-production findings"
+            value={nonProduction}
+            onChange={(e) => {
+              setNonProduction(e.target.value as NonProductionFilter)
+              setPage(1)
+            }}
+          >
+            <option value="include">Non-prod: Include</option>
+            <option value="exclude">Non-prod: Exclude</option>
+            <option value="only">Non-prod: Only</option>
+          </Select>
+
           <ReachabilityFilterSelect
             value={reachability}
             onChange={(value) => {
@@ -251,7 +340,27 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
       </CardHeader>
 
       <CardContent>
-        {findingsQuery.isPending ? (
+        {viewMode === 'tree' ? (
+          <ProjectFindingsComponentTree
+            projectId={projectId}
+            filters={{
+              severity,
+              status,
+              type,
+              kevOnly,
+              reachability,
+              scope,
+              unconfirmedOnly,
+              nonProduction,
+              search: submittedSearch,
+            }}
+            selectedComponentIds={selectedComponentIds}
+            ticketPending={createWorkItemMutation.isPending}
+            onDetail={(f) => setDetail(f)}
+            onCreateWorkItem={(id) => createWorkItemMutation.mutate(id)}
+            onRequestSuppression={(f) => setRequestingFinding(f)}
+          />
+        ) : findingsQuery.isPending ? (
           <p className="py-10 text-center text-sm text-muted-foreground">Loading findings…</p>
         ) : findingsQuery.isError ? (
           <div className="rounded-md border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
@@ -271,6 +380,7 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
                   <TableHead>Severity</TableHead>
                   <TableHead>Finding</TableHead>
                   <TableHead>Package</TableHead>
+                  <TableHead>Components</TableHead>
                   <TableHead>Fix / Risk</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Last Seen</TableHead>
@@ -321,6 +431,13 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
                         </p>
                         <p className="text-xs uppercase text-muted-foreground">{f.ecosystem}</p>
                       </div>
+                    </TableCell>
+
+                    <TableCell>
+                      <FindingComponentChips
+                        components={f.components}
+                        componentCount={toNumber(f.componentCount)}
+                      />
                     </TableCell>
 
                     <TableCell>
@@ -421,6 +538,7 @@ export function ProjectFindingsTable({ projectId }: { projectId: string }) {
       {detail && (
         <FindingDrawer
           finding={detail}
+          slaIncludesNonProduction={slaIncludesNonProduction}
           ticketPending={createWorkItemMutation.isPending}
           onClose={() => setDetail(null)}
           onTicket={() => {

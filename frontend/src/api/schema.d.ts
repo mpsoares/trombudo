@@ -389,6 +389,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/components": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetProjectComponents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/components/classification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SetProjectComponentClassification"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/findings/{findingId}/components": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetFindingComponents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/project-groups": {
         parameters: {
             query?: never;
@@ -1698,6 +1746,26 @@ export interface components {
             currentPassword: null | string;
             newPassword: null | string;
         };
+        /** @enum {unknown} */
+        ComponentClassification: "Production" | "Test" | "DevOnly";
+        ComponentFindingCounts: {
+            /** Format: int32 */
+            critical: number | string;
+            /** Format: int32 */
+            high: number | string;
+            /** Format: int32 */
+            medium: number | string;
+            /** Format: int32 */
+            low: number | string;
+            /** Format: int32 */
+            unknown: number | string;
+            /** Format: int32 */
+            kev: number | string;
+            /** Format: int32 */
+            license: number | string;
+        };
+        /** @enum {unknown} */
+        ComponentKind: "DotnetProject" | "NpmPackage" | "NuGetPackagesConfig" | "Other" | "Unattributed";
         ComponentOutcome: {
             scanRoot: string;
             /** Format: int32 */
@@ -1712,6 +1780,8 @@ export interface components {
             outOfCoverage: number | string;
             baselineMoved: boolean;
         };
+        /** @enum {unknown} */
+        ComponentStatus: "Active" | "Removed";
         CreateAdminUserRequest: {
             email: null | string;
             displayName: null | string;
@@ -2002,6 +2072,23 @@ export interface components {
             staleProjectsCount: number | string;
             topQuickWin: null | string;
         };
+        FindingComponentDetailRef: {
+            /** Format: uuid */
+            id: string;
+            path: string;
+            name: string;
+            effective: components["schemas"]["ComponentClassification"];
+            isDirect: boolean;
+            solutionPaths: string[];
+        };
+        FindingComponentRef: {
+            /** Format: uuid */
+            id: string;
+            path: string;
+            name: string;
+            effective: components["schemas"]["ComponentClassification"];
+            isDirect: boolean;
+        };
         FindingListItem: {
             /** Format: uuid */
             id: string;
@@ -2032,6 +2119,14 @@ export interface components {
             /** @default false */
             isUnconfirmed: boolean;
             sla?: null | components["schemas"]["FindingSla"];
+            /** @default false */
+            isNonProduction: boolean;
+            components?: null | components["schemas"]["FindingComponentRef"][];
+            /**
+             * Format: int32
+             * @default 0
+             */
+            componentCount: number | string;
             /** Format: date-time */
             slaDueAt?: null | string;
         };
@@ -2166,6 +2261,14 @@ export interface components {
             /** @default false */
             isUnconfirmed: boolean;
             sla?: null | components["schemas"]["FindingSla"];
+            /** @default false */
+            isNonProduction: boolean;
+            components?: null | components["schemas"]["FindingComponentRef"][];
+            /**
+             * Format: int32
+             * @default 0
+             */
+            componentCount: number | string;
         };
         GovernancePagedResponseOfAuditLogResponse: {
             items: components["schemas"]["AuditLogResponse"][];
@@ -2671,6 +2774,41 @@ export interface components {
             unconfirmedFindings: number | string;
             dependencies: components["schemas"]["DependencyScopeCounts"];
         };
+        ProjectComponentItem: {
+            /** Format: uuid */
+            id: string;
+            path: string;
+            kind: components["schemas"]["ComponentKind"];
+            ecosystem: null | string;
+            name: string;
+            solutionPaths: string[];
+            workspaceRoot: null | string;
+            suggested: components["schemas"]["ComponentClassification"];
+            suggestedReason: null | string;
+            override: null | components["schemas"]["ComponentClassification"];
+            overrideReason: null | string;
+            overriddenBy: null | string;
+            /** Format: date-time */
+            overriddenAt: null | string;
+            effective: components["schemas"]["ComponentClassification"];
+            status: components["schemas"]["ComponentStatus"];
+            /** Format: date-time */
+            lastSeenAt: string;
+            /** Format: date-time */
+            lastBaselineScanAt: null | string;
+            /** Format: int32 */
+            packageCount: number | string;
+            openFindings: components["schemas"]["ComponentFindingCounts"];
+        };
+        ProjectComponentListResponse: {
+            items: components["schemas"]["ProjectComponentItem"][];
+            solutions: components["schemas"]["ProjectComponentSolutionSummary"][];
+        };
+        ProjectComponentSolutionSummary: {
+            path: string;
+            /** Format: int32 */
+            componentCount: number | string;
+        };
         /** @enum {unknown} */
         ProjectCriticalityTier: "Tier1" | "Tier2" | "Tier3" | "Experimental";
         ProjectDependencyItem: {
@@ -2694,6 +2832,11 @@ export interface components {
             health?: null | components["schemas"]["PackageHealthInfo"];
             effectiveLicense?: null | string;
             effectiveLicenseSource?: null | string;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            componentCount: number | string;
         };
         ProjectDetailResponse: {
             /** Format: uuid */
@@ -2723,6 +2866,8 @@ export interface components {
             licenseBreakdown: components["schemas"]["LicenseBreakdownItem"][];
             assessment?: null | components["schemas"]["ProjectAssessment"];
             protectedBranches?: null | string[];
+            /** @default false */
+            slaIncludesNonProduction: boolean;
         };
         ProjectGroupResponse: {
             /** Format: uuid */
@@ -2770,6 +2915,8 @@ export interface components {
              */
             unconfirmedFindings: number | string;
             protectedBranches?: null | string[];
+            /** @default false */
+            slaIncludesNonProduction: boolean;
         };
         ProjectOnboardingResponse: {
             /** Format: uuid */
@@ -3164,6 +3311,11 @@ export interface components {
             message: string;
             snapshot: components["schemas"]["ExecutiveDigestSnapshot"];
         };
+        SetComponentClassificationRequest: {
+            componentIds: string[];
+            classification: null | components["schemas"]["ComponentClassification"];
+            reason: null | string;
+        };
         SimulateLicensePolicyRequest: {
             spdxId: string;
             /** Format: uuid */
@@ -3266,6 +3418,11 @@ export interface components {
             items: components["schemas"]["SlaDetail"][];
             /** Format: int32 */
             totalCount: number | string;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            excludedNonProduction: number | string;
         };
         SlaRule: {
             condition: components["schemas"]["SlaCondition"];
@@ -3440,6 +3597,7 @@ export interface components {
             criticalityTier?: components["schemas"]["ProjectCriticalityTier"];
             tags?: null | string[];
             protectedBranches?: null | string[];
+            slaIncludesNonProduction?: null | boolean;
         };
         UpdateReportSettingsRequest: {
             /** Format: int32 */
@@ -4507,6 +4665,7 @@ export interface operations {
                 scope?: string;
                 excluded?: boolean;
                 health?: string;
+                componentId?: string;
                 page?: number | string;
                 pageSize?: number | string;
             };
@@ -4731,6 +4890,9 @@ export interface operations {
                 reachability?: string;
                 scope?: string;
                 unconfirmed?: boolean;
+                componentId?: string;
+                solution?: string;
+                nonProduction?: string;
                 page?: number | string;
                 pageSize?: number | string;
             };
@@ -4826,6 +4988,180 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetProjectComponents: {
+        parameters: {
+            query?: {
+                status?: string;
+                classification?: string;
+                solution?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectComponentListResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SetProjectComponentClassification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetComponentClassificationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectComponentItem"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetFindingComponents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                findingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindingComponentDetailRef"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6946,6 +7282,9 @@ export interface operations {
                 reachability?: string;
                 scope?: string;
                 unconfirmed?: boolean;
+                componentId?: string;
+                solution?: string;
+                nonProduction?: string;
                 page?: number | string;
                 pageSize?: number | string;
             };
