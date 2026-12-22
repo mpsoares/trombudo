@@ -608,6 +608,31 @@ public sealed class MonorepoComponentIngestionTests(WebApplicationFactory<Progra
         Assert.Equal(2, empty.Summary.UnconfirmedFindings);
     }
 
+    [Fact]
+    public async Task LegacyScan_MissingAnEcosystemKnownOnlyFromFindings_HoldsThoseFindings()
+    {
+        await using var app = Start();
+        var apiKey = await CreateGlobalApiKeyAsync(app);
+        using var client = app.CreateClient();
+        var t0 = DateTimeOffset.UtcNow.AddMinutes(-30);
+        ScanPackageInput npm = new("npm", "lib-n", "1.0.0", IsTransitive: false);
+
+        CreateScanRequest Request(int minute, params ScanFindingInput[] findings) => new(
+            ProjectSlug: "orphan-proj", ProjectName: null, CreateProject: true, DefaultBranch: "main", RepositoryUrl: null,
+            Branch: "main", CommitSha: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", ScannedAt: t0.AddMinutes(minute),
+            Packages: [npm], Findings: findings);
+
+        // The finding's package is not in the uploaded package list, so the project has no NuGet dependency row.
+        await PostScanAsync(client, apiKey, Request(0,
+            new ScanFindingInput("nuget", "Lib.Orphan", "1.0.0", FindingType.Vulnerability, "CVE-2026-3004", FindingSeverity.Critical)));
+
+        var second = await PostScanAsync(client, apiKey, Request(1));
+
+        Assert.Equal(0, second.Summary.ResolvedFindings);
+        Assert.Equal(1, second.Summary.UnconfirmedFindings);
+        Assert.Contains(second.Warnings!, w => w.Contains("nuget", StringComparison.Ordinal));
+    }
+
     private static CreateScanRequest ComponentScan(string slug) => new(
         ProjectSlug: slug,
         ProjectName: slug,

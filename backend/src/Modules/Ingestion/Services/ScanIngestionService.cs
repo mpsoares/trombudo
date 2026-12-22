@@ -822,6 +822,7 @@ public sealed class ScanIngestionService(
             // did not look there, so that ecosystem keeps its packages and its findings are held open instead of resolved.
             // An SBOM import states the whole inventory (SBOM-01), so it is not held.
             var keptPackages = new Dictionary<Guid, bool>();
+            var heldFindingIds = new HashSet<Guid>();
             string[] keptEcosystems = [];
             if (shouldUpdateBaseline && !inventoryKept && sbomMetadata is null)
             {
@@ -831,10 +832,20 @@ public sealed class ScanIngestionService(
                     .Select(d => new { d.PackageId, d.IsTransitive, d.Package.Ecosystem })
                     .ToListAsync(ct);
                 keptPackages = kept.ToDictionary(k => k.PackageId, k => k.IsTransitive);
-                keptEcosystems = kept.Select(k => k.Ecosystem).Distinct().Order(StringComparer.Ordinal).ToArray();
+
+                // Read from the findings themselves: a finding's package is not always in the dependency list.
+                var held = await db.Findings.AsNoTracking()
+                    .Where(f => f.ProjectId == project.Id && f.Status != FindingStatus.Resolved
+                        && !reportedEcosystems.Contains(f.Package.Ecosystem))
+                    .Select(f => new { f.Id, f.Package.Ecosystem })
+                    .ToListAsync(ct);
+                heldFindingIds = held.Select(f => f.Id).ToHashSet();
+
+                keptEcosystems = kept.Select(k => k.Ecosystem).Concat(held.Select(f => f.Ecosystem))
+                    .Distinct().Order(StringComparer.Ordinal).ToArray();
                 if (keptEcosystems.Length > 0)
                 {
-                    warnings.Add($"This scan reported no {string.Join(" or ", keptEcosystems)} packages, but the baseline has {kept.Count}; they were kept and their findings held open as unconfirmed. Scan the repository root with a current Tromba CLI to update them.");
+                    warnings.Add($"This scan reported no {string.Join(" or ", keptEcosystems)} packages, but the baseline covers them: {kept.Count} package(s) were kept, and findings this scan did not list are held open as unconfirmed. Scan the repository root with a current Tromba CLI to update them.");
                     logger.LogWarning("Scan of {Slug} without components reported nothing for {Ecosystems}; kept {Count} baseline packages",
                         slug, string.Join(", ", keptEcosystems), kept.Count);
                 }
@@ -997,7 +1008,7 @@ public sealed class ScanIngestionService(
                         {
                             existing.IsUnconfirmed = false;
                         }
-                        else if (holdUnlisted || keptPackages.ContainsKey(existing.PackageId))
+                        else if (holdUnlisted || heldFindingIds.Contains(existing.Id))
                         {
                             // The assessment could not look at everything (or left findings out of this view or out of the upload), so a
                             // finding missing from it has not been shown to be fixed. Keep it open and say so.
