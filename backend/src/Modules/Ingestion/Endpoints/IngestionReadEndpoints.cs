@@ -512,7 +512,10 @@ internal static class IngestionReadEndpoints
                 d.Package.Ecosystem,
                 d.Package.Name,
                 d.Package.Version,
-                d.Package.License,
+                PackageLicense = d.Package.License,
+                PackageLicenseSource = d.Package.LicenseSource,
+                DepLicense = d.License,
+                DepLicenseSource = d.LicenseSource,
                 d.IsTransitive,
                 d.LastSeenScanId,
                 d.IsDev,
@@ -548,12 +551,18 @@ internal static class IngestionReadEndpoints
         var items = deps.Select(d =>
         {
             var hasVuln = vulnByPkg.TryGetValue(d.PackageId, out var stat);
+            var hasDepLicense = !string.IsNullOrWhiteSpace(d.DepLicense);
+            var effectiveLicense = hasDepLicense ? d.DepLicense : d.PackageLicense;
+            var effectiveLicenseSource = hasDepLicense
+                ? d.DepLicenseSource
+                : (!string.IsNullOrWhiteSpace(d.PackageLicense) ? d.PackageLicenseSource : null);
+
             return new ProjectDependencyItem(
                 PackageId: d.PackageId,
                 Ecosystem: d.Ecosystem,
                 Name: d.Name,
                 Version: d.Version,
-                License: d.License,
+                License: d.PackageLicense,
                 IsTransitive: d.IsTransitive,
                 LastSeenScanId: d.LastSeenScanId,
                 OpenVulnerabilityCount: hasVuln ? stat.Count : 0,
@@ -566,7 +575,9 @@ internal static class IngestionReadEndpoints
                     var (algorithm, content) = AssessmentRules.SplitHash(h);
                     return new PackageHash(algorithm, content);
                 }).ToList(),
-                Health: ToPackageHealthInfo(d.Ecosystem, d.Health, healthEnabled, now, abandonedAfterDays));
+                Health: ToPackageHealthInfo(d.Ecosystem, d.Health, healthEnabled, now, abandonedAfterDays),
+                EffectiveLicense: effectiveLicense,
+                EffectiveLicenseSource: effectiveLicenseSource);
         }).ToList();
 
         return Results.Ok(new PagedResponse<ProjectDependencyItem>(items, totalCount, currentPage, currentPageSize));

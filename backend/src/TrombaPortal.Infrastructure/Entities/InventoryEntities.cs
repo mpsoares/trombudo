@@ -100,6 +100,8 @@ public sealed class Package
     public string Name { get; set; } = string.Empty;
     public string Version { get; set; } = string.Empty;
     public string? License { get; set; }
+    /// <summary>Set to <c>registry</c> when <see cref="License"/> was filled by PackageHealthSync; null when supplied by CLI/SBOM ingest.</summary>
+    public string? LicenseSource { get; set; }
 
     public ICollection<ProjectDependency> ProjectDependencies { get; set; } = [];
     public ICollection<Finding> Findings { get; set; } = [];
