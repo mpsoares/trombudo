@@ -557,6 +557,16 @@ public sealed record ProjectComponentSolutionSummary(
     string Path,
     int ComponentCount);
 
+/// <summary>
+/// Components shown together: a solution, or an npm workspace root for components in no solution. The path is empty for components
+/// in neither. A component in two solutions is in both groups. <c>OpenFindingCount</c> counts a finding shared by several components
+/// of the group once, unlike the sum of the components' own counts.
+/// </summary>
+public sealed record ProjectComponentGroupSummary(
+    string Path,
+    int ComponentCount,
+    int OpenFindingCount);
+
 public sealed record ProjectComponentItem(
     Guid Id,
     string Path,
@@ -580,7 +590,8 @@ public sealed record ProjectComponentItem(
 
 public sealed record ProjectComponentListResponse(
     IReadOnlyList<ProjectComponentItem> Items,
-    IReadOnlyList<ProjectComponentSolutionSummary> Solutions);
+    IReadOnlyList<ProjectComponentSolutionSummary> Solutions,
+    IReadOnlyList<ProjectComponentGroupSummary> Groups);
 
 public sealed record SetComponentClassificationRequest(
     IReadOnlyList<Guid> ComponentIds,

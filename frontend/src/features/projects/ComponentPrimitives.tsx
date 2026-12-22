@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, Layers, Search, X } from 'lucide-react'
+import { ChevronDown, Flame, Layers, Search, X } from 'lucide-react'
 import type { components } from '@/api/schema'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
-import { toNumber } from '@/lib/format'
+import { severityBadgeClass, toNumber } from '@/lib/format'
 
 export type ComponentClassification = components['schemas']['ComponentClassification']
 export type ProjectComponentItem = components['schemas']['ProjectComponentItem']
@@ -182,6 +182,66 @@ export function groupComponentsBySolution(items: ProjectComponentItem[]): Soluti
   }
 
   return buckets
+}
+
+/**
+ * Open findings of a group, each counted once. Null when a filter hides part of the group, because the total would then
+ * describe components that are not on screen.
+ */
+export function groupOpenFindingCount(
+  bucket: SolutionBucket,
+  groups: components['schemas']['ProjectComponentGroupSummary'][],
+): number | null {
+  if (bucket.components.length === 1) return totalComponentOpenFindings(bucket.components[0].openFindings)
+  const path = bucket.key === '__no_solution__' ? '' : bucket.key
+  const group = groups.find((g) => g.path.toLowerCase() === path.toLowerCase())
+  return group && toNumber(group.componentCount) === bucket.components.length
+    ? toNumber(group.openFindingCount)
+    : null
+}
+
+export function ComponentSeverityChips({ item }: { item: ProjectComponentItem }) {
+  const crit = toNumber(item.openFindings.critical)
+  const high = toNumber(item.openFindings.high)
+  const med = toNumber(item.openFindings.medium)
+  const low = toNumber(item.openFindings.low)
+  const kev = toNumber(item.openFindings.kev)
+  const total = totalComponentOpenFindings(item.openFindings)
+
+  if (total === 0) {
+    return <span className="text-xs text-muted-foreground">0 open</span>
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      {kev > 0 && (
+        <Badge variant="outline" className="gap-0.5 border-red-300 bg-red-50 text-[11px] text-red-700">
+          <Flame className="h-3 w-3" />
+          {kev} KEV
+        </Badge>
+      )}
+      {crit > 0 && (
+        <Badge variant="outline" className={`text-[11px] ${severityBadgeClass('Critical')}`}>
+          {crit} Crit
+        </Badge>
+      )}
+      {high > 0 && (
+        <Badge variant="outline" className={`text-[11px] ${severityBadgeClass('High')}`}>
+          {high} High
+        </Badge>
+      )}
+      {med > 0 && (
+        <Badge variant="outline" className={`text-[11px] ${severityBadgeClass('Medium')}`}>
+          {med} Med
+        </Badge>
+      )}
+      {low > 0 && (
+        <Badge variant="outline" className={`text-[11px] ${severityBadgeClass('Low')}`}>
+          {low} Low
+        </Badge>
+      )}
+    </div>
+  )
 }
 
 export function useProjectComponents(projectId: string, status: 'active' | 'removed' | 'all' = 'active') {

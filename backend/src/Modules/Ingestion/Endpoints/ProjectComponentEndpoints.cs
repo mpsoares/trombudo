@@ -145,7 +145,27 @@ internal static class ProjectComponentEndpoints
             .OrderBy(s => s.Path, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        return Results.Ok(new ProjectComponentListResponse(items, solutions));
+        return Results.Ok(new ProjectComponentListResponse(items, solutions, await BuildGroupsAsync(db, components, ct)));
+    }
+
+    private static async Task<IReadOnlyList<ProjectComponentGroupSummary>> BuildGroupsAsync(
+        TrombaDbContext db, IReadOnlyList<ProjectComponent> components, CancellationToken ct)
+    {
+        var ids = components.Select(c => c.Id).ToArray();
+        var openFindings = (await db.FindingComponents.AsNoTracking()
+                .Where(fc => ids.Contains(fc.ComponentId) && fc.Finding.Status == FindingStatus.Open)
+                .Select(fc => new { fc.ComponentId, fc.FindingId })
+                .ToListAsync(ct))
+            .ToLookup(fc => fc.ComponentId, fc => fc.FindingId);
+
+        return components
+            .Where(c => c.Kind != ComponentKind.Unattributed)
+            .SelectMany(c => (c.SolutionPaths.Length > 0 ? c.SolutionPaths : [c.WorkspaceRoot ?? string.Empty])
+                .Select(path => (Path: path, c.Id)))
+            .GroupBy(x => x.Path, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new ProjectComponentGroupSummary(g.Key, g.Count(), g.SelectMany(x => openFindings[x.Id]).Distinct().Count()))
+            .OrderBy(g => g.Path, StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     private static async Task<IResult> SetClassificationAsync(

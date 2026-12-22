@@ -106,6 +106,48 @@ public sealed class ProjectComponentEndpointsTests(WebApplicationFactory<Program
     }
 
     [Fact]
+    public async Task ComponentGroups_CountASharedFindingOnce()
+    {
+        await using var app = Start();
+        var apiKey = await CreateGlobalApiKeyAsync(app);
+        using var anon = Client(app, null);
+        using var dev = Client(app, AuthRoles.Dev);
+        ScanPackageComponentInput Uses(string path) => new(path, IsTransitive: false, IsDev: false);
+        var scan = await PostScanAsync(anon, apiKey, new CreateScanRequest(
+            ProjectSlug: "group-proj", ProjectName: "Group Project", CreateProject: true, DefaultBranch: "main", RepositoryUrl: null,
+            Branch: "main", CommitSha: "1111111111111111111111111111111111111111", ScannedAt: DateTimeOffset.UtcNow, ScanRoot: "",
+            Components:
+            [
+                new ScanComponentInput("a/A.csproj", "dotnet-project", "nuget", "A", ["App.sln", "All.sln"], null, "production", "default"),
+                new ScanComponentInput("b/B.csproj", "dotnet-project", "nuget", "B", ["App.sln"], null, "production", "default"),
+                new ScanComponentInput("web/x/package.json", "npm-package", "npm", "x", [], "web/package.json", "production", "default"),
+                new ScanComponentInput("web/y/package.json", "npm-package", "npm", "y", [], "web/package.json", "production", "default"),
+                new ScanComponentInput("lone/package.json", "npm-package", "npm", "lone", [], null, "production", "default")
+            ],
+            Packages:
+            [
+                new ScanPackageInput("nuget", "Shared", "1.0.0", false, Components: [Uses("a/A.csproj"), Uses("b/B.csproj")]),
+                new ScanPackageInput("nuget", "OnlyB", "1.0.0", false, Components: [Uses("b/B.csproj")]),
+                new ScanPackageInput("npm", "shared-js", "1.0.0", false, Components: [Uses("web/x/package.json"), Uses("web/y/package.json")])
+            ],
+            Findings:
+            [
+                new ScanFindingInput("nuget", "Shared", "1.0.0", FindingType.Vulnerability, "CVE-SHARED", FindingSeverity.High),
+                new ScanFindingInput("nuget", "OnlyB", "1.0.0", FindingType.Vulnerability, "CVE-B", FindingSeverity.Low),
+                new ScanFindingInput("npm", "shared-js", "1.0.0", FindingType.Vulnerability, "CVE-JS", FindingSeverity.High)
+            ]));
+
+        async Task<string[]> Groups(string query = "") =>
+            (await dev.GetFromJsonAsync<JsonElement>($"/api/v1/projects/{scan.ProjectId}/components{query}")).GetProperty("groups").EnumerateArray()
+                .Select(g => $"{g.GetProperty("path").GetString()}|{g.GetProperty("componentCount").GetInt32()}|{g.GetProperty("openFindingCount").GetInt32()}").ToArray();
+
+        // An empty path holds the components that belong to no solution and no workspace.
+        Assert.Equal(["|1|0", "All.sln|1|1", "App.sln|2|2", "web/package.json|2|1"], await Groups());
+        Assert.Equal(["All.sln|1|1", "App.sln|2|2"], await Groups("?solution=App.sln"));
+        Assert.Empty(await Groups("?status=removed"));
+    }
+
+    [Fact]
     public async Task ComponentsApi_Classification_SlaExclusion_Metrics_HealthScore_AndFilters_MeetComp02Criteria()
     {
         await using var app = Start();
