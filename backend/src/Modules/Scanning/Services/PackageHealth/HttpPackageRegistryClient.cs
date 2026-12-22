@@ -172,12 +172,18 @@ public sealed class HttpPackageRegistryClient(
                 }
             }
 
+            var rawLicense = ReadString(ce, "licenseExpression");
+            var license = !string.IsNullOrWhiteSpace(rawLicense) && rawLicense.Length <= 200
+                ? rawLicense
+                : null;
+
             versions[normalizedVersion] = new RegistryVersionMetadata(
                 IsDeprecated: isDeprecated,
                 DeprecationMessage: deprecationMessage,
                 DeprecationReasons: deprecationReasons,
                 AlternativePackage: alternativePackage,
-                IsUnlisted: !listed);
+                IsUnlisted: !listed,
+                License: license);
 
             if (listed && published is { } pt && (latestPublished is null || pt > latestPublished))
             {
@@ -256,12 +262,23 @@ public sealed class HttpPackageRegistryClient(
                     }
                 }
 
+                string? license = null;
+                if (fields?.License is { ValueKind: JsonValueKind.String } licEl)
+                {
+                    var rawLic = licEl.GetString()?.Trim();
+                    if (!string.IsNullOrEmpty(rawLic) && rawLic.Length <= 200)
+                    {
+                        license = rawLic;
+                    }
+                }
+
                 versions[version] = new RegistryVersionMetadata(
                     IsDeprecated: deprecatedMsg is not null,
                     DeprecationMessage: deprecatedMsg,
                     DeprecationReasons: null,
                     AlternativePackage: null,
-                    IsUnlisted: false);
+                    IsUnlisted: false,
+                    License: license);
             }
         }
 
@@ -506,5 +523,8 @@ public sealed class HttpPackageRegistryClient(
     {
         [JsonPropertyName("deprecated")]
         public JsonElement? Deprecated { get; set; }
+
+        [JsonPropertyName("license")]
+        public JsonElement? License { get; set; }
     }
 }

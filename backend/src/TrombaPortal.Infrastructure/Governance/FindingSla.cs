@@ -9,6 +9,11 @@ public sealed record FindingSla(DateTimeOffset? DueAt, DateTimeOffset? WarningAt
     public static FindingSla From(SlaClock clock, DateTimeOffset now) =>
         new(clock.DueAt, clock.WarningAt, clock.StatusAt(now < clock.LastEventAt ? clock.LastEventAt : now),
             clock.Applied, clock.StartedAt, clock.ResolvedAt, clock.FirstSeenAt);
+
+    public static FindingSla From(SlaCheckpoint checkpoint, DateTimeOffset now) =>
+        checkpoint.Excluded is not null
+            ? new(null, null, SlaStatus.Excluded, null, null, checkpoint.ResolvedAt, checkpoint.Clock.FirstSeenAt)
+            : From(checkpoint.AtTime(now), now);
 }
 
 public static class SlaProjection

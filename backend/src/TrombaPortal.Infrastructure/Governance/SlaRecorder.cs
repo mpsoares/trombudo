@@ -40,9 +40,10 @@ public static class SlaRecorder
 
         var rows = await source.Select(f => new
         {
-            f.Id, f.ProjectId, f.Project.CriticalityTier, f.Type, f.ExternalId,
-            f.Package.Name, f.Package.Version, f.Package.License, f.Severity, f.IsKev,
-            f.Reachability, f.Status, f.FirstSeenAt
+            f.Id, f.ProjectId, f.Project.CriticalityTier, f.Project.SlaIncludesNonProduction,
+            f.Type, f.ExternalId, f.Package.Name, f.Package.Version, f.Package.License,
+            f.Severity, f.IsKev, f.Reachability, f.Status, f.FirstSeenAt,
+            f.IsNonProduction, f.SlaCountedSince
         }).ToListAsync(ct);
         if (rows.Count > 0)
         {
@@ -62,9 +63,39 @@ public static class SlaRecorder
                 if (closed && old?.ResolvedAt != null) continue;
                 var when = at < f.FirstSeenAt ? f.FirstSeenAt : at.ToUniversalTime();
                 if (old != null && when < old.At) when = old.At;
+
+                var isExcluded = f.IsNonProduction && !f.SlaIncludesNonProduction;
+                if (isExcluded)
+                {
+                    if (!closed && old is { Excluded: "NonProduction", ResolvedAt: null }
+                        && old.IsKev == f.IsKev && old.Severity == f.Severity)
+                    {
+                        continue;
+                    }
+
+                    var excludedClock = new SlaClock(when, null);
+                    if (closed) excludedClock = excludedClock.Resolve(when);
+                    db.Add(new SlaCheckpoint
+                    {
+                        FindingId = f.Id,
+                        At = when,
+                        Severity = f.Severity,
+                        IsKev = f.IsKev,
+                        Excluded = "NonProduction",
+                        Clock = excludedClock,
+                        ResolvedAt = excludedClock.ResolvedAt,
+                        PauseUntil = null
+                    });
+                    continue;
+                }
+
                 var applied = policies.Resolve(f.ProjectId, f.CriticalityTier, f.Severity, f.IsKev, f.Reachability);
-                var fresh = old == null || old.ResolvedAt.HasValue;
-                var clock = fresh ? new SlaClock(old == null ? f.FirstSeenAt : when, applied) : old!.AtTime(when);
+                var fresh = old == null || old.ResolvedAt.HasValue || old.Excluded != null;
+                var origin = old?.Excluded != null
+                    ? (f.SlaCountedSince ?? when)
+                    : (old == null ? (f.SlaCountedSince ?? f.FirstSeenAt) : when);
+                if (origin > when) when = origin;
+                var clock = fresh ? new SlaClock(origin, applied) : old!.AtTime(when);
                 var matching = approvals.Where(s => (s.ProjectId == null || s.ProjectId == f.ProjectId) &&
                     s.ExpiresAt > when && (s.ReviewedAt == null || s.ReviewedAt <= when) &&
                     Matches(s.TargetType, s.TargetValue.Trim(), f.Type, f.ExternalId, f.Name, f.Version, f.License)).ToList();
@@ -84,13 +115,13 @@ public static class SlaRecorder
                     clock = clock.Resolve(when);
                     until = null;
                 }
-                if (old != null && old.Clock == clock && old.PauseUntil == until &&
+                if (old != null && old.Excluded == null && old.Clock == clock && old.PauseUntil == until &&
                     old.IsKev == f.IsKev && old.Severity == f.Severity) continue;
 
                 db.Add(new SlaCheckpoint
                 {
                     FindingId = f.Id, At = when, Severity = f.Severity, IsKev = f.IsKev,
-                    Clock = clock, ResolvedAt = clock.ResolvedAt, PauseUntil = until
+                    Excluded = null, Clock = clock, ResolvedAt = clock.ResolvedAt, PauseUntil = until
                 });
             }
             await db.SaveChangesAsync(ct);

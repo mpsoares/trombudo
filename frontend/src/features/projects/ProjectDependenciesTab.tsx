@@ -313,7 +313,26 @@ export function ProjectDependenciesTab({ projectId }: { projectId: string }) {
                         </div>
                       </TableCell>
                       <TableCell className="font-mono text-xs">
-                        {dep.license ? <ReferenceLinks id={dep.license} license /> : <span className="text-muted-foreground">—</span>}
+                        {(() => {
+                          const effectiveLicense = dep.effectiveLicense ?? dep.license
+                          if (!effectiveLicense) {
+                            return <span className="text-muted-foreground">—</span>
+                          }
+                          return (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <ReferenceLinks id={effectiveLicense} license />
+                              {dep.effectiveLicenseSource === 'registry' && (
+                                <Badge
+                                  variant="outline"
+                                  className="font-sans text-[10px] font-normal text-muted-foreground"
+                                  title="Filled from public package registry metadata by PackageHealthSync"
+                                >
+                                  from registry
+                                </Badge>
+                              )}
+                            </div>
+                          )
+                        })()}
                       </TableCell>
                       <TableCell>
                         <HashList hashes={dep.hashes} />

@@ -20,13 +20,14 @@ Define a lightweight, reliable background execution model in .NET 10 using nativ
 | Job Name | Default Interval | Config keys (`BackgroundJobs:<Job>:`) | Manual run | Responsibility |
 | :--- | :--- | :--- | :--- | :--- |
 | `FeedSync` | `6h`, runs on startup | `Enabled`, `IntervalHours`, `RunOnStartup` | yes | Refreshes local/DB caches of **OSV/GHSA**, **CISA KEV**, and **FIRST EPSS**; then runs `ActiveScan` (trigger `PostFeedSync`) when it ran and `ActiveScan` is enabled. |
-| `ActiveScan` | `6h` (and after `FeedSync`) | `Enabled`, `IntervalHours`, `RunOnStartup`, `ProjectBatchSize` | yes | Re-evaluates stored protected-branch `ProjectDependencies` against current feeds; updates findings and risk enrichment. |
+| `ActiveScan` | `6h` (and after `FeedSync`; also queued after an SBOM import that moved a baseline) | `Enabled`, `IntervalHours`, `RunOnStartup`, `ProjectBatchSize` | yes | Re-evaluates stored protected-branch `ProjectDependencies` against current feeds; updates findings and risk enrichment. |
 | `OutboxDispatcher` | `30s` | `Enabled`, `PollSeconds`, `BatchSize`, `MaxAttempts` | no | Delivers pending work-item events to **Azure DevOps** independently (one row per destination, retry-safe, per-batch claim with `SKIP LOCKED`). |
 | `ReportsDigest` | `168h` (weekly), **disabled by default** | `Enabled`, `IntervalHours` | yes | Generates scheduled executive digests/reports and persists them for portal access. |
 | `SlaAlerts` | `5m` | `Enabled`, `IntervalMinutes` | no | Added by `SLA-03`: records `SlaAtRisk` / `SlaBreached` portal events once per finding, state and UTC day (see `docs/sla-engine.md`). |
 | `ReportGenerator` | `15s` poll (also woken when an artifact is queued) | `Enabled`, `PollSeconds` | yes | Added by `REP-01`: renders queued `ReportArtifacts` (`plan/specs/reporting.md`). |
 | `ReportCleanup` | `24h` | `Enabled`, `IntervalHours` | yes | Added by `REP-01`: deletes expired artifact files, then marks rows `Expired`. |
 | `PackageHealthSync` | `6h` | `Enabled`, `IntervalHours`, `RunOnStartup`, `RefreshHours`, `ErrorRetryHours`, `MaxNamesPerRun`, `MaxConcurrency`, `NpmMaxBytes` | yes | Added by `PH-01`: refreshes public nuget.org/npm metadata and offline typosquat checks into `package_health` (`plan/specs/package-health.md`). |
+| `LicenseEvaluation` | `6h` (also queued after baseline-moving SBOM imports and license policy/suppression changes) | `Enabled`, `IntervalHours`, `RunOnStartup`, `ProjectBatchSize` | yes | Added by `SBOM-03`: evaluates effective license policies and suppressions for import-fed (`SbomImport`) projects (`plan/specs/sbom-import.md`). |
 
 Jobs are scheduled by `PortalJobs` (`backend/src/TrombaPortal.Api/PortalJobs.cs`). The "Manual run" column is the allow-list of `POST /api/v1/admin/jobs/{jobName}/run`; adding a job to it is part of that job's spec.
 
@@ -44,7 +45,7 @@ Every `pg_try_advisory_lock` key the portal uses. A new job or serialized operat
 | `728391049` | `ReportGenerator` | `AdvisoryLockKeys.ReportGenerator` (`PortalJobs.cs`) |
 | `728391050` | `ReportCleanup` | `AdvisoryLockKeys.ReportCleanup` (`PortalJobs.cs`) |
 | `728391051` | Azure DevOps manual/queued work item creation (`AzureDevOpsConnector.AcquireAsync`) | `AdvisoryLockKeys.AzureDevOpsWorkItem` (`AzureDevOpsConnector.AdvisoryLockKey`) |
-| `728391052` | reserved: `LicenseEvaluation` (`SBOM-03`, `plan/specs/sbom-import.md`) | not built yet |
+| `728391052` | `LicenseEvaluation` (`SBOM-03`, `plan/specs/sbom-import.md`) | `AdvisoryLockKeys.LicenseEvaluation` (`LicenseEvaluationCoordinator.AdvisoryLockKey`) |
 | `728391053` | `PackageHealthSync` | `PackageHealthSyncService.AdvisoryLockKey` |
 | `728391054` | next free | — |
 
@@ -78,7 +79,7 @@ Tracks operational visibility without adding external monitoring infrastructure:
 * `Id (uuid, PK)`
 * `JobName (string, indexed)` — e.g., `FeedSync`, `ActiveScan`, `ReportsDigest`.
 * `Status (Running | Succeeded | Failed | Skipped)`
-* `Trigger (Scheduled | Manual | PostFeedSync)`
+* `Trigger (Scheduled | Manual | PostFeedSync | SbomImport | PolicyChange)`
 * `StartedAt (datetime UTC)`
 * `FinishedAt (datetime UTC, nullable)`
 * `DurationMs (long, nullable)`

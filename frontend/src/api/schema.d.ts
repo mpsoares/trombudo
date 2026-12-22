@@ -213,6 +213,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/sbom-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ImportProjectSbom"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sbom-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ImportPipelineSbom"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{slug}/reachability": {
         parameters: {
             query?: never;
@@ -1666,6 +1698,20 @@ export interface components {
             currentPassword: null | string;
             newPassword: null | string;
         };
+        ComponentOutcome: {
+            scanRoot: string;
+            /** Format: int32 */
+            reported: number | string;
+            /** Format: int32 */
+            created: number | string;
+            /** Format: int32 */
+            reactivated: number | string;
+            /** Format: int32 */
+            removed: number | string;
+            /** Format: int32 */
+            outOfCoverage: number | string;
+            baselineMoved: boolean;
+        };
         CreateAdminUserRequest: {
             email: null | string;
             displayName: null | string;
@@ -1737,6 +1783,8 @@ export interface components {
             localSuppressions?: null | components["schemas"]["ScanLocalSuppressionInput"][];
             assessment?: null | components["schemas"]["AssessmentInput"];
             createProject?: null | boolean;
+            scanRoot?: null | string;
+            components?: null | components["schemas"]["ScanComponentInput"][];
         };
         CreateScanResponse: {
             /** Format: uuid */
@@ -1760,6 +1808,7 @@ export interface components {
             warnings?: null | string[];
             /** @default false */
             projectCreated: boolean;
+            components?: null | components["schemas"]["ComponentOutcome"];
         };
         CreateSuppressionRequest: {
             /** Format: uuid */
@@ -2160,6 +2209,8 @@ export interface components {
                 [key: string]: string[];
             };
         };
+        /** Format: binary */
+        IFormFile: string;
         IncidentFinding: {
             /** Format: uuid */
             id: string;
@@ -2567,6 +2618,18 @@ export interface components {
             /** Format: int32 */
             pageSize: number | string;
         };
+        PipelineSbomImportForm: {
+            file?: components["schemas"]["IFormFile"];
+            projectSlug?: string;
+            branch?: string;
+            commitSha?: string;
+            /** Format: date-time */
+            scannedAt?: null | string;
+            createProject?: null | boolean;
+            projectName?: null | string;
+            defaultBranch?: null | string;
+            repositoryUrl?: null | string;
+        };
         PostureBreakdownItem: {
             /** Format: uuid */
             id: null | string;
@@ -2629,6 +2692,8 @@ export interface components {
             excludedBy?: null | string;
             hashes?: null | components["schemas"]["PackageHash"][];
             health?: null | components["schemas"]["PackageHealthInfo"];
+            effectiveLicense?: null | string;
+            effectiveLicenseSource?: null | string;
         };
         ProjectDetailResponse: {
             /** Format: uuid */
@@ -2734,6 +2799,13 @@ export interface components {
             notOnPublicRegistry: number | string;
             /** Format: date-time */
             oldestCheckedAt: null | string;
+        };
+        ProjectSbomImportForm: {
+            file?: components["schemas"]["IFormFile"];
+            branch?: null | string;
+            commitSha?: null | string;
+            /** Format: date-time */
+            scannedAt?: null | string;
         };
         QuickWinRemediationItem: {
             ecosystem: string;
@@ -2864,6 +2936,47 @@ export interface components {
             /** Format: date-time */
             expiresAt?: null | string;
         };
+        SbomImportCounts: {
+            /** Format: int32 */
+            components: number | string;
+            /** Format: int32 */
+            imported: number | string;
+            /** Format: int32 */
+            direct: number | string;
+            /** Format: int32 */
+            transitive: number | string;
+            /** Format: int32 */
+            duplicates: number | string;
+            skipped: {
+                [key: string]: number | string;
+            };
+        };
+        SbomImportFormatInfo: {
+            format: string;
+            specVersion: string;
+            sha256: string;
+            fileName: null | string;
+            generator: null | string;
+        };
+        SbomImportResponse: {
+            /** Format: uuid */
+            scanId: string;
+            /** Format: uuid */
+            projectId: string;
+            projectSlug: string;
+            projectCreated: boolean;
+            branch: string;
+            commitSha: string;
+            /** Format: date-time */
+            scannedAt: string;
+            baselineMoved: boolean;
+            format: components["schemas"]["SbomImportFormatInfo"];
+            counts: components["schemas"]["SbomImportCounts"];
+            /** Format: int32 */
+            resolvedFindings: number | string;
+            vulnerabilityMatchQueued: boolean;
+            warnings: string[];
+        };
         ScanAssessmentInfo: {
             assessmentId: null | string;
             sourceRevision: null | string;
@@ -2876,6 +2989,16 @@ export interface components {
             reportViewFilters: string[];
             reportViewSplitKey: null | string;
             incomplete: boolean;
+        };
+        ScanComponentInput: {
+            path: string;
+            kind?: null | string;
+            ecosystem?: null | string;
+            name?: null | string;
+            solutions?: null | string[];
+            workspaceRoot?: null | string;
+            classification?: null | string;
+            classificationReason?: null | string;
         };
         ScanDiffDelta: {
             /** Format: int32 */
@@ -2917,6 +3040,13 @@ export interface components {
             isSuppressed: boolean;
             reachability?: null | components["schemas"]["ReachabilityInput"];
         };
+        ScanImportInfo: {
+            format: string;
+            specVersion: string;
+            sha256: string;
+            fileName: null | string;
+            generator: null | string;
+        };
         ScanListItem: {
             /** Format: uuid */
             id: string;
@@ -2929,6 +3059,7 @@ export interface components {
             scannedAt: string;
             summary: components["schemas"]["ScanSummary"];
             assessment?: null | components["schemas"]["ScanAssessmentInfo"];
+            import?: null | components["schemas"]["ScanImportInfo"];
         };
         ScanLocalSuppressionInput: {
             targetType: components["schemas"]["SuppressionTargetType"];
@@ -2939,6 +3070,12 @@ export interface components {
             expiresAt: null | string;
             author?: null | string;
             kind?: null | string;
+        };
+        ScanPackageComponentInput: {
+            path: string;
+            /** @default false */
+            isTransitive: boolean;
+            isDev?: null | boolean;
         };
         ScanPackageInput: {
             ecosystem: string;
@@ -2959,9 +3096,10 @@ export interface components {
             excluded: boolean;
             excludedBy?: null | string;
             hashes?: null | components["schemas"]["PackageHashInput"][];
+            components?: null | components["schemas"]["ScanPackageComponentInput"][];
         };
         /** @enum {unknown} */
-        ScanSource: "CI" | "ActiveScan";
+        ScanSource: "CI" | "ActiveScan" | "SbomImport";
         ScanSummary: {
             /** Format: int32 */
             totalPackages: number | string;
@@ -3165,7 +3303,7 @@ export interface components {
             updatedAt: null | string;
         };
         /** @enum {unknown} */
-        SlaStatus: "OnTrack" | "AtRisk" | "Breached" | "Paused" | "NotApplicable" | "FixedWithinSla" | "FixedAfterSla";
+        SlaStatus: "OnTrack" | "AtRisk" | "Breached" | "Paused" | "NotApplicable" | "FixedWithinSla" | "FixedAfterSla" | "Excluded";
         StaleProjectItem: {
             /** Format: uuid */
             projectId: string;
@@ -3900,6 +4038,182 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ImportProjectSbom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["ProjectSbomImportForm"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SbomImportResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ImportPipelineSbom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["PipelineSbomImportForm"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SbomImportResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Payload Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

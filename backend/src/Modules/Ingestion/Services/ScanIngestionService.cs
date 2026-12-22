@@ -9,8 +9,26 @@ using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Modules.Ingestion.Contracts;
+using TrombaPortal.Modules.Ingestion.Sbom;
 
 namespace TrombaPortal.Modules.Ingestion.Services;
+
+public enum FindingsMode
+{
+    Reported = 0,
+    InventoryOnly = 1
+}
+
+public sealed record SbomScanMetadata(
+    string Format,
+    string SpecVersion,
+    string Sha256,
+    string? FileName,
+    string? Generator,
+    string? DocumentTimestamp,
+    int Components,
+    int Imported,
+    IReadOnlyDictionary<string, int> Skipped);
 
 public sealed class ScanIngestionService(
     TrombaDbContext db,
@@ -25,12 +43,17 @@ public sealed class ScanIngestionService(
     public async Task<ScanIngestionResult> IngestAsync(
         CreateScanRequest request,
         Guid? scopedProjectId,
-        Guid apiKeyId,
+        Guid? apiKeyId,
         string actor,
         CancellationToken ct,
-        ScanReadNotes? readNotes = null)
+        ScanReadNotes? readNotes = null,
+        FindingsMode findingsMode = FindingsMode.Reported,
+        SbomScanMetadata? sbomMetadata = null,
+        bool allowImplicitProjectCreation = true,
+        string projectCreatedSource = "scan-ingest",
+        Guid? targetProjectId = null)
     {
-        var errors = ValidateRequest(request);
+        var errors = ValidateRequest(request, requireProjectSlug: targetProjectId is null, requireBranch: targetProjectId is null);
         if (errors.Count > 0)
         {
             return ScanIngestionResult.ValidationFailed(errors);
@@ -40,7 +63,9 @@ public sealed class ScanIngestionService(
         {
             try
             {
-                return await IngestOnceAsync(request, scopedProjectId, apiKeyId, actor, readNotes, ct);
+                return await IngestOnceAsync(
+                    request, scopedProjectId, apiKeyId, actor, readNotes,
+                    findingsMode, sbomMetadata, allowImplicitProjectCreation, projectCreatedSource, targetProjectId, ct);
             }
             catch (DbUpdateException ex) when (ex.InnerException is PostgresException
                 { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_projects_Slug" })
@@ -55,8 +80,9 @@ public sealed class ScanIngestionService(
     }
 
     private async Task<ScanIngestionResult> IngestOnceAsync(
-        CreateScanRequest request, Guid? scopedProjectId, Guid apiKeyId, string actor,
-        ScanReadNotes? readNotes, CancellationToken ct)
+        CreateScanRequest request, Guid? scopedProjectId, Guid? apiKeyId, string actor,
+        ScanReadNotes? readNotes, FindingsMode findingsMode, SbomScanMetadata? sbomMetadata,
+        bool allowImplicitProjectCreation, string projectCreatedSource, Guid? targetProjectId, CancellationToken ct)
     {
         var warnings = new List<string>(readNotes?.Warnings ?? []);
 
@@ -77,8 +103,8 @@ public sealed class ScanIngestionService(
         // A client-supplied timestamp may backfill the past but never run ahead of the server clock:
         // a future value would pin the baseline high-water mark and make every later scan look "late".
         var scannedAt = request.ScannedAt is { } clientScannedAt && clientScannedAt < now ? clientScannedAt : now;
-        var slug = request.ProjectSlug.Trim().ToLowerInvariant();
-        var branch = request.Branch.Trim();
+        var slug = (request.ProjectSlug ?? string.Empty).Trim().ToLowerInvariant();
+        var branch = (request.Branch ?? string.Empty).Trim();
         var commitSha = request.CommitSha.Trim();
         var projectName = string.IsNullOrWhiteSpace(request.ProjectName) ? null : request.ProjectName.Trim();
         var requestedDefaultBranch = string.IsNullOrWhiteSpace(request.DefaultBranch) ? null : request.DefaultBranch.Trim();
@@ -90,7 +116,25 @@ public sealed class ScanIngestionService(
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
 
-        var project = await db.Projects.FirstOrDefaultAsync(p => p.Slug == slug, ct);
+        Project? project;
+        if (targetProjectId is not null)
+        {
+            project = await db.Projects.FirstOrDefaultAsync(p => p.Id == targetProjectId.Value, ct);
+            if (project is null)
+            {
+                await tx.RollbackAsync(ct);
+                return ScanIngestionResult.ProjectIdNotFound(targetProjectId.Value);
+            }
+            slug = project.Slug;
+            if (string.IsNullOrWhiteSpace(branch))
+            {
+                branch = project.DefaultBranch;
+            }
+        }
+        else
+        {
+            project = await db.Projects.FirstOrDefaultAsync(p => p.Slug == slug, ct);
+        }
 
         if (scopedProjectId is not null)
         {
@@ -101,10 +145,17 @@ public sealed class ScanIngestionService(
             }
         }
 
+        if (project is not null && sbomMetadata is not null && project.IsArchived)
+        {
+            await tx.RollbackAsync(ct);
+            return ScanIngestionResult.ProjectArchived();
+        }
+
         var isNewProject = project is null;
         if (project is null)
         {
-            if (!(request.CreateProject ?? options.Value.ImplicitProjectCreation))
+            var canCreate = request.CreateProject ?? (allowImplicitProjectCreation && options.Value.ImplicitProjectCreation);
+            if (!canCreate)
             {
                 await tx.RollbackAsync(ct);
                 return ScanIngestionResult.ProjectNotFound(slug);
@@ -132,7 +183,7 @@ public sealed class ScanIngestionService(
                 DetailsJson = JsonSerializer.Serialize(new
                 {
                     project.Slug, project.Name, project.DefaultBranch, project.ProtectedBranches,
-                    Source = "scan-ingest", ApiKeyId = apiKeyId
+                    Source = projectCreatedSource, ApiKeyId = apiKeyId
                 }),
                 Timestamp = now
             });
@@ -174,6 +225,13 @@ public sealed class ScanIngestionService(
         ComponentIngestion.NormalizedComponentPayload? componentPayload = null;
         var hasTrackedComponents = existingComponents.Any(c =>
             c.Status == ComponentStatus.Active && c.Kind != ComponentKind.Unattributed);
+
+        // Rule 3.6 (SBOM-01): refuse SBOM imports on component-tracked projects BEFORE writing anything.
+        if (sbomMetadata is not null && hasTrackedComponents)
+        {
+            await tx.RollbackAsync(ct);
+            return ScanIngestionResult.ComponentTrackedProject();
+        }
 
         bool shouldUpdateBaseline;
         var coveredExistingIds = new HashSet<Guid>();
@@ -261,7 +319,12 @@ public sealed class ScanIngestionService(
             ScannedAt = scannedAt,
             SummaryJson = "{}",
             ScanRoot = persistedScanRoot,
-            ComponentCount = isComponentAware ? componentPayload!.ComponentsByKey.Count : null
+            ComponentCount = isComponentAware ? componentPayload!.ComponentsByKey.Count : null,
+            ImportFormat = sbomMetadata?.Format,
+            ImportSpecVersion = sbomMetadata?.SpecVersion,
+            ImportSha256 = sbomMetadata?.Sha256,
+            ImportFileName = sbomMetadata?.FileName,
+            ImportGenerator = sbomMetadata?.Generator
         };
         ApplyAssessment(scan, assessment);
         db.Scans.Add(scan);
@@ -277,6 +340,12 @@ public sealed class ScanIngestionService(
 
         // Persist Project & Scan first so foreign keys on ProjectDependencies and Findings are satisfied.
         await db.SaveChangesAsync(ct);
+
+        // Rule 3.2.3 (SBOM-01): reuse existing NuGet catalog name spelling when matching case-insensitively.
+        if (sbomMetadata is not null)
+        {
+            dedupedPackages = await AlignNuGetPackageCasingAsync(dedupedPackages, ct);
+        }
 
         // Collect every distinct package referenced by SBOM packages or findings and upsert into catalog.
         var packageLicenses = new Dictionary<PackageKey, string?>();
@@ -812,85 +881,113 @@ public sealed class ScanIngestionService(
                     .Where(f => f.ProjectId == project.Id)
                     .ToListAsync(ct);
 
-                var existingByKey = existingFindings.ToDictionary(f => (f.PackageId, f.ExternalId));
-                var incomingKeys = new HashSet<(Guid PackageId, string ExternalId)>();
-
-                foreach (var incoming in dedupedFindings.Values)
+                if (findingsMode == FindingsMode.InventoryOnly)
                 {
-                    var packageId = packageIdMap[incoming.PackageKey];
-                    var findingKey = (packageId, incoming.ExternalId);
-                    incomingKeys.Add(findingKey);
-
-                    if (existingByKey.TryGetValue(findingKey, out var existing))
+                    var importedPackageIds = dedupedPackages.Keys.Select(k => packageIdMap[k]).ToHashSet();
+                    foreach (var existing in existingFindings)
                     {
-                        existing.Type = incoming.Type;
-                        existing.Severity = incoming.Severity;
-                        existing.FixedVersion = incoming.FixedVersion;
-                        existing.EpssScore = incoming.EpssScore;
-                        existing.IsKev = incoming.IsKev;
-                        ApplyReachability(existing, incoming.Reachability, commitSha, scannedAt);
-                        existing.LastSeenAt = scannedAt;
-                        existing.IsUnconfirmed = false;
-                        existing.SlaCountedSince ??= scannedAt;
+                        if (existing.Status == FindingStatus.Resolved)
+                        {
+                            existing.IsUnconfirmed = false;
+                            continue;
+                        }
 
-                        if (incoming.IsSuppressed)
+                        if (!importedPackageIds.Contains(existing.PackageId))
                         {
-                            existing.Status = FindingStatus.Suppressed;
+                            existing.Status = FindingStatus.Resolved;
+                            existing.IsUnconfirmed = false;
+                            resolvedFindingsCount++;
                         }
-                        else if (existing.Status == FindingStatus.Resolved)
+                        else
                         {
-                            existing.Status = FindingStatus.Open;
+                            // Rule 3.4.3: retain status, severity, FixedVersion, EPSS, KEV, suppression and LastSeenAt;
+                            // keep reachability only when the import's commitSha matches the verdict's revision.
+                            ReachabilityRollup.KeepOrClear(existing, commitSha);
                         }
-                    }
-                    else
-                    {
-                        var created = new Finding
-                        {
-                            Id = Guid.NewGuid(),
-                            ProjectId = project.Id,
-                            PackageId = packageId,
-                            Type = incoming.Type,
-                            ExternalId = incoming.ExternalId,
-                            Severity = incoming.Severity,
-                            FixedVersion = incoming.FixedVersion,
-                            EpssScore = incoming.EpssScore,
-                            IsKev = incoming.IsKev,
-                            Status = incoming.IsSuppressed ? FindingStatus.Suppressed : FindingStatus.Open,
-                            FirstSeenAt = scannedAt,
-                            LastSeenAt = scannedAt,
-                            IsNonProduction = false,
-                            SlaCountedSince = scannedAt
-                        };
-                        ApplyReachability(created, incoming.Reachability, commitSha, scannedAt);
-                        db.Findings.Add(created);
-                        existingFindings.Add(created);
-                        newFindingsCount++;
                     }
                 }
-
-                foreach (var existing in existingFindings)
+                else
                 {
-                    if (incomingKeys.Contains((existing.PackageId, existing.ExternalId)))
+                    var existingByKey = existingFindings.ToDictionary(f => (f.PackageId, f.ExternalId));
+                    var incomingKeys = new HashSet<(Guid PackageId, string ExternalId)>();
+
+                    foreach (var incoming in dedupedFindings.Values)
                     {
-                        continue;
+                        var packageId = packageIdMap[incoming.PackageKey];
+                        var findingKey = (packageId, incoming.ExternalId);
+                        incomingKeys.Add(findingKey);
+
+                        if (existingByKey.TryGetValue(findingKey, out var existing))
+                        {
+                            existing.Type = incoming.Type;
+                            existing.Severity = incoming.Severity;
+                            existing.FixedVersion = incoming.FixedVersion;
+                            existing.EpssScore = incoming.EpssScore;
+                            existing.IsKev = incoming.IsKev;
+                            ApplyReachability(existing, incoming.Reachability, commitSha, scannedAt);
+                            existing.LastSeenAt = scannedAt;
+                            existing.IsUnconfirmed = false;
+                            existing.SlaCountedSince ??= scannedAt;
+
+                            if (incoming.IsSuppressed)
+                            {
+                                existing.Status = FindingStatus.Suppressed;
+                            }
+                            else if (existing.Status == FindingStatus.Resolved)
+                            {
+                                existing.Status = FindingStatus.Open;
+                            }
+                        }
+                        else
+                        {
+                            var created = new Finding
+                            {
+                                Id = Guid.NewGuid(),
+                                ProjectId = project.Id,
+                                PackageId = packageId,
+                                Type = incoming.Type,
+                                ExternalId = incoming.ExternalId,
+                                Severity = incoming.Severity,
+                                FixedVersion = incoming.FixedVersion,
+                                EpssScore = incoming.EpssScore,
+                                IsKev = incoming.IsKev,
+                                Status = incoming.IsSuppressed ? FindingStatus.Suppressed : FindingStatus.Open,
+                                FirstSeenAt = scannedAt,
+                                LastSeenAt = scannedAt,
+                                IsNonProduction = false,
+                                SlaCountedSince = scannedAt
+                            };
+                            ApplyReachability(created, incoming.Reachability, commitSha, scannedAt);
+                            db.Findings.Add(created);
+                            existingFindings.Add(created);
+                            newFindingsCount++;
+                        }
                     }
 
-                    if (existing.Status == FindingStatus.Resolved)
+                    foreach (var existing in existingFindings)
                     {
-                        existing.IsUnconfirmed = false;
-                    }
-                    else if (holdUnlisted)
-                    {
-                        // The assessment could not look at everything (or left findings out of this view or out of the upload), so a
-                        // finding missing from it has not been shown to be fixed. Keep it open and say so.
-                        existing.IsUnconfirmed = true;
-                        unconfirmedFindingsCount++;
-                    }
-                    else
-                    {
-                        existing.Status = FindingStatus.Resolved;
-                        existing.IsUnconfirmed = false;
-                        resolvedFindingsCount++;
+                        if (incomingKeys.Contains((existing.PackageId, existing.ExternalId)))
+                        {
+                            continue;
+                        }
+
+                        if (existing.Status == FindingStatus.Resolved)
+                        {
+                            existing.IsUnconfirmed = false;
+                        }
+                        else if (holdUnlisted)
+                        {
+                            // The assessment could not look at everything (or left findings out of this view or out of the upload), so a
+                            // finding missing from it has not been shown to be fixed. Keep it open and say so.
+                            existing.IsUnconfirmed = true;
+                            unconfirmedFindingsCount++;
+                        }
+                        else
+                        {
+                            existing.Status = FindingStatus.Resolved;
+                            existing.IsUnconfirmed = false;
+                            resolvedFindingsCount++;
+                        }
                     }
                 }
 
@@ -928,6 +1025,37 @@ public sealed class ScanIngestionService(
 
         var summary = BuildSummary(dedupedPackages, dedupedFindings.Values, newFindingsCount, resolvedFindingsCount, unconfirmedFindingsCount);
         scan.SummaryJson = JsonSerializer.Serialize(summary, SummaryJsonOptions);
+
+        if (sbomMetadata is not null)
+        {
+            db.AuditLogs.Add(new AuditLog
+            {
+                Id = Guid.NewGuid(),
+                Actor = actor,
+                Action = "Scan.SbomImported",
+                EntityType = nameof(Scan),
+                EntityId = scan.Id.ToString(),
+                DetailsJson = JsonSerializer.Serialize(new
+                {
+                    ProjectSlug = project.Slug,
+                    Branch = scan.Branch,
+                    CommitSha = scan.CommitSha,
+                    BaselineMoved = shouldUpdateBaseline,
+                    sbomMetadata.Format,
+                    sbomMetadata.SpecVersion,
+                    sbomMetadata.Sha256,
+                    sbomMetadata.FileName,
+                    sbomMetadata.Generator,
+                    sbomMetadata.DocumentTimestamp,
+                    sbomMetadata.Components,
+                    sbomMetadata.Imported,
+                    sbomMetadata.Skipped,
+                    ResolvedFindings = resolvedFindingsCount,
+                    ApiKeyId = apiKeyId
+                }),
+                Timestamp = now
+            });
+        }
 
         await SlaRecorder.SaveAsync(db, scannedAt, ct);
         await tx.CommitAsync(ct);
@@ -1206,6 +1334,61 @@ public sealed class ScanIngestionService(
         }
     }
 
+    private async Task<Dictionary<PackageKey, NormalizedPackageInfo>> AlignNuGetPackageCasingAsync(
+        Dictionary<PackageKey, NormalizedPackageInfo> packages,
+        CancellationToken ct)
+    {
+        var nugetLowerNames = packages.Keys
+            .Where(k => k.Ecosystem == "nuget")
+            .Select(k => k.Name.ToLowerInvariant())
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        if (nugetLowerNames.Length == 0)
+        {
+            return packages;
+        }
+
+        var existingNames = await db.Packages
+            .AsNoTracking()
+            .Where(p => p.Ecosystem == "nuget" && nugetLowerNames.Contains(p.Name.ToLower()))
+            .Select(p => p.Name)
+            .Distinct()
+            .ToListAsync(ct);
+
+        if (existingNames.Count == 0)
+        {
+            return packages;
+        }
+
+        var canonicalByLower = existingNames
+            .GroupBy(n => n.ToLowerInvariant(), StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.OrderBy(n => n, StringComparer.Ordinal).First(), StringComparer.Ordinal);
+
+        var aligned = new Dictionary<PackageKey, NormalizedPackageInfo>(packages.Count);
+        foreach (var (key, info) in packages)
+        {
+            var effectiveKey = key.Ecosystem == "nuget" && canonicalByLower.TryGetValue(key.Name.ToLowerInvariant(), out var canonicalName)
+                ? key with { Name = canonicalName }
+                : key;
+
+            if (aligned.TryGetValue(effectiveKey, out var existing))
+            {
+                aligned[effectiveKey] = new NormalizedPackageInfo(
+                    IsTransitive: existing.IsTransitive && info.IsTransitive,
+                    License: existing.License ?? info.License,
+                    Evidence: existing.Evidence ?? info.Evidence,
+                    Scope: existing.Scope ?? info.Scope);
+            }
+            else
+            {
+                aligned[effectiveKey] = info;
+            }
+        }
+
+        return aligned;
+    }
+
     private async Task<Dictionary<PackageKey, Guid>> UpsertPackagesAsync(
         Dictionary<PackageKey, string?> packageLicenses,
         CancellationToken ct)
@@ -1236,7 +1419,8 @@ public sealed class ScanIngestionService(
             SELECT id, eco, nm, ver, lic
             FROM unnest({ids}, {ecosystems}, {names}, {versions}, {licenses}) AS t(id, eco, nm, ver, lic)
             ON CONFLICT ("Ecosystem", "Name", "Version") DO UPDATE
-            SET "License" = COALESCE(EXCLUDED."License", packages."License")
+            SET "License" = COALESCE(EXCLUDED."License", packages."License"),
+                "LicenseSource" = CASE WHEN EXCLUDED."License" IS NOT NULL THEN NULL ELSE packages."LicenseSource" END
             """, ct);
 
         var distinctEcosystems = keyList.Select(k => k.Ecosystem).Distinct().ToArray();
@@ -1433,7 +1617,10 @@ public sealed class ScanIngestionService(
             ExcludedPackages: excludedPackages);
     }
 
-    private static Dictionary<string, string[]> ValidateRequest(CreateScanRequest request)
+    private static Dictionary<string, string[]> ValidateRequest(
+        CreateScanRequest request,
+        bool requireProjectSlug = true,
+        bool requireBranch = true)
     {
         var errors = new Dictionary<string, List<string>>(StringComparer.Ordinal);
 
@@ -1447,11 +1634,11 @@ public sealed class ScanIngestionService(
             list.Add(message);
         }
 
-        if (string.IsNullOrWhiteSpace(request.ProjectSlug))
+        if (requireProjectSlug && string.IsNullOrWhiteSpace(request.ProjectSlug))
         {
             AddError(nameof(request.ProjectSlug), "ProjectSlug is required.");
         }
-        else if (request.ProjectSlug.Trim().Length > 150)
+        else if (request.ProjectSlug is not null && request.ProjectSlug.Trim().Length > 150)
         {
             AddError(nameof(request.ProjectSlug), "ProjectSlug must be 150 characters or fewer.");
         }
@@ -1471,11 +1658,11 @@ public sealed class ScanIngestionService(
             AddError(nameof(request.RepositoryUrl), "RepositoryUrl must be 500 characters or fewer.");
         }
 
-        if (string.IsNullOrWhiteSpace(request.Branch))
+        if (requireBranch && string.IsNullOrWhiteSpace(request.Branch))
         {
             AddError(nameof(request.Branch), "Branch is required.");
         }
-        else if (request.Branch.Trim().Length > 200)
+        else if (request.Branch is not null && request.Branch.Trim().Length > 200)
         {
             AddError(nameof(request.Branch), "Branch must be 200 characters or fewer.");
         }
@@ -1621,9 +1808,18 @@ public sealed class ScanIngestionResult
     public Dictionary<string, string[]>? ValidationErrors { get; private init; }
     public string? ForbiddenDetail { get; private init; }
     public string? MissingProjectSlug { get; private init; }
+    public Guid? MissingProjectId { get; private init; }
     public bool ProjectConflict { get; private init; }
+    public bool ArchivedProject { get; private init; }
+    public bool ComponentTracked { get; private init; }
 
     public static ScanIngestionResult ProjectNotFound(string slug) => new() { MissingProjectSlug = slug };
+
+    public static ScanIngestionResult ProjectIdNotFound(Guid id) => new() { MissingProjectId = id };
+
+    public static ScanIngestionResult ProjectArchived() => new() { ArchivedProject = true };
+
+    public static ScanIngestionResult ComponentTrackedProject() => new() { ComponentTracked = true };
 
     public static ScanIngestionResult DuplicateProject() => new() { ProjectConflict = true };
 

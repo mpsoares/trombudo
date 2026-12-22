@@ -275,6 +275,43 @@ public sealed record FindingSeverityCounts(
     public static readonly FindingSeverityCounts Empty = new(0, 0, 0, 0, 0, 0);
 }
 
+public sealed record ScanImportInfo(
+    string Format,
+    string SpecVersion,
+    string Sha256,
+    string? FileName,
+    string? Generator);
+
+public sealed record SbomImportFormatInfo(
+    string Format,
+    string SpecVersion,
+    string Sha256,
+    string? FileName,
+    string? Generator);
+
+public sealed record SbomImportCounts(
+    int Components,
+    int Imported,
+    int Direct,
+    int Transitive,
+    int Duplicates,
+    IReadOnlyDictionary<string, int> Skipped);
+
+public sealed record SbomImportResponse(
+    Guid ScanId,
+    Guid ProjectId,
+    string ProjectSlug,
+    bool ProjectCreated,
+    string Branch,
+    string CommitSha,
+    DateTimeOffset ScannedAt,
+    bool BaselineMoved,
+    SbomImportFormatInfo Format,
+    SbomImportCounts Counts,
+    int ResolvedFindings,
+    bool VulnerabilityMatchQueued,
+    IReadOnlyList<string> Warnings);
+
 public sealed record ScanListItem(
     Guid Id,
     Guid ProjectId,
@@ -283,7 +320,8 @@ public sealed record ScanListItem(
     ScanSource Source,
     DateTimeOffset ScannedAt,
     ScanSummary Summary,
-    ScanAssessmentInfo? Assessment = null);
+    ScanAssessmentInfo? Assessment = null,
+    ScanImportInfo? Import = null);
 
 public sealed record ProjectGroupResponse(
     Guid Id,
@@ -323,7 +361,8 @@ public sealed record UpdateProjectRequest(
     string? OwnerEmail = null,
     ProjectCriticalityTier CriticalityTier = ProjectCriticalityTier.Tier2,
     IReadOnlyList<string>? Tags = null,
-    IReadOnlyList<string>? ProtectedBranches = null);
+    IReadOnlyList<string>? ProtectedBranches = null,
+    bool? SlaIncludesNonProduction = null);
 
 public sealed record ArchiveProjectRequest(bool Archived);
 
@@ -350,7 +389,8 @@ public sealed record ProjectListItem(
     string? AssessmentReportView = null,
     bool AssessmentIncomplete = false,
     int UnconfirmedFindings = 0,
-    IReadOnlyList<string>? ProtectedBranches = null);
+    IReadOnlyList<string>? ProtectedBranches = null,
+    bool SlaIncludesNonProduction = false);
 
 public sealed record LicenseBreakdownItem(
     string SpdxId,
@@ -380,7 +420,8 @@ public sealed record ProjectDetailResponse(
     ScanListItem? LatestScan,
     IReadOnlyList<LicenseBreakdownItem> LicenseBreakdown,
     ProjectAssessment? Assessment = null,
-    IReadOnlyList<string>? ProtectedBranches = null);
+    IReadOnlyList<string>? ProtectedBranches = null,
+    bool SlaIncludesNonProduction = false);
 
 /// <summary>Packages in a project's current dependency list by where they are used. Excluded is counted on top, not instead.</summary>
 public sealed record DependencyScopeCounts(int Production, int Dev, int Test, int Excluded)
@@ -447,7 +488,10 @@ public sealed record ProjectDependencyItem(
     bool IsExcluded = false,
     string? ExcludedBy = null,
     IReadOnlyList<PackageHash>? Hashes = null,
-    PackageHealthInfo? Health = null);
+    PackageHealthInfo? Health = null,
+    string? EffectiveLicense = null,
+    string? EffectiveLicenseSource = null,
+    int ComponentCount = 0);
 
 /// <summary>A lockfile integrity digest: <see cref="Algorithm"/> is SHA-512, SHA-384, SHA-256 or SHA-1, <see cref="Content"/> lowercase hex.</summary>
 public sealed record PackageHash(string Algorithm, string Content);
@@ -489,10 +533,74 @@ public sealed record FindingListItem(
     DependencyScope Scope = DependencyScope.Production,
     bool IsExcluded = false,
     bool IsUnconfirmed = false,
-    FindingSla? Sla = null)
+    FindingSla? Sla = null,
+    bool IsNonProduction = false,
+    IReadOnlyList<FindingComponentRef>? Components = null,
+    int ComponentCount = 0)
 {
     public DateTimeOffset? SlaDueAt => Sla?.DueAt;
 }
+
+public sealed record ComponentFindingCounts(
+    int Critical,
+    int High,
+    int Medium,
+    int Low,
+    int Unknown,
+    int Kev,
+    int License)
+{
+    public static readonly ComponentFindingCounts Empty = new(0, 0, 0, 0, 0, 0, 0);
+}
+
+public sealed record ProjectComponentSolutionSummary(
+    string Path,
+    int ComponentCount);
+
+public sealed record ProjectComponentItem(
+    Guid Id,
+    string Path,
+    ComponentKind Kind,
+    string? Ecosystem,
+    string Name,
+    IReadOnlyList<string> SolutionPaths,
+    string? WorkspaceRoot,
+    ComponentClassification Suggested,
+    string? SuggestedReason,
+    ComponentClassification? Override,
+    string? OverrideReason,
+    string? OverriddenBy,
+    DateTimeOffset? OverriddenAt,
+    ComponentClassification Effective,
+    ComponentStatus Status,
+    DateTimeOffset LastSeenAt,
+    DateTimeOffset? LastBaselineScanAt,
+    int PackageCount,
+    ComponentFindingCounts OpenFindings);
+
+public sealed record ProjectComponentListResponse(
+    IReadOnlyList<ProjectComponentItem> Items,
+    IReadOnlyList<ProjectComponentSolutionSummary> Solutions);
+
+public sealed record SetComponentClassificationRequest(
+    IReadOnlyList<Guid> ComponentIds,
+    ComponentClassification? Classification,
+    string? Reason);
+
+public sealed record FindingComponentRef(
+    Guid Id,
+    string Path,
+    string Name,
+    ComponentClassification Effective,
+    bool IsDirect);
+
+public sealed record FindingComponentDetailRef(
+    Guid Id,
+    string Path,
+    string Name,
+    ComponentClassification Effective,
+    bool IsDirect,
+    IReadOnlyList<string> SolutionPaths);
 
 public sealed record PackageUsageProject(
     Guid ProjectId,

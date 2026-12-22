@@ -47,6 +47,11 @@ public static class ScanRequestReader
             }
 
             var counts = new Dictionary<(string Field, string Value, string Reading), int>();
+            if (IsSbomImportSource(root))
+            {
+                root["source"] = JsonValue.Create(ScanSource.CI.ToString());
+                notes.Warnings.Add("source 'SbomImport' is set only by the portal's SBOM import; read as CI.");
+            }
             Tolerate<ScanSource>(root, "source", "source", ScanSource.CI.ToString(), counts);
             foreach (var finding in Elements(root, "findings"))
             {
@@ -107,6 +112,23 @@ public static class ScanRequestReader
         }
 
         return value.TryGetValue<long>(out var number) && IsDefined<T>(number);
+    }
+
+    private static bool IsSbomImportSource(JsonObject root)
+    {
+        if (!root.TryGetPropertyValue("source", out var node) || node is not JsonValue value)
+        {
+            return false;
+        }
+
+        if (value.TryGetValue<string>(out var text))
+        {
+            var trimmed = text.Trim();
+            return string.Equals(trimmed, nameof(ScanSource.SbomImport), StringComparison.OrdinalIgnoreCase)
+                || (long.TryParse(trimmed, out var asNum) && asNum == (int)ScanSource.SbomImport);
+        }
+
+        return value.TryGetValue<long>(out var num) && num == (int)ScanSource.SbomImport;
     }
 
     private static bool IsDefined<T>(long number) where T : struct, Enum =>

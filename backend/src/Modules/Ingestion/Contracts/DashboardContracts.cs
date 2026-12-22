@@ -172,4 +172,7 @@ public sealed record GlobalFindingListItem(
     DependencyScope Scope = DependencyScope.Production,
     bool IsExcluded = false,
     bool IsUnconfirmed = false,
-    FindingSla? Sla = null);
+    FindingSla? Sla = null,
+    bool IsNonProduction = false,
+    IReadOnlyList<FindingComponentRef>? Components = null,
+    int ComponentCount = 0);

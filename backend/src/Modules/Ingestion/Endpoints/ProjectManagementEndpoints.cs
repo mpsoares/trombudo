@@ -373,6 +373,29 @@ internal static class ProjectManagementEndpoints
         entity.CriticalityTier = request.CriticalityTier;
         entity.TagsJson = JsonSerializer.Serialize(tags);
 
+        var oldSlaIncludes = entity.SlaIncludesNonProduction;
+        var slaSettingChanged = request.SlaIncludesNonProduction.HasValue
+            && request.SlaIncludesNonProduction.Value != oldSlaIncludes;
+        var affectedOpenFindings = 0;
+
+        if (slaSettingChanged)
+        {
+            entity.SlaIncludesNonProduction = request.SlaIncludesNonProduction!.Value;
+            var openNonProd = await db.Findings
+                .Where(f => f.ProjectId == id && f.Status != FindingStatus.Resolved && f.IsNonProduction)
+                .ToListAsync(ct);
+            affectedOpenFindings = openNonProd.Count;
+
+            if (entity.SlaIncludesNonProduction)
+            {
+                // Excluded → counted: start a fresh SLA clock at the change (§3.5.3, §3.5.4).
+                foreach (var finding in openNonProd)
+                {
+                    finding.SlaCountedSince = now;
+                }
+            }
+        }
+
         AddAudit(db, user, "Project.Updated", "Project", entity.Id, new
         {
             entity.Slug,
@@ -383,10 +406,14 @@ internal static class ProjectManagementEndpoints
             entity.OwnerTeam,
             entity.OwnerEmail,
             entity.CriticalityTier,
-            Tags = tags
+            Tags = tags,
+            SlaIncludesNonProduction = slaSettingChanged
+                ? new { From = oldSlaIncludes, To = entity.SlaIncludesNonProduction }
+                : null,
+            AffectedOpenFindings = slaSettingChanged ? (int?)affectedOpenFindings : null
         }, now);
 
-        await SlaRecorder.SaveAsync(db, now, ct, refresh: tierChanged, projectId: id);
+        await SlaRecorder.SaveAsync(db, now, ct, refresh: tierChanged || slaSettingChanged, projectId: id);
 
         return await IngestionReadEndpoints.GetProjectDetailResultAsync(id, db, ct);
     }

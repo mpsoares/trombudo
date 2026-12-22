@@ -77,6 +77,11 @@ public sealed class ScanConfiguration : IEntityTypeConfiguration<Scan>
         builder.Property(x => x.ReportViewKind).HasMaxLength(16);
         builder.Property(x => x.ReportViewSplitKey).HasMaxLength(200);
         builder.Property(x => x.ScanRoot).HasMaxLength(1024);
+        builder.Property(x => x.ImportFormat).HasMaxLength(16);
+        builder.Property(x => x.ImportSpecVersion).HasMaxLength(16);
+        builder.Property(x => x.ImportSha256).HasColumnType("char(64)");
+        builder.Property(x => x.ImportFileName).HasMaxLength(255);
+        builder.Property(x => x.ImportGenerator).HasMaxLength(200);
 
         builder.HasOne(x => x.Project)
             .WithMany(p => p.Scans)
@@ -98,6 +103,7 @@ public sealed class PackageConfiguration : IEntityTypeConfiguration<Package>
         builder.Property(x => x.Name).HasMaxLength(300).IsRequired();
         builder.Property(x => x.Version).HasMaxLength(150).IsRequired();
         builder.Property(x => x.License).HasMaxLength(200);
+        builder.Property(x => x.LicenseSource).HasMaxLength(16);
 
         builder.HasIndex(x => new { x.Ecosystem, x.Name, x.Version }).IsUnique();
         builder.HasIndex(x => x.Name);
