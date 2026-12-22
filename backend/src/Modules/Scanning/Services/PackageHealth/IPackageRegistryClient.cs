@@ -7,7 +7,8 @@ public sealed record RegistryVersionMetadata(
     string? DeprecationMessage,
     string[]? DeprecationReasons,
     string? AlternativePackage,
-    bool IsUnlisted);
+    bool IsUnlisted,
+    string? License = null);
 
 public sealed record RegistryPackageMetadata(
     PackageRegistryStatus Status,

@@ -1419,7 +1419,8 @@ public sealed class ScanIngestionService(
             SELECT id, eco, nm, ver, lic
             FROM unnest({ids}, {ecosystems}, {names}, {versions}, {licenses}) AS t(id, eco, nm, ver, lic)
             ON CONFLICT ("Ecosystem", "Name", "Version") DO UPDATE
-            SET "License" = COALESCE(EXCLUDED."License", packages."License")
+            SET "License" = COALESCE(EXCLUDED."License", packages."License"),
+                "LicenseSource" = CASE WHEN EXCLUDED."License" IS NOT NULL THEN NULL ELSE packages."LicenseSource" END
             """, ct);
 
         var distinctEcosystems = keyList.Select(k => k.Ecosystem).Distinct().ToArray();

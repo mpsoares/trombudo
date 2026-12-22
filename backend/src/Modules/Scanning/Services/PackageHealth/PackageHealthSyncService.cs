@@ -239,6 +239,9 @@ public sealed class PackageHealthSyncService(
             var existingByPackage = await db.PackageHealth
                 .Where(h => batchPackageIds.Contains(h.PackageId))
                 .ToDictionaryAsync(h => h.PackageId, ct);
+            var packagesById = await db.Packages
+                .Where(p => batchPackageIds.Contains(p.Id) && p.License == null)
+                .ToDictionaryAsync(p => p.Id, ct);
 
             foreach (var item in batch)
             {
@@ -264,7 +267,14 @@ public sealed class PackageHealthSyncService(
                         existingByPackage[pkg.PackageId] = row;
                     }
 
-                    ApplyMetadata(row, pkg, item.Group.TyposquatOf, item.Meta, checkedAt);
+                    var matchedVersion = ApplyMetadata(row, pkg, item.Group.TyposquatOf, item.Meta, checkedAt);
+                    if (matchedVersion?.License is { Length: > 0 } registryLicense
+                        && packagesById.TryGetValue(pkg.PackageId, out var packageEntity)
+                        && packageEntity.License is null)
+                    {
+                        packageEntity.License = registryLicense;
+                        packageEntity.LicenseSource = "registry";
+                    }
                 }
             }
 
@@ -310,7 +320,7 @@ public sealed class PackageHealthSyncService(
     private static bool IsHostRateLimited(bool isNuGet, ref int nugetRateLimited, ref int npmRateLimited) =>
         isNuGet ? Volatile.Read(ref nugetRateLimited) != 0 : Volatile.Read(ref npmRateLimited) != 0;
 
-    private static void ApplyMetadata(
+    private static RegistryVersionMetadata? ApplyMetadata(
         Infrastructure.Entities.PackageHealth row,
         PackageCandidate pkg,
         string? typosquatOf,
@@ -331,7 +341,7 @@ public sealed class PackageHealthSyncService(
             row.LatestVersion = null;
             row.LatestPublishedAt = null;
             row.LastError = null;
-            return;
+            return null;
         }
 
         if (meta.Status == PackageRegistryStatus.Error)
@@ -345,7 +355,7 @@ public sealed class PackageHealthSyncService(
             row.LatestVersion = null;
             row.LatestPublishedAt = null;
             row.LastError = meta.ErrorSummary;
-            return;
+            return null;
         }
 
         var isNuGet = pkg.Ecosystem.Equals("nuget", StringComparison.OrdinalIgnoreCase);
@@ -378,7 +388,7 @@ public sealed class PackageHealthSyncService(
             row.DeprecationReasons = versionMeta.DeprecationReasons;
             row.AlternativePackage = versionMeta.AlternativePackage;
             row.IsUnlisted = versionMeta.IsUnlisted || (!isNuGet && meta.HasUnpublishedFlag);
-            return;
+            return versionMeta;
         }
 
         if (!isNuGet && (meta.HasUnpublishedFlag || (meta.TimeVersions is not null && meta.TimeVersions.Contains(pkg.Version))))
@@ -389,7 +399,7 @@ public sealed class PackageHealthSyncService(
             row.DeprecationReasons = null;
             row.AlternativePackage = null;
             row.IsUnlisted = true;
-            return;
+            return null;
         }
 
         row.RegistryStatus = PackageRegistryStatus.VersionNotFound;
@@ -398,6 +408,7 @@ public sealed class PackageHealthSyncService(
         row.DeprecationReasons = null;
         row.AlternativePackage = null;
         row.IsUnlisted = false;
+        return null;
     }
 
     private static string NameKey(string ecosystem, string name)

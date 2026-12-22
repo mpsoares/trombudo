@@ -485,7 +485,9 @@ public sealed record ProjectDependencyItem(
     bool IsExcluded = false,
     string? ExcludedBy = null,
     IReadOnlyList<PackageHash>? Hashes = null,
-    PackageHealthInfo? Health = null);
+    PackageHealthInfo? Health = null,
+    string? EffectiveLicense = null,
+    string? EffectiveLicenseSource = null);
 
 /// <summary>A lockfile integrity digest: <see cref="Algorithm"/> is SHA-512, SHA-384, SHA-256 or SHA-1, <see cref="Content"/> lowercase hex.</summary>
 public sealed record PackageHash(string Algorithm, string Content);

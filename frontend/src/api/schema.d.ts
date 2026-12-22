@@ -2692,6 +2692,8 @@ export interface components {
             excludedBy?: null | string;
             hashes?: null | components["schemas"]["PackageHash"][];
             health?: null | components["schemas"]["PackageHealthInfo"];
+            effectiveLicense?: null | string;
+            effectiveLicenseSource?: null | string;
         };
         ProjectDetailResponse: {
             /** Format: uuid */

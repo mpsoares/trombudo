@@ -182,6 +182,56 @@ public sealed class HttpPackageRegistryClientTests
         Assert.True(meta.RateLimited);
     }
 
+    [Fact]
+    public async Task FetchAsync_ExtractsNuGetLicenseExpressionAndNpmStringLicenseOnly()
+    {
+        var handler = new StubHandler(req =>
+        {
+            if (req.RequestUri!.AbsoluteUri.StartsWith("https://nuget.test/", StringComparison.Ordinal))
+            {
+                return JsonResponse(new
+                {
+                    items = new object[]
+                    {
+                        new
+                        {
+                            items = new object[]
+                            {
+                                new { catalogEntry = new { version = "1.0.0", listed = true, published = "2026-01-01T00:00:00Z", licenseExpression = "MIT" } },
+                                new { catalogEntry = new { version = "2.0.0", listed = true, published = "2026-02-01T00:00:00Z", licenseUrl = "https://example.org/license" } }
+                            }
+                        }
+                    }
+                });
+            }
+
+            return JsonResponse(new Dictionary<string, object?>
+            {
+                ["dist-tags"] = new Dictionary<string, string> { ["latest"] = "2.0.0" },
+                ["versions"] = new Dictionary<string, object?>
+                {
+                    ["1.0.0"] = new Dictionary<string, object?> { ["license"] = "Apache-2.0" },
+                    ["2.0.0"] = new Dictionary<string, object?> { ["license"] = new { type = "MIT", url = "https://example.org" } }
+                },
+                ["time"] = new Dictionary<string, string>
+                {
+                    ["1.0.0"] = "2026-01-01T00:00:00Z",
+                    ["2.0.0"] = "2026-02-01T00:00:00Z"
+                }
+            });
+        });
+
+        var client = CreateClient(handler);
+
+        var nuget = await client.FetchAsync("nuget", "Sample.Pkg", CancellationToken.None);
+        Assert.Equal("MIT", nuget.Versions!["1.0.0"].License);
+        Assert.Null(nuget.Versions["2.0.0"].License);
+
+        var npm = await client.FetchAsync("npm", "sample-npm", CancellationToken.None);
+        Assert.Equal("Apache-2.0", npm.Versions!["1.0.0"].License);
+        Assert.Null(npm.Versions["2.0.0"].License);
+    }
+
     private static HttpPackageRegistryClient CreateClient(HttpMessageHandler handler, long npmMaxBytes = 67_108_864L)
     {
         var opts = Options.Create(new ScanningOptions
