@@ -6,10 +6,10 @@
 
 | Lock | Owner | Task / Branch |
 | :--- | :--- | :--- |
-| `migrations` (`TrombaDbContextModelSnapshot.cs`) | — | — |
-| `openapi-client` (`frontend/src/api/schema.d.ts`) | — | — |
+| `migrations` (`TrombaDbContextModelSnapshot.cs`) | `gemini` | `SBOM-01` / `feat/sbom-01-sbom-import` |
+| `openapi-client` (`frontend/src/api/schema.d.ts`) | `gemini` | `SBOM-01` / `feat/sbom-01-sbom-import` |
 | `cli-flags` (`cli/`: `ArgParser`, `CliApp`, options, env vars) | — | — |
-| `portal-contract` (`cli/` `PortalClient` + backend scan/policy/reachability DTOs) | — | — |
+| `portal-contract` (`cli/` `PortalClient` + backend scan/policy/reachability DTOs) | `gemini` | `SBOM-01` / `feat/sbom-01-sbom-import` |
 | `report-schema` (`cli/`: JSON/SARIF schema and models) | — | — |
 
 Ad hoc `route:<path>` locks (for example `route:/admin`) are added as rows here when claimed and removed when released (`plan/WORKFLOW.md`, section 2).
@@ -55,7 +55,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **COMP-02** | `[ ]` | `[backend]` | — | — | `monorepo-components.md` | After `COMP-01`: components list + audited `RequireAuditor` classification endpoint; findings/dependencies component filters and fields; SLA `Excluded` (KEV included), metrics/MTTR and health score skip non-production unless the per-repo `SlaIncludesNonProduction` setting is on; `docs/monorepo-components.md` |
 | **CLI-04** | `[ ]` | `[cli]` | — | — | `monorepo-components.md` | After `CLI-03` and `COMP-01`: send `scanRoot` (git-root relative), `components[]` with `.sln`/`.slnx` membership and suggested classification, `packages[].components[]`; local slug fallback = repo root dir name; CLI contract note |
 | **COMP-03** | `[ ]` | `[frontend]` | — | — | `monorepo-components.md` | After `COMP-02`: Findings tab component filter + solution → component → findings tree; drawer components; Settings → Components bulk classification; `schema.d.ts` regenerated |
-| **SBOM-01** | `[ ]` | `[backend]` | — | — | `sbom-import.md` | `POST /api/v1/projects/{id}/sbom-imports` (Admin) + `POST /api/v1/sbom-imports` (pipeline, `ING-02` creation rules); CycloneDX 1.4–1.6 / SPDX 2.2–2.3 JSON, purl types nuget/npm/pypi/maven/golang/cargo; inventory-only findings mode (no findings created, resolve only packages that left); `ScanSource.SbomImport` + `Scans` import columns migration; queues `ActiveScan` (trigger `SbomImport`); `Scan.SbomImported` audit; refusals write nothing; contract note; `docs/sbom-import.md` |
+| **SBOM-01** | `[~]` | `[backend]` | `feat/sbom-01-sbom-import` | `gemini` | `sbom-import.md` | `POST /api/v1/projects/{id}/sbom-imports` (Admin) + `POST /api/v1/sbom-imports` (pipeline, `ING-02` creation rules); CycloneDX 1.4–1.6 / SPDX 2.2–2.3 JSON, purl types nuget/npm/pypi/maven/golang/cargo; inventory-only findings mode (no findings created, resolve only packages that left); `ScanSource.SbomImport` + `Scans` import columns migration; queues `ActiveScan` (trigger `SbomImport`); `Scan.SbomImported` audit; refusals write nothing; contract note; `docs/sbom-import.md` |
 | **SBOM-02** | `[ ]` | `[frontend]` | — | — | `sbom-import.md` | After `SBOM-01`: Initial SBOM field in the create-project modal (`/admin/projects`), **Import SBOM** modal on the project Scans tab (Admin), CLI-baseline confirmation, result summary, `SBOM import` badge with provenance |
 | **SBOM-03** | `[ ]` | `[backend]` | — | — | `sbom-import.md` | After `SBOM-01`: `LicenseEvaluation` job (lock key `728391052`, reserved) evaluates import-fed projects only against the effective license policy with CLI-equivalent SPDX expression rules: `Denied` → `High`, `ReviewRequired` → `Medium`, suppressions applied, resolves what no longer violates; queued after imports and license policy/suppression changes; CLI-fed projects untouched |
 | **SBOM-04** | `[ ]` | `[backend]` `[frontend]` | — | — | `sbom-import.md` | After `SBOM-03` and `PH-01`: `PackageHealthSync` fills null `Packages.License` from nuget.org `licenseExpression` / npm `license` (`LicenseSource = registry`, migration); ingest clears the source when it writes a license; dependencies DTO `EffectiveLicense`/`EffectiveLicenseSource`, Dependencies tab marker |
