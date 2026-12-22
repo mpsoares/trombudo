@@ -17,27 +17,43 @@ public sealed class PortalContextTests
     [InlineData("default", "default-project")]
     public void Resolve_ReportsWinningSlugSource(string source, string slug)
     {
-        var target = source == "default" ? Path.GetPathRoot(TestSupport.Mixed)! : Path.Combine(TestSupport.Mixed, "web");
-        var opts = new ScanOptions
+        var tempOutsideGit = source == "directory name"
+            ? Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"tromba-dir-{Guid.NewGuid():N}", "web")).FullName
+            : null;
+        var target = source == "default"
+            ? Path.GetPathRoot(TestSupport.Mixed)!
+            : tempOutsideGit ?? Path.Combine(TestSupport.Mixed, "web");
+        try
         {
-            PortalUrl = "https://portal.test",
-            ApiKey = "test-key",
-            PortalProject = source == "--portal-project" ? "Chosen" : null,
-        };
-        string? Env(string key)
-        {
-            if (source == key) return key is "GITHUB_REPOSITORY" or "CI_PROJECT_PATH" ? "Team/Chosen" : "Chosen";
-            if (key == "GITHUB_REPOSITORY" && source is "--portal-project" or "TROMBA_PORTAL_PROJECT") return "Other/Repo";
-            if (key == "BUILD_REPOSITORY_NAME" && source is "GITHUB_REPOSITORY" or "CI_PROJECT_PATH") return "Display name";
-            return null;
-        }
+            var opts = new ScanOptions
+            {
+                PortalUrl = "https://portal.test",
+                ApiKey = "test-key",
+                PortalProject = source == "--portal-project" ? "Chosen" : null,
+            };
+            string? Env(string key)
+            {
+                if (source == key) return key is "GITHUB_REPOSITORY" or "CI_PROJECT_PATH" ? "Team/Chosen" : "Chosen";
+                if (key == "GITHUB_REPOSITORY" && source is "--portal-project" or "TROMBA_PORTAL_PROJECT") return "Other/Repo";
+                if (key == "BUILD_REPOSITORY_NAME" && source is "GITHUB_REPOSITORY" or "CI_PROJECT_PATH") return "Display name";
+                return null;
+            }
 
-        var context = PortalContext.Resolve(opts, target, null, Env, []);
-        Assert.NotNull(context);
-        Assert.Equal(source, context.ProjectSlugSource);
-        Assert.Equal(slug, context.ProjectSlug);
-        Assert.False(context.CreateProject);
-        if (source is "GITHUB_REPOSITORY" or "CI_PROJECT_PATH") Assert.Equal("Display name", context.ProjectName);
+            var context = PortalContext.Resolve(opts, target, null, Env, []);
+            Assert.NotNull(context);
+            Assert.Equal(source, context.ProjectSlugSource);
+            Assert.Equal(slug, context.ProjectSlug);
+            Assert.False(context.CreateProject);
+            if (source is "GITHUB_REPOSITORY" or "CI_PROJECT_PATH") Assert.Equal("Display name", context.ProjectName);
+        }
+        finally
+        {
+            if (tempOutsideGit is not null)
+            {
+                var parent = Path.GetDirectoryName(tempOutsideGit);
+                if (parent is not null && Directory.Exists(parent)) Directory.Delete(parent, true);
+            }
+        }
     }
 
     [Theory]

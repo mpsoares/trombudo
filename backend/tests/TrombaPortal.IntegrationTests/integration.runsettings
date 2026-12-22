@@ -9,6 +9,7 @@
       <BackgroundJobs__ReportGenerator__Enabled>false</BackgroundJobs__ReportGenerator__Enabled>
       <BackgroundJobs__ReportCleanup__Enabled>false</BackgroundJobs__ReportCleanup__Enabled>
       <BackgroundJobs__PackageHealthSync__Enabled>false</BackgroundJobs__PackageHealthSync__Enabled>
+      <BackgroundJobs__LicenseEvaluation__Enabled>false</BackgroundJobs__LicenseEvaluation__Enabled>
     </EnvironmentVariables>
   </RunConfiguration>
 </RunSettings>
