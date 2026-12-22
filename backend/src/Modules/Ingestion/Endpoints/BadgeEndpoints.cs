@@ -66,14 +66,17 @@ internal static class BadgeEndpoints
                 BadgeRenderer.Render(new BadgeContent("badge", "unknown type", BadgeRenderer.Grey)), "no-store");
 
         var health = await LoadHealthAsync(db, cache, enabled.ProjectId, configuration.GetValue("Badges:CacheSeconds", 60), ct);
-        var content = BadgeRenderer.Describe(kind, health, enabled.LastScanAt, DateTimeOffset.UtcNow, StaleDays);
+        var content = BadgeRenderer.Describe(kind, health.Snapshot, enabled.LastScanAt, DateTimeOffset.UtcNow, StaleDays,
+            health.HasData, health.UnknownLicenses);
         return Svg(http, StatusCodes.Status200OK, BadgeRenderer.Render(content), "public, max-age=300");
     }
 
-    private static async Task<PostureCalculator.ProjectHealthSnapshot> LoadHealthAsync(TrombaDbContext db, IMemoryCache cache,
+    private sealed record BadgeHealth(PostureCalculator.ProjectHealthSnapshot Snapshot, bool HasData, int UnknownLicenses);
+
+    private static async Task<BadgeHealth> LoadHealthAsync(TrombaDbContext db, IMemoryCache cache,
         Guid projectId, int cacheSeconds, CancellationToken ct)
     {
-        if (cacheSeconds > 0 && cache.TryGetValue($"badge-health:{projectId}", out PostureCalculator.ProjectHealthSnapshot? cached) && cached is not null)
+        if (cacheSeconds > 0 && cache.TryGetValue($"badge-health:{projectId}", out BadgeHealth? cached) && cached is not null)
             return cached;
 
         var open = await db.Findings.AsNoTracking()
@@ -81,10 +84,20 @@ internal static class BadgeEndpoints
                 && f.Status == FindingStatus.Open
                 && (!f.IsNonProduction || f.Project.SlaIncludesNonProduction))
             .Select(f => new { f.Severity, f.IsKev, f.Type }).ToListAsync(ct);
-        var health = PostureCalculator.Summarize(open.Select(f => (f.Severity, f.IsKev, f.Type)));
+        var licenses = await db.ProjectDependencies.AsNoTracking()
+            .Where(d => d.ProjectId == projectId)
+            .GroupBy(d => d.License != null && d.License.Trim() != "" ? d.License : d.Package.License)
+            .Select(g => new { License = g.Key, Count = g.Count() }).ToListAsync(ct);
+        var hasData = licenses.Count > 0
+            || await db.Findings.AnyAsync(f => f.ProjectId == projectId && f.Status != FindingStatus.Resolved, ct);
+        var health = new BadgeHealth(PostureCalculator.Summarize(open.Select(f => (f.Severity, f.IsKev, f.Type))), hasData,
+            licenses.Where(l => IsUnknownLicense(l.License)).Sum(l => l.Count));
         if (cacheSeconds > 0) cache.Set($"badge-health:{projectId}", health, TimeSpan.FromSeconds(cacheSeconds));
         return health;
     }
+
+    private static bool IsUnknownLicense(string? license) =>
+        license?.Trim().ToUpperInvariant() is null or "" or "UNKNOWN" or "NOASSERTION" or "NONE";
 
     // Hashing first compares equal-length values in constant time, whatever was supplied.
     private static bool TokenMatches(string? supplied, string expected) =>

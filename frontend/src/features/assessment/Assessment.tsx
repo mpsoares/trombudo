@@ -267,19 +267,26 @@ export function AssessmentHealthCard({ health }: { health?: AssessmentHealth | n
   if (!health) return null
   const incomplete = toNumber(health.incompleteProjects)
   const unconfirmed = toNumber(health.unconfirmedFindings)
+  const notReported = toNumber(health.notReported)
+  const reported =
+    toNumber(health.complete) + toNumber(health.partial) + toNumber(health.failed) + toNumber(health.filteredView)
   const rows: Array<[string, number]> = [
     ['Complete', toNumber(health.complete)],
     ['Partial', toNumber(health.partial)],
     ['Failed', toNumber(health.failed)],
     ['Filtered or split view', toNumber(health.filteredView)],
-    ['Not reported', toNumber(health.notReported)],
+    ['Not reported', notReported],
   ]
   return (
     <div className="space-y-3" aria-label="Assessment health">
       <p className="text-sm text-muted-foreground">
-        {incomplete === 0
-          ? 'Every project that reports an assessment status was assessed completely.'
+        {reported === 0
+          ? 'No project has reported an assessment status, so nobody can tell how complete the numbers are.'
+          : incomplete === 0
+          ? 'Every project that reported an assessment status was assessed completely.'
           : `${incomplete} project${incomplete === 1 ? '' : 's'} could look cleaner than ${incomplete === 1 ? 'it is' : 'they are'}. ${unconfirmed} finding${unconfirmed === 1 ? ' is' : 's are'} held open as unconfirmed.`}
+        {reported > 0 && notReported > 0 &&
+          ` ${notReported} project${notReported === 1 ? ' has' : 's have'} not reported a status, so ${notReported === 1 ? 'its' : 'their'} completeness is unknown.`}
       </p>
       <ul className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-5">
         {rows.map(([label, count]) => (

@@ -154,8 +154,10 @@ public sealed class TeamsWebhookConnector(
             }
             case DomainEventTypes.WeeklyExecutiveDigest:
             {
-                var grade = GetString(root, "healthGrade") ?? "—";
-                var score = root.TryGetProperty("healthScore", out var sProp) ? sProp.ToString() : "0";
+                // No score means no project has data yet.
+                var health = GetString(root, "healthGrade") is { Length: > 0 } grade && root.TryGetProperty("healthScore", out var sProp)
+                    ? $"{grade} ({sProp}/100)"
+                    : "No data";
                 var activeProjects = root.TryGetProperty("activeProjectsCount", out var pProp) ? pProp.ToString() : "0";
                 var openTotal = root.TryGetProperty("openTotal", out var oProp) ? oProp.ToString() : "0";
                 var openCrit = root.TryGetProperty("openCritical", out var cProp) ? cProp.ToString() : "0";
@@ -168,7 +170,7 @@ public sealed class TeamsWebhookConnector(
 
                 var digestFacts = new Dictionary<string, string>
                 {
-                    ["Org Health Grade"] = $"{grade} ({score}/100) across {activeProjects} projects",
+                    ["Org Health Grade"] = $"{health} across {activeProjects} projects",
                     ["Open Findings"] = $"{openTotal} total ({openCrit} Critical, {openHigh} High, {kev} KEV)",
                     ["SLA Overdue"] = overdue,
                     ["Resolved (7d)"] = resolved7,
@@ -181,7 +183,7 @@ public sealed class TeamsWebhookConnector(
                 }
 
                 return (
-                    $"[Tromba] Weekly Security Posture Digest — Grade {grade} ({score}/100)",
+                    $"[Tromba] Weekly Security Posture Digest — Grade {health}",
                     $"Organization-wide weekly summary across {activeProjects} active repositories.",
                     digestFacts);
             }

@@ -42,11 +42,12 @@ public static class BadgeRenderer
     }
 
     /// <summary>
-    /// A project that was never scanned has no honest grade, and one that has not been scanned for a while
-    /// is flagged so a broken pipeline never shows a green badge.
+    /// A project that was never scanned, or whose scans left no package and no finding, has no honest grade, and one that has
+    /// not been scanned for a while is flagged so a broken pipeline never shows a green badge. Packages with an unknown license
+    /// violate no policy, but nobody can call them compliant either.
     /// </summary>
     public static BadgeContent Describe(BadgeKind kind, PostureCalculator.ProjectHealthSnapshot health, DateTimeOffset? lastScanAt,
-        DateTimeOffset now, int staleDays)
+        DateTimeOffset now, int staleDays, bool hasData = true, int unknownLicenses = 0)
     {
         var label = kind switch
         {
@@ -55,13 +56,14 @@ public static class BadgeRenderer
             _ => "security health"
         };
         if (lastScanAt is null) return new BadgeContent(label, "not scanned", Grey);
+        if (!hasData) return new BadgeContent(label, "no data", Grey);
 
         var (message, color) = kind switch
         {
             BadgeKind.Findings => ($"{health.Critical} / {health.High}",
                 health.Critical > 0 ? Red : health.High > 0 ? Orange : Green),
             BadgeKind.Licenses => health.LicenseViolations == 0
-                ? ("compliant", Green)
+                ? unknownLicenses == 0 ? ("compliant", Green) : ($"{unknownLicenses} unknown", Yellow)
                 : ($"{health.LicenseViolations} violation{(health.LicenseViolations == 1 ? "" : "s")}", Red),
             _ => ($"{health.Grade} · {health.Score}", GradeColor(health.Grade))
         };

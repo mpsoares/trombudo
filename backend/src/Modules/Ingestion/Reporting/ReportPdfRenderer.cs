@@ -1,3 +1,4 @@
+using TrombaPortal.Modules.Ingestion.Services;
 using System.Globalization;
 using System.Text;
 
@@ -42,7 +43,7 @@ public static class ReportPdfRenderer
         // KPI Summary Strip
         var s = model.Summary;
         doc.AddKpiRow([
-            ("Health Grade", $"{s.HealthGrade} ({s.HealthScore}/100)"),
+            ("Health Grade", PostureCalculator.FormatHealth(s.HealthGrade, s.HealthScore)),
             ("Projects", s.ActiveProjects.ToString(CultureInfo.InvariantCulture)),
             ("Open Findings", $"{s.OpenFindings} ({s.CriticalCount}C/{s.HighCount}H)"),
             ("KEV / Reachable", $"{s.KevCount} / {s.ReachableCount}"),
@@ -132,8 +133,8 @@ public static class ReportPdfRenderer
                 {
                     g.Name,
                     g.ProjectCount.ToString(CultureInfo.InvariantCulture),
-                    g.HealthGrade,
-                    g.HealthScore.ToString(CultureInfo.InvariantCulture),
+                    g.HealthGrade ?? "No data",
+                    g.HealthScore?.ToString(CultureInfo.InvariantCulture) ?? "-",
                     g.OpenCritical.ToString(CultureInfo.InvariantCulture),
                     g.OpenHigh.ToString(CultureInfo.InvariantCulture),
                     g.OverdueSlaCount.ToString(CultureInfo.InvariantCulture)

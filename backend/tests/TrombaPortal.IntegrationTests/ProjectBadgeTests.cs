@@ -10,6 +10,7 @@ using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Ingestion.Contracts;
+using TrombaPortal.Modules.Integrations.Services;
 using Xunit;
 
 namespace TrombaPortal.IntegrationTests;
@@ -97,6 +98,59 @@ public sealed class ProjectBadgeTests(WebApplicationFactory<Program> root)
         return (await response.Content.ReadFromJsonAsync<BadgeSettingsResponse>(Json))!.Token!;
     }
 
+    private static void AddPackage(TrombaDbContext db, Project project, string name, string? license)
+    {
+        var scan = new Scan { Id = Guid.NewGuid(), ProjectId = project.Id, Branch = "main", CommitSha = "abc", ScannedAt = DateTimeOffset.UtcNow, SummaryJson = "{}" };
+        db.Scans.Add(scan);
+        db.ProjectDependencies.Add(new ProjectDependency { ProjectId = project.Id, LastSeenScanId = scan.Id, License = license,
+            Package = new Package { Id = Guid.NewGuid(), Ecosystem = "npm", Name = name, Version = "1.0.0" } });
+    }
+
+    [Fact]
+    public async Task AProjectWithoutData_IsNeverGraded_AndDoesNotLiftTheScores()
+    {
+        await using var app = Start();
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        // Scanned, but the portal holds no packages and no findings for it.
+        var empty = await AddProjectAsync(db, "empty", DateTimeOffset.UtcNow);
+        empty.OwnerTeam = "empty-team";
+        var risky = await AddProjectAsync(db, "risky", DateTimeOffset.UtcNow);
+        AddPackage(db, risky, "lib-risky", "UNKNOWN");
+        AddFinding(db, risky, new Package { Id = Guid.NewGuid(), Ecosystem = "npm", Name = "bad", Version = "1.0.0" }, "CVE-1", FindingSeverity.Critical);
+        var clean = await AddProjectAsync(db, "clean", DateTimeOffset.UtcNow);
+        AddPackage(db, clean, "lib-clean", "MIT");
+        await db.SaveChangesAsync();
+        using var admin = Client(app, AuthRoles.Admin);
+        using var anonymous = app.CreateClient();
+
+        async Task<string> Badge(Project project, string badge) => await (await anonymous.GetAsync(
+            Url(project.Slug, await EnableAsync(admin, project.Id), badge))).Content.ReadAsStringAsync();
+        foreach (var badge in new[] { "health", "findings", "licenses" })
+            Assert.Contains("no data", await Badge(empty, badge));
+        Assert.Contains("A · 100", await Badge(clean, "health"));
+        Assert.Contains("compliant", await Badge(clean, "licenses"));
+        // Nothing violates a policy, but nobody knows what this package's license is.
+        Assert.Contains("1 unknown", await Badge(risky, "licenses"));
+
+        var overview = await admin.GetFromJsonAsync<JsonElement>("/api/v1/dashboard/overview");
+        // (88 + 100) / 2. Counting the empty project as 100 would give 96.
+        Assert.Equal(94, overview.GetProperty("healthScore").GetInt32());
+        Assert.Equal(1, overview.GetProperty("noDataProjectsCount").GetInt32());
+        Assert.Equal(["risky", "clean"], overview.GetProperty("atRiskProjects").EnumerateArray().Select(p => p.GetProperty("slug").GetString()));
+        var team = overview.GetProperty("byTeam").EnumerateArray().Single(t => t.GetProperty("name").GetString() == "empty-team");
+        Assert.Equal(JsonValueKind.Null, team.GetProperty("healthScore").ValueKind);
+        Assert.Equal(JsonValueKind.Null, team.GetProperty("healthGrade").ValueKind);
+
+        var onlyEmpty = await admin.GetFromJsonAsync<JsonElement>("/api/v1/dashboard/overview?team=empty-team");
+        Assert.Equal(JsonValueKind.Null, onlyEmpty.GetProperty("healthScore").ValueKind);
+        var noProjects = await admin.GetFromJsonAsync<JsonElement>("/api/v1/dashboard/overview?team=nobody");
+        Assert.Equal(JsonValueKind.Null, noProjects.GetProperty("healthScore").ValueKind);
+
+        var digest = await scope.ServiceProvider.GetRequiredService<ExecutiveDigestService>().BuildSnapshotAsync(14, default);
+        Assert.Equal(94, digest.HealthScore);
+    }
+
     [Fact]
     public async Task Management_IsAdminOnly_TokenRotatesAndRevokes_AndTheAuditTrailNeverHoldsTheToken()
     {
@@ -176,6 +230,7 @@ public sealed class ProjectBadgeTests(WebApplicationFactory<Program> root)
         AddFinding(db, project, package, "CVE-2026-0003", FindingSeverity.Critical, FindingStatus.Suppressed);
         AddFinding(db, project, package, "CVE-2026-0004", FindingSeverity.High, FindingStatus.Resolved);
         var quiet = await AddProjectAsync(db, "quiet", DateTimeOffset.UtcNow);
+        AddPackage(db, quiet, "quiet-lib", "MIT");
         await db.SaveChangesAsync();
         using var anonymous = app.CreateClient();
         using var admin = Client(app, AuthRoles.Admin);
@@ -238,6 +293,9 @@ public sealed class ProjectBadgeTests(WebApplicationFactory<Program> root)
         var fresh = await AddProjectAsync(db, "fresh", DateTimeOffset.UtcNow.AddDays(-13));
         var unscanned = await AddProjectAsync(db, "unscanned", null);
         var stale = await AddProjectAsync(db, "stale", DateTimeOffset.UtcNow.AddDays(-15));
+        AddPackage(db, fresh, "fresh-lib", "MIT");
+        AddPackage(db, stale, "stale-lib", "MIT");
+        await db.SaveChangesAsync();
         using var anonymous = app.CreateClient();
         using var admin = Client(app, AuthRoles.Admin);
 

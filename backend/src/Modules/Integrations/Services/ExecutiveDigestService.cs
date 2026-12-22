@@ -95,7 +95,13 @@ public sealed class ExecutiveDigestService(TrombaDbContext db)
         var projects = await db.Projects
             .AsNoTracking()
             .Where(p => !p.IsArchived)
-            .Select(p => new { p.Id, p.CriticalityTier, p.LastScanAt })
+            .Select(p => new
+            {
+                p.Id, p.CriticalityTier, p.LastScanAt,
+                // Same rule as the dashboard: a project with no package and no unresolved finding has no score.
+                HasData = db.ProjectDependencies.Any(d => d.ProjectId == p.Id)
+                    || db.Findings.Any(f => f.ProjectId == p.Id && f.Status != FindingStatus.Resolved)
+            })
             .ToListAsync(ct);
 
         var projectIds = projects.Select(p => p.Id).ToList();
@@ -127,7 +133,7 @@ public sealed class ExecutiveDigestService(TrombaDbContext db)
 
         double weightedSum = 0;
         double totalWeight = 0;
-        foreach (var p in projects)
+        foreach (var p in projects.Where(p => p.HasData))
         {
             var projOpen = openByProject.TryGetValue(p.Id, out var list) ? list : [];
             var kev = projOpen.Count(f => f.IsKev);
@@ -155,9 +161,10 @@ public sealed class ExecutiveDigestService(TrombaDbContext db)
             totalWeight += weight;
         }
 
-        var orgScore = totalWeight > 0 ? Math.Clamp((int)Math.Round(weightedSum / totalWeight), 0, 100) : 100;
+        int? orgScore = totalWeight > 0 ? Math.Clamp((int)Math.Round(weightedSum / totalWeight), 0, 100) : null;
         var orgGrade = orgScore switch
         {
+            null => null,
             >= 90 => "A",
             >= 80 => "B",
             >= 70 => "C",

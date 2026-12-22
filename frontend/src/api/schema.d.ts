@@ -1924,8 +1924,8 @@ export interface components {
             /** Format: int32 */
             staleDaysThreshold: number | string;
             /** Format: int32 */
-            healthScore: number | string;
-            healthGrade: string;
+            healthScore: null | number | string;
+            healthGrade: null | string;
             /** Format: int32 */
             activeProjectsCount: number | string;
             /** Format: int32 */
@@ -1952,6 +1952,11 @@ export interface components {
             topLicenses: components["schemas"]["OrgLicenseSummaryItem"][];
             assessmentHealth?: null | components["schemas"]["AssessmentHealth"];
             scope?: null | components["schemas"]["ScopeBreakdown"];
+            /**
+             * Format: int32
+             * @default 0
+             */
+            noDataProjectsCount: number | string;
         };
         /** @enum {unknown} */
         DayOfWeek: "Sunday" | "Monday" | "Tuesday" | "Wednesday" | "Thursday" | "Friday" | "Saturday";
@@ -2048,8 +2053,8 @@ export interface components {
             /** Format: date-time */
             generatedAt: string;
             /** Format: int32 */
-            healthScore: number | string;
-            healthGrade: string;
+            healthScore: null | number | string;
+            healthGrade: null | string;
             /** Format: int32 */
             activeProjectsCount: number | string;
             /** Format: int32 */
@@ -2740,8 +2745,8 @@ export interface components {
             /** Format: int32 */
             projectCount: number | string;
             /** Format: int32 */
-            healthScore: number | string;
-            healthGrade: string;
+            healthScore: null | number | string;
+            healthGrade: null | string;
             openFindings: components["schemas"]["FindingSeverityCounts"];
             /** Format: int32 */
             overdueSlaCount: number | string;

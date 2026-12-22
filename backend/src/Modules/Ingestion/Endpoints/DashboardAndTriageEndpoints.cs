@@ -92,8 +92,8 @@ public static class DashboardAndTriageEndpoints
                 GeneratedAt: now,
                 WindowDays: windowDays,
                 StaleDaysThreshold: staleThreshold,
-                HealthScore: 100,
-                HealthGrade: "A",
+                HealthScore: null,
+                HealthGrade: null,
                 ActiveProjectsCount: 0,
                 TotalDependenciesCount: 0,
                 OpenFindings: emptyCounts,
@@ -178,7 +178,9 @@ public static class DashboardAndTriageEndpoints
         var overdueFindings = findings.Where(f => f.Status != FindingStatus.Resolved && Overdue(f)).ToList();
         var overdueByProject = overdueFindings.CountBy(f => f.ProjectId).ToDictionary();
 
-        var projectMetrics = new List<(Project Project, int Score, string Grade, FindingSeverityCounts Counts, int KevCount, int OverdueCount)>(projects.Count);
+        var projectsWithData = depRows.Select(d => d.ProjectId)
+            .Concat(findings.Where(f => f.Status != FindingStatus.Resolved).Select(f => f.ProjectId)).ToHashSet();
+        var projectMetrics = new List<(Project Project, int? Score, string? Grade, FindingSeverityCounts Counts, int KevCount, int OverdueCount)>(projects.Count);
 
         foreach (var project in projects)
         {
@@ -190,7 +192,7 @@ public static class DashboardAndTriageEndpoints
             var licenseOpen = projOpen.Count(f => f.Type == FindingType.License);
             var overdueCount = overdueByProject.GetValueOrDefault(project.Id);
 
-            var score = PostureCalculator.ComputeProjectHealthScore(
+            int? score = !projectsWithData.Contains(project.Id) ? null : PostureCalculator.ComputeProjectHealthScore(
                 openKev: kevCount,
                 openNonKevCritical: nonKevCrit,
                 openNonKevHigh: nonKevHigh,
@@ -201,8 +203,10 @@ public static class DashboardAndTriageEndpoints
             projectMetrics.Add((project, score, PostureCalculator.ScoreToGrade(score), counts, kevCount, overdueCount));
         }
 
-        var orgScore = PostureCalculator.ComputeWeightedScore(
-            projectMetrics.Select(pm => (pm.Score, pm.Project.CriticalityTier)));
+        static int? WeightedScore(IEnumerable<(int? Score, ProjectCriticalityTier Tier)> items) =>
+            PostureCalculator.ComputeWeightedScore(items.Where(i => i.Score.HasValue).Select(i => (i.Score!.Value, i.Tier)));
+
+        var orgScore = WeightedScore(projectMetrics.Select(pm => (pm.Score, pm.Project.CriticalityTier)));
         var orgGrade = PostureCalculator.ScoreToGrade(orgScore);
         var orgCounts = CountSeverities(openFindings);
         var kevOpenCount = openFindings.Count(f => f.IsKev);
@@ -325,7 +329,7 @@ public static class DashboardAndTriageEndpoints
             .GroupBy(pm => new { pm.Project.GroupId, Name = pm.Project.Group?.Name ?? "Ungrouped" })
             .Select(g =>
             {
-                var score = PostureCalculator.ComputeWeightedScore(g.Select(x => (x.Score, x.Project.CriticalityTier)));
+                var score = WeightedScore(g.Select(x => (x.Score, x.Project.CriticalityTier)));
                 return new PostureBreakdownItem(
                     Id: g.Key.GroupId,
                     Name: g.Key.Name,
@@ -335,7 +339,7 @@ public static class DashboardAndTriageEndpoints
                     OpenFindings: SumCounts(g.Select(x => x.Counts)),
                     OverdueSlaCount: g.Sum(x => x.OverdueCount));
             })
-            .OrderBy(x => x.HealthScore)
+            .OrderBy(x => x.HealthScore ?? int.MaxValue)
             .ThenByDescending(x => x.OpenFindings.Total)
             .ToList();
 
@@ -344,7 +348,7 @@ public static class DashboardAndTriageEndpoints
                 StringComparer.OrdinalIgnoreCase)
             .Select(g =>
             {
-                var score = PostureCalculator.ComputeWeightedScore(g.Select(x => (x.Score, x.Project.CriticalityTier)));
+                var score = WeightedScore(g.Select(x => (x.Score, x.Project.CriticalityTier)));
                 return new PostureBreakdownItem(
                     Id: null,
                     Name: g.Key,
@@ -354,12 +358,13 @@ public static class DashboardAndTriageEndpoints
                     OpenFindings: SumCounts(g.Select(x => x.Counts)),
                     OverdueSlaCount: g.Sum(x => x.OverdueCount));
             })
-            .OrderBy(x => x.HealthScore)
+            .OrderBy(x => x.HealthScore ?? int.MaxValue)
             .ThenByDescending(x => x.OpenFindings.Total)
             .ToList();
 
         // 11. At-risk projects (lowest scores first)
         var atRiskProjects = projectMetrics
+            .Where(pm => pm.Score.HasValue)
             .OrderBy(pm => pm.Score)
             .ThenByDescending(pm => pm.KevCount)
             .ThenByDescending(pm => pm.Counts.Critical)
@@ -372,8 +377,8 @@ public static class DashboardAndTriageEndpoints
                 CriticalityTier: pm.Project.CriticalityTier,
                 GroupName: pm.Project.Group?.Name,
                 OwnerTeam: pm.Project.OwnerTeam,
-                HealthScore: pm.Score,
-                HealthGrade: pm.Grade,
+                HealthScore: pm.Score!.Value,
+                HealthGrade: pm.Grade!,
                 OpenFindings: pm.Counts,
                 KevCount: pm.KevCount,
                 OverdueSlaCount: pm.OverdueCount,
@@ -458,7 +463,8 @@ public static class DashboardAndTriageEndpoints
             AtRiskProjects: atRiskProjects,
             TopLicenses: allSpdx,
             AssessmentHealth: assessmentHealth,
-            Scope: scopeBreakdown);
+            Scope: scopeBreakdown,
+            NoDataProjectsCount: projectMetrics.Count(pm => !pm.Score.HasValue));
     }
 
     private static async Task<Results<Ok<PagedResponse<GlobalFindingListItem>>, ValidationProblem>> GetGlobalFindingsAsync(
