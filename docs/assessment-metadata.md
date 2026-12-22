@@ -78,7 +78,7 @@ What happens to the dependency list depends on the status:
 
 | Status | Dependency list | Findings |
 | --- | --- | --- |
-| `complete` (or none) | Replaced by the upload. | Missing findings are resolved unless an unknown finding type was skipped. |
+| `complete` (or none) | Replaced by the upload. | Missing findings are resolved unless an unknown finding type was skipped, or the client sent no components and [reported nothing for that ecosystem](monorepo-components.md#partial-scans--legacy-refusal). |
 | `partial`, or a filtered or split view | Replaced by the upload. | Missing findings are held open, unconfirmed. |
 | `failed` | **Kept as it was.** A failed run cannot be trusted to describe the inventory. Its license and notice texts are not stored either. | Missing findings are held open, unconfirmed. |
 

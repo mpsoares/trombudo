@@ -23,6 +23,7 @@ Findings remain deduplicated by `(ProjectId, PackageId, ExternalId)`. When multi
 
 - **Partial coverage (`scanRoot != ""`):** Only components under `scanRoot` (and components reported by the scan) are updated; components and findings outside coverage stay untouched. `ProjectDependencies` is rebuilt as the union over active components.
 - **Legacy scans without components:** Once a project has any active component other than `Unattributed`, a scan without `components[]` is recorded (`201`, `defaultBranchUpdated: false`) with a warning and leaves the baseline untouched so older CLIs cannot wipe out-of-folder inventory.
+- **Legacy scans on a project without components:** Each ecosystem the scan reports is replaced. If the baseline has packages for an ecosystem and the scan reports none (for example an npm-only scan of a .NET and npm repository), those packages stay, their findings are held open as unconfirmed, and the upload returns a warning. If the repository really dropped that ecosystem, run a component-aware scan from the repository root to clear it.
 - **Moving from `Unattributed`:** Projects with existing inventory before monorepo components start with one `Unattributed` (`Production`) component. Running a component-aware scan from the repository root (`scanRoot: ""`) replaces `Unattributed` (marking it `Removed`) with the real components.
 
 ## SLA & Health Score Exclusion (KEV Included)

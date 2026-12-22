@@ -818,13 +818,35 @@ public sealed class ScanIngestionService(
         {
             var unattributed = existingComponents.FirstOrDefault(c => c.Kind == ComponentKind.Unattributed);
 
+            // This client cannot say what it scanned. When it reports nothing for an ecosystem the baseline has, it most likely
+            // did not look there, so that ecosystem keeps its packages and its findings are held open instead of resolved.
+            // An SBOM import states the whole inventory (SBOM-01), so it is not held.
+            var keptPackages = new Dictionary<Guid, bool>();
+            string[] keptEcosystems = [];
+            if (shouldUpdateBaseline && !inventoryKept && sbomMetadata is null)
+            {
+                var reportedEcosystems = dedupedPackages.Keys.Select(k => k.Ecosystem).Distinct().ToArray();
+                var kept = await db.ProjectDependencies.AsNoTracking()
+                    .Where(d => d.ProjectId == project.Id && !reportedEcosystems.Contains(d.Package.Ecosystem))
+                    .Select(d => new { d.PackageId, d.IsTransitive, d.Package.Ecosystem })
+                    .ToListAsync(ct);
+                keptPackages = kept.ToDictionary(k => k.PackageId, k => k.IsTransitive);
+                keptEcosystems = kept.Select(k => k.Ecosystem).Distinct().Order(StringComparer.Ordinal).ToArray();
+                if (keptEcosystems.Length > 0)
+                {
+                    warnings.Add($"This scan reported no {string.Join(" or ", keptEcosystems)} packages, but the baseline has {kept.Count}; they were kept and their findings held open as unconfirmed. Scan the repository root with a current Tromba CLI to update them.");
+                    logger.LogWarning("Scan of {Slug} without components reported nothing for {Ecosystems}; kept {Count} baseline packages",
+                        slug, string.Join(", ", keptEcosystems), kept.Count);
+                }
+            }
+
             if (shouldUpdateBaseline && !inventoryKept)
             {
                 var texts = SelectLicenseTexts(dedupedPackages);
                 licenseTextsOmitted = texts.Omitted;
 
                 await db.ProjectDependencies
-                    .Where(d => d.ProjectId == project.Id)
+                    .Where(d => d.ProjectId == project.Id && !keptEcosystems.Contains(d.Package.Ecosystem))
                     .ExecuteDeleteAsync(ct);
 
                 foreach (var (pkgKey, pkgInfo) in dedupedPackages)
@@ -858,7 +880,7 @@ public sealed class ScanIngestionService(
                     unattributed.LastBaselineScanAt = scannedAt;
 
                     await db.ComponentDependencies
-                        .Where(cd => cd.ComponentId == unattributed.Id)
+                        .Where(cd => cd.ComponentId == unattributed.Id && !keptEcosystems.Contains(cd.Package.Ecosystem))
                         .ExecuteDeleteAsync(ct);
 
                     foreach (var (pkgKey, pkgInfo) in dedupedPackages)
@@ -975,7 +997,7 @@ public sealed class ScanIngestionService(
                         {
                             existing.IsUnconfirmed = false;
                         }
-                        else if (holdUnlisted)
+                        else if (holdUnlisted || keptPackages.ContainsKey(existing.PackageId))
                         {
                             // The assessment could not look at everything (or left findings out of this view or out of the upload), so a
                             // finding missing from it has not been shown to be fixed. Keep it open and say so.
@@ -1004,7 +1026,8 @@ public sealed class ScanIngestionService(
 
                     foreach (var finding in existingFindings.Where(f => f.Status != FindingStatus.Resolved))
                     {
-                        var isDirect = pkgTransitiveById.TryGetValue(finding.PackageId, out var isTrans) && !isTrans;
+                        var isDirect = (pkgTransitiveById.TryGetValue(finding.PackageId, out var isTrans)
+                            || keptPackages.TryGetValue(finding.PackageId, out isTrans)) && !isTrans;
                         db.FindingComponents.Add(new FindingComponent
                         {
                             FindingId = finding.Id,
