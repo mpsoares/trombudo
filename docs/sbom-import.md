@@ -48,6 +48,12 @@ An SBOM import uses the same protected-branch baseline rules as CLI scans (`Sour
 
 Projects tracked by monorepo components from Tromba CLI scans refuse SBOM imports before writing anything (`409` `code: "component_tracked_project"`). Import into a separate project or remove the tracked components first. Projects that only have the legacy `Unattributed` component accept SBOM imports normally.
 
+## Importing in the Portal UI (`Admin`)
+
+- **Create project with an initial SBOM:** Open **Admin Console → Repositories & Projects** (`/admin/projects`), click **New Project**, fill in the project fields, and optionally attach a CycloneDX (1.4–1.6) or SPDX (2.2–2.3) JSON file under **Initial SBOM**. The portal creates the project first, then imports the SBOM into its default branch and shows the import summary (counts, direct/transitive, skipped reasons, resolved findings, warnings, and vulnerability-match queue status). If the import fails, the project remains created and the dialog offers **Retry import** or **Skip**.
+- **Import into an existing project:** On the project's **Scan History & Diffs** tab, Admins see **Import SBOM** (`Dev` and `Auditor` do not). Pick a protected branch (or enter another branch name; only protected branches update the baseline inventory) and an optional commit SHA. When the project's latest baseline scan came from the Tromba CLI (`CI`), a confirmation warns that CLI-only data (license evidence, curation, reachability for other commits) will be dropped for the new baseline.
+- **Provenance in Scan History:** Imported scans show an **SBOM import** badge alongside their format, spec version, generator, sanitized file name, and the first 12 hex characters of the file SHA-256.
+
 ## Importing via API
 
 ### Admin endpoint (`RequireAdmin`)

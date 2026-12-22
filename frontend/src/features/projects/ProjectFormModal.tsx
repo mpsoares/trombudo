@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { FileUp } from 'lucide-react'
 import type { components } from '@/api/schema'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
+import { SbomImportResultSummary } from '@/features/projects/SbomImportModal'
+import { uploadProjectSbom, type SbomImportResponse } from '@/features/projects/sbom-import-api'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 
 type ProjectDetailResponse = components['schemas']['ProjectDetailResponse']
@@ -29,11 +32,19 @@ export function ProjectFormModal({ open, editing, onClose, onSaved }: ProjectFor
   const [ownerEmail, setOwnerEmail] = useState('')
   const [tier, setTier] = useState<ProjectCriticalityTier>('Tier2')
   const [tagsInput, setTagsInput] = useState('')
+  const [initialSbomFile, setInitialSbomFile] = useState<File | null>(null)
+  const [createdProject, setCreatedProject] = useState<ProjectDetailResponse | null>(null)
+  const [importResult, setImportResult] = useState<SbomImportResponse | null>(null)
+  const [importErrorMsg, setImportErrorMsg] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   useEffect(() => {
     if (!open) return
     setErrorMsg(null)
+    setInitialSbomFile(null)
+    setCreatedProject(null)
+    setImportResult(null)
+    setImportErrorMsg(null)
     if (editing) {
       setSlug(editing.slug)
       setName(editing.name)
@@ -117,6 +128,13 @@ export function ProjectFormModal({ open, editing, onClose, onSaved }: ProjectFor
     onSuccess: (saved) => {
       void queryClient.invalidateQueries({ queryKey: ['projects'] })
       void queryClient.invalidateQueries({ queryKey: ['project-groups'] })
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'projects', 'overview'] })
+      if (!editing && initialSbomFile) {
+        setCreatedProject(saved)
+        setImportErrorMsg(null)
+        importMutation.mutate({ project: saved, file: initialSbomFile })
+        return
+      }
       onSaved?.(saved)
       onClose()
     },
@@ -125,14 +143,97 @@ export function ProjectFormModal({ open, editing, onClose, onSaved }: ProjectFor
     },
   })
 
+  const importMutation = useMutation({
+    mutationFn: async ({ project, file }: { project: ProjectDetailResponse; file: File }) =>
+      uploadProjectSbom(project.id, { file, branch: project.defaultBranch }),
+    onSuccess: (res) => {
+      setImportResult(res)
+      setImportErrorMsg(null)
+      void queryClient.invalidateQueries({ queryKey: ['projects'] })
+      void queryClient.invalidateQueries({ queryKey: ['projects', res.projectId] })
+    },
+    onError: (err) => {
+      setImportErrorMsg(err instanceof Error ? err.message : 'Initial SBOM import failed')
+    },
+  })
+
+  const finishAfterCreate = () => {
+    const created = createdProject
+    onClose()
+    if (created) {
+      onSaved?.(created)
+    }
+  }
+
+  const dialogTitle = importResult
+    ? `Project Created · ${createdProject?.name ?? ''}`
+    : createdProject
+      ? `Initial SBOM Import · ${createdProject.name}`
+      : editing
+        ? `Edit Project · ${editing.slug}`
+        : 'Create Project'
+
   return (
     <Dialog
       open={open}
-      onClose={onClose}
-      title={editing ? `Edit Project · ${editing.slug}` : 'Create Project'}
-      description="Configure ownership, criticality tier, product grouping, and tags."
+      onClose={createdProject ? finishAfterCreate : onClose}
+      title={dialogTitle}
+      description={
+        createdProject
+          ? `Project '${createdProject.slug}' has been created.`
+          : 'Configure ownership, criticality tier, product grouping, and tags.'
+      }
       className="max-w-xl"
     >
+      {importResult ? (
+        <SbomImportResultSummary result={importResult} onDone={finishAfterCreate} />
+      ) : createdProject ? (
+        <div className="space-y-4">
+          {importMutation.isPending ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              Importing initial SBOM into <span className="font-mono">{createdProject.defaultBranch}</span>…
+            </p>
+          ) : (
+            <>
+              <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
+                <p className="font-semibold">
+                  Project <span className="font-mono">{createdProject.slug}</span> was created, but
+                  the initial SBOM import failed:
+                </p>
+                <p className="mt-1">{importErrorMsg}</p>
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="retry-sbom-file" className="text-sm font-medium">
+                  SBOM File (CycloneDX 1.4–1.6 or SPDX 2.2–2.3 JSON)
+                </label>
+                <Input
+                  id="retry-sbom-file"
+                  type="file"
+                  accept=".json,application/json"
+                  onChange={(e) => setInitialSbomFile(e.target.files?.[0] ?? null)}
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={finishAfterCreate}>
+                  Skip
+                </Button>
+                <Button
+                  type="button"
+                  disabled={!initialSbomFile || importMutation.isPending}
+                  onClick={() => {
+                    if (!initialSbomFile) return
+                    setImportErrorMsg(null)
+                    importMutation.mutate({ project: createdProject, file: initialSbomFile })
+                  }}
+                >
+                  <FileUp className="mr-1.5 h-4 w-4" />
+                  Retry import
+                </Button>
+              </div>
+            </>
+          )}
+        </div>
+      ) : (
       <form
         className="space-y-4"
         onSubmit={(e) => {
@@ -282,6 +383,23 @@ export function ProjectFormModal({ open, editing, onClose, onSaved }: ProjectFor
           />
         </div>
 
+        {!editing && (
+          <div className="space-y-1.5">
+            <label htmlFor="proj-initial-sbom" className="text-sm font-medium">
+              Initial SBOM (optional)
+            </label>
+            <Input
+              id="proj-initial-sbom"
+              type="file"
+              accept=".json,application/json"
+              onChange={(e) => setInitialSbomFile(e.target.files?.[0] ?? null)}
+            />
+            <p className="text-xs text-muted-foreground">
+              CycloneDX 1.4–1.6 or SPDX 2.2–2.3 JSON. Imported into the project&apos;s default branch right after creation.
+            </p>
+          </div>
+        )}
+
         {errorMsg && (
           <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
             {errorMsg}
@@ -293,10 +411,17 @@ export function ProjectFormModal({ open, editing, onClose, onSaved }: ProjectFor
             Cancel
           </Button>
           <Button type="submit" disabled={saveMutation.isPending}>
-            {saveMutation.isPending ? 'Saving…' : editing ? 'Save Changes' : 'Create Project'}
+            {saveMutation.isPending
+              ? 'Saving…'
+              : editing
+                ? 'Save Changes'
+                : initialSbomFile
+                  ? 'Create & Import SBOM'
+                  : 'Create Project'}
           </Button>
         </div>
       </form>
+      )}
     </Dialog>
   )
 }

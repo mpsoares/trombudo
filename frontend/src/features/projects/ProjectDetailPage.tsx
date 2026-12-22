@@ -38,13 +38,22 @@ import {
   tierLabel,
   toNumber,
 } from '@/lib/format'
-import { Link } from '@/lib/router'
+import { Link, useRouter } from '@/lib/router'
 
 type WorkspaceTab = 'overview' | 'findings' | 'dependencies' | 'scans' | 'settings'
 
+function parseInitialTab(search: string): WorkspaceTab {
+  const tab = new URLSearchParams(search).get('tab')
+  if (tab === 'findings' || tab === 'dependencies' || tab === 'scans' || tab === 'settings') {
+    return tab
+  }
+  return 'overview'
+}
+
 export function ProjectDetailPage({ projectId }: { projectId: string }) {
   const auth = useAuth()
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('overview')
+  const { search } = useRouter()
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>(() => parseInitialTab(search))
   const [editModalOpen, setEditModalOpen] = useState(false)
 
   const detailQuery = useQuery({
@@ -435,7 +444,12 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
 
       {activeTab === 'dependencies' && <ProjectDependenciesTab projectId={projectId} />}
 
-      {activeTab === 'scans' && <ProjectScansTab projectId={projectId} />}
+      {activeTab === 'scans' && (
+        <ProjectScansTab
+          project={project}
+          onViewDependencies={() => setActiveTab('dependencies')}
+        />
+      )}
 
       {activeTab === 'settings' && (
         <ProjectSettingsTab project={project} onEditClick={() => setEditModalOpen(true)} />
