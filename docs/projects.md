@@ -20,7 +20,7 @@ For an explicit comparison use `GET /api/v1/projects/{id}/scans/{scanId}/diff?co
 
 Admins can edit project metadata under **Settings & Onboarding**. Each project belongs to at most one group. Removing a group leaves its projects ungrouped. Group counts include active projects only.
 
-Archive a repository to keep its history and hide it from the default directory, dashboard and triage inbox. Select **Show archived projects** to find and restore it. Stop CI uploads and revoke unused keys separately. **Delete** permanently removes the project.
+Archive a repository to keep its history and hide it from the default directory, dashboard and triage inbox. Select **Show archived projects** to find and restore it. Stop CI uploads and revoke unused keys separately. **Delete** permanently removes the project with its scans, components, dependencies and findings. If the delete fails, nothing is removed.
 
 | Operation | API |
 | --- | --- |
