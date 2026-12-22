@@ -615,8 +615,7 @@ public sealed class ScanIngestionService(
                         existing.Type = incoming.Type;
                         existing.Severity = incoming.Severity;
                         existing.FixedVersion = incoming.FixedVersion;
-                        existing.EpssScore = incoming.EpssScore;
-                        existing.IsKev = incoming.IsKev;
+                        ApplyThreatIntel(existing, incoming);
                         ApplyReachability(existing, incoming.Reachability, commitSha, scannedAt);
                         existing.LastSeenAt = scannedAt;
                         existing.IsUnconfirmed = false;
@@ -955,8 +954,7 @@ public sealed class ScanIngestionService(
                             existing.Type = incoming.Type;
                             existing.Severity = incoming.Severity;
                             existing.FixedVersion = incoming.FixedVersion;
-                            existing.EpssScore = incoming.EpssScore;
-                            existing.IsKev = incoming.IsKev;
+                            ApplyThreatIntel(existing, incoming);
                             ApplyReachability(existing, incoming.Reachability, commitSha, scannedAt);
                             existing.LastSeenAt = scannedAt;
                             existing.IsUnconfirmed = false;
@@ -1512,6 +1510,16 @@ public sealed class ScanIngestionService(
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// A client that ran without threat intel sends no EPSS score and no KEV flag, the same as one that looked and found none.
+    /// So a scan can add or refresh what is known, never clear it (same rule as ActiveScanCoordinator).
+    /// </summary>
+    private static void ApplyThreatIntel(Finding existing, NormalizedFinding incoming)
+    {
+        existing.IsKev |= incoming.IsKev;
+        existing.EpssScore = incoming.EpssScore ?? existing.EpssScore;
     }
 
     /// <summary>
