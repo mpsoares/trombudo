@@ -33,6 +33,7 @@ public static class IngestionModule
         endpoints.MapSbomImportEndpoints();
         endpoints.MapReachabilityUploadEndpoints();
         endpoints.MapIngestionReadEndpoints();
+        endpoints.MapProjectComponentEndpoints();
         endpoints.MapProjectManagementEndpoints();
         endpoints.MapDashboardAndTriageEndpoints();
         endpoints.MapComplianceReportEndpoints();

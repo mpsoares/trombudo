@@ -77,7 +77,9 @@ internal static class BadgeEndpoints
             return cached;
 
         var open = await db.Findings.AsNoTracking()
-            .Where(f => f.ProjectId == projectId && f.Status == FindingStatus.Open)
+            .Where(f => f.ProjectId == projectId
+                && f.Status == FindingStatus.Open
+                && (!f.IsNonProduction || f.Project.SlaIncludesNonProduction))
             .Select(f => new { f.Severity, f.IsKev, f.Type }).ToListAsync(ct);
         var health = PostureCalculator.Summarize(open.Select(f => (f.Severity, f.IsKev, f.Type)));
         if (cacheSeconds > 0) cache.Set($"badge-health:{projectId}", health, TimeSpan.FromSeconds(cacheSeconds));

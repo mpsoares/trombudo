@@ -28,7 +28,7 @@ public sealed class SlaHistory
         bool isKev, ReachabilityStatus? reachability, FindingStatus status, DateTimeOffset firstSeen, DateTimeOffset now)
     {
         if (latest.TryGetValue(id, out var item))
-            return FindingSla.From(item.AtTime(now), now);
+            return FindingSla.From(item, now);
         // Existing closed rows have no defensible fix time. Never use LastSeenAt as a substitute.
         return defaults.Evaluate(project, tier, severity, isKev, reachability, status, firstSeen, now);
     }
@@ -36,7 +36,7 @@ public sealed class SlaHistory
     public static async Task<List<SlaIssue>> ResolutionsAsync(TrombaDbContext db, Guid[] projects,
         DateTimeOffset from, DateTimeOffset until, CancellationToken ct) =>
         await db.Set<SlaCheckpoint>().AsNoTracking()
-            .Where(c => projects.Contains(c.Finding.ProjectId) && c.ResolvedAt >= from && c.ResolvedAt <= until)
-            .Select(c => new SlaIssue(c.FindingId, c.Finding.ProjectId, c.Severity, c.IsKev, c.Clock))
+            .Where(c => projects.Contains(c.Finding.ProjectId) && c.Excluded == null && c.ResolvedAt >= from && c.ResolvedAt <= until)
+            .Select(c => new SlaIssue(c.FindingId, c.Finding.ProjectId, c.Severity, c.IsKev, c.Clock, false))
             .ToListAsync(ct);
 }

@@ -13,7 +13,8 @@ public sealed record SlaDay(DateOnly Day, int Breached, int AtRisk, int FixedWit
 public sealed record SlaDetail(Guid FindingId, Guid ProjectId, string Project, string Advisory,
     string Package, FindingSeverity Severity, bool IsKev, FindingSla Sla);
 public sealed record SlaReport(DateTimeOffset From, DateTimeOffset Until, DateTimeOffset? HistoryFrom,
-    SlaMetrics Summary, int OnTrack, int Paused, int NoSla, List<SlaDay> Days, List<SlaDetail> Items, int TotalCount);
+    SlaMetrics Summary, int OnTrack, int Paused, int NoSla, List<SlaDay> Days, List<SlaDetail> Items, int TotalCount,
+    int ExcludedNonProduction = 0);
 
 internal static class SlaMetricsEndpoint
 {
@@ -64,7 +65,7 @@ internal static class SlaMetricsEndpoint
             (!newOnly || c.Clock.FirstSeenAt >= since) &&
             (filters.Count == 0 || (c.IsKev && filters.Contains(SlaCondition.Kev)) || severities.Contains(c.Severity));
         SlaIssue Issue(SlaCheckpoint c, DateTimeOffset at) =>
-            new(c.FindingId, projectId ?? Guid.Empty, c.Severity, c.IsKev, c.AtTime(at));
+            new(c.FindingId, projectId ?? Guid.Empty, c.Severity, c.IsKev, c.AtTime(at), c.Excluded != null);
 
         // Days before tracking started are unknown, not zero. Daily fixes are flows, open counts are snapshots.
         var firstDay = historyFrom.HasValue ? DateOnly.FromDateTime(historyFrom.Value.UtcDateTime) : end.AddDays(1);
@@ -90,7 +91,7 @@ internal static class SlaMetricsEndpoint
             if (date != day && (day.HasValue || date != end)) continue;
             foreach (var item in active.Values.Where(Include).Concat(day.HasValue ? fixedToday : closed))
             {
-                var sla = FindingSla.From(item.AtTime(at), at);
+                var sla = FindingSla.From(item, at);
                 if (status.HasValue ? sla.Status != status :
                     sla.Status is not (SlaStatus.Breached or SlaStatus.AtRisk or SlaStatus.FixedWithinSla or SlaStatus.FixedAfterSla))
                     continue;
@@ -111,10 +112,12 @@ internal static class SlaMetricsEndpoint
             return new SlaDetail(x.Id, f.ProjectId, f.Slug, f.ExternalId, $"{f.Name}@{f.Version}",
                 x.Entry.Severity, x.Entry.IsKev, x.Sla);
         }).ToList();
-        var open = active.Values.Where(Include).CountBy(c => c.AtTime(until).StatusAt(until)).ToDictionary();
+        var includedOpen = active.Values.Where(Include).ToList();
+        var excludedNonProduction = includedOpen.Count(c => c.Excluded != null);
+        var open = includedOpen.Where(c => c.Excluded == null).CountBy(c => c.AtTime(until).StatusAt(until)).ToDictionary();
         return Results.Ok(new SlaReport(since, until, historyFrom, summary,
             open.GetValueOrDefault(SlaStatus.OnTrack), open.GetValueOrDefault(SlaStatus.Paused),
-            open.GetValueOrDefault(SlaStatus.NotApplicable), points, rows, details.Count));
+            open.GetValueOrDefault(SlaStatus.NotApplicable), points, rows, details.Count, excludedNonProduction));
     }
 
     private static DateTimeOffset Midnight(DateOnly date) => new(date.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);

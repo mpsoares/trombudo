@@ -232,7 +232,8 @@ internal static class IngestionReadEndpoints
             AssessmentReportView: p.BaselineReportView,
             AssessmentIncomplete: AssessmentRules.IsIncomplete(p.BaselineAssessmentStatus, p.BaselineReportView),
             UnconfirmedFindings: unconfirmedByProject.GetValueOrDefault(p.Id, 0),
-            ProtectedBranches: p.EffectiveProtectedBranches())).ToList();
+            ProtectedBranches: p.EffectiveProtectedBranches(),
+            SlaIncludesNonProduction: p.SlaIncludesNonProduction)).ToList();
 
         return Results.Ok(new PagedResponse<ProjectListItem>(items, totalCount, currentPage, currentPageSize));
     }
@@ -343,7 +344,8 @@ internal static class IngestionReadEndpoints
             LatestScan: latestScan is null ? null : ToScanListItem(latestScan),
             LicenseBreakdown: licenseBreakdown,
             Assessment: assessment,
-            ProtectedBranches: project.EffectiveProtectedBranches());
+            ProtectedBranches: project.EffectiveProtectedBranches(),
+            SlaIncludesNonProduction: project.SlaIncludesNonProduction);
 
         return Results.Ok(response);
     }
@@ -413,6 +415,7 @@ internal static class IngestionReadEndpoints
         string? scope = null,
         bool? excluded = null,
         string? health = null,
+        Guid? componentId = null,
         int? page = null,
         int? pageSize = null,
         CancellationToken ct = default)
@@ -478,6 +481,15 @@ internal static class IngestionReadEndpoints
         if (hasHealthFilter)
         {
             query = ApplyDependencyHealthFilter(query, healthAny, healthSignals, now.AddDays(-abandonedAfterDays));
+        }
+
+        if (componentId is not null)
+        {
+            var targetComponentId = componentId.Value;
+            query = query.Where(d => db.ComponentDependencies.Any(cd =>
+                cd.ComponentId == targetComponentId
+                && cd.Component.ProjectId == id
+                && cd.PackageId == d.PackageId));
         }
 
         if (vulnerableOnly == true)
@@ -548,6 +560,15 @@ internal static class IngestionReadEndpoints
                 g => g.Key,
                 g => (Count: g.Count(), MaxSeverity: g.Max(x => x.Severity)));
 
+        var compCountByPkg = await db.ComponentDependencies
+            .AsNoTracking()
+            .Where(cd => cd.Component.ProjectId == id
+                && cd.Component.Status == ComponentStatus.Active
+                && pkgIds.Contains(cd.PackageId))
+            .GroupBy(cd => cd.PackageId)
+            .Select(g => new { PackageId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.PackageId, x => x.Count, ct);
+
         var items = deps.Select(d =>
         {
             var hasVuln = vulnByPkg.TryGetValue(d.PackageId, out var stat);
@@ -577,7 +598,8 @@ internal static class IngestionReadEndpoints
                 }).ToList(),
                 Health: ToPackageHealthInfo(d.Ecosystem, d.Health, healthEnabled, now, abandonedAfterDays),
                 EffectiveLicense: effectiveLicense,
-                EffectiveLicenseSource: effectiveLicenseSource);
+                EffectiveLicenseSource: effectiveLicenseSource,
+                ComponentCount: compCountByPkg.GetValueOrDefault(d.PackageId, 0));
         }).ToList();
 
         return Results.Ok(new PagedResponse<ProjectDependencyItem>(items, totalCount, currentPage, currentPageSize));
@@ -825,6 +847,9 @@ internal static class IngestionReadEndpoints
         string? reachability = null,
         string? scope = null,
         bool? unconfirmed = null,
+        string? componentId = null,
+        string? solution = null,
+        string? nonProduction = null,
         int? page = null,
         int? pageSize = null,
         CancellationToken ct = default)
@@ -843,6 +868,16 @@ internal static class IngestionReadEndpoints
         if (!DependencyScopeFilter.TryParse(scope, out var scopeFilter, out var scopeError))
         {
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["scope"] = [scopeError!] });
+        }
+
+        if (!ProjectComponentEndpoints.TryParseComponentIds(componentId, out var componentIds, out var compError))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["componentId"] = [compError!] });
+        }
+
+        if (!ProjectComponentEndpoints.TryParseNonProduction(nonProduction, out var nonProdMode, out var nonProdError))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["nonProduction"] = [nonProdError!] });
         }
 
         var currentPage = Math.Max(1, page ?? 1);
@@ -885,6 +920,26 @@ internal static class IngestionReadEndpoints
         if (unconfirmed is not null)
         {
             query = query.Where(f => f.IsUnconfirmed == unconfirmed.Value);
+        }
+
+        if (componentIds is { Length: > 0 })
+        {
+            query = query.Where(f => f.Components.Any(fc => componentIds.Contains(fc.ComponentId)));
+        }
+
+        if (!string.IsNullOrWhiteSpace(solution))
+        {
+            var sol = solution.Trim();
+            query = query.Where(f => f.Components.Any(fc => fc.Component.SolutionPaths.Contains(sol)));
+        }
+
+        if (nonProdMode == "exclude")
+        {
+            query = query.Where(f => !f.IsNonProduction);
+        }
+        else if (nonProdMode == "only")
+        {
+            query = query.Where(f => f.IsNonProduction);
         }
 
         if (!string.IsNullOrWhiteSpace(search))
@@ -933,23 +988,30 @@ internal static class IngestionReadEndpoints
                 f.ReachabilityReason,
                 f.ReachabilitySourceRevision,
                 f.ReachabilityAnalyzedAt,
-                f.IsUnconfirmed
+                f.IsUnconfirmed,
+                f.IsNonProduction
             })
             .ToListAsync(ct);
 
-        var policies = await SlaHistory.LoadAsync(db, ct, rows.Select(f => f.Id).ToArray());
+        var findingIds = rows.Select(f => f.Id).ToArray();
+        var policies = await SlaHistory.LoadAsync(db, ct, findingIds);
         var now = DateTimeOffset.UtcNow;
         var scopes = await DependencyScopeLookup.LoadAsync(db, [id], rows.Select(r => r.PackageId).ToArray(), ct);
+        var findingComponents = await ProjectComponentEndpoints.LoadFindingComponentsAsync(db, findingIds, ct);
 
         var items = rows.Select(f =>
         {
             var entry = DependencyScopeLookup.Get(scopes, f.ProjectId, f.PackageId);
+            var (comps, compCount) = findingComponents.TryGetValue(f.Id, out var cInfo) ? cInfo : ((IReadOnlyList<FindingComponentRef>)[], 0);
             return new FindingListItem(
                 f.Id, f.ProjectId, f.PackageId, f.Ecosystem, f.PackageName, f.PackageVersion, f.Type, f.ExternalId,
                 f.Severity, f.FixedVersion, f.EpssScore, f.IsKev, f.Status, f.FirstSeenAt, f.LastSeenAt, f.WorkItemId,
                 ReachabilityRollup.ToContract(f.Reachability, f.ReachabilityLevel, f.ReachabilitySymbols, f.ReachabilityEvidence, f.ReachabilityReason, f.ReachabilitySourceRevision, f.ReachabilityAnalyzedAt),
                 entry.Scope, entry.Excluded, f.IsUnconfirmed,
-                Sla: policies.Evaluate(f.Id, f.ProjectId, f.CriticalityTier, f.Severity, f.IsKev, f.Reachability, f.Status, f.FirstSeenAt, now));
+                Sla: policies.Evaluate(f.Id, f.ProjectId, f.CriticalityTier, f.Severity, f.IsKev, f.Reachability, f.Status, f.FirstSeenAt, now),
+                IsNonProduction: f.IsNonProduction,
+                Components: comps,
+                ComponentCount: compCount);
         }).ToList();
 
         return Results.Ok(new PagedResponse<FindingListItem>(items, totalCount, currentPage, currentPageSize));
