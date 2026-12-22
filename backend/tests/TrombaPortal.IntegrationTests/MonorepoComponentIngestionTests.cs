@@ -528,6 +528,111 @@ public sealed class MonorepoComponentIngestionTests(WebApplicationFactory<Progra
             a.Action == "Project.Deleted" && a.EntityId == scan.ProjectId.ToString()));
     }
 
+    [Fact]
+    public async Task LegacyScan_MissingAWholeEcosystem_KeepsItsInventoryAndHoldsItsFindings()
+    {
+        await using var app = Start();
+        var apiKey = await CreateGlobalApiKeyAsync(app);
+        using var client = app.CreateClient();
+        var t0 = DateTimeOffset.UtcNow.AddMinutes(-30);
+
+        ScanPackageInput nugetA = new("nuget", "Lib.A", "1.0.0", IsTransitive: false);
+        ScanPackageInput nugetB = new("nuget", "Lib.B", "1.0.0", IsTransitive: true);
+        ScanPackageInput npm = new("npm", "lib-n", "1.0.0", IsTransitive: false);
+        ScanFindingInput findingA = new("nuget", "Lib.A", "1.0.0", FindingType.Vulnerability, "CVE-2026-3001", FindingSeverity.Critical);
+        ScanFindingInput findingB = new("nuget", "Lib.B", "1.0.0", FindingType.Vulnerability, "CVE-2026-3002", FindingSeverity.High);
+        ScanFindingInput findingN = new("npm", "lib-n", "1.0.0", FindingType.Vulnerability, "CVE-2026-3003", FindingSeverity.High);
+
+        Task<CreateScanResponse> Upload(int minute, ScanPackageInput[] packages, ScanFindingInput[] findings) =>
+            PostScanAsync(client, apiKey, new CreateScanRequest(
+                ProjectSlug: "eco-proj", ProjectName: null, CreateProject: true, DefaultBranch: "main", RepositoryUrl: null,
+                Branch: "main", CommitSha: "dddddddddddddddddddddddddddddddddddddddd", ScannedAt: t0.AddMinutes(minute),
+                Packages: packages, Findings: findings));
+
+        async Task AssertStateAsync(string[] packages, Dictionary<string, (FindingStatus, bool)> findings)
+        {
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            Assert.Equal(packages, await db.ProjectDependencies.Select(d => d.Package.Name).OrderBy(n => n).ToArrayAsync());
+            Assert.Equal(packages, await db.ComponentDependencies.Select(d => d.Package.Name).OrderBy(n => n).ToArrayAsync());
+            var actual = await db.Findings.ToDictionaryAsync(f => f.ExternalId, f => (f.Status, f.IsUnconfirmed));
+            Assert.Equal(findings.OrderBy(f => f.Key), actual.OrderBy(f => f.Key));
+        }
+
+        var first = await Upload(0, [nugetA, nugetB, npm], [findingA, findingB, findingN]);
+        using (var scope = app.Services.CreateScope())
+        {
+            // Projects that predate components carry an Unattributed component, as the migration creates it.
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            db.ProjectComponents.Add(new ProjectComponent
+            {
+                Id = Guid.NewGuid(), ProjectId = first.ProjectId, Path = string.Empty, Kind = ComponentKind.Unattributed,
+                Name = "Unattributed (before components)", Status = ComponentStatus.Active, FirstSeenAt = t0, LastSeenAt = t0
+            });
+            await db.SaveChangesAsync();
+        }
+        Assert.Empty((await Upload(1, [nugetA, nugetB, npm], [findingA, findingB, findingN])).Warnings ?? []);
+
+        // An npm-only scan says nothing about NuGet, so nothing NuGet may be closed or dropped.
+        var npmOnly = await Upload(2, [npm], [findingN]);
+        Assert.Equal(0, npmOnly.Summary.ResolvedFindings);
+        Assert.Equal(2, npmOnly.Summary.UnconfirmedFindings);
+        Assert.Contains(npmOnly.Warnings!, w => w.Contains("nuget", StringComparison.Ordinal) && w.Contains("kept", StringComparison.Ordinal));
+        await AssertStateAsync(["Lib.A", "Lib.B", "lib-n"], new()
+        {
+            ["CVE-2026-3001"] = (FindingStatus.Open, true),
+            ["CVE-2026-3002"] = (FindingStatus.Open, true),
+            ["CVE-2026-3003"] = (FindingStatus.Open, false)
+        });
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            var direct = await db.FindingComponents.Include(l => l.Finding).ToDictionaryAsync(l => l.Finding.ExternalId, l => l.IsDirect);
+            Assert.True(direct["CVE-2026-3001"]);
+            Assert.False(direct["CVE-2026-3002"]);
+        }
+
+        // The next NuGet-only scan still closes a real NuGet fix, and now holds npm.
+        var nugetOnly = await Upload(3, [nugetA], [findingA]);
+        Assert.Equal(1, nugetOnly.Summary.ResolvedFindings);
+        await AssertStateAsync(["Lib.A", "lib-n"], new()
+        {
+            ["CVE-2026-3001"] = (FindingStatus.Open, false),
+            ["CVE-2026-3002"] = (FindingStatus.Resolved, false),
+            ["CVE-2026-3003"] = (FindingStatus.Open, true)
+        });
+
+        // A scan that found no packages at all proves nothing is fixed.
+        var empty = await Upload(4, [], []);
+        Assert.Equal(0, empty.Summary.ResolvedFindings);
+        Assert.Equal(2, empty.Summary.UnconfirmedFindings);
+    }
+
+    [Fact]
+    public async Task LegacyScan_MissingAnEcosystemKnownOnlyFromFindings_HoldsThoseFindings()
+    {
+        await using var app = Start();
+        var apiKey = await CreateGlobalApiKeyAsync(app);
+        using var client = app.CreateClient();
+        var t0 = DateTimeOffset.UtcNow.AddMinutes(-30);
+        ScanPackageInput npm = new("npm", "lib-n", "1.0.0", IsTransitive: false);
+
+        CreateScanRequest Request(int minute, params ScanFindingInput[] findings) => new(
+            ProjectSlug: "orphan-proj", ProjectName: null, CreateProject: true, DefaultBranch: "main", RepositoryUrl: null,
+            Branch: "main", CommitSha: "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", ScannedAt: t0.AddMinutes(minute),
+            Packages: [npm], Findings: findings);
+
+        // The finding's package is not in the uploaded package list, so the project has no NuGet dependency row.
+        await PostScanAsync(client, apiKey, Request(0,
+            new ScanFindingInput("nuget", "Lib.Orphan", "1.0.0", FindingType.Vulnerability, "CVE-2026-3004", FindingSeverity.Critical)));
+
+        var second = await PostScanAsync(client, apiKey, Request(1));
+
+        Assert.Equal(0, second.Summary.ResolvedFindings);
+        Assert.Equal(1, second.Summary.UnconfirmedFindings);
+        Assert.Contains(second.Warnings!, w => w.Contains("nuget", StringComparison.Ordinal));
+    }
+
     private static CreateScanRequest ComponentScan(string slug) => new(
         ProjectSlug: slug,
         ProjectName: slug,

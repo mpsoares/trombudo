@@ -818,13 +818,46 @@ public sealed class ScanIngestionService(
         {
             var unattributed = existingComponents.FirstOrDefault(c => c.Kind == ComponentKind.Unattributed);
 
+            // This client cannot say what it scanned. When it reports nothing for an ecosystem the baseline has, it most likely
+            // did not look there, so that ecosystem keeps its packages and its findings are held open instead of resolved.
+            // An SBOM import states the whole inventory (SBOM-01), so it is not held.
+            var keptPackages = new Dictionary<Guid, bool>();
+            var heldFindingIds = new HashSet<Guid>();
+            string[] keptEcosystems = [];
+            if (shouldUpdateBaseline && !inventoryKept && sbomMetadata is null)
+            {
+                var reportedEcosystems = dedupedPackages.Keys.Select(k => k.Ecosystem).Distinct().ToArray();
+                var kept = await db.ProjectDependencies.AsNoTracking()
+                    .Where(d => d.ProjectId == project.Id && !reportedEcosystems.Contains(d.Package.Ecosystem))
+                    .Select(d => new { d.PackageId, d.IsTransitive, d.Package.Ecosystem })
+                    .ToListAsync(ct);
+                keptPackages = kept.ToDictionary(k => k.PackageId, k => k.IsTransitive);
+
+                // Read from the findings themselves: a finding's package is not always in the dependency list.
+                var held = await db.Findings.AsNoTracking()
+                    .Where(f => f.ProjectId == project.Id && f.Status != FindingStatus.Resolved
+                        && !reportedEcosystems.Contains(f.Package.Ecosystem))
+                    .Select(f => new { f.Id, f.Package.Ecosystem })
+                    .ToListAsync(ct);
+                heldFindingIds = held.Select(f => f.Id).ToHashSet();
+
+                keptEcosystems = kept.Select(k => k.Ecosystem).Concat(held.Select(f => f.Ecosystem))
+                    .Distinct().Order(StringComparer.Ordinal).ToArray();
+                if (keptEcosystems.Length > 0)
+                {
+                    warnings.Add($"This scan reported no {string.Join(" or ", keptEcosystems)} packages, but the baseline covers them: {kept.Count} package(s) were kept, and findings this scan did not list are held open as unconfirmed. Scan the repository root with a current Tromba CLI to update them.");
+                    logger.LogWarning("Scan of {Slug} without components reported nothing for {Ecosystems}; kept {Count} baseline packages",
+                        slug, string.Join(", ", keptEcosystems), kept.Count);
+                }
+            }
+
             if (shouldUpdateBaseline && !inventoryKept)
             {
                 var texts = SelectLicenseTexts(dedupedPackages);
                 licenseTextsOmitted = texts.Omitted;
 
                 await db.ProjectDependencies
-                    .Where(d => d.ProjectId == project.Id)
+                    .Where(d => d.ProjectId == project.Id && !keptEcosystems.Contains(d.Package.Ecosystem))
                     .ExecuteDeleteAsync(ct);
 
                 foreach (var (pkgKey, pkgInfo) in dedupedPackages)
@@ -858,7 +891,7 @@ public sealed class ScanIngestionService(
                     unattributed.LastBaselineScanAt = scannedAt;
 
                     await db.ComponentDependencies
-                        .Where(cd => cd.ComponentId == unattributed.Id)
+                        .Where(cd => cd.ComponentId == unattributed.Id && !keptEcosystems.Contains(cd.Package.Ecosystem))
                         .ExecuteDeleteAsync(ct);
 
                     foreach (var (pkgKey, pkgInfo) in dedupedPackages)
@@ -975,7 +1008,7 @@ public sealed class ScanIngestionService(
                         {
                             existing.IsUnconfirmed = false;
                         }
-                        else if (holdUnlisted)
+                        else if (holdUnlisted || heldFindingIds.Contains(existing.Id))
                         {
                             // The assessment could not look at everything (or left findings out of this view or out of the upload), so a
                             // finding missing from it has not been shown to be fixed. Keep it open and say so.
@@ -1004,7 +1037,8 @@ public sealed class ScanIngestionService(
 
                     foreach (var finding in existingFindings.Where(f => f.Status != FindingStatus.Resolved))
                     {
-                        var isDirect = pkgTransitiveById.TryGetValue(finding.PackageId, out var isTrans) && !isTrans;
+                        var isDirect = (pkgTransitiveById.TryGetValue(finding.PackageId, out var isTrans)
+                            || keptPackages.TryGetValue(finding.PackageId, out isTrans)) && !isTrans;
                         db.FindingComponents.Add(new FindingComponent
                         {
                             FindingId = finding.Id,
