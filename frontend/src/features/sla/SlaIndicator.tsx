@@ -7,6 +7,13 @@ type Sla = components['schemas']['FindingSla']
 export function SlaIndicator({ sla }: { sla?: Sla | null }) {
   if (!sla) return null
   if (sla.status === 'NotApplicable') return <span className="text-xs text-muted-foreground">No SLA</span>
+  if (sla.status === 'Excluded') {
+    return (
+      <Badge variant="outline" className="border-slate-300 bg-slate-100 text-slate-700">
+        Excluded from SLA
+      </Badge>
+    )
+  }
   if (sla.status === 'Paused') return <Badge variant="outline">Paused</Badge>
   if (sla.status === 'FixedWithinSla') return <Badge variant="outline" className="text-emerald-700">Fixed within SLA</Badge>
   if (sla.status === 'FixedAfterSla') return <Badge variant="outline" className="text-red-700">Fixed after SLA</Badge>

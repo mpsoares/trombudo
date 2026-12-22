@@ -76,6 +76,9 @@ function toModalFinding(item: GlobalFindingListItem): FindingListItem {
     scope: item.scope,
     isExcluded: item.isExcluded,
     isUnconfirmed: item.isUnconfirmed,
+    isNonProduction: item.isNonProduction,
+    components: item.components,
+    componentCount: item.componentCount,
   }
 }
 

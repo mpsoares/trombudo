@@ -32,3 +32,18 @@ A finding is marked `isNonProduction = true` when it has at least one active com
 
 - **Default (`SlaIncludesNonProduction = false`):** Non-production findings remain visible in finding lists and reports, but are excluded from SLA (**KEV included** — no KEV exception), excluded from SLA metrics and MTTR (`excludedNonProduction` in `GET /api/v1/sla/metrics`), excluded from `SlaAlerts`, and excluded from project/dashboard/badge health scores. Their SLA status is `Excluded`.
 - **Per-repository opt-in (`Admin`):** Set `slaIncludesNonProduction: true` via `PUT /api/v1/projects/{id}` (audited in `Project.Updated` with from/to values and affected open findings). Turning it on — or reclassifying a component to `Production` — starts a fresh SLA clock at the transition time (`SlaCountedSince`), never backdated to `FirstSeenAt`.
+
+## Portal UI
+
+Monorepo components are integrated across the Project detail page and SLA Analytics:
+
+- **Findings tab (`List | By component`):**
+  - Switch between the flat **List** view and the **By component** tree view (persisted in the URL query via `view=list|tree`).
+  - **List view:** Filter by one or more components using the searchable solution-grouped **Component** multi-select and the **Non-production** selector (`Include`, `Exclude`, `Only`). Each row shows a **Components** column (up to two classification-coloured path chips plus `+N`), and rows excluded from SLA display an `Excluded from SLA` badge.
+  - **By component view:** Collapsible tree grouped by solution path (or npm workspace root), with `Unattributed` pinned at the top with a hint to run a root scan and `No solution` last. Expanding a solution uses already-loaded `/components` metadata with no extra API call; expanding a component lazily loads paged findings for that component and reuses the finding drawer and suppression workflow.
+- **Finding drawer:** Displays the full **Components** list from `GET /api/v1/projects/{id}/findings/{findingId}/components` (path, solution paths, effective classification, Direct/Transitive) and an SLA status banner explaining when a finding is excluded as non-production or counted because the repository opt-in is enabled.
+- **Dependencies tab:** Adds the same searchable solution-grouped **Component** multi-select to filter the package inventory by component.
+- **Settings tab:**
+  - **SLA for test and dev-only components:** Per-repository toggle (`Admin` editable with open-finding impact confirmation; read-only for `Auditor` and `Dev`).
+  - **Components:** Filterable component table (solution, classification, active/removed status) showing suggested classification with reason tooltip, override, effective classification, last seen, and status. `Auditor` and `Admin` can select components (`Unattributed` is excluded) and click **Set classification…** to bulk set `Production`, `Test`, `Dev-only`, or clear an override with an audited reason and SLA-impact confirmation. `Dev` sees the table read-only.
+- **SLA Analytics (`/sla`):** Shows a footnote under the KPI cards reporting how many open findings are excluded as test or dev-only (`excludedNonProduction`).
