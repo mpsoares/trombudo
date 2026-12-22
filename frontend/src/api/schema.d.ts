@@ -2795,6 +2795,13 @@ export interface components {
             unconfirmedFindings: number | string;
             dependencies: components["schemas"]["DependencyScopeCounts"];
         };
+        ProjectComponentGroupSummary: {
+            path: string;
+            /** Format: int32 */
+            componentCount: number | string;
+            /** Format: int32 */
+            openFindingCount: number | string;
+        };
         ProjectComponentItem: {
             /** Format: uuid */
             id: string;
@@ -2824,6 +2831,7 @@ export interface components {
         ProjectComponentListResponse: {
             items: components["schemas"]["ProjectComponentItem"][];
             solutions: components["schemas"]["ProjectComponentSolutionSummary"][];
+            groups: components["schemas"]["ProjectComponentGroupSummary"][];
         };
         ProjectComponentSolutionSummary: {
             path: string;

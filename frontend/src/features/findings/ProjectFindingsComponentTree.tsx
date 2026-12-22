@@ -9,10 +9,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ScopeBadges, UnconfirmedBadge } from '@/features/assessment/Assessment'
 import {
   ComponentClassificationBadge,
+  ComponentSeverityChips,
   groupComponentsBySolution,
-  totalComponentOpenFindings,
+  groupOpenFindingCount,
   useProjectComponents,
-  type ProjectComponentItem,
 } from '@/features/projects/ComponentPrimitives'
 import { SlaIndicator } from '@/features/sla/SlaIndicator'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
@@ -254,50 +254,6 @@ function ComponentFindingsPanel({
   )
 }
 
-function SeverityChips({ item }: { item: ProjectComponentItem }) {
-  const crit = toNumber(item.openFindings.critical)
-  const high = toNumber(item.openFindings.high)
-  const med = toNumber(item.openFindings.medium)
-  const low = toNumber(item.openFindings.low)
-  const kev = toNumber(item.openFindings.kev)
-  const total = totalComponentOpenFindings(item.openFindings)
-
-  if (total === 0) {
-    return <span className="text-xs text-muted-foreground">0 open</span>
-  }
-
-  return (
-    <div className="flex flex-wrap items-center gap-1">
-      {kev > 0 && (
-        <Badge variant="outline" className="gap-0.5 border-red-300 bg-red-50 text-[11px] text-red-700">
-          <Flame className="h-3 w-3" />
-          {kev} KEV
-        </Badge>
-      )}
-      {crit > 0 && (
-        <Badge variant="outline" className={`text-[11px] ${severityBadgeClass('Critical')}`}>
-          {crit} Crit
-        </Badge>
-      )}
-      {high > 0 && (
-        <Badge variant="outline" className={`text-[11px] ${severityBadgeClass('High')}`}>
-          {high} High
-        </Badge>
-      )}
-      {med > 0 && (
-        <Badge variant="outline" className={`text-[11px] ${severityBadgeClass('Medium')}`}>
-          {med} Med
-        </Badge>
-      )}
-      {low > 0 && (
-        <Badge variant="outline" className={`text-[11px] ${severityBadgeClass('Low')}`}>
-          {low} Low
-        </Badge>
-      )}
-    </div>
-  )
-}
-
 export function ProjectFindingsComponentTree({
   projectId,
   filters,
@@ -387,10 +343,7 @@ export function ProjectFindingsComponentTree({
     <div className="space-y-3">
       {buckets.map((bucket) => {
         const solOpen = expandedSolutions.has(bucket.key)
-        const bucketOpenFindings = bucket.components.reduce(
-          (sum, c) => sum + totalComponentOpenFindings(c.openFindings),
-          0,
-        )
+        const bucketOpenFindings = groupOpenFindingCount(bucket, componentsQuery.data.groups)
         return (
           <div key={bucket.key} className="overflow-hidden rounded-lg border bg-card">
             <button
@@ -413,7 +366,7 @@ export function ProjectFindingsComponentTree({
               </div>
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <Badge variant="secondary">{bucket.components.length} component{bucket.components.length === 1 ? '' : 's'}</Badge>
-                <span>{bucketOpenFindings} open</span>
+                {bucketOpenFindings !== null && <span>{bucketOpenFindings} open</span>}
               </div>
             </button>
 
@@ -451,7 +404,7 @@ export function ProjectFindingsComponentTree({
                             )}
                           </div>
                         </div>
-                        <SeverityChips item={comp} />
+                        <ComponentSeverityChips item={comp} />
                       </button>
 
                       {compOpen && (

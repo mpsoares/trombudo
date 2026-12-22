@@ -21,7 +21,14 @@ import { formatDateTime, severityBadgeClass, toNumber } from '@/lib/format'
 
 const PAGE_SIZE = 50
 
-export function ProjectDependenciesTab({ projectId }: { projectId: string }) {
+export function ProjectDependenciesTab({
+  projectId,
+  componentId,
+}: {
+  projectId: string
+  /** Shows only this component's packages, without the component filter. */
+  componentId?: string
+}) {
   const [searchInput, setSearchInput] = useState('')
   const [submittedSearch, setSubmittedSearch] = useState('')
   const [ecosystem, setEcosystem] = useState('')
@@ -35,7 +42,8 @@ export function ProjectDependenciesTab({ projectId }: { projectId: string }) {
   const [healthFilter, setHealthFilter] = useState<HealthFilterValue>('')
   const [page, setPage] = useState(1)
 
-  const componentIdParam = selectedComponentIds.length > 0 ? selectedComponentIds.join(',') : undefined
+  const componentIdParam =
+    componentId ?? (selectedComponentIds.length > 0 ? selectedComponentIds.join(',') : undefined)
 
   const healthSettingsQuery = usePackageHealthSettings()
   const healthEnabled = healthSettingsQuery.data?.enabled === true
@@ -117,13 +125,15 @@ export function ProjectDependenciesTab({ projectId }: { projectId: string }) {
           <div>
             <CardTitle>SBOM Dependencies</CardTitle>
             <CardDescription>
-              Full normalized package inventory from the project&apos;s baseline scan.
+              {componentId
+                ? 'Packages this component resolves, from the baseline scan.'
+                : 'Full normalized package inventory from the project\'s baseline scan.'}
             </CardDescription>
           </div>
           <Badge variant="secondary">{totalCount} packages</Badge>
         </div>
 
-        {healthSummary && (
+        {healthSummary && !componentId && (
           <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/20 px-3 py-2 text-xs">
             {(
               [
@@ -222,14 +232,16 @@ export function ProjectDependenciesTab({ projectId }: { projectId: string }) {
             }}
           />
 
-          <ComponentMultiSelect
-            projectId={projectId}
-            selectedIds={selectedComponentIds}
-            onChange={(ids) => {
-              setSelectedComponentIds(ids)
-              setPage(1)
-            }}
-          />
+          {!componentId && (
+            <ComponentMultiSelect
+              projectId={projectId}
+              selectedIds={selectedComponentIds}
+              onChange={(ids) => {
+                setSelectedComponentIds(ids)
+                setPage(1)
+              }}
+            />
+          )}
 
           {healthEnabled && (
             <HealthFilterSelect

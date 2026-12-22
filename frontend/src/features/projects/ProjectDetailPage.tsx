@@ -7,6 +7,7 @@ import {
   Boxes,
   ExternalLink,
   FolderKanban,
+  FolderTree,
   GitBranch,
   GitCommitHorizontal,
   History,
@@ -25,6 +26,8 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ProjectFindingsTable } from '@/features/findings/ProjectFindingsTable'
 import { AssessmentBadge, ProjectAssessmentCard } from '@/features/assessment/Assessment'
+import { useProjectComponents } from '@/features/projects/ComponentPrimitives'
+import { ProjectComponentsSummary, ProjectComponentsTab } from '@/features/projects/ProjectComponentsTab'
 import { ProjectDependenciesTab } from '@/features/projects/ProjectDependenciesTab'
 import { ProjectFormModal } from '@/features/projects/ProjectFormModal'
 import { ProjectScansTab } from '@/features/projects/ProjectScansTab'
@@ -40,11 +43,17 @@ import {
 } from '@/lib/format'
 import { Link, useRouter } from '@/lib/router'
 
-type WorkspaceTab = 'overview' | 'findings' | 'dependencies' | 'scans' | 'settings'
+type WorkspaceTab = 'overview' | 'components' | 'findings' | 'dependencies' | 'scans' | 'settings'
 
-function parseInitialTab(search: string): WorkspaceTab {
+function parseTab(search: string): WorkspaceTab {
   const tab = new URLSearchParams(search).get('tab')
-  if (tab === 'findings' || tab === 'dependencies' || tab === 'scans' || tab === 'settings') {
+  if (
+    tab === 'components' ||
+    tab === 'findings' ||
+    tab === 'dependencies' ||
+    tab === 'scans' ||
+    tab === 'settings'
+  ) {
     return tab
   }
   return 'overview'
@@ -52,8 +61,12 @@ function parseInitialTab(search: string): WorkspaceTab {
 
 export function ProjectDetailPage({ projectId }: { projectId: string }) {
   const auth = useAuth()
-  const { search } = useRouter()
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>(() => parseInitialTab(search))
+  const { pathname, search, navigate } = useRouter()
+  // The URL holds the tab, so tabs and components can be linked and the back button works.
+  const activeTab = parseTab(search)
+  const setActiveTab = (tab: WorkspaceTab) =>
+    navigate(tab === 'overview' ? pathname : `${pathname}?tab=${tab}`)
+  const componentsQuery = useProjectComponents(projectId, 'active')
   const [editModalOpen, setEditModalOpen] = useState(false)
 
   const detailQuery = useQuery({
@@ -103,6 +116,12 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
     count?: number
   }> = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+    {
+      id: 'components',
+      label: 'Components',
+      icon: FolderTree,
+      count: componentsQuery.data?.items.filter((c) => c.kind !== 'Unattributed').length,
+    },
     { id: 'findings', label: 'Findings', icon: ShieldAlert, count: totalOpenFindings },
     { id: 'dependencies', label: 'SBOM Dependencies', icon: Boxes, count: dependencyCount },
     { id: 'scans', label: 'Scan History & Diffs', icon: History },
@@ -294,6 +313,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
       {/* Tab Content */}
       {activeTab === 'overview' && (
         <div className="space-y-6">
+          <ProjectComponentsSummary projectId={projectId} />
           <ProjectAssessmentCard assessment={project.assessment} />
           <div className="grid gap-4 lg:grid-cols-2">
             <Card>
@@ -441,6 +461,13 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
             slaIncludesNonProduction={project.slaIncludesNonProduction}
           />
         </div>
+      )}
+
+      {activeTab === 'components' && (
+        <ProjectComponentsTab
+          project={project}
+          componentId={new URLSearchParams(search).get('component')}
+        />
       )}
 
       {activeTab === 'findings' && (

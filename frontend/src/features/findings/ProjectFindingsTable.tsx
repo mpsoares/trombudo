@@ -37,14 +37,17 @@ const PAGE_SIZE = 25
 export function ProjectFindingsTable({
   projectId,
   slaIncludesNonProduction = false,
+  componentId,
 }: {
   projectId: string
   slaIncludesNonProduction?: boolean
+  /** Shows only this component's findings, without the component filter and tree. */
+  componentId?: string
 }) {
   const queryClient = useQueryClient()
   const { pathname, search, navigate } = useRouter()
   const urlView = new URLSearchParams(search).get('view') === 'tree' ? 'tree' : 'list'
-  const [viewMode, setViewMode] = useState<'list' | 'tree'>(urlView)
+  const [viewMode, setViewMode] = useState<'list' | 'tree'>(componentId ? 'list' : urlView)
   const [selectedComponentIds, setSelectedComponentIds] = useState<string[]>([])
   const [nonProduction, setNonProduction] = useState<NonProductionFilter>('include')
   const [severity, setSeverity] = useState<FindingSeverity | ''>('')
@@ -96,7 +99,8 @@ export function ProjectFindingsTable({
     navigate(qs ? `${pathname}?${qs}` : pathname, { replace: true })
   }
 
-  const componentIdParam = selectedComponentIds.length > 0 ? selectedComponentIds.join(',') : undefined
+  const componentIdParam =
+    componentId ?? (selectedComponentIds.length > 0 ? selectedComponentIds.join(',') : undefined)
 
   const findingsQuery = useQuery({
     queryKey: [
@@ -161,30 +165,32 @@ export function ProjectFindingsTable({
             </CardDescription>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-md border bg-muted/30 p-0.5" role="group" aria-label="Findings view">
-              <Button
-                type="button"
-                size="sm"
-                variant={viewMode === 'list' ? 'default' : 'ghost'}
-                className="h-7 gap-1.5 px-2.5 text-xs"
-                aria-pressed={viewMode === 'list'}
-                onClick={() => switchView('list')}
-              >
-                <List className="h-3.5 w-3.5" />
-                List
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant={viewMode === 'tree' ? 'default' : 'ghost'}
-                className="h-7 gap-1.5 px-2.5 text-xs"
-                aria-pressed={viewMode === 'tree'}
-                onClick={() => switchView('tree')}
-              >
-                <FolderTree className="h-3.5 w-3.5" />
-                By component
-              </Button>
-            </div>
+            {!componentId && (
+              <div className="inline-flex rounded-md border bg-muted/30 p-0.5" role="group" aria-label="Findings view">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={viewMode === 'list' ? 'default' : 'ghost'}
+                  className="h-7 gap-1.5 px-2.5 text-xs"
+                  aria-pressed={viewMode === 'list'}
+                  onClick={() => switchView('list')}
+                >
+                  <List className="h-3.5 w-3.5" />
+                  List
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={viewMode === 'tree' ? 'default' : 'ghost'}
+                  className="h-7 gap-1.5 px-2.5 text-xs"
+                  aria-pressed={viewMode === 'tree'}
+                  onClick={() => switchView('tree')}
+                >
+                  <FolderTree className="h-3.5 w-3.5" />
+                  By component
+                </Button>
+              </div>
+            )}
             {viewMode === 'list' && <Badge variant="secondary">{totalCount} matching</Badge>}
           </div>
         </div>
@@ -255,14 +261,16 @@ export function ProjectFindingsTable({
             <option value="License">License</option>
           </Select>
 
-          <ComponentMultiSelect
-            projectId={projectId}
-            selectedIds={selectedComponentIds}
-            onChange={(ids) => {
-              setSelectedComponentIds(ids)
-              setPage(1)
-            }}
-          />
+          {!componentId && (
+            <ComponentMultiSelect
+              projectId={projectId}
+              selectedIds={selectedComponentIds}
+              onChange={(ids) => {
+                setSelectedComponentIds(ids)
+                setPage(1)
+              }}
+            />
+          )}
 
           <Select
             aria-label="Filter non-production findings"
