@@ -143,11 +143,11 @@ public static class TrombaTelemetry
         var boundedJob = jobName switch
         {
             "FeedSync" or "ActiveScan" or "ReportsDigest" or "OutboxDispatcher" or "SlaAlerts"
-                or "ReportGenerator" or "ReportCleanup" or "PackageHealthSync" => jobName,
+                or "ReportGenerator" or "ReportCleanup" or "PackageHealthSync" or "LicenseEvaluation" => jobName,
             _ => "Other"
         };
         var boundedStatus = status is "Succeeded" or "Failed" or "Skipped" ? status : "Failed";
-        var boundedTrigger = trigger is "Scheduled" or "Manual" or "PostFeedSync" or "SbomImport" ? trigger : "Manual";
+        var boundedTrigger = trigger is "Scheduled" or "Manual" or "PostFeedSync" or "SbomImport" or "PolicyChange" ? trigger : "Manual";
         JobRuns.Add(
             1,
             new KeyValuePair<string, object?>("job_name", boundedJob),

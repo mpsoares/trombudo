@@ -42,7 +42,18 @@ An SBOM import uses the same protected-branch baseline rules as CLI scans (`Sour
 - **Inventory-only reconciliation:** An import never creates or reopens findings itself. When it moves the baseline, any open/suppressed finding whose package version left the inventory is marked `Resolved` (`resolvedFindings`), while findings on packages still present keep their status, severity, suppression, and `LastSeenAt`.
 - **Reachability:** Retained findings keep an existing CLI reachability verdict only when the import's `commitSha` matches the verdict's revision; otherwise the verdict is cleared.
 - **Vulnerability matching:** After a baseline-moving import commits, the portal queues an immediate `ActiveScan` run (`Trigger = SbomImport`) to match the inventory against OSV, KEV, and EPSS (`vulnerabilityMatchQueued: true`). If `ActiveScan` is disabled or its queue is full, `vulnerabilityMatchQueued` is `false` and a warning is returned.
-- **License findings:** SBOM import does not create license findings on upload. (Portal-side license evaluation for import-fed projects is planned in `SBOM-03`.)
+- **License findings:** For import-fed projects (whose current baseline scan has `Source == SbomImport`), the background `LicenseEvaluation` job evaluates the project's inventory against the effective portal license policy (see below).
+
+## License findings (`LicenseEvaluation`)
+
+- **Scope:** Only active (non-archived) projects whose current baseline scan is an SBOM import (`Source == SbomImport`) are evaluated. Projects whose baseline came from the Tromba CLI (`Source == CI`) are untouched—the CLI remains their license evaluator.
+- **Expression rules:** The evaluator applies CLI-equivalent SPDX expression rules against the effective policy (global rules merged with project rules, project winning for the same SPDX ID case-insensitively):
+  - Canonicalisation: trailing `+` maps to `-OR-LATER`; bare `GPL-`/`LGPL-`/`AGPL-n.n` maps to `-ONLY`; ` WITH <exception>` is preserved.
+  - `OR` complies when any branch complies (otherwise reports the first branch's violation); `AND` violates on the first violating branch.
+  - A `Denied` match creates a **`High`** `License` finding (`ExternalId` = matched leaf as written). If not denied, a whole-expression match to a `ReviewRequired` rule creates a **`Medium`** `License` finding.
+  - Unknown markers (`NOASSERTION`, `NONE`, `UNKNOWN`, `UNLICENSED`, `SEE LICENSE ...`, or nesting deeper than 64) never create a finding; there is no portal-level license tier policy (`fail_on` remains repo-local in `.tromba`).
+- **Suppressions & reconciliation:** Active approved `License` suppressions and `Package` suppressions (global or project-scoped) mark matching findings `Suppressed`; expiring or removing a suppression reopens them on the next run. Non-violating `License` findings (including unconfirmed legacy CLI license findings after switching a project to SBOM imports) become `Resolved`. Vulnerability findings are never touched.
+- **When it runs:** Scheduled every 6 hours by default (`BackgroundJobs:LicenseEvaluation`), manually via **Admin Console → Operations** (`POST /api/v1/admin/jobs/LicenseEvaluation/run`), and queued automatically after a baseline-moving SBOM import (`SbomImport` trigger) or any license policy / suppression change (`PolicyChange` trigger).
 
 ## Component-tracked projects
 

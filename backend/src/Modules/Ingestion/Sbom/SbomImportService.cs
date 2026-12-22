@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Infrastructure.Observability;
 using TrombaPortal.Modules.Ingestion.Contracts;
 using TrombaPortal.Modules.Ingestion.Services;
@@ -55,7 +56,8 @@ public sealed class SbomImportService(
     ScanIngestionService ingestionService,
     IOptions<SbomImportOptions> options,
     ILogger<SbomImportService> logger,
-    IActiveScanNotifier? activeScanNotifier = null)
+    IActiveScanNotifier? activeScanNotifier = null,
+    ILicenseEvaluationNotifier? licenseEvaluationNotifier = null)
 {
     public async Task<SbomImportResult> ImportAsync(SbomImportCommand command, CancellationToken ct)
     {
@@ -183,6 +185,7 @@ public sealed class SbomImportService(
         if (scanResponse.DefaultBranchUpdated)
         {
             vulnerabilityMatchQueued = activeScanNotifier?.Requested() ?? false;
+            licenseEvaluationNotifier?.Requested("SbomImport");
             if (!vulnerabilityMatchQueued)
             {
                 warnings.Add("The vulnerability match was not queued (ActiveScan disabled or busy); findings appear after the next scheduled ActiveScan run.");
