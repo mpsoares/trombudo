@@ -68,8 +68,40 @@ internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerati
             settings.GetValue("RunOnStartup", startup));
     }
 
+    /// <summary>
+    /// How old the vulnerability data behind the findings is. Only an active scan applies feed data to findings, so its last
+    /// success is the date that counts. A run cut off by a restart is not a feed failure.
+    /// </summary>
+    private async Task<VulnerabilityDataStatusResponse> GetVulnerabilityDataStatusAsync(JobRunner runner, CancellationToken ct)
+    {
+        var scans = runner.JobRuns.Where(r => r.JobName == "ActiveScan");
+        var lastCheckedAt = await scans.Where(r => r.Status == "Succeeded").MaxAsync(r => (DateTimeOffset?)r.StartedAt, ct);
+        var completed = runner.JobRuns.Where(r => (r.Status == "Succeeded" || r.Status == "Failed")
+            && (r.ErrorMessage == null || (r.ErrorMessage != "Interrupted" && r.ErrorMessage != "Cancelled")));
+        var lastScan = await completed.Where(r => r.JobName == "ActiveScan").OrderByDescending(r => r.StartedAt).FirstOrDefaultAsync(ct);
+        var lastSync = await completed.Where(r => r.JobName == "FeedSync").OrderByDescending(r => r.StartedAt).FirstOrDefaultAsync(ct);
+
+        // A scan that succeeded after a failed download fetched the feeds itself.
+        var failure = lastScan is { Status: "Failed" } ? lastScan
+            : lastSync is { Status: "Failed" } && !(lastCheckedAt > lastSync.StartedAt) ? lastSync
+            : null;
+        var staleAfter = Schedules.Single(j => j.Name == "ActiveScan").Interval * 2;
+        var status = lastCheckedAt is null ? VulnerabilityDataStatus.NeverChecked
+            : DateTimeOffset.UtcNow - lastCheckedAt > staleAfter ? VulnerabilityDataStatus.Stale
+            : failure is not null ? VulnerabilityDataStatus.UpdateFailed
+            : VulnerabilityDataStatus.Current;
+        return new VulnerabilityDataStatusResponse(status, lastCheckedAt, failure?.StartedAt, staleAfter.TotalHours);
+    }
+
     internal static void Map(WebApplication app)
     {
+        // Every signed-in user reads findings, so every signed-in user may know how old they are. Error details stay Admin-only.
+        app.MapGet("/api/v1/scanning/data-status", (PortalJobs jobs, JobRunner runner, CancellationToken ct) =>
+                jobs.GetVulnerabilityDataStatusAsync(runner, ct))
+            .RequireAuthorization(AuthPolicies.RequireDev)
+            .WithName("GetVulnerabilityDataStatus")
+            .WithTags("Scanning");
+
         var group = app.MapGroup("/api/v1/admin/jobs").RequireAuthorization(AuthPolicies.RequireAdmin).WithTags("Jobs");
         group.MapGet("", async (PortalJobs jobs, JobRunner runner, TrombaDbContext db, CancellationToken ct) =>
         {
@@ -123,6 +155,15 @@ internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerati
     private sealed record OutboxCounts(long Pending, long DeadLetter);
     private sealed record JobDashboard(JobSummary[] Jobs, OutboxCounts Outbox);
 }
+
+internal enum VulnerabilityDataStatus { Current, UpdateFailed, Stale, NeverChecked }
+
+/// <param name="Status">Whether findings were checked against the vulnerability feeds recently enough to trust.</param>
+/// <param name="LastCheckedAt">Start of the last successful active scan, or null when none is on record.</param>
+/// <param name="LastFailedAt">The failed refresh that has not been followed by a success, if any.</param>
+/// <param name="StaleAfterHours">Two active scan intervals.</param>
+internal sealed record VulnerabilityDataStatusResponse(VulnerabilityDataStatus Status, DateTimeOffset? LastCheckedAt,
+    DateTimeOffset? LastFailedAt, double StaleAfterHours);
 
 internal sealed class PortalWorker(PortalJobs jobs, IServiceScopeFactory scopes, ILogger<PortalWorker> logger)
     : BackgroundService
