@@ -28,6 +28,8 @@ Cache the response and its `ETag` together for that scope. Send the tag in `If-N
 
 `POST /api/v1/scans` requires a pipeline API key and `Content-Type: application/json`. Supply `projectSlug`, `branch` and `commitSha`. Send the complete package inventory and findings for that revision. A client that sends no `components` cannot clear a whole ecosystem: if it reports no packages for one the baseline has, those packages stay and their findings are held open as unconfirmed, with a warning. See [partial scans](monorepo-components.md#partial-scans--legacy-refusal). Use the [assessment fields](assessment-metadata.md) to describe incomplete results.
 
+A scan can add a KEV flag or refresh an EPSS score, but not clear them. The CLI sends neither unless you run it with `--enrich kev,epss`, so an upload without them leaves the values the portal already has.
+
 This example illustrates the request shape on an unprotected feature branch.
 
 ```json

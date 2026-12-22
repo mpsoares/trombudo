@@ -41,7 +41,9 @@ public sealed partial class FindingReachabilityTests
         Assert.False(late.DefaultBranchUpdated);
         var reopened = (await ProjectFindings(h, id)).Items.Single(f => f.ExternalId == "CVE-1");
         Assert.Equal(start.AddDays(49), reopened.Sla!.EpisodeOpenedAt);
-        Assert.Equal(start.AddDays(94), reopened.SlaDueAt);
+        // The reopening scan sent no KEV flag, but the CVE is still a known KEV: a fresh clock with the 3-day Tier 2 KEV rule.
+        Assert.True(reopened.IsKev);
+        Assert.Equal(start.AddDays(52), reopened.SlaDueAt);
 
         var report = (await client.GetFromJsonAsync<SlaReport>(MetricsUrl + "?status=FixedAfterSla", Json))!;
         Assert.Equal(1, report.Summary.FixedAfterSla);
@@ -54,10 +56,11 @@ public sealed partial class FindingReachabilityTests
         Assert.Equal(0, historical.Summary.ResolvedCount);
         var newOnly = (await client.GetFromJsonAsync<SlaReport>(MetricsUrl + "?issueScope=new", Json))!;
         Assert.Equal(0, newOnly.Summary.ResolvedCount);
-        Assert.Equal(1, newOnly.OnTrack);
+        Assert.Equal(0, newOnly.OnTrack);
+        Assert.Equal(1, newOnly.Summary.Breached);
         Assert.Equal(1, newOnly.NoSla);
-        var onTrack = (await client.GetFromJsonAsync<SlaReport>(MetricsUrl + "?status=OnTrack", Json))!;
-        Assert.Equal("CVE-1", Assert.Single(onTrack.Items).Advisory);
+        var breached = (await client.GetFromJsonAsync<SlaReport>(MetricsUrl + "?status=Breached", Json))!;
+        Assert.Equal("CVE-1", Assert.Single(breached.Items).Advisory);
         var dashboard = (await client.GetFromJsonAsync<DashboardOverviewResponse>("/api/v1/dashboard/overview?days=90", Json))!;
         Assert.Equal(46 * 24, dashboard.SlaMetrics.OverallMttrHours);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(MetricsUrl + "?range=custom")).StatusCode);

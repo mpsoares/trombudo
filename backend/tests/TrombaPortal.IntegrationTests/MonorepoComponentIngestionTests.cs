@@ -633,6 +633,58 @@ public sealed class MonorepoComponentIngestionTests(WebApplicationFactory<Progra
         Assert.Contains(second.Warnings!, w => w.Contains("nuget", StringComparison.Ordinal));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ScanWithoutThreatIntel_KeepsKnownKevAndEpss(bool sendsComponents)
+    {
+        await using var app = Start();
+        var apiKey = await CreateGlobalApiKeyAsync(app);
+        using var client = app.CreateClient();
+        var t0 = DateTimeOffset.UtcNow.AddMinutes(-30);
+
+        async Task<(bool IsKev, decimal? Epss)> UploadAsync(int minute, bool isKev, decimal? epss)
+        {
+            var scan = ComponentScan("intel-proj");
+            await PostScanAsync(client, apiKey, scan with
+            {
+                ScannedAt = t0.AddMinutes(minute),
+                ScanRoot = sendsComponents ? "" : null,
+                Components = sendsComponents ? scan.Components : null,
+                Findings = [scan.Findings![0] with { IsKev = isKev, EpssScore = epss }]
+            });
+            using var scope = app.Services.CreateScope();
+            var finding = await scope.ServiceProvider.GetRequiredService<TrombaDbContext>().Findings.SingleAsync();
+            return (finding.IsKev, finding.EpssScore);
+        }
+
+        Assert.Equal((true, 0.5m), await UploadAsync(0, isKev: true, epss: 0.5m));
+
+        // A CLI run without --enrich sends false and null: it did not look, so it knows nothing new.
+        Assert.Equal((true, 0.5m), await UploadAsync(1, isKev: false, epss: null));
+
+        // A newer score still replaces the old one, down to zero.
+        Assert.Equal((true, 0.2m), await UploadAsync(2, isKev: false, epss: 0.2m));
+        Assert.Equal((true, 0m), await UploadAsync(3, isKev: false, epss: 0m));
+    }
+
+    [Fact]
+    public async Task ScanWithThreatIntel_AddsKevAndEpssToAKnownFinding()
+    {
+        await using var app = Start();
+        var apiKey = await CreateGlobalApiKeyAsync(app);
+        using var client = app.CreateClient();
+        var scan = ComponentScan("intel-add");
+        await PostScanAsync(client, apiKey, scan with { ScannedAt = DateTimeOffset.UtcNow.AddMinutes(-10) });
+
+        await PostScanAsync(client, apiKey, scan with { Findings = [scan.Findings![0] with { IsKev = true, EpssScore = 0.9m }] });
+
+        using var scope = app.Services.CreateScope();
+        var finding = await scope.ServiceProvider.GetRequiredService<TrombaDbContext>().Findings.SingleAsync();
+        Assert.True(finding.IsKev);
+        Assert.Equal(0.9m, finding.EpssScore);
+    }
+
     private static CreateScanRequest ComponentScan(string slug) => new(
         ProjectSlug: slug,
         ProjectName: slug,
