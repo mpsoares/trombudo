@@ -1,14 +1,20 @@
 import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowDownRight, ArrowUpRight, GitCompare } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, FileUp, GitCompare } from 'lucide-react'
+import type { components } from '@/api/schema'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ScanAssessmentLine } from '@/features/assessment/Assessment'
+import { SbomImportModal } from '@/features/projects/SbomImportModal'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
+import { useAuth } from '@/lib/auth-context'
 import { formatDateTime, severityBadgeClass, toNumber } from '@/lib/format'
+
+type ProjectDetailResponse = components['schemas']['ProjectDetailResponse']
+type ScanImportInfo = components['schemas']['ScanImportInfo']
 
 function DeltaBadge({ value, invertColor = false }: { value: number; invertColor?: boolean }) {
   if (value === 0) {
@@ -28,8 +34,25 @@ function DeltaBadge({ value, invertColor = false }: { value: number; invertColor
   )
 }
 
-export function ProjectScansTab({ projectId }: { projectId: string }) {
+function formatImportTooltip(info: ScanImportInfo): string {
+  const parts = [`${info.format} ${info.specVersion}`]
+  if (info.generator) parts.push(`Generator: ${info.generator}`)
+  if (info.fileName) parts.push(`File: ${info.fileName}`)
+  parts.push(`SHA-256: ${info.sha256.slice(0, 12)}`)
+  return parts.join(' | ')
+}
+
+export function ProjectScansTab({
+  project,
+  onViewDependencies,
+}: {
+  project: ProjectDetailResponse
+  onViewDependencies?: () => void
+}) {
+  const auth = useAuth()
+  const projectId = project.id
   const [selectedScanId, setSelectedScanId] = useState<string | null>(null)
+  const [importModalOpen, setImportModalOpen] = useState(false)
 
   const scansQuery = useQuery({
     queryKey: ['projects', projectId, 'scans', { page: 1, pageSize: 30 }],
@@ -145,11 +168,25 @@ export function ProjectScansTab({ projectId }: { projectId: string }) {
       )}
 
       <Card>
-        <CardHeader>
-          <CardTitle>Scan History</CardTitle>
-          <CardDescription>
-            CI and ActiveScan runs recorded for this project. Click Compare to inspect deltas.
-          </CardDescription>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <CardTitle>Scan History</CardTitle>
+            <CardDescription>
+              CI, ActiveScan, and SBOM import runs recorded for this project. Click Compare to inspect deltas.
+            </CardDescription>
+          </div>
+          {auth.isAdmin && (
+            <Button
+              type="button"
+              size="sm"
+              disabled={project.isArchived}
+              title={project.isArchived ? 'Unarchive the project to import an SBOM.' : undefined}
+              onClick={() => setImportModalOpen(true)}
+            >
+              <FileUp className="mr-1.5 h-4 w-4" />
+              Import SBOM
+            </Button>
+          )}
         </CardHeader>
         <CardContent>
           {scansQuery.isPending ? (
@@ -173,7 +210,27 @@ export function ProjectScansTab({ projectId }: { projectId: string }) {
                   <TableRow key={scan.id}>
                     <TableCell className="text-xs">{formatDateTime(scan.scannedAt)}</TableCell>
                     <TableCell>
-                      <Badge variant="secondary">{scan.source}</Badge>
+                      {scan.source === 'SbomImport' ? (
+                        <div className="space-y-1">
+                          <Badge
+                            variant="outline"
+                            className="border-sky-200 bg-sky-50 text-sky-800"
+                            title={scan.import ? formatImportTooltip(scan.import) : undefined}
+                          >
+                            SBOM import
+                          </Badge>
+                          {scan.import && (
+                            <p className="text-[11px] text-muted-foreground">
+                              {scan.import.format} {scan.import.specVersion}
+                              {scan.import.generator ? ` · ${scan.import.generator}` : ''}
+                              {scan.import.fileName ? ` · ${scan.import.fileName}` : ''} ·{' '}
+                              <span className="font-mono">{scan.import.sha256.slice(0, 12)}</span>
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <Badge variant="secondary">{scan.source}</Badge>
+                      )}
                     </TableCell>
                     <TableCell className="font-mono text-xs">
                       {scan.branch}{' '}
@@ -215,6 +272,12 @@ export function ProjectScansTab({ projectId }: { projectId: string }) {
           )}
         </CardContent>
       </Card>
+      <SbomImportModal
+        open={importModalOpen}
+        project={project}
+        onClose={() => setImportModalOpen(false)}
+        onViewDependencies={onViewDependencies}
+      />
     </div>
   )
 }
