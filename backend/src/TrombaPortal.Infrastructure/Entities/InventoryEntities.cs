@@ -83,6 +83,13 @@ public sealed class Scan
     public string? ScanRoot { get; set; }
     public int? ComponentCount { get; set; }
 
+    // Provenance for scans created by SBOM import (ScanSource.SbomImport); all null for CLI and active scans.
+    public string? ImportFormat { get; set; }
+    public string? ImportSpecVersion { get; set; }
+    public string? ImportSha256 { get; set; }
+    public string? ImportFileName { get; set; }
+    public string? ImportGenerator { get; set; }
+
     public Project Project { get; set; } = null!;
 }
 
@@ -93,6 +100,8 @@ public sealed class Package
     public string Name { get; set; } = string.Empty;
     public string Version { get; set; } = string.Empty;
     public string? License { get; set; }
+    /// <summary>Set to <c>registry</c> when <see cref="License"/> was filled by PackageHealthSync; null when supplied by CLI/SBOM ingest.</summary>
+    public string? LicenseSource { get; set; }
 
     public ICollection<ProjectDependency> ProjectDependencies { get; set; } = [];
     public ICollection<Finding> Findings { get; set; } = [];

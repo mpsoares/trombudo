@@ -23,7 +23,7 @@ The Admin Console (`/admin`) consolidates portal administration into a single fi
 
 ### 2. Repositories & Projects
 
-- [Create the project](project-creation.md) before wiring CI, then issue a project-scoped key.
+- [Create the project](project-creation.md) before wiring CI, then issue a project-scoped key — or attach an optional **Initial SBOM** (CycloneDX/SPDX JSON) in the create-project modal to seed its inventory immediately ([sbom-import.md](sbom-import.md)).
 - Quick actions to create a project, manage product groups, or jump to the full `/projects` directory.
 - Overview of active and archived repositories, criticality tiers, product groups, owner teams, default branches, and configured protected branches, linking directly to each project workspace for metadata, CI onboarding, and lifecycle controls.
 - **README badges:** Select any project to enable, inspect, rotate, or disable its SVG badge token. See [project-badges.md](project-badges.md).

@@ -12,6 +12,7 @@ using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Governance;
 using TrombaPortal.Modules.Ingestion;
 using TrombaPortal.Modules.Ingestion.Reporting;
+using TrombaPortal.Modules.Ingestion.Sbom;
 using TrombaPortal.Modules.Integrations;
 using TrombaPortal.Modules.Scanning;
 
@@ -54,6 +55,8 @@ builder.Services.AddIntegrationsModule(builder.Configuration);
 
 builder.Services.AddSingleton<PortalJobs>();
 builder.Services.AddSingleton<IReportGenerationNotifier>(sp => sp.GetRequiredService<PortalJobs>());
+builder.Services.AddSingleton<IActiveScanNotifier>(sp => sp.GetRequiredService<PortalJobs>());
+builder.Services.AddSingleton<ILicenseEvaluationNotifier>(sp => sp.GetRequiredService<PortalJobs>());
 builder.Services.AddHostedService<PortalWorker>();
 
 var app = builder.Build();

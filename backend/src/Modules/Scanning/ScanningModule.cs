@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using TrombaPortal.Modules.Scanning.Endpoints;
 using TrombaPortal.Modules.Scanning.Services;
+using TrombaPortal.Modules.Scanning.Services.LicenseEvaluation;
 using TrombaPortal.Modules.Scanning.Services.PackageHealth;
 
 namespace TrombaPortal.Modules.Scanning;
@@ -49,10 +50,12 @@ public static class ScanningModule
             o.PackageHealthMaxNamesPerRun = configuration?.GetValue<int?>("BackgroundJobs:PackageHealthSync:MaxNamesPerRun") ?? 2000;
             o.PackageHealthMaxConcurrency = configuration?.GetValue<int?>("BackgroundJobs:PackageHealthSync:MaxConcurrency") ?? 4;
             o.PackageHealthNpmMaxBytes = configuration?.GetValue<long?>("BackgroundJobs:PackageHealthSync:NpmMaxBytes") ?? 67_108_864L;
+            o.LicenseEvaluationProjectBatchSize = configuration?.GetValue<int?>("BackgroundJobs:LicenseEvaluation:ProjectBatchSize") ?? 50;
         });
         services.AddScoped<FeedSyncService>();
         services.AddScoped<ActiveScanCoordinator>();
         services.AddScoped<PackageHealthSyncService>();
+        services.AddScoped<LicenseEvaluationCoordinator>();
 
         return services;
     }

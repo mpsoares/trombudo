@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using TrombaPortal.Modules.Ingestion.Endpoints;
 using TrombaPortal.Modules.Ingestion.Reporting;
+using TrombaPortal.Modules.Ingestion.Sbom;
 using TrombaPortal.Modules.Ingestion.Services;
 
 namespace TrombaPortal.Modules.Ingestion;
@@ -16,10 +17,12 @@ public static class IngestionModule
         {
             services.Configure<IngestionOptions>(configuration.GetSection(IngestionOptions.SectionName));
             services.Configure<ReportOptions>(configuration.GetSection(ReportOptions.SectionName));
+            services.Configure<SbomImportOptions>(configuration.GetSection(SbomImportOptions.SectionName));
         }
         services.AddSingleton<ReportArtifactStorage>();
         services.AddScoped<ReportJobService>();
         services.AddScoped<ScanIngestionService>();
+        services.AddScoped<SbomImportService>();
         services.AddScoped<ReachabilityIngestionService>();
         return services;
     }
@@ -27,6 +30,7 @@ public static class IngestionModule
     public static IEndpointRouteBuilder MapIngestionEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapScanIngestionEndpoints();
+        endpoints.MapSbomImportEndpoints();
         endpoints.MapReachabilityUploadEndpoints();
         endpoints.MapIngestionReadEndpoints();
         endpoints.MapProjectComponentEndpoints();

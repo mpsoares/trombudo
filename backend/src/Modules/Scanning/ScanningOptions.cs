@@ -22,6 +22,7 @@ public sealed class ScanningOptions
     public int PackageHealthMaxNamesPerRun { get; set; } = 2000;
     public int PackageHealthMaxConcurrency { get; set; } = 4;
     public long PackageHealthNpmMaxBytes { get; set; } = 67_108_864L;
+    public int LicenseEvaluationProjectBatchSize { get; set; } = 50;
 }
 
 public sealed record ActiveScanRunResponse(
