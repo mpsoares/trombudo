@@ -275,6 +275,43 @@ public sealed record FindingSeverityCounts(
     public static readonly FindingSeverityCounts Empty = new(0, 0, 0, 0, 0, 0);
 }
 
+public sealed record ScanImportInfo(
+    string Format,
+    string SpecVersion,
+    string Sha256,
+    string? FileName,
+    string? Generator);
+
+public sealed record SbomImportFormatInfo(
+    string Format,
+    string SpecVersion,
+    string Sha256,
+    string? FileName,
+    string? Generator);
+
+public sealed record SbomImportCounts(
+    int Components,
+    int Imported,
+    int Direct,
+    int Transitive,
+    int Duplicates,
+    IReadOnlyDictionary<string, int> Skipped);
+
+public sealed record SbomImportResponse(
+    Guid ScanId,
+    Guid ProjectId,
+    string ProjectSlug,
+    bool ProjectCreated,
+    string Branch,
+    string CommitSha,
+    DateTimeOffset ScannedAt,
+    bool BaselineMoved,
+    SbomImportFormatInfo Format,
+    SbomImportCounts Counts,
+    int ResolvedFindings,
+    bool VulnerabilityMatchQueued,
+    IReadOnlyList<string> Warnings);
+
 public sealed record ScanListItem(
     Guid Id,
     Guid ProjectId,
@@ -283,7 +320,8 @@ public sealed record ScanListItem(
     ScanSource Source,
     DateTimeOffset ScannedAt,
     ScanSummary Summary,
-    ScanAssessmentInfo? Assessment = null);
+    ScanAssessmentInfo? Assessment = null,
+    ScanImportInfo? Import = null);
 
 public sealed record ProjectGroupResponse(
     Guid Id,

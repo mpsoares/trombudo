@@ -1,0 +1,115 @@
+{
+  "spdxVersion": "SPDX-2.3",
+  "dataLicense": "CC0-1.0",
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "name": "sample-service",
+  "documentNamespace": "https://example.org/spdx/sample-service",
+  "creationInfo": {
+    "created": "2026-12-20T14:30:00Z",
+    "creators": [
+      "Organization: Example Corp",
+      "Tool: syft-1.18.1"
+    ]
+  },
+  "documentDescribes": [
+    "SPDXRef-RootPackage"
+  ],
+  "packages": [
+    {
+      "SPDXID": "SPDXRef-RootPackage",
+      "name": "sample-service",
+      "versionInfo": "1.0.0",
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/sample-service@1.0.0"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-Requests",
+      "name": "Requests",
+      "versionInfo": "2.32.3",
+      "downloadLocation": "NOASSERTION",
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "Apache-2.0",
+      "checksums": [
+        { "algorithm": "SHA256", "checksumValue": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" }
+      ],
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:pypi/Requests_Lib@2.32.3"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-Maven",
+      "name": "commons-lang3",
+      "versionInfo": "3.14.0",
+      "downloadLocation": "NOASSERTION",
+      "licenseConcluded": "LicenseRef-Internal-1.0",
+      "licenseDeclared": "Apache-2.0",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE_MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:maven/org.apache.commons/commons-lang3@3.14.0?type=jar"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-Cargo",
+      "name": "serde",
+      "versionInfo": "1.0.210",
+      "downloadLocation": "NOASSERTION",
+      "licenseConcluded": "NONE",
+      "licenseDeclared": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:cargo/serde@1.0.210"
+        }
+      ]
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-Gem",
+      "name": "rack",
+      "versionInfo": "3.0.0",
+      "downloadLocation": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:gem/rack@3.0.0"
+        }
+      ]
+    }
+  ],
+  "relationships": [
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-RootPackage"
+    },
+    {
+      "spdxElementId": "SPDXRef-RootPackage",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Pkg-Requests"
+    },
+    {
+      "spdxElementId": "SPDXRef-Pkg-Cargo",
+      "relationshipType": "DEPENDENCY_OF",
+      "relatedSpdxElement": "SPDXRef-RootPackage"
+    },
+    {
+      "spdxElementId": "SPDXRef-Pkg-Requests",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Pkg-Maven"
+    }
+  ]
+}

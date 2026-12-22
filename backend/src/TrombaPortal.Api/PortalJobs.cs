@@ -6,6 +6,7 @@ using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Ingestion.Reporting;
+using TrombaPortal.Modules.Ingestion.Sbom;
 using TrombaPortal.Modules.Integrations.Services;
 using TrombaPortal.Modules.Scanning.Services;
 using TrombaPortal.Modules.Scanning.Services.PackageHealth;
@@ -14,9 +15,11 @@ namespace TrombaPortal.Api;
 
 internal sealed record PortalJob(string Name, bool Enabled, TimeSpan Interval, bool RunOnStartup);
 
-internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerationNotifier
+internal sealed record QueuedPortalJob(PortalJob Job, string Trigger);
+
+internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerationNotifier, IActiveScanNotifier
 {
-    internal readonly Channel<PortalJob> Manual = Channel.CreateBounded<PortalJob>(32);
+    internal readonly Channel<QueuedPortalJob> Manual = Channel.CreateBounded<QueuedPortalJob>(32);
 
     internal PortalJob[] Schedules { get; } =
     [
@@ -38,8 +41,14 @@ internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerati
         var job = Schedules.Single(j => j.Name == "ReportGenerator");
         if (job.Enabled)
         {
-            Manual.Writer.TryWrite(job);
+            Manual.Writer.TryWrite(new QueuedPortalJob(job, "Manual"));
         }
+    }
+
+    public bool Requested()
+    {
+        var job = Schedules.Single(j => j.Name == "ActiveScan");
+        return job.Enabled && Manual.Writer.TryWrite(new QueuedPortalJob(job, "SbomImport"));
     }
 
     private static PortalJob Hours(IConfiguration config, string name, int hours, bool enabled, bool startup)
@@ -81,7 +90,7 @@ internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerati
             var job = jobs.Schedules.SingleOrDefault(j => j.Name.Equals(jobName, StringComparison.OrdinalIgnoreCase));
             if (job?.Name is not ("FeedSync" or "ActiveScan" or "ReportsDigest" or "ReportGenerator" or "ReportCleanup" or "PackageHealthSync"))
                 return Results.Problem(statusCode: 404, title: "Unknown manual job");
-            if (!jobs.Manual.Writer.TryWrite(job))
+            if (!jobs.Manual.Writer.TryWrite(new QueuedPortalJob(job, "Manual")))
                 return Results.Problem(statusCode: 429, title: "Manual job queue is full");
 
             var actor = user.Identity?.Name ?? user.FindFirstValue(ClaimTypes.NameIdentifier) ?? "unknown";
@@ -115,8 +124,8 @@ internal sealed class PortalWorker(PortalJobs jobs, IServiceScopeFactory scopes,
 
     private async Task ManualAsync(CancellationToken ct)
     {
-        await foreach (var job in jobs.Manual.Reader.ReadAllAsync(ct))
-            await RunAsync(job, "Manual", ct);
+        await foreach (var queued in jobs.Manual.Reader.ReadAllAsync(ct))
+            await RunAsync(queued.Job, queued.Trigger, ct);
     }
 
     private async Task LoopAsync(PortalJob job, CancellationToken ct)
@@ -134,7 +143,7 @@ internal sealed class PortalWorker(PortalJobs jobs, IServiceScopeFactory scopes,
             await using var scope = scopes.CreateAsyncScope();
             var sp = scope.ServiceProvider;
             var runner = sp.GetRequiredService<JobRunner>();
-            TimeSpan? cadence = trigger == "Manual" ? null : job.Interval;
+            TimeSpan? cadence = trigger is "Manual" or "SbomImport" ? null : job.Interval;
             switch (job.Name)
             {
                 case "FeedSync":

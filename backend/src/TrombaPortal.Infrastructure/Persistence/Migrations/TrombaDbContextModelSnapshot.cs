@@ -1200,6 +1200,25 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Property<int?>("ComponentCount")
                         .HasColumnType("integer");
 
+                    b.Property<string>("ImportFileName")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("ImportFormat")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("ImportGenerator")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("ImportSha256")
+                        .HasColumnType("char(64)");
+
+                    b.Property<string>("ImportSpecVersion")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<Guid>("ProjectId")
                         .HasColumnType("uuid");
 

@@ -11,7 +11,8 @@ Tromba Portal is a **Modular Monolith** designed for low operational overhead to
    │  (X-Api-Key; full contract list: contracts/README.md)
    ▼
 [ASP.NET Core API (.NET 10)] ◄──► [PostgreSQL]
-   ▲
+   ▲   ▲
+   │   └── POST /api/v1/sbom-imports & POST /api/v1/projects/{id}/sbom-imports (CycloneDX/SPDX JSON SBOM import)
    │  REST (OpenAPI-typed) + AUTH_MODE: Local cookie session (default) | EntraId (browser login deferred, B6) | Hybrid | Dev
 [React + Vite + shadcn/ui]
 ```
@@ -72,7 +73,7 @@ Design Phase 0 migrations to support Phase 2 Active Scanning without breaking re
 - **`AuditLogs`** (Append-only): `Id (uuid)`, `Actor`, `Action`, `EntityType`, `EntityId`, `DetailsJson`, `Timestamp`.
 
 ### Added after Phase 0
-The list above is the original core. `backend/src/TrombaPortal.Infrastructure/Persistence/Migrations` and `TrombaDbContext` are the authoritative schema. Notable additions: `ProjectGroups`, `ApiKeys`, `LicenseTexts`, per-project Azure DevOps integration settings (plus legacy Teams settings, not extended per `A6`), `AdvisoryFeedSettings`, `ExecutiveDigestSettings`, `UpgradeCampaigns`, `ProjectBadges`, `WatchlistRules`, `SystemAdvisories`, SLA policies and checkpoints, `Users` (`AUTH-01`), finding reachability and assessment metadata, protected branches on `Projects`, `ReportArtifacts` / `ReportSettings` (`REP-01`, with `ReportGenerator` and `ReportCleanup` background jobs), `package_health` / `package_health_settings` (`PH-01`, with the `PackageHealthSync` background job), and monorepo components (`project_components`, `component_dependencies`, `finding_components`, `COMP-01`: per-manifest components with an `Unattributed` backfill component for legacy projects, per-component baseline coverage for partial scans, and `ProjectDependencies` rebuilt as the union over active components).
+The list above is the original core. `backend/src/TrombaPortal.Infrastructure/Persistence/Migrations` and `TrombaDbContext` are the authoritative schema. Notable additions: `ProjectGroups`, `ApiKeys`, `LicenseTexts`, per-project Azure DevOps integration settings (plus legacy Teams settings, not extended per `A6`), `AdvisoryFeedSettings`, `ExecutiveDigestSettings`, `UpgradeCampaigns`, `ProjectBadges`, `WatchlistRules`, `SystemAdvisories`, SLA policies and checkpoints, `Users` (`AUTH-01`), finding reachability and assessment metadata, protected branches on `Projects`, `ReportArtifacts` / `ReportSettings` (`REP-01`, with `ReportGenerator` and `ReportCleanup` background jobs), `package_health` / `package_health_settings` (`PH-01`, with the `PackageHealthSync` background job), and monorepo components (`project_components`, `component_dependencies`, `finding_components`, `COMP-01`: per-manifest components with an `Unattributed` backfill component for legacy projects, per-component baseline coverage for partial scans, and `ProjectDependencies` rebuilt as the union over active components), plus SBOM import provenance (`Scans.ImportFormat`, `ImportSpecVersion`, `ImportSha256`, `ImportFileName`, `ImportGenerator` and `ScanSource.SbomImport`, `SBOM-01`).
 
 **Outside EF migrations:** `job_runs` (including `TraceParent`) and the hardened `outbox_messages` columns (`Destination`, attempts, `DeadLetter`, `TraceParent`) are created/ensured by the embedded script `backend/src/Modules/Integrations/Persistence/BackgroundJobs.sql`, run by `JobRunner` under `Database:AutoMigrate`. The model snapshot tracks `outbox_messages.TraceParent` (`AddOutboxTraceParent`) but does not know `job_runs` or the generated outbox columns. Treat `BackgroundJobs.sql` as part of the `migrations` lock (`plan/WORKFLOW.md`).
 
