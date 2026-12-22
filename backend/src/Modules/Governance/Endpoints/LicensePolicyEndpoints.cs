@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Governance.Contracts;
@@ -160,6 +161,7 @@ internal static class LicensePolicyEndpoints
         ClaimsPrincipal user,
         TrombaDbContext db,
         PolicyCache policyCache,
+        ILicenseEvaluationNotifier? licenseEvaluationNotifier = null,
         CancellationToken ct = default)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
@@ -251,6 +253,7 @@ internal static class LicensePolicyEndpoints
         }
 
         policyCache.Invalidate();
+        licenseEvaluationNotifier?.Requested("PolicyChange");
 
         var response = new LicensePolicyResponse(
             entity.Id,
@@ -270,6 +273,7 @@ internal static class LicensePolicyEndpoints
         ClaimsPrincipal user,
         TrombaDbContext db,
         PolicyCache policyCache,
+        ILicenseEvaluationNotifier? licenseEvaluationNotifier = null,
         CancellationToken ct = default)
     {
         var entity = await db.LicensePolicies
@@ -306,6 +310,7 @@ internal static class LicensePolicyEndpoints
 
         await db.SaveChangesAsync(ct);
         policyCache.Invalidate();
+        licenseEvaluationNotifier?.Requested("PolicyChange");
 
         return Results.Ok(new LicensePolicyResponse(
             entity.Id,
@@ -322,6 +327,7 @@ internal static class LicensePolicyEndpoints
         ClaimsPrincipal user,
         TrombaDbContext db,
         PolicyCache policyCache,
+        ILicenseEvaluationNotifier? licenseEvaluationNotifier = null,
         CancellationToken ct = default)
     {
         var entity = await db.LicensePolicies
@@ -353,6 +359,7 @@ internal static class LicensePolicyEndpoints
 
         await db.SaveChangesAsync(ct);
         policyCache.Invalidate();
+        licenseEvaluationNotifier?.Requested("PolicyChange");
 
         return Results.NoContent();
     }

@@ -14,4 +14,5 @@ public static class AdvisoryLockKeys
     public const long ReportGenerator = 728391049L;
     public const long ReportCleanup = 728391050L;
     public const long AzureDevOpsWorkItem = 728391051L;
+    public const long LicenseEvaluation = 728391052L;
 }

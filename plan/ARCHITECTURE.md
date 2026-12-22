@@ -84,6 +84,9 @@ The list above is the original core. `backend/src/TrombaPortal.Infrastructure/Pe
 ### Read-only policy simulation (P4-01)
 Governance reads the current `ProjectDependencies` inventory with its `Project` and `Package` navigation properties for active projects. It compares exact declared license IDs to effective global and project rules and approved exceptions. This read-only projection does not write findings, re-run scans, or change policy sync.
 
+### Portal license evaluation for import-fed projects (SBOM-03)
+Scanning (`LicenseEvaluationCoordinator`, lock key `728391052`) reads `LicensePolicies` and approved `Suppressions` from the shared `TrombaDbContext` (the same documented cross-module read as policy simulation) and writes/reconciles `FindingType.License` findings for active projects whose current baseline scan has `Source == SbomImport`. CLI-fed projects are untouched.
+
 ### Incident impact and response (P4-02)
 Integrations reads current project inventory, owner, criticality and vulnerability findings to preview exposure. Only Admins may queue incident tickets (Azure DevOps; Teams cards are legacy and not extended, `A6`). Use the existing per-project integration configurations (global fallback), audit log and outbox. Only matching open vulnerability findings can receive a new work item ID. An inventory match alone must never create a finding.
 

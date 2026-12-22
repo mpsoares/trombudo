@@ -3,12 +3,14 @@ using System.Text.Json;
 using System.Threading.Channels;
 using Microsoft.EntityFrameworkCore;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Ingestion.Reporting;
 using TrombaPortal.Modules.Ingestion.Sbom;
 using TrombaPortal.Modules.Integrations.Services;
 using TrombaPortal.Modules.Scanning.Services;
+using TrombaPortal.Modules.Scanning.Services.LicenseEvaluation;
 using TrombaPortal.Modules.Scanning.Services.PackageHealth;
 
 namespace TrombaPortal.Api;
@@ -17,7 +19,7 @@ internal sealed record PortalJob(string Name, bool Enabled, TimeSpan Interval, b
 
 internal sealed record QueuedPortalJob(PortalJob Job, string Trigger);
 
-internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerationNotifier, IActiveScanNotifier
+internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerationNotifier, IActiveScanNotifier, ILicenseEvaluationNotifier
 {
     internal readonly Channel<QueuedPortalJob> Manual = Channel.CreateBounded<QueuedPortalJob>(32);
 
@@ -33,7 +35,8 @@ internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerati
         new("ReportGenerator", configuration.GetValue("BackgroundJobs:ReportGenerator:Enabled", true),
             TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("BackgroundJobs:ReportGenerator:PollSeconds", 15), 1, 3600)), true),
         Hours(configuration, "ReportCleanup", 24, true, false),
-        Hours(configuration, "PackageHealthSync", 6, true, false)
+        Hours(configuration, "PackageHealthSync", 6, true, false),
+        Hours(configuration, "LicenseEvaluation", 6, true, false)
     ];
 
     public void NotifyQueued()
@@ -49,6 +52,12 @@ internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerati
     {
         var job = Schedules.Single(j => j.Name == "ActiveScan");
         return job.Enabled && Manual.Writer.TryWrite(new QueuedPortalJob(job, "SbomImport"));
+    }
+
+    public bool Requested(string trigger)
+    {
+        var job = Schedules.Single(j => j.Name == "LicenseEvaluation");
+        return job.Enabled && Manual.Writer.TryWrite(new QueuedPortalJob(job, trigger));
     }
 
     private static PortalJob Hours(IConfiguration config, string name, int hours, bool enabled, bool startup)
@@ -88,7 +97,7 @@ internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerati
         group.MapPost("/{jobName}/run", async (string jobName, PortalJobs jobs, ClaimsPrincipal user, TrombaDbContext db, CancellationToken ct) =>
         {
             var job = jobs.Schedules.SingleOrDefault(j => j.Name.Equals(jobName, StringComparison.OrdinalIgnoreCase));
-            if (job?.Name is not ("FeedSync" or "ActiveScan" or "ReportsDigest" or "ReportGenerator" or "ReportCleanup" or "PackageHealthSync"))
+            if (job?.Name is not ("FeedSync" or "ActiveScan" or "ReportsDigest" or "ReportGenerator" or "ReportCleanup" or "PackageHealthSync" or "LicenseEvaluation"))
                 return Results.Problem(statusCode: 404, title: "Unknown manual job");
             if (!jobs.Manual.Writer.TryWrite(new QueuedPortalJob(job, "Manual")))
                 return Results.Problem(statusCode: 429, title: "Manual job queue is full");
@@ -143,7 +152,7 @@ internal sealed class PortalWorker(PortalJobs jobs, IServiceScopeFactory scopes,
             await using var scope = scopes.CreateAsyncScope();
             var sp = scope.ServiceProvider;
             var runner = sp.GetRequiredService<JobRunner>();
-            TimeSpan? cadence = trigger is "Manual" or "SbomImport" ? null : job.Interval;
+            TimeSpan? cadence = trigger is "Manual" or "SbomImport" or "PolicyChange" ? null : job.Interval;
             switch (job.Name)
             {
                 case "FeedSync":
@@ -182,6 +191,9 @@ internal sealed class PortalWorker(PortalJobs jobs, IServiceScopeFactory scopes,
                     break;
                 case "PackageHealthSync":
                     await sp.GetRequiredService<PackageHealthSyncService>().RunOnceAsync(ct, cadence, trigger);
+                    break;
+                case "LicenseEvaluation":
+                    await sp.GetRequiredService<LicenseEvaluationCoordinator>().RunOnceAsync(ct, cadence, trigger);
                     break;
             }
         }
