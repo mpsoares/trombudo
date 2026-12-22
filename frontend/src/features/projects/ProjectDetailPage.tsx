@@ -436,11 +436,19 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
           </div>
 
           {/* Open Findings preview right on Overview */}
-          <ProjectFindingsTable projectId={projectId} />
+          <ProjectFindingsTable
+            projectId={projectId}
+            slaIncludesNonProduction={project.slaIncludesNonProduction}
+          />
         </div>
       )}
 
-      {activeTab === 'findings' && <ProjectFindingsTable projectId={projectId} />}
+      {activeTab === 'findings' && (
+        <ProjectFindingsTable
+          projectId={projectId}
+          slaIncludesNonProduction={project.slaIncludesNonProduction}
+        />
+      )}
 
       {activeTab === 'dependencies' && <ProjectDependenciesTab projectId={projectId} />}
 

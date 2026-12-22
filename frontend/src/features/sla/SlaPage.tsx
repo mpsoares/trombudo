@@ -136,6 +136,9 @@ export function SlaPage() {
             <span className={'mt-2 block text-3xl font-semibold tabular-nums ' + s.ink}>{data.summary[s.key]}</span>
           </button>)}
         </div>
+        <p className="text-xs text-muted-foreground">
+          Excludes {Number(data.excludedNonProduction ?? 0)} open findings used only by test or dev-only components.
+        </p>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="mr-1 font-medium">
             {Number(data.onTrack) + Number(data.paused) + Number(data.noSla) +

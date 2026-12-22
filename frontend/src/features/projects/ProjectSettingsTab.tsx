@@ -12,6 +12,7 @@ import { useAuth } from '@/lib/auth-context'
 import { formatDateTime } from '@/lib/format'
 import { useRouter } from '@/lib/router'
 import { ProjectBadgesCard } from './ProjectBadgesCard'
+import { ProjectComponentsSettingsCard } from './ProjectComponentsSettingsCard'
 
 type ProjectDetailResponse = components['schemas']['ProjectDetailResponse']
 
@@ -151,6 +152,9 @@ export function ProjectSettingsTab({
           {errorMsg}
         </div>
       )}
+
+      {/* Monorepo Components & Non-Production SLA Setting */}
+      <ProjectComponentsSettingsCard project={project} />
 
       {/* CI Onboarding Snippets */}
       <Card>

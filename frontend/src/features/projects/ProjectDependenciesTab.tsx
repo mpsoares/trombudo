@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { HashList, ScopeBadges, ScopeFilterSelect } from '@/features/assessment/Assessment'
+import { ComponentMultiSelect } from '@/features/projects/ComponentPrimitives'
 import {
   HealthFilterSelect,
   PackageHealthBadges,
@@ -30,8 +31,11 @@ export function ProjectDependenciesTab({ projectId }: { projectId: string }) {
   const [vulnerableOnly, setVulnerableOnly] = useState(false)
   const [scope, setScope] = useState('')
   const [excludedOnly, setExcludedOnly] = useState(false)
+  const [selectedComponentIds, setSelectedComponentIds] = useState<string[]>([])
   const [healthFilter, setHealthFilter] = useState<HealthFilterValue>('')
   const [page, setPage] = useState(1)
+
+  const componentIdParam = selectedComponentIds.length > 0 ? selectedComponentIds.join(',') : undefined
 
   const healthSettingsQuery = usePackageHealthSettings()
   const healthEnabled = healthSettingsQuery.data?.enabled === true
@@ -64,6 +68,7 @@ export function ProjectDependenciesTab({ projectId }: { projectId: string }) {
         vulnerableOnly,
         scope,
         excludedOnly,
+        componentId: componentIdParam,
         health: activeHealthFilter,
         page,
         pageSize: PAGE_SIZE,
@@ -81,6 +86,7 @@ export function ProjectDependenciesTab({ projectId }: { projectId: string }) {
             vulnerableOnly: vulnerableOnly ? true : undefined,
             scope: scope || undefined,
             excluded: excludedOnly ? true : undefined,
+            componentId: componentIdParam,
             health: activeHealthFilter || undefined,
             page,
             pageSize: PAGE_SIZE,
@@ -212,6 +218,15 @@ export function ProjectDependenciesTab({ projectId }: { projectId: string }) {
             value={scope}
             onChange={(value) => {
               setScope(value)
+              setPage(1)
+            }}
+          />
+
+          <ComponentMultiSelect
+            projectId={projectId}
+            selectedIds={selectedComponentIds}
+            onChange={(ids) => {
+              setSelectedComponentIds(ids)
               setPage(1)
             }}
           />

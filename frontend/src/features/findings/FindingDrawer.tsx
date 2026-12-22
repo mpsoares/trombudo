@@ -12,11 +12,13 @@ import { formatDateShort, formatEpss, severityBadgeClass } from '@/lib/format'
 import { referenceLinks } from '@/lib/reference-links'
 import { ReachabilitySection } from './Reachability'
 import { ScopeBadges, UnconfirmedBadge, scopeLabel } from '@/features/assessment/Assessment'
+import { ComponentClassificationBadge } from '@/features/projects/ComponentPrimitives'
 
 type Finding = components['schemas']['FindingListItem']
 
-export function FindingDrawer({ finding, onClose, onTicket, onSuppress, ticketPending }: {
+export function FindingDrawer({ finding, slaIncludesNonProduction, onClose, onTicket, onSuppress, ticketPending }: {
   finding: Finding
+  slaIncludesNonProduction?: boolean
   onClose: () => void
   onTicket: () => void
   onSuppress: () => void
@@ -45,9 +47,23 @@ export function FindingDrawer({ finding, onClose, onTicket, onSuppress, ticketPe
       return data
     },
   })
+  const componentsQuery = useQuery<components['schemas']['FindingComponentDetailRef'][]>({
+    queryKey: ['projects', finding.projectId, 'findings', finding.id, 'components'],
+    queryFn: async ({ signal }) => {
+      const { data, error } = await apiClient.GET('/api/v1/projects/{id}/findings/{findingId}/components', {
+        params: { path: { id: finding.projectId, findingId: finding.id } },
+        signal,
+      })
+      if (error || !data) {
+        throw new Error(extractErrorMessage(error, 'Failed to load finding components'))
+      }
+      return data
+    },
+  })
   const info = supported ? query.data : undefined
   const open = finding.status === 'Open'
   const overdue = finding.sla?.status === 'Breached'
+  const excludedFromSla = finding.sla?.status === 'Excluded'
   return (
     <dialog
       ref={panel}
@@ -78,7 +94,13 @@ export function FindingDrawer({ finding, onClose, onTicket, onSuppress, ticketPe
             <div><dt className="text-muted-foreground">First seen</dt><dd>{formatDateShort(finding.firstSeenAt)}</dd></div>
             <div><dt className="text-muted-foreground">SLA due</dt>
               <dd className={overdue ? 'font-semibold text-red-700' : ''}>
-                {finding.sla?.status === 'Paused' ? 'Paused' : finding.slaDueAt ? new Date(finding.slaDueAt).toLocaleString() : '—'}
+                {excludedFromSla
+                  ? 'Excluded from SLA'
+                  : finding.sla?.status === 'Paused'
+                    ? 'Paused'
+                    : finding.slaDueAt
+                      ? new Date(finding.slaDueAt).toLocaleString()
+                      : '—'}
               </dd>
             </div>
             <SlaDetails sla={finding.sla} />
@@ -88,13 +110,56 @@ export function FindingDrawer({ finding, onClose, onTicket, onSuppress, ticketPe
             </>}
           </dl>
           {!license && <ReachabilitySection reachability={finding.reachability} isKev={finding.isKev} />}
+          {(componentsQuery.isPending || (componentsQuery.data && componentsQuery.data.length > 0) || excludedFromSla || (finding.isNonProduction && slaIncludesNonProduction)) && (
+            <section className="space-y-2" aria-label="Components">
+              <h3 className="font-semibold">Components</h3>
+              {excludedFromSla && (
+                <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                  Excluded from SLA: used only by test or dev-only components
+                </p>
+              )}
+              {!excludedFromSla && finding.isNonProduction && slaIncludesNonProduction && (
+                <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                  Counts toward SLA: this repository includes test and dev-only components
+                </p>
+              )}
+              {componentsQuery.isPending ? (
+                <p className="text-xs text-muted-foreground">Loading components…</p>
+              ) : componentsQuery.isError ? (
+                <p className="text-xs text-destructive">{componentsQuery.error.message}</p>
+              ) : (componentsQuery.data?.length ?? 0) > 0 ? (
+                <ul className="space-y-1.5">
+                  {componentsQuery.data!.map((c) => (
+                    <li
+                      key={c.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/20 px-3 py-2 text-xs"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="break-all font-mono font-medium">{c.path || c.name}</p>
+                        {c.solutionPaths.length > 0 && (
+                          <p className="text-[11px] text-muted-foreground">
+                            Solution: {c.solutionPaths.join(', ')}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <ComponentClassificationBadge classification={c.effective} />
+                        <Badge variant={c.isDirect ? 'secondary' : 'outline'} className="text-[10px]">
+                          {c.isDirect ? 'Direct' : 'Transitive'}
+                        </Badge>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </section>
+          )}
           {(finding.scope === 'Dev' || finding.scope === 'Test' || finding.isExcluded || finding.isUnconfirmed) && (
             <section className="space-y-1" aria-label="Where this package is used">
               <h3 className="font-semibold">Where it is used</h3>
               {(finding.scope === 'Dev' || finding.scope === 'Test') && (
                 <p>
                   {scopeLabel(finding.scope)} dependency: it is used to {finding.scope === 'Dev' ? 'build or develop' : 'run tests for'} the project and does not ship.
-                  This is information only. The finding still counts toward the health score, SLA and alerts.
                 </p>
               )}
               {finding.isExcluded && (
