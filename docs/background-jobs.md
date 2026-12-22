@@ -26,6 +26,19 @@ All schedules except `ReportsDigest` start enabled. Disabling a schedule leaves 
 2. Select **Run now** or call `POST /api/v1/admin/jobs/{jobName}/run`. A `202` queues the request. An unsupported job returns `404`. If the queue is full (`429`), wait for it to drain.
 3. Check `GET /api/v1/admin/jobs/runs?name=ActiveScan&limit=20`. History is newest first (default 50, range 1–200). Check the trigger (`Manual`, `Scheduled`, `PostFeedSync`, `SbomImport`, or `PolicyChange`), items processed and status. PostgreSQL locks prevent overlapping executions across replicas. A busy lock can produce `Skipped`. Check the other run before triggering again. After a run finishes the portal keeps the latest 100 finished runs per job.
 
+### Check feed freshness
+
+`GET /api/v1/scanning/data-status` (any signed-in role) says how old the vulnerability data behind the findings is. The sidebar and the banner on finding pages use it. **API Status** in the sidebar covers only the API and database.
+
+| `status` | Meaning |
+| --- | --- |
+| `Current` | The last successful `ActiveScan` is recent and no later refresh failed |
+| `UpdateFailed` | Data is still recent, but the latest `ActiveScan` failed, or a `FeedSync` failed with no successful scan since |
+| `Stale` | The last successful `ActiveScan` is older than two `ActiveScan` intervals (12 hours by default) |
+| `NeverChecked` | No successful `ActiveScan` is on record |
+
+`lastCheckedAt` is the start of the last successful `ActiveScan`, because `FeedSync` only downloads data and does not change findings. A scan can reuse feed data cached for up to six hours. Skipped runs and runs cut off by a restart do not count as failures. If `ActiveScan` is disabled, the status turns `Stale` or stays `NeverChecked`. Error details stay in Operations, for Admins.
+
 **Known contention.** Report generation and Azure DevOps work item creation currently share a database lock. If a render skips or a ticket operation reports another operation in progress, check both activities and retry after the lock clears.
 
 ## Configure Azure DevOps

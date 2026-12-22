@@ -24,6 +24,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Select } from '@/components/ui/select'
 import { ADMIN_SECTIONS } from '@/features/admin/admin-sections'
+import { VulnerabilityDataBadge, VulnerabilityDataBanner } from '@/features/scanning/VulnerabilityDataStatus'
 import { apiClient } from '@/lib/api-client'
 import type { DevRole } from '@/lib/auth'
 import { useAuth } from '@/lib/auth-context'
@@ -158,6 +159,19 @@ const PAGE_TITLES: Record<AppRoute['page'], string> = {
   suppressions: 'Suppressions',
   audit: 'Audit Logs',
 }
+
+/** Pages whose content depends on how recent the vulnerability data is. */
+const FINDING_PAGES = new Set<AppRoute['page']>([
+  'dashboard',
+  'sla',
+  'findings',
+  'war-room',
+  'reports',
+  'campaigns',
+  'projects',
+  'project-detail',
+  'packages',
+])
 
 const DEV_ROLES: DevRole[] = ['Dev', 'Auditor', 'Admin']
 
@@ -323,7 +337,14 @@ export function AppShell({ children }: { children: ReactNode }) {
           )}
         </div>
 
-        <div className="border-t p-4 text-xs">
+        <div className="space-y-2 border-t p-4 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-muted-foreground">
+              <Radar className="h-3.5 w-3.5" />
+              Vulnerability data
+            </span>
+            <VulnerabilityDataBadge />
+          </div>
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 text-muted-foreground">
               <Activity className="h-3.5 w-3.5" />
@@ -436,7 +457,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             })}
         </nav>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-6">{children}</main>
+        <main className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-6">
+          {FINDING_PAGES.has(route.page) && <VulnerabilityDataBanner />}
+          {children}
+        </main>
       </div>
     </div>
   )

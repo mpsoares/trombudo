@@ -23,6 +23,70 @@ public sealed partial class AdvisoryFeedsTests
     private const string Azure = "/api/v1/integrations/azure-devops";
 
     [Fact]
+    public async Task VulnerabilityDataStatus_TellsEveryUserWhenFindingsWereLastCheckedAgainstTheFeeds()
+    {
+        await using var app = Start(_ => throw new InvalidOperationException("The status must not call the feeds."));
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        using var dev = Client(app, AuthRoles.Dev);
+        const string url = "/api/v1/scanning/data-status";
+        var now = DateTimeOffset.UtcNow;
+
+        async Task Run(string job, double hoursAgo, string status, string? error = null)
+        {
+            var at = now.AddHours(-hoursAgo);
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO job_runs ("Id","JobName","Trigger","StartedAt","FinishedAt","DurationMs","Status","ErrorMessage")
+                VALUES ({Guid.NewGuid()},{job},'Scheduled',{at},{at},0,{status},{error})
+                """);
+        }
+        async Task<JsonElement> Status() => await dev.GetFromJsonAsync<JsonElement>(url);
+        async Task Expect(string status) => Assert.Equal(status, (await Status()).GetProperty("status").GetString());
+        async Task Reset() => await db.Database.ExecuteSqlRawAsync("DELETE FROM job_runs");
+
+        await Expect("NeverChecked");
+        Assert.Equal(JsonValueKind.Null, (await Status()).GetProperty("lastCheckedAt").ValueKind);
+
+        // Downloading feeds does not touch findings; only an active scan applies them.
+        await Run("FeedSync", 1, "Succeeded");
+        await Expect("NeverChecked");
+
+        // Two missed six-hour intervals make the data stale, even when later runs only failed or were skipped.
+        await Run("ActiveScan", 13, "Succeeded");
+        await Run("ActiveScan", 2, "Skipped");
+        await Expect("Stale");
+        var stale = await Status();
+        Assert.Equal(12, stale.GetProperty("staleAfterHours").GetDouble());
+        Assert.InRange((now.AddHours(-13) - stale.GetProperty("lastCheckedAt").GetDateTimeOffset()).Duration(), TimeSpan.Zero, TimeSpan.FromSeconds(1));
+
+        // The case that used to look healthy: recent data, but the latest refresh failed.
+        await Reset();
+        await Run("ActiveScan", 9, "Succeeded");
+        await Expect("Current");
+        await Run("FeedSync", 1, "Failed", "HttpRequestException");
+        await Expect("UpdateFailed");
+        Assert.DoesNotContain("HttpRequestException", (await Status()).GetRawText());
+        await Run("ActiveScan", 0.5, "Succeeded");
+        await Expect("Current");
+
+        // A scan failure counts until a scan succeeds, whatever the feed download does.
+        await Run("ActiveScan", 0.4, "Failed", "HTTP 503");
+        await Run("FeedSync", 0.3, "Succeeded");
+        await Expect("UpdateFailed");
+
+        // A portal restart is not a feed failure.
+        await Reset();
+        await Run("ActiveScan", 3, "Succeeded");
+        await Run("ActiveScan", 2, "Failed", "Interrupted");
+        await Run("FeedSync", 1, "Failed", "Cancelled");
+        await Expect("Current");
+
+        await using var frequent = Start(_ => throw new InvalidOperationException(), configure: b => b.UseSetting("BackgroundJobs:ActiveScan:IntervalHours", "1"));
+        using var hourly = Client(frequent, AuthRoles.Dev);
+        Assert.Equal("Stale", (await hourly.GetFromJsonAsync<JsonElement>(url)).GetProperty("status").GetString());
+    }
+
+    [Fact]
     public async Task Jobs_ProtectedAsyncTrigger_WithReplicaGuardAndHistory()
     {
         var requests = 0;
