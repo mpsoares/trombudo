@@ -31,6 +31,9 @@ public sealed class LicenseEvaluationCoordinator(
 {
     public const long AdvisoryLockKey = AdvisoryLockKeys.LicenseEvaluation;
 
+    /// <summary>External ID of the license finding for a package an auditor denied.</summary>
+    public const string DeniedPackageExternalId = "package-denied";
+
     public async Task<LicenseEvaluationRunResult> RunOnceAsync(
         CancellationToken ct,
         TimeSpan? cadence = null,
@@ -50,7 +53,12 @@ public sealed class LicenseEvaluationCoordinator(
         var now = DateTimeOffset.UtcNow;
         var batchSize = Math.Clamp(options.Value.LicenseEvaluationProjectBatchSize, 1, 200);
 
+        // Catches a package that arrived while an identification rule was being added.
+        await PackageIdentification.ApplyAsync(db, null, ct);
+
         // Load global rules and global active suppressions once per run.
+        var packageDecisions = new PackageDecisionIndex(
+            await db.PackageDecisions.AsNoTracking().Where(d => d.RevokedAt == null).ToListAsync(ct));
         var globalPolicies = await db.LicensePolicies
             .AsNoTracking()
             .Where(p => p.ProjectId == null)
@@ -103,7 +111,7 @@ public sealed class LicenseEvaluationCoordinator(
                 ct.ThrowIfCancellationRequested();
                 try
                 {
-                    var counts = await EvaluateProjectAsync(projectId, globalPolicies, globalSuppressions, now, ct);
+                    var counts = await EvaluateProjectAsync(projectId, globalPolicies, globalSuppressions, packageDecisions, now, ct);
                     projectsEvaluated++;
                     createdTotal += counts.Created;
                     reopenedTotal += counts.Reopened;
@@ -150,6 +158,7 @@ public sealed class LicenseEvaluationCoordinator(
         Guid projectId,
         List<LicensePolicy> globalPolicies,
         List<Suppression> globalSuppressions,
+        PackageDecisionIndex packageDecisions,
         DateTimeOffset now,
         CancellationToken ct)
     {
@@ -174,39 +183,7 @@ public sealed class LicenseEvaluationCoordinator(
             .Where(p => p.ProjectId == projectId)
             .ToListAsync(ct);
 
-        // Effective rules: global + project, project winning for the same SPDX ID case-insensitively.
-        var effectiveRules = new Dictionary<string, LicensePolicy>(StringComparer.OrdinalIgnoreCase);
-        foreach (var rule in globalPolicies)
-        {
-            effectiveRules[rule.SpdxId.Trim()] = rule;
-        }
-        foreach (var rule in projectPolicies)
-        {
-            effectiveRules[rule.SpdxId.Trim()] = rule;
-        }
-
-        var deniedCanonical = new HashSet<string>(StringComparer.Ordinal);
-        var approvedCanonical = new HashSet<string>(StringComparer.Ordinal);
-        var reviewRequiredBySpdx = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (var rule in effectiveRules.Values)
-        {
-            var spdx = rule.SpdxId.Trim();
-            if (spdx.Length == 0) continue;
-
-            switch (rule.Decision)
-            {
-                case LicenseDecision.Denied:
-                    deniedCanonical.Add(LicenseExpressionEvaluator.Canonicalize(spdx));
-                    break;
-                case LicenseDecision.Approved:
-                    approvedCanonical.Add(LicenseExpressionEvaluator.Canonicalize(spdx));
-                    break;
-                case LicenseDecision.ReviewRequired:
-                    reviewRequiredBySpdx[spdx] = spdx;
-                    break;
-            }
-        }
+        var licenseRules = LicenseRuleSet.Build(globalPolicies.Concat(projectPolicies), projectId);
 
         var projectSuppressions = await db.Suppressions
             .AsNoTracking()
@@ -252,15 +229,17 @@ public sealed class LicenseEvaluationCoordinator(
 
         foreach (var dep in dependencies)
         {
-            var effectiveLicense = !string.IsNullOrWhiteSpace(dep.License)
-                ? dep.License
-                : dep.Package.License;
+            var effectiveLicense = EffectiveLicense.Resolve(dep.License, dep.Package.License, dep.Package.IdentifiedLicense);
 
-            var outcome = LicenseExpressionEvaluator.Evaluate(
-                effectiveLicense,
-                deniedCanonical,
-                approvedCanonical,
-                reviewRequiredBySpdx);
+            // A decision on the package itself comes before its license (decision PKG-GATE).
+            var decision = PackagePermission.FindDecision(dep.Package.Ecosystem, dep.Package.Name, dep.Package.Version,
+                effectiveLicense, projectId, packageDecisions.For(dep.Package.Ecosystem, dep.Package.Name));
+            var outcome = decision?.Decision switch
+            {
+                PackageDecisionKind.Denied => new LicenseEvaluationOutcome(true, FindingSeverity.High, DeniedPackageExternalId),
+                PackageDecisionKind.Approved => LicenseEvaluationOutcome.Compliant,
+                _ => licenseRules.Evaluate(effectiveLicense)
+            };
 
             if (!outcome.Violates || string.IsNullOrWhiteSpace(outcome.ExternalId))
             {

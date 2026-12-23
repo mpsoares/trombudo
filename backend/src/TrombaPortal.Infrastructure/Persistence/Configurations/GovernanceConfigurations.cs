@@ -94,3 +94,55 @@ public sealed class ApiKeyConfiguration : IEntityTypeConfiguration<ApiKey>
         builder.HasIndex(x => x.KeyHash).IsUnique();
     }
 }
+
+public sealed class LicenseIdentificationRuleConfiguration : IEntityTypeConfiguration<LicenseIdentificationRule>
+{
+    public void Configure(EntityTypeBuilder<LicenseIdentificationRule> builder)
+    {
+        builder.ToTable("license_identification_rules");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.Ecosystem).HasMaxLength(50).IsRequired();
+        builder.Property(x => x.NamePattern).HasMaxLength(300).IsRequired();
+        builder.Property(x => x.VersionPattern).HasMaxLength(150);
+        builder.Property(x => x.LicenseId).HasMaxLength(100).IsRequired();
+        builder.Property(x => x.Category).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(x => x.Reason).HasMaxLength(1000).IsRequired();
+        builder.Property(x => x.Reference).HasMaxLength(500);
+        builder.Property(x => x.CreatedBy).HasMaxLength(200).IsRequired();
+
+        builder.HasIndex(x => new { x.Ecosystem, x.NamePattern, x.VersionPattern })
+            .IsUnique()
+            .AreNullsDistinct(false);
+    }
+}
+
+public sealed class PackageDecisionConfiguration : IEntityTypeConfiguration<PackageDecision>
+{
+    public void Configure(EntityTypeBuilder<PackageDecision> builder)
+    {
+        builder.ToTable("package_decisions");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.Ecosystem).HasMaxLength(50).IsRequired();
+        builder.Property(x => x.NamePattern).HasMaxLength(300).IsRequired();
+        builder.Property(x => x.VersionPattern).HasMaxLength(150);
+        builder.Property(x => x.Decision).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(x => x.LicensesAtReview).HasColumnType("text[]").IsRequired();
+        builder.Property(x => x.Notes).HasMaxLength(2000);
+        builder.Property(x => x.EvidenceRef).HasMaxLength(500);
+        builder.Property(x => x.ReviewedBy).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.RevokedBy).HasMaxLength(200);
+
+        builder.HasOne(x => x.Project)
+            .WithMany()
+            .HasForeignKey(x => x.ProjectId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // One decision in force per selector and scope; replaced and revoked ones stay as history.
+        builder.HasIndex(x => new { x.ProjectId, x.Ecosystem, x.NamePattern, x.VersionPattern })
+            .IsUnique()
+            .AreNullsDistinct(false)
+            .HasFilter("\"RevokedAt\" IS NULL");
+    }
+}

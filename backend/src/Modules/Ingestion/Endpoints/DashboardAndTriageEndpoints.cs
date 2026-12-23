@@ -159,7 +159,7 @@ public static class DashboardAndTriageEndpoints
         var depRows = await db.ProjectDependencies
             .AsNoTracking()
             .Where(d => projectIds.Contains(d.ProjectId))
-            .Select(d => new { d.ProjectId, d.PackageId, d.Package.License, d.IsDev, d.IsTestProject, d.IsExcluded })
+            .Select(d => new { d.ProjectId, d.PackageId, License = EffectiveLicense.Resolve(d.License, d.Package.License, d.Package.IdentifiedLicense), d.IsDev, d.IsTestProject, d.IsExcluded })
             .ToListAsync(ct);
 
         var totalDependencies = depRows.Count;
@@ -724,7 +724,7 @@ public static class DashboardAndTriageEndpoints
                 f.Package.Ecosystem,
                 PackageName = f.Package.Name,
                 PackageVersion = f.Package.Version,
-                PackageLicense = f.Package.License,
+                PackageLicense = EffectiveLicense.Resolve(null, f.Package.License, f.Package.IdentifiedLicense),
                 f.Type,
                 f.ExternalId,
                 f.Severity,

@@ -359,6 +359,7 @@ public sealed class ScanIngestionService(
         }
 
         var packageIdMap = await UpsertPackagesAsync(packageLicenses, ct);
+        await PackageIdentification.ApplyAsync(db, packageIdMap.Values, ct);
 
         var licenseTextsOmitted = 0;
         var incomplete = assessment?.Incomplete ?? false;

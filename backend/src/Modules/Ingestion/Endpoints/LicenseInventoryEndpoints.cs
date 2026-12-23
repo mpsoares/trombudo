@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Ingestion.Contracts;
@@ -110,7 +111,7 @@ internal static partial class LicenseInventoryEndpoints
         {
             var pattern = $"%{EscapeLike(license.Trim())}%";
             query = query.Where(d =>
-                EF.Functions.ILike(d.License ?? d.Package.License ?? "", pattern, "\\"));
+                EF.Functions.ILike(EffectiveLicense.Resolve(d.License, d.Package.License, d.Package.IdentifiedLicense) ?? "", pattern, "\\"));
         }
 
         if (!string.IsNullOrWhiteSpace(obligation))
@@ -200,7 +201,11 @@ internal static partial class LicenseInventoryEndpoints
                 d.Package.Name,
                 d.Package.Version,
                 d.IsTransitive,
-                License = d.License ?? d.Package.License,
+                License = EffectiveLicense.Resolve(d.License, d.Package.License, d.Package.IdentifiedLicense),
+                ReportedLicense = d.License,
+                PackageLicense = d.Package.License,
+                PackageLicenseSource = d.Package.LicenseSource,
+                d.Package.IdentifiedLicense,
                 d.LicenseSource,
                 d.Obligations,
                 d.CurationStatus,
@@ -231,7 +236,7 @@ internal static partial class LicenseInventoryEndpoints
             r.Version,
             r.IsTransitive,
             r.License,
-            r.LicenseSource,
+            EffectiveLicense.Source(r.ReportedLicense, r.LicenseSource, r.PackageLicense, r.PackageLicenseSource, r.IdentifiedLicense),
             r.Obligations ?? [],
             r.CurationStatus is { } s
                 ? new LicenseCurationDetail(

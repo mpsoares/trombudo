@@ -116,6 +116,12 @@ public sealed class PackageConfiguration : IEntityTypeConfiguration<Package>
         builder.Property(x => x.Version).HasMaxLength(150).IsRequired();
         builder.Property(x => x.License).HasMaxLength(200);
         builder.Property(x => x.LicenseSource).HasMaxLength(16);
+        builder.Property(x => x.IdentifiedLicense).HasMaxLength(100);
+
+        builder.HasOne<LicenseIdentificationRule>()
+            .WithMany()
+            .HasForeignKey(x => x.IdentificationRuleId)
+            .OnDelete(DeleteBehavior.SetNull);
 
         builder.HasIndex(x => new { x.Ecosystem, x.Name, x.Version }).IsUnique();
         builder.HasIndex(x => x.Name);
