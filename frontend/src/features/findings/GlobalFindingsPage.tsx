@@ -13,6 +13,7 @@ import {
   Search,
   ShieldAlert,
   ShieldOff,
+  SlidersHorizontal,
   Ticket,
   Wrench,
 } from 'lucide-react'
@@ -35,7 +36,8 @@ import {
 } from '@/lib/format'
 import { Link, useRouter } from '@/lib/router'
 import { useDraft } from '@/lib/use-draft'
-import { activePreset, parseTriageView, presetFilters, triageUrl, type PresetId, type TriageView } from './triage-view'
+import { cn } from '@/lib/utils'
+import { activePreset, filterCount, parseTriageView, presetFilters, triageUrl, type PresetId, type TriageView } from './triage-view'
 
 type GlobalFindingListItem = components['schemas']['GlobalFindingListItem']
 type FindingListItem = components['schemas']['FindingListItem']
@@ -83,6 +85,8 @@ export function GlobalFindingsPage() {
   const triage = parseTriageView(urlSearch)
   const { status, severity, type, isKev, reachability, scope, overdueSlaOnly, fixableOnly, groupId, tier, page } = triage
   const currentPreset = activePreset(triage)
+  const activeFilters = filterCount(triage)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [searchInput, setSearchInput] = useDraft(triage.search)
   const [teamInput, setTeamInput] = useDraft(triage.team)
 
@@ -279,142 +283,161 @@ export function GlobalFindingsPage() {
               update({ search: searchInput.trim(), team: teamInput.trim() })
             }}
           >
-            <div className="relative lg:col-span-2">
-              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Search CVE, package, or project…"
-                className="pl-8"
-              />
+            <div className="flex gap-2 lg:col-span-2">
+              <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  placeholder="Search CVE, package, or project…"
+                  aria-label="Search CVE, package, or project"
+                  enterKeyHint="search"
+                  className="pl-8"
+                />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                className="sm:hidden"
+                aria-expanded={filtersOpen}
+                aria-controls="triage-filters"
+                onClick={() => setFiltersOpen(!filtersOpen)}
+              >
+                <SlidersHorizontal className="h-4 w-4" />
+                Filters{activeFilters > 0 && ` (${activeFilters})`}
+              </Button>
             </div>
 
-            <ReachabilityFilterSelect
-              value={reachability}
-              onChange={(value) => update({ reachability: value })}
-            />
+            {/* On a phone the filters would push the first finding off the screen, so they open on demand. */}
+            <div id="triage-filters" className={cn('contents', !filtersOpen && 'max-sm:hidden')}>
 
-            <ScopeFilterSelect
-              value={scope}
-              onChange={(value) => update({ scope: value })}
-            />
+              <ReachabilityFilterSelect
+                value={reachability}
+                onChange={(value) => update({ reachability: value })}
+              />
 
-            <Select
-              aria-label="Filter by status"
-              value={status}
-              onChange={(e) => update({ status: e.target.value as FindingStatus | '' })}
-            >
-              <option value="">All statuses</option>
-              <option value="Open">Open</option>
-              <option value="Suppressed">Suppressed</option>
-              <option value="Resolved">Resolved</option>
-            </Select>
+              <ScopeFilterSelect
+                value={scope}
+                onChange={(value) => update({ scope: value })}
+              />
 
-            <Select
-              aria-label="Filter by severity"
-              value={severity}
-              onChange={(e) => update({ severity: e.target.value as FindingSeverity | '' })}
-            >
-              <option value="">All severities</option>
-              <option value="Critical">Critical</option>
-              <option value="High">High</option>
-              <option value="Medium">Medium</option>
-              <option value="Low">Low</option>
-              <option value="Unknown">Unknown</option>
-            </Select>
+              <Select
+                aria-label="Filter by status"
+                value={status}
+                onChange={(e) => update({ status: e.target.value as FindingStatus | '' })}
+              >
+                <option value="">All statuses</option>
+                <option value="Open">Open</option>
+                <option value="Suppressed">Suppressed</option>
+                <option value="Resolved">Resolved</option>
+              </Select>
 
-            <Select
-              aria-label="Filter by product group"
-              value={groupId}
-              onChange={(e) => update({ groupId: e.target.value })}
-            >
-              <option value="">All groups</option>
-              {(groupsQuery.data ?? []).map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </Select>
+              <Select
+                aria-label="Filter by severity"
+                value={severity}
+                onChange={(e) => update({ severity: e.target.value as FindingSeverity | '' })}
+              >
+                <option value="">All severities</option>
+                <option value="Critical">Critical</option>
+                <option value="High">High</option>
+                <option value="Medium">Medium</option>
+                <option value="Low">Low</option>
+                <option value="Unknown">Unknown</option>
+              </Select>
 
-            <Select
-              aria-label="Filter by criticality tier"
-              value={tier}
-              onChange={(e) => update({ tier: e.target.value as '' | ProjectCriticalityTier })}
-            >
-              <option value="">All tiers</option>
-              <option value="Tier1">Tier 1 · Critical</option>
-              <option value="Tier2">Tier 2 · Prod</option>
-              <option value="Tier3">Tier 3 · Internal</option>
-              <option value="Experimental">Experimental</option>
-            </Select>
+              <Select
+                aria-label="Filter by product group"
+                value={groupId}
+                onChange={(e) => update({ groupId: e.target.value })}
+              >
+                <option value="">All groups</option>
+                {(groupsQuery.data ?? []).map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </Select>
 
-            <Select
-              aria-label="Filter by finding type"
-              value={type}
-              onChange={(e) => update({ type: e.target.value as FindingType | '' })}
-            >
-              <option value="">All types</option>
-              <option value="Vulnerability">Vulnerability</option>
-              <option value="License">License</option>
-            </Select>
+              <Select
+                aria-label="Filter by criticality tier"
+                value={tier}
+                onChange={(e) => update({ tier: e.target.value as '' | ProjectCriticalityTier })}
+              >
+                <option value="">All tiers</option>
+                <option value="Tier1">Tier 1 · Critical</option>
+                <option value="Tier2">Tier 2 · Prod</option>
+                <option value="Tier3">Tier 3 · Internal</option>
+                <option value="Experimental">Experimental</option>
+              </Select>
 
-            <Select
-              aria-label="Filter by ticket status"
-              value={triage.ticket}
-              onChange={(e) => update({ ticket: e.target.value as 'all' | 'without' | 'with' })}
-            >
-              <option value="all">Any ticket state</option>
-              <option value="without">No ticket yet</option>
-              <option value="with">Has ticket</option>
-            </Select>
+              <Select
+                aria-label="Filter by finding type"
+                value={type}
+                onChange={(e) => update({ type: e.target.value as FindingType | '' })}
+              >
+                <option value="">All types</option>
+                <option value="Vulnerability">Vulnerability</option>
+                <option value="License">License</option>
+              </Select>
 
-            <Input
-              value={teamInput}
-              onChange={(e) => setTeamInput(e.target.value)}
-              placeholder="Owner team…"
-            />
+              <Select
+                aria-label="Filter by ticket status"
+                value={triage.ticket}
+                onChange={(e) => update({ ticket: e.target.value as 'all' | 'without' | 'with' })}
+              >
+                <option value="all">Any ticket state</option>
+                <option value="without">No ticket yet</option>
+                <option value="with">Has ticket</option>
+              </Select>
 
-            <Input
-              type="number"
-              min="0"
-              max="1"
-              step="0.05"
-              value={triage.minEpss}
-              onChange={(e) => update({ minEpss: e.target.value }, { replace: true })}
-              placeholder="Min EPSS (0-1)"
-            />
+              <Input
+                value={teamInput}
+                onChange={(e) => setTeamInput(e.target.value)}
+                placeholder="Owner team…"
+              />
 
-            <div className="flex flex-wrap items-center gap-3 text-xs lg:col-span-2">
-              <label className="inline-flex cursor-pointer items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={isKev}
-                  onChange={(e) => update({ isKev: e.target.checked })}
-                  className="h-3.5 w-3.5 accent-primary"
-                />
-                <span>KEV only</span>
-              </label>
-              <label className="inline-flex cursor-pointer items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={overdueSlaOnly}
-                  onChange={(e) => update({ overdueSlaOnly: e.target.checked })}
-                  className="h-3.5 w-3.5 accent-primary"
-                />
-                <span>Overdue SLA</span>
-              </label>
-              <label className="inline-flex cursor-pointer items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={fixableOnly}
-                  onChange={(e) => update({ fixableOnly: e.target.checked })}
-                  className="h-3.5 w-3.5 accent-primary"
-                />
-                <span>Fixable</span>
-              </label>
-              <Button type="submit" size="sm" variant="secondary" className="ml-auto">
-                Apply
-              </Button>
+              <Input
+                type="number"
+                min="0"
+                max="1"
+                step="0.05"
+                value={triage.minEpss}
+                onChange={(e) => update({ minEpss: e.target.value }, { replace: true })}
+                placeholder="Min EPSS (0-1)"
+              />
+
+              <div className="flex flex-wrap items-center gap-3 text-xs lg:col-span-2">
+                <label className="inline-flex cursor-pointer items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={isKev}
+                    onChange={(e) => update({ isKev: e.target.checked })}
+                    className="h-3.5 w-3.5 accent-primary"
+                  />
+                  <span>KEV only</span>
+                </label>
+                <label className="inline-flex cursor-pointer items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={overdueSlaOnly}
+                    onChange={(e) => update({ overdueSlaOnly: e.target.checked })}
+                    className="h-3.5 w-3.5 accent-primary"
+                  />
+                  <span>Overdue SLA</span>
+                </label>
+                <label className="inline-flex cursor-pointer items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={fixableOnly}
+                    onChange={(e) => update({ fixableOnly: e.target.checked })}
+                    className="h-3.5 w-3.5 accent-primary"
+                  />
+                  <span>Fixable</span>
+                </label>
+                <Button type="submit" size="sm" variant="secondary" className="ml-auto">
+                  Apply
+                </Button>
+              </div>
             </div>
           </form>
         </CardHeader>
@@ -456,13 +479,27 @@ export function GlobalFindingsPage() {
             </p>
           ) : (
             <>
-              <div className="text-xs text-muted-foreground">
-                Showing {items.length} of {totalCount} matching finding
-                {totalCount === 1 ? '' : 's'}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span>
+                  Showing {items.length} of {totalCount} matching finding
+                  {totalCount === 1 ? '' : 's'}
+                </span>
+                {selectableOnPage.length > 0 && (
+                  <label className="inline-flex items-center gap-1.5 lg:hidden">
+                    <input
+                      type="checkbox"
+                      checked={allSelectableChecked}
+                      onChange={toggleAllOnPage}
+                      className="h-3.5 w-3.5 accent-primary"
+                    />
+                    Select all without a ticket
+                  </label>
+                )}
               </div>
 
-              <Table>
-                <TableHeader>
+              {/* Below lg the table does not fit, so each row becomes a card. */}
+              <Table className="max-lg:block">
+                <TableHeader className="max-lg:hidden">
                   <TableRow>
                     <TableHead className="w-8">
                       <input
@@ -482,12 +519,15 @@ export function GlobalFindingsPage() {
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
-                <TableBody>
+                <TableBody className="max-lg:block max-lg:space-y-3 max-lg:[&_tr:last-child]:border">
                   {items.map((finding) => {
                     const canBulkTicket = finding.status === 'Open' && !finding.workItemId
                     const ageDays = toNumber(finding.ageDays)
                     return (
-                      <TableRow key={finding.id}>
+                      <TableRow
+                        key={finding.id}
+                        className="max-lg:relative max-lg:block max-lg:rounded-md max-lg:border max-lg:p-3 max-lg:[&>td]:block max-lg:[&>td]:p-0 max-lg:[&>td+td]:mt-2 max-lg:[&>td:first-child]:absolute max-lg:[&>td:first-child]:right-3 max-lg:[&>td:first-child]:top-3 max-lg:[&>td:nth-child(2)]:mt-0 max-lg:[&>td:nth-child(2)]:pr-8"
+                      >
                         <TableCell>
                           <input
                             type="checkbox"
@@ -602,7 +642,7 @@ export function GlobalFindingsPage() {
                         </TableCell>
 
                         <TableCell className="text-right">
-                          <div className="flex flex-wrap justify-end gap-1">
+                          <div className="flex flex-wrap gap-1 lg:justify-end">
                             {finding.workItemId ? (
                               <TicketLink projectId={finding.projectId} workItemId={finding.workItemId} />
                             ) : (

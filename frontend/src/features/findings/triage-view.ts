@@ -50,6 +50,12 @@ export function activePreset(view: TriageView): PresetId | undefined {
     Object.entries(presetFilters(id)).every(([key, value]) => view[key as keyof TriageView] === value))
 }
 
+/** Filters that are set, without the search text, which is always visible. */
+export function filterCount(view: TriageView): number {
+  return (Object.keys(DEFAULT) as (keyof TriageView)[])
+    .filter((key) => key !== 'search' && key !== 'page' && view[key] !== DEFAULT[key]).length
+}
+
 // Values outside these lists are ignored: the URL is typed by people and kept in old links.
 const ALLOWED = {
   status: ['Open', 'Suppressed', 'Resolved'],
