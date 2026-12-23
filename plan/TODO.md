@@ -81,6 +81,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **ADO-01** | `[x]` | `[backend]` `[infra]` | `feat/ado-01-ticket-context` | `claude` | `docs/background-jobs.md` | Azure DevOps work items for a finding name its components and SLA date and link back to it when `PORTAL_PUBLIC_URL` is set |
 | **REP-03** | `[x]` | `[backend]` | `feat/rep-03-report-suppressions` | `claude` | `docs/reporting.md` | Technical reports mark a finding as an accepted risk by the same matching the finding page uses, including `name@version` package rules; license rules no longer mark vulnerabilities |
 | **REP-04** | `[x]` | `[backend]` | `feat/rep-04-sarif-locations` | `claude` | `docs/reporting.md` | Both SARIF exports carry the manifest location, a stable fingerprint and `security-severity` that code scanning tools need |
+| **SLA-04** | `[x]` | `[backend]` | `feat/sla-04-prefix-rules` | `claude` | `docs/sla-engine.md` | An approved package rule with an ecosystem prefix (`npm:name`) pauses the SLA clock, as it already suppressed the finding |
 
 ## Completed Milestones (Summary)
 
