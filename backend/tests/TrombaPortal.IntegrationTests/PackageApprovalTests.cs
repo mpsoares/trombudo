@@ -1,3 +1,5 @@
+using System.Data.Common;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -31,6 +33,26 @@ public sealed class PackageApprovalTests(WebApplicationFactory<Program> root)
     private WebApplicationFactory<Program> app = null!;
     private HttpClient client = null!;
     private string apiKey = null!;
+    private readonly BeforeSecondDecisionRead beforeSecondRead = new();
+
+    /// <summary>Runs once, just before the second query for package decisions after it was set.</summary>
+    private sealed class BeforeSecondDecisionRead : DbCommandInterceptor
+    {
+        private int reads;
+        public Func<Task>? Action { get; set; }
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken ct = default)
+        {
+            if (Action is { } action && command.CommandText.Contains("FROM package_decisions", StringComparison.Ordinal) && ++reads == 2)
+            {
+                Action = null;
+                await action();
+            }
+
+            return result;
+        }
+    }
 
     public async Task InitializeAsync()
     {
@@ -50,6 +72,7 @@ public sealed class PackageApprovalTests(WebApplicationFactory<Program> root)
             builder.UseSetting("Integrations:EnableOutboxWorker", "false");
             foreach (var job in new[] { "FeedSync", "ActiveScan", "OutboxDispatcher", "SlaAlerts", "ReportGenerator", "ReportCleanup", "PackageHealthSync", "LicenseEvaluation" })
                 builder.UseSetting($"BackgroundJobs:{job}:Enabled", "false");
+            builder.ConfigureServices(services => services.ConfigureDbContext<TrombaDbContext>(o => o.AddInterceptors(beforeSecondRead)));
         });
         client = app.CreateClient();
         apiKey = await AddKeyAsync(null);
@@ -338,6 +361,25 @@ public sealed class PackageApprovalTests(WebApplicationFactory<Program> root)
         Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "package-approvals/review",
             new ReviewPackagesRequest(PackageDecisionKind.Approved, [new(old.PackageId, old.ReviewToken)]))).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "package-decisions", pattern with { ReviewToken = oldPreview.ReviewToken })).StatusCode);
+        Assert.Equal(1, (await Queue()).Denied);
+    }
+
+    [Fact]
+    public async Task AnApproval_DoesNotOverturnADenialCommittedWhileItWasChecking()
+    {
+        await Scan("slow", null, ("nuget", "Acme.Grid", "1.0.0", "MIT"));
+        var row = (await Queue()).Items.Single();
+        // Stamped before the approval arrives, and visible only after the approval has read the list.
+        beforeSecondRead.Action = () => DbAsync(db =>
+        {
+            db.PackageDecisions.Add(new PackageDecision { Id = Guid.NewGuid(), Ecosystem = "nuget", NamePattern = "Acme.Grid", VersionPattern = "1.0.0",
+                Decision = PackageDecisionKind.Denied, LicensesAtReview = ["MIT"], ReviewedBy = "colleague", ReviewedAt = DateTimeOffset.UtcNow.AddSeconds(-5) });
+            return db.SaveChangesAsync();
+        });
+        var approval = await Send(HttpMethod.Post, "package-approvals/review",
+            new ReviewPackagesRequest(PackageDecisionKind.Approved, [new(row.PackageId, row.ReviewToken)]));
+        Assert.Null(beforeSecondRead.Action);
+        Assert.Equal(HttpStatusCode.Conflict, approval.StatusCode);
         Assert.Equal(1, (await Queue()).Denied);
     }
 
