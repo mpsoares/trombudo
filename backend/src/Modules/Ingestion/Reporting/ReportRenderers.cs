@@ -421,18 +421,7 @@ public static class ReportRenderers
     }
 
     private static string CsvRow(params string[] values) =>
-        string.Join(",", values.Select(CsvEscape));
-
-    private static string CsvEscape(string? value)
-    {
-        var s = value ?? "";
-        // Neutralize spreadsheet formula prefixes
-        if (s.Length > 0 && (s[0] == '=' || s[0] == '+' || s[0] == '-' || s[0] == '@' || s[0] == '\t' || s[0] == '\r'))
-            s = "'" + s;
-        if (s.Contains(',') || s.Contains('"') || s.Contains('\n') || s.Contains('\r'))
-            return "\"" + s.Replace("\"", "\"\"") + "\"";
-        return s;
-    }
+        string.Join(",", values.Select(CsvText.Cell));
 
     private static string SanitizeSlug(string slug)
     {

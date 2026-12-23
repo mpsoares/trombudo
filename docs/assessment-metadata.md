@@ -149,5 +149,5 @@ Migration `20261217160753_AddAssessmentMetadataAndScope`. All additive, no new s
 
 - The CLI does not send any of this yet (CLI-02).
 - The third-party notices report still lists dev and test dependencies. Whether it should drop them is a policy call for the owner.
-- The server-side findings export (`/api/v1/reports/findings/export`) does not carry the new columns. The triage inbox CSV does.
+- The server-side findings export (`/api/v1/reports/findings/export`) does not carry the new columns. The triage inbox CSV (`/api/v1/findings/export`) does.
 - A failed assessment on a project's very first upload stores an empty inventory (there is none to keep).

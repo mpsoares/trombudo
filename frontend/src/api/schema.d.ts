@@ -1050,6 +1050,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/findings/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download every finding that matches the triage inbox filters as CSV, in inbox order. */
+        get: operations["ExportGlobalFindings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/sbom/{projectId}": {
         parameters: {
             query?: never;
@@ -7379,6 +7396,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PagedResponseOfGlobalFindingListItem"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    ExportGlobalFindings: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["FindingStatus"];
+                severity?: components["schemas"]["FindingSeverity"];
+                type?: components["schemas"]["FindingType"];
+                isKev?: boolean;
+                minEpss?: number | string;
+                fixableOnly?: boolean;
+                hasWorkItem?: boolean;
+                overdueSlaOnly?: boolean;
+                groupId?: string;
+                team?: string;
+                tier?: components["schemas"]["ProjectCriticalityTier"];
+                projectId?: string;
+                search?: string;
+                reachability?: string;
+                scope?: string;
+                unconfirmed?: boolean;
+                componentId?: string;
+                solution?: string;
+                nonProduction?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
                 };
             };
             /** @description Bad Request */
