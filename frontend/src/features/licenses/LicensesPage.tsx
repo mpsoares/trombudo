@@ -1,12 +1,16 @@
 import { useState } from 'react'
+import { IdentificationRules } from '@/features/licenses/IdentificationRules'
 import { LicenseInventory } from '@/features/licenses/LicenseInventory'
 import { LicensePoliciesPage } from '@/features/licenses/LicensePoliciesPage'
+import { PackageApprovals } from '@/features/licenses/PackageApprovals'
 import { cn } from '@/lib/utils'
 
-type LicensesView = 'policies' | 'inventory'
+type LicensesView = 'policies' | 'approvals' | 'rules' | 'inventory'
 
 const VIEWS: Array<{ id: LicensesView; label: string }> = [
   { id: 'policies', label: 'Policies' },
+  { id: 'approvals', label: 'Package approvals' },
+  { id: 'rules', label: 'Identification rules' },
   { id: 'inventory', label: 'Inventory & curation' },
 ]
 
@@ -15,7 +19,7 @@ export function LicensesPage() {
 
   return (
     <div className="space-y-4">
-      <div role="tablist" aria-label="License views" className="inline-flex rounded-md border bg-muted/40 p-0.5">
+      <div role="tablist" aria-label="License views" className="inline-flex max-w-full flex-wrap rounded-md border bg-muted/40 p-0.5">
         {VIEWS.map((v) => (
           <button
             key={v.id}
@@ -33,7 +37,10 @@ export function LicensesPage() {
         ))}
       </div>
 
-      {view === 'policies' ? <LicensePoliciesPage /> : <LicenseInventory />}
+      {view === 'policies' && <LicensePoliciesPage />}
+      {view === 'approvals' && <PackageApprovals />}
+      {view === 'rules' && <IdentificationRules />}
+      {view === 'inventory' && <LicenseInventory />}
     </div>
   )
 }

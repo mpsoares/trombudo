@@ -1,5 +1,5 @@
 using TrombaPortal.Infrastructure.Entities;
-using TrombaPortal.Modules.Scanning.Services.LicenseEvaluation;
+using TrombaPortal.Infrastructure.Governance;
 using Xunit;
 
 namespace TrombaPortal.UnitTests;

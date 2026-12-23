@@ -794,6 +794,150 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/license-identification-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetLicenseIdentificationRules"];
+        put?: never;
+        post: operations["CreateLicenseIdentificationRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/license-identification-rules/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PreviewLicenseIdentificationRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/license-identification-rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["DeleteLicenseIdentificationRule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/package-approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetPackageApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/package-approvals/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReviewPackages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/package-decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetPackageDecisions"];
+        put?: never;
+        post: operations["CreatePackageDecision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/package-decisions/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PreviewPackageDecision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/package-decisions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["RevokePackageDecision"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/policy/packages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DecidePackagePermissions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit-logs": {
         parameters: {
             query?: never;
@@ -2447,6 +2591,15 @@ export interface components {
             /** Format: int32 */
             pageSize: number | string;
         };
+        GovernancePagedResponseOfPackageDecisionResponse: {
+            items: components["schemas"]["PackageDecisionResponse"][];
+            /** Format: int32 */
+            totalCount: number | string;
+            /** Format: int32 */
+            page: number | string;
+            /** Format: int32 */
+            pageSize: number | string;
+        };
         GovernancePagedResponseOfSuppressionResponse: {
             items: components["schemas"]["SuppressionResponse"][];
             /** Format: int32 */
@@ -2578,6 +2731,8 @@ export interface components {
             /** Format: int32 */
             totalCount: number | string;
         };
+        /** @enum {unknown} */
+        LicenseCategory: "Proprietary" | "Permissive" | "WeakCopyleft" | "StrongCopyleft";
         LicenseComplianceSummary: {
             /** Format: int32 */
             packages: number | string;
@@ -2635,6 +2790,43 @@ export interface components {
         LicenseCurationStatus: "Curated" | "Preserved" | "Conflict" | "Overdue" | "Expired";
         /** @enum {unknown} */
         LicenseDecision: "Approved" | "ReviewRequired" | "Denied";
+        LicenseIdentificationPreview: {
+            /** Format: int32 */
+            matched: number | string;
+            /** Format: int32 */
+            identified: number | string;
+            /** Format: int32 */
+            declared: number | string;
+            /** Format: int32 */
+            projectCount: number | string;
+            licensePolicy: null | components["schemas"]["LicenseDecision"];
+            samples: components["schemas"]["PackageSample"][];
+        };
+        LicenseIdentificationRuleRequest: {
+            ecosystem: null | string;
+            namePattern: null | string;
+            licenseId: null | string;
+            category: null | components["schemas"]["LicenseCategory"];
+            reason: null | string;
+            versionPattern?: null | string;
+            reference?: null | string;
+        };
+        LicenseIdentificationRuleResponse: {
+            /** Format: uuid */
+            id: string;
+            ecosystem: string;
+            namePattern: string;
+            versionPattern: null | string;
+            licenseId: string;
+            category: components["schemas"]["LicenseCategory"];
+            reason: string;
+            reference: null | string;
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int32 */
+            packageCount: number | string;
+        };
         LicenseImpactPackage: {
             ecosystem: string;
             name: string;
@@ -2757,6 +2949,84 @@ export interface components {
             /** Format: int32 */
             failed: number | string;
         };
+        PackageApprovalItem: {
+            /** Format: uuid */
+            packageId: string;
+            ecosystem: string;
+            name: string;
+            version: string;
+            licenses: string[];
+            licenseIdentified: boolean;
+            /** Format: int32 */
+            projectCount: number | string;
+            permission: components["schemas"]["PackagePermissionDecision"];
+            decidedBy: components["schemas"]["PackagePermissionSource"];
+            auditStatus: components["schemas"]["PackageAuditStatus"];
+            decision: null | components["schemas"]["PackageDecisionResponse"];
+            reviewToken: string;
+        };
+        PackageApprovalsResponse: {
+            items: components["schemas"]["PackageApprovalItem"][];
+            /** Format: int32 */
+            totalCount: number | string;
+            /** Format: int32 */
+            page: number | string;
+            /** Format: int32 */
+            pageSize: number | string;
+            /** Format: int32 */
+            pending: number | string;
+            /** Format: int32 */
+            approved: number | string;
+            /** Format: int32 */
+            denied: number | string;
+            reviewToken: string;
+        };
+        /** @enum {unknown} */
+        PackageAuditStatus: "Pending" | "Approved" | "Denied";
+        /** @enum {unknown} */
+        PackageDecisionKind: "Approved" | "Denied";
+        PackageDecisionPreview: {
+            /** Format: int32 */
+            matched: number | string;
+            /** Format: int32 */
+            projectCount: number | string;
+            /** Format: int32 */
+            licenseDenied: number | string;
+            licenses: string[];
+            samples: components["schemas"]["PackageSample"][];
+            reviewToken: string;
+        };
+        PackageDecisionRequest: {
+            ecosystem: null | string;
+            namePattern: null | string;
+            decision: null | components["schemas"]["PackageDecisionKind"];
+            versionPattern?: null | string;
+            /** Format: uuid */
+            projectId?: null | string;
+            notes?: null | string;
+            evidenceRef?: null | string;
+            reviewToken?: null | string;
+        };
+        PackageDecisionResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: null | string;
+            projectSlug: null | string;
+            ecosystem: string;
+            namePattern: string;
+            versionPattern: null | string;
+            decision: components["schemas"]["PackageDecisionKind"];
+            licensesAtReview: string[];
+            notes: null | string;
+            evidenceRef: null | string;
+            reviewedBy: string;
+            /** Format: date-time */
+            reviewedAt: string;
+            /** Format: date-time */
+            revokedAt: null | string;
+            revokedBy: null | string;
+        };
         PackageHash: {
             algorithm: string;
             content: string;
@@ -2791,8 +3061,50 @@ export interface components {
         };
         /** @enum {unknown} */
         PackageHealthSignal: "Deprecated" | "Unlisted" | "Abandoned" | "Typosquat";
+        PackagePermissionAnswer: {
+            ecosystem: string;
+            name: string;
+            version: string;
+            decision: components["schemas"]["PackagePermissionDecision"];
+            needsReview: boolean;
+            effectiveLicense: null | string;
+            decidedBy: components["schemas"]["PackagePermissionSource"];
+            reason: string;
+        };
+        /** @enum {unknown} */
+        PackagePermissionDecision: "Approved" | "Denied" | "Pending";
+        PackagePermissionQuery: {
+            ecosystem: null | string;
+            name: null | string;
+            version: null | string;
+            license?: null | string;
+        };
+        /** @enum {unknown} */
+        PackagePermissionSource: "Package" | "License" | "None";
+        PackagePermissionsRequest: {
+            packages: null | components["schemas"]["PackagePermissionQuery"][];
+        };
+        PackagePermissionsResponse: {
+            projectSlug: null | string;
+            packages: components["schemas"]["PackagePermissionAnswer"][];
+        };
         /** @enum {unknown} */
         PackageRegistryStatus: "Ok" | "NotFound" | "VersionNotFound" | "Error";
+        PackageReviewFilter: {
+            status?: null | components["schemas"]["PackageAuditStatus"];
+            permission?: null | components["schemas"]["PackagePermissionDecision"];
+            ecosystem?: null | string;
+            license?: null | string;
+            search?: null | string;
+        };
+        /** @enum {unknown} */
+        PackageReviewScope: "Version" | "AllVersions" | null;
+        PackageSample: {
+            ecosystem: string;
+            name: string;
+            version: string;
+            license: string;
+        };
         PackageSearchResultItem: {
             /** Format: uuid */
             packageId: string;
@@ -3261,6 +3573,28 @@ export interface components {
         ResetPasswordResponse: {
             user: components["schemas"]["AdminUserResponse"];
             temporaryPassword: null | string;
+        };
+        ReviewedPackage: {
+            /** Format: uuid */
+            packageId: string;
+            reviewToken: null | string;
+        };
+        ReviewPackagesRequest: {
+            decision: null | components["schemas"]["PackageDecisionKind"];
+            packages?: null | components["schemas"]["ReviewedPackage"][];
+            filter?: null | components["schemas"]["PackageReviewFilter"];
+            reviewToken?: null | string;
+            scope?: null | components["schemas"]["PackageReviewScope"];
+            /** Format: uuid */
+            projectId?: null | string;
+            notes?: null | string;
+            evidenceRef?: null | string;
+        };
+        ReviewPackagesResponse: {
+            /** Format: int32 */
+            packages: number | string;
+            /** Format: int32 */
+            decisions: number | string;
         };
         ReviewSuppressionRequest: {
             decision: null | components["schemas"]["SuppressionReviewDecision"];
@@ -6828,6 +7162,583 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetLicenseIdentificationRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LicenseIdentificationRuleResponse"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CreateLicenseIdentificationRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LicenseIdentificationRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LicenseIdentificationRuleResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PreviewLicenseIdentificationRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LicenseIdentificationRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LicenseIdentificationPreview"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    DeleteLicenseIdentificationRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetPackageApprovals: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["PackageAuditStatus"];
+                permission?: components["schemas"]["PackagePermissionDecision"];
+                ecosystem?: string;
+                license?: string;
+                projectId?: string;
+                search?: string;
+                page?: number | string;
+                pageSize?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageApprovalsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ReviewPackages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewPackagesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewPackagesResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetPackageDecisions: {
+        parameters: {
+            query?: {
+                includeHistory?: boolean;
+                projectId?: string;
+                decision?: components["schemas"]["PackageDecisionKind"];
+                search?: string;
+                page?: number | string;
+                pageSize?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GovernancePagedResponseOfPackageDecisionResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CreatePackageDecision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PackageDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageDecisionResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PreviewPackageDecision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PackageDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageDecisionPreview"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    RevokePackageDecision: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    DecidePackagePermissions: {
+        parameters: {
+            query?: {
+                project?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PackagePermissionsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackagePermissionsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
             };
             /** @description Unauthorized */
             401: {

@@ -274,8 +274,8 @@ internal static class IngestionReadEndpoints
 
         var sbomLicenseRows = await db.ProjectDependencies
             .AsNoTracking()
-            .Where(d => d.ProjectId == id && d.Package.License != null && d.Package.License != "")
-            .GroupBy(d => d.Package.License!)
+            .Where(d => d.ProjectId == id && EffectiveLicense.Resolve(d.License, d.Package.License, d.Package.IdentifiedLicense) != null)
+            .GroupBy(d => EffectiveLicense.Resolve(d.License, d.Package.License, d.Package.IdentifiedLicense)!)
             .Select(g => new { SpdxId = g.Key, PackageCount = g.Count() })
             .ToListAsync(ct);
 
@@ -460,7 +460,7 @@ internal static class IngestionReadEndpoints
         if (!string.IsNullOrWhiteSpace(license))
         {
             var licPattern = $"%{EscapeLike(license.Trim())}%";
-            query = query.Where(d => d.Package.License != null && EF.Functions.ILike(d.Package.License, licPattern, "\\"));
+            query = query.Where(d => EF.Functions.ILike(EffectiveLicense.Resolve(d.License, d.Package.License, d.Package.IdentifiedLicense) ?? "", licPattern, "\\"));
         }
 
         if (isTransitive is not null)
@@ -526,6 +526,7 @@ internal static class IngestionReadEndpoints
                 d.Package.Version,
                 PackageLicense = d.Package.License,
                 PackageLicenseSource = d.Package.LicenseSource,
+                d.Package.IdentifiedLicense,
                 DepLicense = d.License,
                 DepLicenseSource = d.LicenseSource,
                 d.IsTransitive,
@@ -572,11 +573,9 @@ internal static class IngestionReadEndpoints
         var items = deps.Select(d =>
         {
             var hasVuln = vulnByPkg.TryGetValue(d.PackageId, out var stat);
-            var hasDepLicense = !string.IsNullOrWhiteSpace(d.DepLicense);
-            var effectiveLicense = hasDepLicense ? d.DepLicense : d.PackageLicense;
-            var effectiveLicenseSource = hasDepLicense
-                ? d.DepLicenseSource
-                : (!string.IsNullOrWhiteSpace(d.PackageLicense) ? d.PackageLicenseSource : null);
+            var effectiveLicense = EffectiveLicense.Resolve(d.DepLicense, d.PackageLicense, d.IdentifiedLicense);
+            var effectiveLicenseSource = EffectiveLicense.Source(
+                d.DepLicense, d.DepLicenseSource, d.PackageLicense, d.PackageLicenseSource, d.IdentifiedLicense);
 
             return new ProjectDependencyItem(
                 PackageId: d.PackageId,

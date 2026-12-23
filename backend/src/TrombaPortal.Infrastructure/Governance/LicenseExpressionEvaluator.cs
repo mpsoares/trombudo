@@ -1,6 +1,6 @@
 using TrombaPortal.Infrastructure.Entities;
 
-namespace TrombaPortal.Modules.Scanning.Services.LicenseEvaluation;
+namespace TrombaPortal.Infrastructure.Governance;
 
 public sealed record LicenseEvaluationOutcome(
     bool Violates,
@@ -88,6 +88,22 @@ public static class LicenseExpressionEvaluator
         }
 
         return LicenseEvaluationOutcome.Compliant;
+    }
+
+    /// <summary>
+    /// True when approved licenses alone satisfy the expression: any branch of an <c>OR</c>, every branch of an <c>AND</c>.
+    /// </summary>
+    public static bool IsApproved(string? license, IReadOnlySet<string> approvedCanonical) =>
+        !IsUnknownMarker(license) && IsApproved(license!, approvedCanonical, depth: 0);
+
+    private static bool IsApproved(string expr, IReadOnlySet<string> approvedCanonical, int depth)
+    {
+        var (s, stripped) = StripOuterParens(expr.Trim());
+        depth += stripped;
+        if (depth > MaxDepth || s.Length == 0 || IsUnknownMarker(s)) return false;
+        if (SplitTopLevel(s, "OR") is { Count: > 1 } ors) return ors.Any(b => IsApproved(b, approvedCanonical, depth + 1));
+        if (SplitTopLevel(s, "AND") is { Count: > 1 } ands) return ands.All(b => IsApproved(b, approvedCanonical, depth + 1));
+        return approvedCanonical.Contains(Canonicalize(s));
     }
 
     private static string? EvaluateDeny(

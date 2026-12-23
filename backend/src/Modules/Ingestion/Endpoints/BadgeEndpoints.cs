@@ -11,6 +11,7 @@ using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Ingestion.Contracts;
@@ -86,18 +87,16 @@ internal static class BadgeEndpoints
             .Select(f => new { f.Severity, f.IsKev, f.Type }).ToListAsync(ct);
         var licenses = await db.ProjectDependencies.AsNoTracking()
             .Where(d => d.ProjectId == projectId)
-            .GroupBy(d => d.License != null && d.License.Trim() != "" ? d.License : d.Package.License)
+            .GroupBy(d => EffectiveLicense.Resolve(d.License, d.Package.License, d.Package.IdentifiedLicense))
             .Select(g => new { License = g.Key, Count = g.Count() }).ToListAsync(ct);
         var hasData = licenses.Count > 0
             || await db.Findings.AnyAsync(f => f.ProjectId == projectId && f.Status != FindingStatus.Resolved, ct);
         var health = new BadgeHealth(PostureCalculator.Summarize(open.Select(f => (f.Severity, f.IsKev, f.Type))), hasData,
-            licenses.Where(l => IsUnknownLicense(l.License)).Sum(l => l.Count));
+            licenses.Where(l => EffectiveLicense.IsMissing(l.License)).Sum(l => l.Count));
         if (cacheSeconds > 0) cache.Set($"badge-health:{projectId}", health, TimeSpan.FromSeconds(cacheSeconds));
         return health;
     }
 
-    private static bool IsUnknownLicense(string? license) =>
-        license?.Trim().ToUpperInvariant() is null or "" or "UNKNOWN" or "NOASSERTION" or "NONE";
 
     // Hashing first compares equal-length values in constant time, whatever was supplied.
     private static bool TokenMatches(string? supplied, string expected) =>

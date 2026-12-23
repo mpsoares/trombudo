@@ -113,6 +113,12 @@ public sealed class Package
     public string? License { get; set; }
     /// <summary>Set to <c>registry</c> when <see cref="License"/> was filled by PackageHealthSync; null when supplied by CLI/SBOM ingest.</summary>
     public string? LicenseSource { get; set; }
+    /// <summary>
+    /// The license a <see cref="LicenseIdentificationRule"/> assigns to this package. Kept next to <see cref="License"/>, never over
+    /// it: it counts only while no license is known (<see cref="Governance.EffectiveLicense"/>).
+    /// </summary>
+    public string? IdentifiedLicense { get; set; }
+    public Guid? IdentificationRuleId { get; set; }
 
     public ICollection<ProjectDependency> ProjectDependencies { get; set; } = [];
     public ICollection<Finding> Findings { get; set; } = [];

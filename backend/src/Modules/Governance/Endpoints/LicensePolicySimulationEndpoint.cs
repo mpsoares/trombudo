@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Modules.Governance.Contracts;
 
@@ -60,15 +61,15 @@ internal static class LicensePolicySimulationEndpoint
 
         var inventory = db.ProjectDependencies.AsNoTracking()
             .Where(d => !d.Project.IsArchived && (request.ProjectId == null || d.ProjectId == request.ProjectId)
-                && d.Package.License != null);
-        var matches = await inventory.Where(d => d.Package.License!.Trim().ToLower() == key)
+                && EffectiveLicense.Resolve(d.License, d.Package.License, d.Package.IdentifiedLicense) != null);
+        var matches = await inventory.Where(d => EffectiveLicense.Resolve(d.License, d.Package.License, d.Package.IdentifiedLicense)!.Trim().ToLower() == key)
             .Select(d => new { d.ProjectId, d.Project.Slug, d.Project.CriticalityTier, d.PackageId,
                 d.Package.Name, d.Package.Ecosystem, d.Package.Version, d.IsTransitive })
             .ToListAsync(ct);
 
         // Compound expressions need the scanner's full policy (including repo-local rules).
         // Surface them separately so an OR alternative is never counted as a definite denial.
-        var candidates = await inventory.Select(d => d.Package.License!.Trim())
+        var candidates = await inventory.Select(d => EffectiveLicense.Resolve(d.License, d.Package.License, d.Package.IdentifiedLicense)!.Trim())
             .Where(id => id.ToLower() != key && id.ToLower().Contains(key))
             .Distinct().OrderBy(id => id).ToListAsync(ct);
         var related = candidates.Where(id => id.Split([' ', '(', ')'], StringSplitOptions.RemoveEmptyEntries)

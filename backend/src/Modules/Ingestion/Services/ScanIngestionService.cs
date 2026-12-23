@@ -359,6 +359,7 @@ public sealed class ScanIngestionService(
         }
 
         var packageIdMap = await UpsertPackagesAsync(packageLicenses, ct);
+        await PackageIdentification.ApplyAsync(db, packageIdMap.Values, ct);
 
         var licenseTextsOmitted = 0;
         var incomplete = assessment?.Incomplete ?? false;
@@ -1460,13 +1461,15 @@ public sealed class ScanIngestionService(
             licenses[i] = packageLicenses[keyList[i]];
         }
 
+        // A scan that found no license must not erase the known one: approvals depend on it.
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO packages ("Id", "Ecosystem", "Name", "Version", "License")
             SELECT id, eco, nm, ver, lic
             FROM unnest({ids}, {ecosystems}, {names}, {versions}, {licenses}) AS t(id, eco, nm, ver, lic)
             ON CONFLICT ("Ecosystem", "Name", "Version") DO UPDATE
-            SET "License" = COALESCE(EXCLUDED."License", packages."License"),
-                "LicenseSource" = CASE WHEN EXCLUDED."License" IS NOT NULL THEN NULL ELSE packages."LicenseSource" END
+            SET "License" = effective_license(EXCLUDED."License", packages."License", NULL),
+                "LicenseSource" = CASE WHEN effective_license(EXCLUDED."License", packages."License", NULL) = packages."License"
+                    THEN packages."LicenseSource" END
             """, ct);
 
         var distinctEcosystems = keyList.Select(k => k.Ecosystem).Distinct().ToArray();

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Governance;
 
 namespace TrombaPortal.Infrastructure.Persistence;
 
@@ -15,6 +16,8 @@ public sealed class TrombaDbContext(DbContextOptions<TrombaDbContext> options) :
     public DbSet<LicenseText> LicenseTexts => Set<LicenseText>();
     public DbSet<Finding> Findings => Set<Finding>();
     public DbSet<LicensePolicy> LicensePolicies => Set<LicensePolicy>();
+    public DbSet<LicenseIdentificationRule> LicenseIdentificationRules => Set<LicenseIdentificationRule>();
+    public DbSet<PackageDecision> PackageDecisions => Set<PackageDecision>();
     public DbSet<Suppression> Suppressions => Set<Suppression>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
@@ -40,6 +43,7 @@ public sealed class TrombaDbContext(DbContextOptions<TrombaDbContext> options) :
     {
         base.OnModelCreating(modelBuilder);
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(TrombaDbContext).Assembly);
+        modelBuilder.HasDbFunction(((Func<string?, string?, string?, string?>)EffectiveLicense.Resolve).Method).HasName("effective_license");
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)

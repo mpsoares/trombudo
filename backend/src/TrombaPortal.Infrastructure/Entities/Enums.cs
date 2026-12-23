@@ -91,6 +91,22 @@ public enum LicenseDecision
     Denied = 2
 }
 
+// No member is 0, so a request that leaves the decision out can never pass as one.
+public enum PackageDecisionKind
+{
+    Approved = 1,
+    Denied = 2
+}
+
+/// <summary>What an identified license commits the company to. Information for reviewers; it never decides anything.</summary>
+public enum LicenseCategory
+{
+    Proprietary = 1,
+    Permissive = 2,
+    WeakCopyleft = 3,
+    StrongCopyleft = 4
+}
+
 public enum SuppressionTargetType
 {
     Cve = 0,

@@ -21,6 +21,9 @@ public static class GovernanceModule
         endpoints.MapSlaMetrics();
         endpoints.MapSuppressionEndpoints();
         endpoints.MapPolicySyncEndpoints();
+        endpoints.MapLicenseIdentificationEndpoints();
+        endpoints.MapPackageApprovalEndpoints();
+        endpoints.MapPackagePermissionEndpoint();
         endpoints.MapAuditLogEndpoints();
         return endpoints;
     }

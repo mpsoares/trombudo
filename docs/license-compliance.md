@@ -4,6 +4,51 @@ The Tromba CLI works out more about a package's license than the license name: w
 
 **This is evidence, not enforcement.** It never changes a finding, score, SLA, alert, ticket rule or license policy decision. Policies on the same page still decide Approved, Review required and Denied from the license name alone.
 
+## Three separate questions
+
+| Question | Answered by | Effect |
+| --- | --- | --- |
+| Which license does the package have? | The package itself, or an **identification rule** when it declares none | None on its own |
+| May it be used? | A **package decision**, else the **license policy** | Only *Denied* stops a build |
+| Has someone audited it? | A **package decision** only | None on the build |
+
+A new package with an approved license, such as MIT, is therefore allowed and still waits under **Package approvals**. Vulnerabilities are a fourth question: approving a package never hides or accepts one.
+
+**Not enforced in pipelines yet.** The CLI does not ask the portal about packages until a later release (`CLI-05`). Until then package decisions and identified licenses are recorded and shown in the portal, but pipelines still gate only on denied licenses that packages declare. A denied package still builds, and approving a package does not unblock a build that fails on a denied license. To unblock it today, approve a [suppression](suppression-review.md) with target type `License` for that project; it has an expiry date. For projects fed by SBOM imports the portal evaluates everything itself, so there both already create license findings.
+
+## Identify licenses by package name
+
+Vendors such as DevExpress ship packages without a usable license, so they show as `UNKNOWN`. An Auditor or Admin adds one rule under **License Policies**, tab **Identification rules**:
+
+1. Choose **Add rule** and enter the ecosystem and a pattern, for example `nuget` and `DevExpress.*`.
+2. Enter the license ID, for example `LicenseRef-DevExpress`, a category and a reason. Use `LicenseRef-` and a name for a license that has no SPDX ID.
+3. Choose **Preview** to see which packages would change, then **Save rule**.
+4. Under **Policies**, approve or deny that license ID if no policy covers it yet.
+
+- The rule covers packages already stored and every package a later scan brings.
+- It only fills in a **missing** license (empty, `UNKNOWN`, `NOASSERTION` or `NONE`). A license that the project's own scan or the package registry reports always wins, and so do `UNLICENSED` and `SEE LICENSE IN ...`. A rule does beat a license that only another project reported.
+- `*` and `?` work after the first part of the name. NuGet names ignore case, npm names do not. A version is optional: one exact version, or numbers ending in `.*`.
+- When several rules match, the most specific one is used: exact name, then exact version, then the longer version, then the longer pattern.
+- The category is information for reviewers. It decides nothing.
+- Deleting a rule returns its packages to how they were. To change a rule, delete it and add it again.
+
+Every license list, report and SBOM export uses the identified license. The project's **Dependencies** list gives its source as `portal-rule`.
+
+## Approve or deny packages
+
+**License Policies**, tab **Package approvals**, lists every package active projects use. All packages start as **Waiting**. Everyone can look; an Auditor or Admin can decide:
+
+- on selected packages, or on everything the filters show;
+- for these versions only, or for all versions, future ones included. Another version with a different license than the ones you chose still waits;
+- by pattern, with **Decide by pattern**, for example to approve `nuget:DevExpress.*`.
+
+Rules:
+
+- A decision applies to all projects or to one. A project's decision comes before one for all projects. In the same scope a denial comes before an approval.
+- A package decision comes before the license policy, so approving a package can allow a denied license. The portal says how many packages that concerns before you approve.
+- An approval remembers the licenses it was given for. When a package turns up with another license, the approval does not apply and the package waits again. Adding or deleting an identification rule can cause this too, so add identification rules before approving. A scan that finds no license keeps the known one and changes nothing. A denial applies whatever the license is.
+- A new decision for the same packages and scope replaces the old one. Replaced and revoked decisions stay visible with **Show replaced and revoked**, and every change is in the audit log.
+
 **Who evaluates license policies:** For repositories scanned with the Tromba CLI (`Source == CI`), the CLI evaluates the synced license policy on the runner and uploads license findings with the scan. For projects fed by [SBOM imports](sbom-import.md) (`Source == SbomImport`), the portal's `LicenseEvaluation` background job evaluates the effective global and project rules with CLI-equivalent SPDX expression semantics and reconciles `License` findings automatically after imports and policy or suppression changes.
 
 ## What you see
@@ -87,10 +132,14 @@ Obligations, curation and text links belong to a project's dependencies. A [prot
 
 ## API
 
-All endpoints need at least the **Dev** role. Evidence, including the curation reason, author and reference, is readable by every signed-in role, like suppression justifications. Only the notices report hides those fields.
+All endpoints need at least the **Dev** role; creating, deciding, previewing and deleting need **Auditor**. Evidence, including the curation reason, author and reference, is readable by every signed-in role, like suppression justifications. Only the notices report hides those fields.
 
 | Endpoint | Purpose |
 | --- | --- |
+| `GET`, `POST /api/v1/license-identification-rules`, `DELETE .../{id}`, `POST .../preview` | Identification rules. |
+| `GET /api/v1/package-approvals`, `POST .../review` | The approval list and bulk decisions. A review sends the `reviewToken` of the list, or of each chosen package, and gets a 409 when licenses or decisions changed since. |
+| `GET`, `POST /api/v1/package-decisions`, `DELETE .../{id}`, `POST .../preview` | Decisions by pattern, history with `includeHistory=true`, revoke. Creating one sends the `reviewToken` of its preview. |
+| `POST /api/v1/policy/packages?project=<slug>` | For the CLI, also with an API key: may these packages be used? See `contracts/`. |
 | `GET /api/v1/licenses/inventory` | Paged cross-project list. Filters: `projectId`, `ecosystem`, `license`, `obligation`, `curation` (`none`, `curated`, `preserved`, `conflict`, `overdue`, `expired`), `reviewOverdue`, `search`, `page`, `pageSize` (max 200). An unknown `obligation` or `curation` is a 400, not an empty list. |
 | `GET /api/v1/licenses/inventory/summary` | The summary cards. Optional `projectId`. |
 | `GET /api/v1/licenses/obligations` | The closed obligation set with meanings. |

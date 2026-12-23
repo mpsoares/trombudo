@@ -45,52 +45,8 @@ internal static class PolicySyncEndpoints
         string? project = null,
         CancellationToken ct = default)
     {
-        Guid? scopedProjectId = null;
-        var scopedClaim = user.FindFirstValue(AuthClaimTypes.ScopedProjectId);
-        if (!string.IsNullOrWhiteSpace(scopedClaim) && Guid.TryParse(scopedClaim, out var parsedScopedId))
-        {
-            scopedProjectId = parsedScopedId;
-        }
-
-        var normalizedSlug = string.IsNullOrWhiteSpace(project) ? null : project.Trim().ToLowerInvariant();
-
-        if (scopedProjectId is not null && normalizedSlug is null)
-        {
-            return Results.Problem(
-                title: "Forbidden",
-                detail: "A project-scoped API key must specify its own project slug.",
-                statusCode: StatusCodes.Status403Forbidden);
-        }
-
-        Guid? projectId = null;
-        if (normalizedSlug is not null)
-        {
-            var proj = await db.Projects
-                .AsNoTracking()
-                .Where(p => p.Slug == normalizedSlug)
-                .Select(p => new { p.Id, p.Slug })
-                .FirstOrDefaultAsync(ct);
-
-            if (scopedProjectId is not null)
-            {
-                if (proj is null || proj.Id != scopedProjectId.Value)
-                {
-                    return Results.Problem(
-                        title: "Forbidden",
-                        detail: "This API key is not authorized for the requested project.",
-                        statusCode: StatusCodes.Status403Forbidden);
-                }
-            }
-            else if (proj is null)
-            {
-                return Results.Problem(
-                    title: "Project not found",
-                    detail: $"Project '{normalizedSlug}' was not found.",
-                    statusCode: StatusCodes.Status404NotFound);
-            }
-
-            projectId = proj.Id;
-        }
+        var (projectId, normalizedSlug, error) = await PolicyProjectScope.ResolveAsync(user, db, project, ct);
+        if (error is not null) return error;
 
         var scopeKey = normalizedSlug ?? "__global__";
         if (!policyCache.TryGet<CachedPolicySnapshot>(scopeKey, out var snapshot) || snapshot is null)
