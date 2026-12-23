@@ -18,6 +18,14 @@ The health grade in every report is the [dashboard's](dashboard.md) grade for th
 
 A technical report gives a finding a VEX status when an approved, unexpired suppression covers it, using the same [matching rules](suppression-taxonomy.md#how-a-rule-is-matched) as the finding itself. If several approvals cover it, the one that lasts longest is shown. Requests awaiting review and rejected or expired rules give no VEX status.
 
+### SARIF for code scanning tools
+
+- **Location:** up to ten manifests of the affected [components](monorepo-components.md), direct dependencies first, relative to the repository root. The portal does not store line numbers, so results point at line 1. GitHub shows only the first location. For exact lines, use the [CLI's SARIF](../cli/docs/output-formats.md#sarif-locations). A finding without a known component names its package instead of a file, which GitHub may not accept.
+- **Fingerprint:** stays the same for one advisory, package version and project, so a later upload updates the alert instead of adding one.
+- **`security-severity`:** a fixed score for the worst rating among the rule's findings (Critical 9.5, High 7.5, Medium 5.0, Low 2.5), not a CVSS score. License findings and unknown ratings have none.
+
+Export one project at a time for upload, because paths are relative to that project's repository. Filter by status **Open** first: a file without that filter also lists resolved and suppressed findings as results.
+
 PDF artifacts are rendered server-side in pure .NET directly from `ReportModel` without requiring a headless browser in the backend container.
 
 ## Synchronous vs. asynchronous generation
@@ -58,7 +66,7 @@ Audit actions recorded in `AuditLogs` (with zero secrets):
 
 ## API reference
 
-Existing synchronous endpoints in `ComplianceReportEndpoints` remain unchanged (`GET /api/v1/reports/sbom/{projectId}`, `.../third-party-notices/{projectId}`, `.../executive`, `.../findings/export`, `.../suppressions/register`). New workspace endpoints:
+Existing synchronous endpoints in `ComplianceReportEndpoints` keep their addresses (`GET /api/v1/reports/sbom/{projectId}`, `.../third-party-notices/{projectId}`, `.../executive`, `.../findings/export`, `.../suppressions/register`). New workspace endpoints:
 
 | Endpoint | Role | Description |
 | --- | --- | --- |

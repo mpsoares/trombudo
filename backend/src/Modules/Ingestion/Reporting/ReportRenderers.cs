@@ -329,17 +329,17 @@ public static class ReportRenderers
             .Select(g =>
             {
                 var sample = g.First();
+                var worst = g.Max(f => Enum.Parse<FindingSeverity>(f.Severity));
+                var isKev = g.Any(f => f.IsKev);
+                var properties = SarifParts.RuleProperties(Enum.Parse<FindingType>(sample.Type), worst, isKev);
+                properties["severity"] = worst.ToString();
+                properties["isKev"] = isKev;
                 return new
                 {
                     id = sample.ExternalId,
                     name = sample.ExternalId,
-                    shortDescription = new { text = $"{sample.Type}: {sample.ExternalId} ({sample.Severity})" },
-                    properties = new
-                    {
-                        severity = sample.Severity,
-                        isKev = sample.IsKev,
-                        reachability = sample.Reachability
-                    }
+                    shortDescription = new { text = $"{sample.Type}: {sample.ExternalId} ({worst})" },
+                    properties
                 };
             }).ToList();
 
@@ -353,6 +353,8 @@ public static class ReportRenderers
                     + (f.FixedVersion is not null ? $", fix={f.FixedVersion}" : "")
                     + (f.VexKind is not null ? $", vex={f.VexKind}" : "") + ")"
             },
+            locations = SarifParts.Locations(f.ComponentPaths, f.Ecosystem, f.PackageName, f.PackageVersion),
+            partialFingerprints = SarifParts.Fingerprints(f.ProjectId, f.ExternalId, f.Ecosystem, f.PackageName, f.PackageVersion),
             properties = new
             {
                 project = f.ProjectSlug,

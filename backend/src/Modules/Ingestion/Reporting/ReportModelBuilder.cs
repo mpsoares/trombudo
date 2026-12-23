@@ -243,7 +243,9 @@ public static class ReportModelBuilder
                 })
                 .ToListAsync(ct);
 
-        var slaHistory = await SlaHistory.LoadAsync(db, ct, findingRows.Select(f => f.Id).ToArray());
+        var findingIds = findingRows.Select(f => f.Id).ToArray();
+        var slaHistory = await SlaHistory.LoadAsync(db, ct, findingIds);
+        var componentPaths = reportType == ReportTypes.Technical ? await SarifParts.LoadPathsAsync(db, findingIds, ct) : null;
 
         var technicalFindings = new List<ReportTechnicalFinding>(findingRows.Count);
         foreach (var f in findingRows)
@@ -295,7 +297,8 @@ public static class ReportModelBuilder
                 sla?.Status.ToString(),
                 sla?.DueAt,
                 f.WorkItemId,
-                f.FirstSeenAt));
+                f.FirstSeenAt,
+                componentPaths?[f.Id].ToList()));
         }
 
         // License inventory & SBOM items (filtered by scope dependency flags)
