@@ -248,11 +248,8 @@ public static class DashboardAndTriageEndpoints
             .Select(g =>
             {
                 var items = g.ToList();
-                var recommendedVersion = items
-                    .Select(x => x.FixedVersion!)
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .OrderByDescending(v => v, StringComparer.OrdinalIgnoreCase)
-                    .First();
+                // The newest fix, prereleases included, because only that version resolves every finding counted here.
+                var recommendedVersion = UpgradeCampaignProgress.SortNewestFirst(items.Select(x => x.FixedVersion!))[0];
                 var affectedProjects = items
                     .Select(x => projectById[x.ProjectId].Slug)
                     .Distinct(StringComparer.OrdinalIgnoreCase)
