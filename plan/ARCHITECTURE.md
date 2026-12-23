@@ -62,6 +62,7 @@ Design Phase 0 migrations to support Phase 2 Active Scanning without breaking re
 
 - **`Projects`**: `Id (uuid)`, `Slug (unique)`, `Name`, `DefaultBranch`, `RepositoryUrl`, `LastScanAt`, `CreatedAt`.
 - **`Scans`**: `Id (uuid)`, `ProjectId (fk)`, `Branch`, `CommitSha`, `Source (CI|ActiveScan)`, `ScannedAt`, `SummaryJson`.
+- **`scan_finding_lists`**: `ScanId (pk, fk)`, `FindingsJson` — what one uploaded scan found, on any branch, for comparing scans (`ING-06`). `Findings` stays the state of the protected branches.
 - **`Packages`** (Normalized catalog): `Id (uuid)`, `Ecosystem (nuget|npm|...)`, `Name`, `Version`.
   - *Unique Index:* `(Ecosystem, Name, Version)`
 - **`ProjectDependencies`** (Current SBOM for default/prod branch): `ProjectId (fk)`, `PackageId (fk)`, `IsTransitive (bool)`, `LastSeenScanId (fk)`.

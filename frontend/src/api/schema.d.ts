@@ -3194,11 +3194,29 @@ export interface components {
             /** Format: int32 */
             lowDelta: number | string;
         };
+        ScanDiffFinding: {
+            ecosystem: string;
+            packageName: string;
+            packageVersion: string;
+            type: components["schemas"]["FindingType"];
+            externalId: string;
+            severity: components["schemas"]["FindingSeverity"];
+            fixedVersion: null | string;
+            /** Format: double */
+            epssScore: null | number | string;
+            isKev: boolean;
+            isSuppressed: boolean;
+            reachability?: null | components["schemas"]["FindingReachability"];
+        };
+        /** @enum {unknown} */
+        ScanDiffFindingLists: "Compared" | "NoBaseline" | "CurrentNotStored" | "BaselineNotStored";
         ScanDiffResponse: {
             currentScan: components["schemas"]["ScanListItem"];
             baselineScan: null | components["schemas"]["ScanListItem"];
             delta: components["schemas"]["ScanDiffDelta"];
-            introducedFindings: components["schemas"]["FindingListItem"][];
+            findingLists: components["schemas"]["ScanDiffFindingLists"];
+            introducedFindings: components["schemas"]["ScanDiffFinding"][];
+            resolvedFindings: components["schemas"]["ScanDiffFinding"][];
         };
         ScanFindingInput: {
             ecosystem: string;

@@ -92,6 +92,18 @@ public sealed class ScanConfiguration : IEntityTypeConfiguration<Scan>
     }
 }
 
+public sealed class ScanFindingListConfiguration : IEntityTypeConfiguration<ScanFindingList>
+{
+    public void Configure(EntityTypeBuilder<ScanFindingList> builder)
+    {
+        builder.ToTable("scan_finding_lists");
+        builder.HasKey(x => x.ScanId);
+        builder.Property(x => x.ScanId).ValueGeneratedNever();
+        builder.Property(x => x.FindingsJson).HasColumnType("jsonb").IsRequired();
+        builder.HasOne<Scan>().WithOne().HasForeignKey<ScanFindingList>(x => x.ScanId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 public sealed class PackageConfiguration : IEntityTypeConfiguration<Package>
 {
     public void Configure(EntityTypeBuilder<Package> builder)

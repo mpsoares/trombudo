@@ -9,6 +9,7 @@ public sealed class TrombaDbContext(DbContextOptions<TrombaDbContext> options) :
     public DbSet<ProjectGroup> ProjectGroups => Set<ProjectGroup>();
     public DbSet<Project> Projects => Set<Project>();
     public DbSet<Scan> Scans => Set<Scan>();
+    public DbSet<ScanFindingList> ScanFindingLists => Set<ScanFindingList>();
     public DbSet<Package> Packages => Set<Package>();
     public DbSet<ProjectDependency> ProjectDependencies => Set<ProjectDependency>();
     public DbSet<LicenseText> LicenseTexts => Set<LicenseText>();

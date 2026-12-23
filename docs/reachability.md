@@ -60,7 +60,7 @@ Reading:
 | --- | --- |
 | `GET /api/v1/projects/{id}/findings?reachability=` | Filters one project's findings |
 | `GET /api/v1/findings?reachability=` | Filters the triage inbox |
-| `GET /api/v1/projects/{id}/scans/{scanId}/diff` | Introduced findings carry the same verdict |
+| `GET /api/v1/projects/{id}/scans/{scanId}/diff` | New and resolved findings carry the verdict their scan uploaded; verdicts uploaded later are not added |
 
 `reachability` is a comma-separated list of `reachable`, `package-reachable`, `unknown`, `unreachable` and `not-analysed`. Any other value is a 400, never a silent "show everything". Both endpoints return a `reachability` object on each finding (`status`, `level`, `symbols`, `evidence`, `reason`), or `null` when not analysed. Everyone who can read findings can read verdicts, and nothing about permissions changed.
 

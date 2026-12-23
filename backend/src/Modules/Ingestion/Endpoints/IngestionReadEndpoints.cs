@@ -63,7 +63,7 @@ internal static class IngestionReadEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        endpoints.MapGet("/api/v1/projects/{id:guid}/scans/{scanId:guid}/diff", GetScanDiffAsync)
+        endpoints.MapGet("/api/v1/projects/{id:guid}/scans/{scanId:guid}/diff", ScanDiffEndpoint.GetAsync)
             .RequireAuthorization(AuthPolicies.RequireDev)
             .WithName("GetScanDiff")
             .WithTags("Ingestion")
@@ -727,115 +727,6 @@ internal static class IngestionReadEndpoints
         return Results.Ok(new PagedResponse<ScanListItem>(items, totalCount, currentPage, currentPageSize));
     }
 
-    private static async Task<IResult> GetScanDiffAsync(
-        Guid id,
-        Guid scanId,
-        TrombaDbContext db,
-        Guid? compareTo = null,
-        CancellationToken ct = default)
-    {
-        var current = await db.Scans
-            .AsNoTracking()
-            .FirstOrDefaultAsync(s => s.ProjectId == id && s.Id == scanId, ct);
-
-        if (current is null)
-        {
-            return Results.Problem(
-                title: "Scan not found",
-                detail: $"Scan '{scanId}' for project '{id}' was not found.",
-                statusCode: StatusCodes.Status404NotFound);
-        }
-
-        Scan? baseline;
-        if (compareTo is not null)
-        {
-            baseline = await db.Scans
-                .AsNoTracking()
-                .FirstOrDefaultAsync(s => s.ProjectId == id && s.Id == compareTo.Value, ct);
-            if (baseline is null)
-            {
-                return Results.Problem(
-                    title: "Baseline scan not found",
-                    detail: $"Baseline scan '{compareTo}' for project '{id}' was not found.",
-                    statusCode: StatusCodes.Status404NotFound);
-            }
-        }
-        else
-        {
-            baseline = await db.Scans
-                .AsNoTracking()
-                .Where(s => s.ProjectId == id && s.Id != scanId && s.ScannedAt <= current.ScannedAt)
-                .OrderByDescending(s => s.ScannedAt)
-                .FirstOrDefaultAsync(ct);
-        }
-
-        var currentItem = ToScanListItem(current);
-        var baselineItem = baseline is null ? null : ToScanListItem(baseline);
-        var cur = currentItem.Summary;
-        var prev = baselineItem?.Summary ?? ScanSummary.Empty;
-
-        var delta = new ScanDiffDelta(
-            TotalPackagesDelta: cur.TotalPackages - prev.TotalPackages,
-            DirectPackagesDelta: cur.DirectPackages - prev.DirectPackages,
-            TransitivePackagesDelta: cur.TransitivePackages - prev.TransitivePackages,
-            TotalFindingsDelta: cur.TotalFindings - prev.TotalFindings,
-            CriticalDelta: cur.CriticalFindings - prev.CriticalFindings,
-            HighDelta: cur.HighFindings - prev.HighFindings,
-            MediumDelta: cur.MediumFindings - prev.MediumFindings,
-            LowDelta: cur.LowFindings - prev.LowFindings);
-
-        var windowStart = baseline?.ScannedAt ?? DateTimeOffset.MinValue;
-        var introduced = await db.Findings
-            .AsNoTracking()
-            .Where(f => f.ProjectId == id && f.FirstSeenAt > windowStart && f.FirstSeenAt <= current.ScannedAt)
-            .OrderByDescending(f =>
-                f.Severity == FindingSeverity.Critical ? 4 :
-                f.Severity == FindingSeverity.High ? 3 :
-                f.Severity == FindingSeverity.Medium ? 2 :
-                f.Severity == FindingSeverity.Low ? 1 : 0)
-            .ThenBy(f => f.ExternalId)
-            .Take(50)
-            .Select(f => new
-            {
-                f.Id,
-                f.ProjectId,
-                f.Project.CriticalityTier,
-                f.PackageId,
-                f.Package.Ecosystem,
-                PackageName = f.Package.Name,
-                PackageVersion = f.Package.Version,
-                f.Type,
-                f.ExternalId,
-                f.Severity,
-                f.FixedVersion,
-                f.EpssScore,
-                f.IsKev,
-                f.Status,
-                f.FirstSeenAt,
-                f.LastSeenAt,
-                f.WorkItemId,
-                f.Reachability,
-                f.ReachabilityLevel,
-                f.ReachabilitySymbols,
-                f.ReachabilityEvidence,
-                f.ReachabilityReason,
-                f.ReachabilitySourceRevision,
-                f.ReachabilityAnalyzedAt
-            })
-            .ToListAsync(ct);
-
-        var policies = await SlaHistory.LoadAsync(db, ct, introduced.Select(f => f.Id).ToArray());
-        var now = DateTimeOffset.UtcNow;
-        var introducedItems = introduced.Select(f => new FindingListItem(
-            f.Id, f.ProjectId, f.PackageId, f.Ecosystem, f.PackageName, f.PackageVersion, f.Type, f.ExternalId,
-            f.Severity, f.FixedVersion, f.EpssScore, f.IsKev, f.Status, f.FirstSeenAt, f.LastSeenAt, f.WorkItemId,
-            ReachabilityRollup.ToContract(f.Reachability, f.ReachabilityLevel, f.ReachabilitySymbols, f.ReachabilityEvidence, f.ReachabilityReason, f.ReachabilitySourceRevision, f.ReachabilityAnalyzedAt),
-            Sla: policies.Evaluate(f.Id, f.ProjectId, f.CriticalityTier, f.Severity, f.IsKev, f.Reachability, f.Status, f.FirstSeenAt, now)))
-            .ToList();
-
-        return Results.Ok(new ScanDiffResponse(currentItem, baselineItem, delta, introducedItems));
-    }
-
     private static async Task<IResult> GetProjectFindingsAsync(
         Guid id,
         TrombaDbContext db,
@@ -1233,7 +1124,7 @@ internal static class IngestionReadEndpoints
             detail: $"Project '{id}' was not found.",
             statusCode: StatusCodes.Status404NotFound);
 
-    private static ScanListItem ToScanListItem(Scan scan)
+    internal static ScanListItem ToScanListItem(Scan scan)
     {
         ScanSummary summary;
         try

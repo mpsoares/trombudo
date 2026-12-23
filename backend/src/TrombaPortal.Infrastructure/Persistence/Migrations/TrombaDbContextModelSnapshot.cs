@@ -1270,6 +1270,20 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.ToTable("scans", (string)null);
                 });
 
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ScanFindingList", b =>
+                {
+                    b.Property<Guid>("ScanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("FindingsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb");
+
+                    b.HasKey("ScanId");
+
+                    b.ToTable("scan_finding_lists", (string)null);
+                });
+
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.Suppression", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1955,6 +1969,15 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Project");
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ScanFindingList", b =>
+                {
+                    b.HasOne("TrombaPortal.Infrastructure.Entities.Scan", null)
+                        .WithOne()
+                        .HasForeignKey("TrombaPortal.Infrastructure.Entities.ScanFindingList", "ScanId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.Suppression", b =>
