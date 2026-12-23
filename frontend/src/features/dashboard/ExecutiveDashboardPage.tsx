@@ -16,7 +16,6 @@ import {
   Users,
   Wrench,
 } from 'lucide-react'
-import type { components } from '@/api/schema'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -38,18 +37,31 @@ import {
   tierLabel,
   toNumber,
 } from '@/lib/format'
+import { parseTriageView, presetFilters, triageUrl, type TriageView } from '@/features/findings/triage-view'
 import { Link, useRouter } from '@/lib/router'
+import { useDraft } from '@/lib/use-draft'
 
-type ProjectCriticalityTier = components['schemas']['ProjectCriticalityTier']
 
 export function ExecutiveDashboardPage() {
-  const { navigate } = useRouter()
+  const { search: urlSearch, navigate } = useRouter()
 
-  const [days, setDays] = useState<30 | 90 | 180>(30)
-  const [groupId, setGroupId] = useState('')
-  const [tier, setTier] = useState<'' | ProjectCriticalityTier>('')
-  const [teamInput, setTeamInput] = useState('')
-  const [submittedTeam, setSubmittedTeam] = useState('')
+  // The scope lives in the URL, so it can be shared and survives a drill-down and Back.
+  const params = new URLSearchParams(urlSearch)
+  const days = ([30, 90, 180] as const).find((d) => String(d) === params.get('days')) ?? 30
+  const { groupId, tier, team } = parseTriageView(urlSearch)
+  const [teamInput, setTeamInput] = useDraft(team)
+
+  function updateScope(change: { days?: number; groupId?: string; tier?: string; team?: string }) {
+    const next = new URLSearchParams()
+    for (const [key, value] of Object.entries({ days, groupId, tier, team, ...change })) {
+      if (value && value !== 30) next.set(key, String(value))
+    }
+    navigate(next.size > 0 ? `/dashboard?${next}` : '/dashboard', { scroll: false })
+  }
+
+  /** The inbox with this dashboard's scope, so the number clicked and the list agree. */
+  const inboxUrl = (filters: Partial<TriageView> = {}) => triageUrl({ ...filters, groupId, tier, team })
+
   const [breakdownTab, setBreakdownTab] = useState<'groups' | 'teams'>('groups')
   const [radarTab, setRadarTab] = useState<'at-risk' | 'stale'>('at-risk')
 
@@ -65,7 +77,7 @@ export function ExecutiveDashboardPage() {
   })
 
   const overviewQuery = useQuery({
-    queryKey: ['dashboard-overview', { days, groupId, tier, team: submittedTeam }],
+    queryKey: ['dashboard-overview', { days, groupId, tier, team }],
     queryFn: async () => {
       const { data, error } = await apiClient.GET('/api/v1/dashboard/overview', {
         params: {
@@ -74,7 +86,7 @@ export function ExecutiveDashboardPage() {
             staleDays: 14,
             groupId: groupId || undefined,
             tier: tier || undefined,
-            team: submittedTeam || undefined,
+            team: team || undefined,
           },
         },
       })
@@ -86,7 +98,7 @@ export function ExecutiveDashboardPage() {
   })
 
   const data = overviewQuery.data
-  const hasScopeFilters = Boolean(groupId || tier || submittedTeam)
+  const hasScopeFilters = Boolean(groupId || tier || team)
 
   const openTotal = toNumber(data?.openFindings.total)
   const openCrit = toNumber(data?.openFindings.critical)
@@ -126,7 +138,7 @@ export function ExecutiveDashboardPage() {
                 <button
                   key={w}
                   type="button"
-                  onClick={() => setDays(w)}
+                  onClick={() => updateScope({ days: w })}
                   className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
                     days === w
                       ? 'bg-background text-foreground shadow-xs'
@@ -143,13 +155,13 @@ export function ExecutiveDashboardPage() {
             className="flex flex-wrap items-center gap-2"
             onSubmit={(e) => {
               e.preventDefault()
-              setSubmittedTeam(teamInput.trim())
+              updateScope({ team: teamInput.trim() })
             }}
           >
             <Select
               aria-label="Scope by product group"
               value={groupId}
-              onChange={(e) => setGroupId(e.target.value)}
+              onChange={(e) => updateScope({ groupId: e.target.value })}
               className="h-8 w-44 text-xs"
             >
               <option value="">All product groups</option>
@@ -163,7 +175,7 @@ export function ExecutiveDashboardPage() {
             <Select
               aria-label="Scope by criticality tier"
               value={tier}
-              onChange={(e) => setTier(e.target.value as '' | ProjectCriticalityTier)}
+              onChange={(e) => updateScope({ tier: e.target.value })}
               className="h-8 w-40 text-xs"
             >
               <option value="">All tiers</option>
@@ -189,10 +201,8 @@ export function ExecutiveDashboardPage() {
                 variant="ghost"
                 className="h-8 text-xs"
                 onClick={() => {
-                  setGroupId('')
-                  setTier('')
                   setTeamInput('')
-                  setSubmittedTeam('')
+                  updateScope({ groupId: '', tier: '', team: '' })
                 }}
               >
                 Reset
@@ -270,7 +280,7 @@ export function ExecutiveDashboardPage() {
                     <Badge
                       variant="outline"
                       className="cursor-pointer border-red-300 bg-red-100 text-red-800"
-                      onClick={() => navigate('/findings?preset=kev')}
+                      onClick={() => navigate(inboxUrl(presetFilters('kev')))}
                     >
                       <Flame className="mr-1 h-3 w-3" />
                       {kevOpen} KEV
@@ -304,7 +314,7 @@ export function ExecutiveDashboardPage() {
                 <div className="flex items-baseline justify-between">
                   <button
                     type="button"
-                    onClick={() => navigate('/findings?preset=overdue')}
+                    onClick={() => navigate(inboxUrl(presetFilters('overdue')))}
                     className={`text-2xl font-bold hover:underline ${
                       overdueTotal > 0 ? 'text-destructive' : 'text-emerald-700'
                     }`}
@@ -339,7 +349,7 @@ export function ExecutiveDashboardPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => navigate('/findings?preset=fixable')}
+                  onClick={() => navigate(inboxUrl(presetFilters('fixable')))}
                   className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                 >
                   Open fixable triage queue
@@ -396,7 +406,7 @@ export function ExecutiveDashboardPage() {
                   </CardDescription>
                 </div>
                 <Link
-                  to="/findings"
+                  to={inboxUrl()}
                   className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary hover:underline"
                 >
                   Triage Inbox
@@ -592,7 +602,7 @@ export function ExecutiveDashboardPage() {
                               size="sm"
                               className="h-7 px-2 text-xs"
                               onClick={() =>
-                                navigate(`/findings?search=${encodeURIComponent(win.packageName)}`)
+                                navigate(inboxUrl({ search: win.packageName }))
                               }
                             >
                               Triage
@@ -673,7 +683,7 @@ export function ExecutiveDashboardPage() {
                               size="sm"
                               className="h-7 px-2 text-xs"
                               onClick={() =>
-                                navigate(`/findings?search=${encodeURIComponent(spot.externalId)}`)
+                                navigate(inboxUrl({ search: spot.externalId }))
                               }
                             >
                               Inspect
