@@ -39,7 +39,7 @@ Tromba validates the file strictly and reports errors with line numbers. Support
 | `exclude_packages` | list of `nuget:<glob>` / `npm:<glob>` | `--exclude-package` |
 | `exclude_advisories` | list of advisory ids / aliases (permanent; prefer suppressions) | `--exclude-advisory` |
 | `allow_restore` | bool | `--allow-restore` |
-| `timeout` | seconds (default 30) | `--timeout` |
+| `timeout` | seconds (default 30); portal requests wait at least 30 unless the flag says less | `--timeout` |
 | `cache_dir` | path | `--cache-dir` |
 | `cache_ttl` | duration, e.g. `6h`, `30m` | `--cache-ttl` |
 | `baseline` | path to a JSON report | `--baseline` |

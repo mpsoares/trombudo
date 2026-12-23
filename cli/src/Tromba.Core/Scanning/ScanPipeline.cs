@@ -292,7 +292,7 @@ public static class ScanPipeline
             var sync = await PortalClient.FetchPolicyAsync(
                 portalContext,
                 http,
-                TimeSpan.FromSeconds(opts.TimeoutSeconds),
+                PortalTimeout(opts),
                 cache,
                 verbose,
                 ct,
@@ -425,7 +425,7 @@ public static class ScanPipeline
             {
                 var portalRules = new PortalLicenseRules(portalPolicy, deps.Clock());
                 var check = await PortalClient.CheckPackagesAsync(portalContext!, report.Licenses.Packages.Select(p => PortalClient.ToQuestion(p, portalRules)).ToList(), portalProjectMissing,
-                    http, TimeSpan.FromSeconds(opts.TimeoutSeconds), verbose, ct, deps.Delay).ConfigureAwait(false);
+                    http, PortalTimeout(opts), verbose, ct, deps.Delay).ConfigureAwait(false);
                 if (check.Warning is not null)
                 {
                     if (portalContext!.Strict)
@@ -707,7 +707,7 @@ public static class ScanPipeline
                 portalContext,
                 uploadPayload,
                 http,
-                TimeSpan.FromSeconds(opts.TimeoutSeconds),
+                PortalTimeout(opts),
                 verbose,
                 ct,
                 deps.Delay).ConfigureAwait(false);
@@ -860,4 +860,8 @@ public static class ScanPipeline
             }
         }
     }
+
+    /// <summary>The config file belongs to the repository. It may raise the portal timeout, not force one that skips the package check.</summary>
+    private static TimeSpan PortalTimeout(ScanOptions opts) => TimeSpan.FromSeconds(
+        opts.ExplicitFlags.Contains("--timeout") ? opts.TimeoutSeconds : Math.Max(opts.TimeoutSeconds, new ScanOptions().TimeoutSeconds));
 }

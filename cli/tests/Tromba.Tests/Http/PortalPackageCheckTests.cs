@@ -295,6 +295,28 @@ public sealed class PortalPackageCheckTests
         }
     };
 
+    /// <summary>A repository must not be able to cause a timeout, and with it the fallback, through its own config.</summary>
+    [Theory]
+    [InlineData("/api/v1/policy")]
+    [InlineData(Ask)]
+    public async Task Repository_config_cannot_shorten_the_portal_timeout(string slowPath)
+    {
+        var portal = new FakePortal { SlowPath = slowPath, Decide = p => p.Name == "mit-lib" ? Answer.DeniedPackage : Answer.Approved };
+
+        var result = await portal.ScanAsync(config: "timeout: 1");
+
+        Assert.Equal(ExitCodes.PolicyFailure, result.ExitCode);
+        Assert.Equal("mit-lib", Assert.Single(Violations(result)).GetProperty("package").GetString());
+    }
+
+    [Fact]
+    public async Task Timeout_flag_still_applies_to_the_portal()
+    {
+        var result = await new FakePortal { SlowPath = Ask }.ScanAsync(["--timeout", "1"]);
+
+        Assert.Contains("timed out after 1s", result.Stderr);
+    }
+
     [Fact]
     public async Task Failed_policy_sync_does_not_ask_about_packages()
     {
@@ -384,6 +406,7 @@ public sealed class PortalPackageCheckTests
         public HttpStatusCode AskStatus { get; init; } = HttpStatusCode.OK;
         public string? AskBody { get; init; }
         public bool ProjectMissing { get; init; }
+        public string? SlowPath { get; init; }
         public JsonNode? Upload { get; private set; }
         public MockHttpHandler Handler { get; }
         public List<MockHttpHandler.Request> Asks => Handler.Requests.Where(r => r.Path == Ask).ToList();
@@ -397,8 +420,9 @@ public sealed class PortalPackageCheckTests
             .Where(f => (string)f!["type"]! == "License")
             .Select(f => ((string)f!["packageName"]!, (string)f["externalId"]!, (string)f["severity"]!, (bool)f["isSuppressed"]!)).ToList();
 
-        private HttpResponseMessage Respond(MockHttpHandler.Request req)
+        private async Task<HttpResponseMessage> Respond(MockHttpHandler.Request req)
         {
+            if (req.Path == SlowPath) await Task.Delay(TimeSpan.FromSeconds(1.5), req.Ct);
             if (req.Path == "/api/v1/policy")
             {
                 if (ProjectMissing && req.PathAndQuery.Contains("project=")) return MockHttpHandler.Status(HttpStatusCode.NotFound);
