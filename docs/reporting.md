@@ -16,6 +16,8 @@ All new exports and snapshots are generated from a single normalized `ReportMode
 
 The health grade in every report is the [dashboard's](dashboard.md) grade for the projects in scope: open findings only, development and test findings only when the project's SLA settings include them, and several projects averaged by tier. Status, severity, KEV and dependency filters change which findings are listed and counted, not the grade. HTML and PDF reports print the filters and say this next to the figures. A saved snapshot keeps the grade it was generated with.
 
+A technical report gives a finding a VEX status when an approved, unexpired suppression covers it, using the same [matching rules](suppression-taxonomy.md#how-a-rule-is-matched) as the finding itself. If several approvals cover it, the one that lasts longest is shown. Requests awaiting review and rejected or expired rules give no VEX status.
+
 PDF artifacts are rendered server-side in pure .NET directly from `ReportModel` without requiring a headless browser in the backend container.
 
 ## Synchronous vs. asynchronous generation
