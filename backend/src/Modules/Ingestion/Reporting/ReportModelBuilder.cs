@@ -196,22 +196,8 @@ public static class ReportModelBuilder
             .Where(s => s.Status == SuppressionStatus.Approved && s.ExpiresAt > now)
             .ToList();
 
-        Suppression? MatchVex(Guid projectId, string externalId, string packageName, string? license)
-        {
-            foreach (var s in activeApprovedSuppressions)
-            {
-                if (s.ProjectId.HasValue && s.ProjectId.Value != projectId) continue;
-                var match = s.TargetType switch
-                {
-                    SuppressionTargetType.Cve => s.TargetValue.Equals(externalId, StringComparison.OrdinalIgnoreCase),
-                    SuppressionTargetType.Package => s.TargetValue.Equals(packageName, StringComparison.OrdinalIgnoreCase),
-                    SuppressionTargetType.License => !string.IsNullOrWhiteSpace(license) && s.TargetValue.Equals(license, StringComparison.OrdinalIgnoreCase),
-                    _ => false
-                };
-                if (match) return s;
-            }
-            return null;
-        }
+        // Only an approval in effect makes a finding an accepted risk; requests and past decisions do not.
+        var acceptedRisks = new FindingSuppressionLookup(activeApprovedSuppressions, now);
 
         // Load findings for scoped projects
         var findingsQuery = db.Findings.AsNoTracking()
@@ -273,7 +259,7 @@ public static class ReportModelBuilder
 
             var depScope = AssessmentRules.Classify(isDev, isTest);
             var sla = slaHistory.Evaluate(f.Id, f.ProjectId, f.ProjectTier, f.Severity, f.IsKev, f.Reachability, f.Status, f.FirstSeenAt, now);
-            var vex = MatchVex(f.ProjectId, f.ExternalId, f.PackageName, dep?.EffectiveLicense ?? f.PackageLicense);
+            var vex = acceptedRisks.Find(f.ProjectId, f.Type, f.ExternalId, f.Ecosystem, f.PackageName, f.PackageVersion);
             var reachabilityLabel = f.Reachability switch
             {
                 ReachabilityStatus.Reachable => "reachable",
