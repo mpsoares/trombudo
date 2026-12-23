@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
@@ -165,6 +166,31 @@ public sealed class ReportRenderersTests
         var result = doc.RootElement.GetProperty("runs")[0].GetProperty("results")[0];
         Assert.Equal("CVE-2026-9999", result.GetProperty("ruleId").GetString());
         Assert.Equal("reachable", result.GetProperty("properties").GetProperty("reachability").GetString());
+    }
+
+    [Theory]
+    [InlineData("0.457", "45.7")]
+    [InlineData("0.92", "92.0")]
+    [InlineData("0.0123", "1.2")]
+    public void TechnicalHtml_ShowsEpssAsPercentage(string score, string percentage)
+    {
+        var sample = SampleModel(ReportTypes.Technical);
+        var model = sample with
+        {
+            TechnicalFindings =
+            [
+                sample.TechnicalFindings[0] with
+                {
+                    EpssScore = decimal.Parse(score, CultureInfo.InvariantCulture)
+                }
+            ]
+        };
+
+        var html = Encoding.UTF8.GetString(ReportRenderers.Render(model, ReportFormats.Html).Bytes);
+
+        // The renderer formats with the current culture, so the decimal separator may differ.
+        var expected = percentage.Replace(".", CultureInfo.CurrentCulture.NumberFormat.NumberDecimalSeparator);
+        Assert.Contains($"<td>{expected}% ", html);
     }
 
     [Fact]
