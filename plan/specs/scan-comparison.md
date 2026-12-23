@@ -34,7 +34,7 @@ EF migration `AddScanFindingLists`: `scan_finding_lists` (`ScanId uuid` primary 
 
 ## 5. Endpoints
 
-`GET /api/v1/projects/{id}/scans/{scanId}/diff?compareTo=` (`RequireDev`): `currentScan`, `baselineScan`, `delta`, `findingLists` (`Compared`, `NoBaseline`, `CurrentNotStored`, `BaselineNotStored`), `introducedFindings`, `resolvedFindings` (complete lists, most severe first). `404` for an unknown scan.
+`GET /api/v1/projects/{id}/scans/{scanId}/diff?compareTo=` (`RequireDev`): `currentScan`, `baselineScan`, `delta`, `findingLists` (`Compared`, `NoBaseline`, `CurrentNotStored`, `BaselineNotStored`), `introducedFindings`, `resolvedFindings` (complete lists, most severe first). `404` for an unknown scan. For an active scan, `compareTo` changes only the counts: the introduced findings are always those that scan reported first.
 
 ## 7. UI
 

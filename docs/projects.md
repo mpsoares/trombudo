@@ -22,7 +22,7 @@ Dev, Auditor and Admin users can search the directory and filter by product grou
 - If the scan was incomplete, findings it did not list are shown as "Not listed by this scan", not as resolved.
 - Finding lists are stored from the upgrade that added them. Older scans and SBOM imports say that no finding list is stored. The first CI scan of a protected branch after the upgrade makes later scans comparable.
 
-For an explicit comparison use `GET /api/v1/projects/{id}/scans/{scanId}/diff?compareTo={otherScanId}` with two scans from that project. Comparing never changes the live inventory or findings: only protected branches do.
+For an explicit comparison use `GET /api/v1/projects/{id}/scans/{scanId}/diff?compareTo={otherScanId}` with two scans from that project. For an active scan, `compareTo` changes only the counts: the introduced findings are always those that scan reported first. Comparing never changes the live inventory or findings: only protected branches do.
 
 ## Manage membership and retirement
 
