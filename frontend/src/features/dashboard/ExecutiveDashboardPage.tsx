@@ -62,6 +62,8 @@ export function ExecutiveDashboardPage() {
 
   /** The inbox with this dashboard's scope, so the number clicked and the list agree. */
   const inboxUrl = (filters: Partial<TriageView> = {}) => triageUrl({ ...filters, groupId, tier, team })
+  /** For links next to a count of open findings. Those counts leave out development and test dependencies. */
+  const countedUrl = (filters: Partial<TriageView>) => inboxUrl({ ...filters, scope: 'production' })
 
   const [breakdownTab, setBreakdownTab] = useState<'groups' | 'teams'>('groups')
   const [radarTab, setRadarTab] = useState<'at-risk' | 'stale'>('at-risk')
@@ -280,7 +282,7 @@ export function ExecutiveDashboardPage() {
                     <Badge
                       variant="outline"
                       className="cursor-pointer border-red-300 bg-red-100 text-red-800"
-                      onClick={() => navigate(inboxUrl(presetFilters('kev')))}
+                      onClick={() => navigate(countedUrl(presetFilters('kev')))}
                     >
                       <Flame className="mr-1 h-3 w-3" />
                       {kevOpen} KEV
@@ -349,7 +351,7 @@ export function ExecutiveDashboardPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => navigate(inboxUrl(presetFilters('fixable')))}
+                  onClick={() => navigate(countedUrl(presetFilters('fixable')))}
                   className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                 >
                   Open fixable triage queue
@@ -602,7 +604,7 @@ export function ExecutiveDashboardPage() {
                               size="sm"
                               className="h-7 px-2 text-xs"
                               onClick={() =>
-                                navigate(inboxUrl({ search: win.packageName }))
+                                navigate(countedUrl({ search: win.packageName }))
                               }
                             >
                               Triage
@@ -683,7 +685,7 @@ export function ExecutiveDashboardPage() {
                               size="sm"
                               className="h-7 px-2 text-xs"
                               onClick={() =>
-                                navigate(inboxUrl({ search: spot.externalId }))
+                                navigate(countedUrl({ search: spot.externalId }))
                               }
                             >
                               Inspect
