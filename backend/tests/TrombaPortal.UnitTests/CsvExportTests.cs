@@ -28,6 +28,12 @@ public sealed class CsvExportTests
     [InlineData("x;=1+1;y", "x;'=1+1;y")]
     [InlineData("a\t@SUM(A1)", "a\t'@SUM(A1)")]
     [InlineData("line\n-cmd", "\"line\n'-cmd\"")]
+    [InlineData("x;\"=1+1;y", "\"x;'\"\"=1+1;y\"")]
+    [InlineData("x;\"\"=1+1", "\"x;'\"\"\"\"=1+1\"")]
+    [InlineData("x\t\"=1+1", "\"x\t'\"\"=1+1\"")]
+    [InlineData("x\n \"=1+1", "\"x\n' \"\"=1+1\"")]
+    [InlineData(" =1+1", "' =1+1")]
+    [InlineData("say \"a-b\"; done", "\"say \"\"a-b\"\"; done\"")]
     [InlineData("a;b-c", "a;b-c")]
     public void FormulasAfterAnotherSeparator_AreNeutralized(string version, string expected)
     {
