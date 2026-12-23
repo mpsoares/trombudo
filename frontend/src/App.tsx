@@ -66,13 +66,13 @@ function ActivePage() {
  */
 function AuthGate() {
   const auth = useAuth()
-  const { route, pathname, navigate } = useRouter()
+  const { route, pathname, search, navigate } = useRouter()
 
   const target =
     auth.status === 'unauthenticated'
       ? route.page === 'login'
         ? null
-        : `/login${pathname === '/' || pathname === '/dashboard' ? '' : `?next=${encodeURIComponent(pathname)}`}`
+        : `/login${pathname === '/' || pathname === '/dashboard' ? '' : `?next=${encodeURIComponent(pathname + search)}`}`
       : auth.status === 'authenticated'
         ? auth.mustChangePassword
           ? route.page === 'change-password'

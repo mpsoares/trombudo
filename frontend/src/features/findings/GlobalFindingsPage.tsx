@@ -5,7 +5,7 @@ import { TicketLink } from './TicketLink'
 import { ReachabilityBadge, ReachabilityFilterSelect } from './Reachability'
 import { ScopeBadges, ScopeFilterSelect, UnconfirmedBadge } from '@/features/assessment/Assessment'
 import { ReferenceLinks } from '@/components/ReferenceLinks'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Download,
@@ -34,6 +34,8 @@ import {
   toNumber,
 } from '@/lib/format'
 import { Link, useRouter } from '@/lib/router'
+import { useDraft } from '@/lib/use-draft'
+import { activePreset, parseTriageView, presetFilters, triageUrl, type PresetId, type TriageView } from './triage-view'
 
 type GlobalFindingListItem = components['schemas']['GlobalFindingListItem']
 type FindingListItem = components['schemas']['FindingListItem']
@@ -41,8 +43,6 @@ type FindingSeverity = components['schemas']['FindingSeverity']
 type FindingStatus = components['schemas']['FindingStatus']
 type FindingType = components['schemas']['FindingType']
 type ProjectCriticalityTier = components['schemas']['ProjectCriticalityTier']
-
-type PresetId = 'all-open' | 'kev' | 'overdue' | 'no-ticket' | 'fixable' | 'high-epss' | 'custom'
 
 const PAGE_SIZE = 25
 
@@ -77,27 +77,19 @@ function toModalFinding(item: GlobalFindingListItem): FindingListItem {
 }
 
 export function GlobalFindingsPage() {
-  const { search: urlSearch } = useRouter()
+  const { search: urlSearch, navigate } = useRouter()
   const queryClient = useQueryClient()
 
-  const [activePreset, setActivePreset] = useState<PresetId>('all-open')
-  const [status, setStatus] = useState<FindingStatus | ''>('Open')
-  const [severity, setSeverity] = useState<FindingSeverity | ''>('')
-  const [type, setType] = useState<FindingType | ''>('')
-  const [isKev, setIsKev] = useState(false)
-  const [reachability, setReachability] = useState('')
-  const [scope, setScope] = useState('')
-  const [overdueSlaOnly, setOverdueSlaOnly] = useState(false)
-  const [fixableOnly, setFixableOnly] = useState(false)
-  const [workItemFilter, setWorkItemFilter] = useState<'all' | 'without' | 'with'>('all')
-  const [minEpssInput, setMinEpssInput] = useState('')
-  const [groupId, setGroupId] = useState('')
-  const [tier, setTier] = useState<'' | ProjectCriticalityTier>('')
-  const [teamInput, setTeamInput] = useState('')
-  const [submittedTeam, setSubmittedTeam] = useState('')
-  const [searchInput, setSearchInput] = useState('')
-  const [submittedSearch, setSubmittedSearch] = useState('')
-  const [page, setPage] = useState(1)
+  const triage = parseTriageView(urlSearch)
+  const { status, severity, type, isKev, reachability, scope, overdueSlaOnly, fixableOnly, groupId, tier, page } = triage
+  const currentPreset = activePreset(triage)
+  const [searchInput, setSearchInput] = useDraft(triage.search)
+  const [teamInput, setTeamInput] = useDraft(triage.team)
+
+  /** Filters live in the URL. Any change but a page change goes back to page 1. */
+  function update(change: Partial<TriageView>, options?: { replace?: boolean }) {
+    navigate(triageUrl({ ...triage, page: 1, ...change }), { ...options, scroll: false })
+  }
 
   const [selection, setSelection] = useState<{ view: string; ids: string[] }>({ view: '', ids: [] })
   const [ticketIds, setTicketIds] = useState<string[] | null>(null)
@@ -106,70 +98,6 @@ export function GlobalFindingsPage() {
   const [notice, setNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [isExporting, setIsExporting] = useState(false)
-
-  // Hydrate initial filters from URL query string (e.g. from Executive Dashboard deep links)
-  useEffect(() => {
-    const params = new URLSearchParams(urlSearch)
-    const preset = params.get('preset')
-    const q = params.get('search')
-
-    if (preset === 'kev') {
-      applyPreset('kev')
-    } else if (preset === 'overdue') {
-      applyPreset('overdue')
-    } else if (preset === 'fixable') {
-      applyPreset('fixable')
-    } else if (preset === 'no-ticket') {
-      applyPreset('no-ticket')
-    }
-
-    if (q) {
-      setSearchInput(q)
-      setSubmittedSearch(q)
-      setStatus('Open')
-      setActivePreset('custom')
-      setPage(1)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [urlSearch])
-
-  function applyPreset(preset: Exclude<PresetId, 'custom'>) {
-    setActivePreset(preset)
-    setStatus('Open')
-    setSeverity('')
-    setType('')
-    setIsKev(false)
-    // A preset starts from a clean slate. A leftover reachability filter would keep hiding unreachable KEV findings
-    // under a preset that is supposed to show them.
-    setReachability('')
-    setScope('')
-    setOverdueSlaOnly(false)
-    setFixableOnly(false)
-    setWorkItemFilter('all')
-    setMinEpssInput('')
-    setPage(1)
-
-    switch (preset) {
-      case 'kev':
-        setIsKev(true)
-        break
-      case 'overdue':
-        setStatus('')
-        setOverdueSlaOnly(true)
-        break
-      case 'no-ticket':
-        setWorkItemFilter('without')
-        break
-      case 'fixable':
-        setFixableOnly(true)
-        break
-      case 'high-epss':
-        setMinEpssInput('0.5')
-        break
-      case 'all-open':
-        break
-    }
-  }
 
   const groupsQuery = useQuery({
     queryKey: ['project-groups'],
@@ -182,14 +110,11 @@ export function GlobalFindingsPage() {
     },
   })
 
-  const parsedMinEpss = minEpssInput.trim() ? Number(minEpssInput.trim()) : undefined
+  const parsedMinEpss = triage.minEpss.trim() ? Number(triage.minEpss) : undefined
   const validMinEpss =
     parsedMinEpss !== undefined && Number.isFinite(parsedMinEpss) && parsedMinEpss >= 0
       ? parsedMinEpss
       : undefined
-
-  const hasWorkItemParam =
-    workItemFilter === 'with' ? true : workItemFilter === 'without' ? false : undefined
 
   // The list and the CSV export must select the same findings.
   const filters = {
@@ -201,12 +126,12 @@ export function GlobalFindingsPage() {
     scope: scope || undefined,
     overdueSlaOnly: overdueSlaOnly ? true : undefined,
     fixableOnly: fixableOnly ? true : undefined,
-    hasWorkItem: hasWorkItemParam,
+    hasWorkItem: triage.ticket === 'all' ? undefined : triage.ticket === 'with',
     minEpss: validMinEpss,
     groupId: groupId || undefined,
     tier: tier || undefined,
-    team: submittedTeam || undefined,
-    search: submittedSearch || undefined,
+    team: triage.team || undefined,
+    search: triage.search || undefined,
   }
 
   const findingsQuery = useQuery({
@@ -280,7 +205,7 @@ export function GlobalFindingsPage() {
     })
   }
 
-  const presets: Array<{ id: Exclude<PresetId, 'custom'>; label: string }> = [
+  const presets: Array<{ id: PresetId; label: string }> = [
     { id: 'all-open', label: 'All Open' },
     { id: 'kev', label: 'KEV & Unpatched' },
     { id: 'overdue', label: 'Overdue SLA' },
@@ -333,9 +258,10 @@ export function GlobalFindingsPage() {
               <button
                 key={p.id}
                 type="button"
-                onClick={() => applyPreset(p.id)}
+                aria-pressed={currentPreset === p.id}
+                onClick={() => update(presetFilters(p.id))}
                 className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                  activePreset === p.id
+                  currentPreset === p.id
                     ? 'border-primary bg-primary text-primary-foreground'
                     : 'border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground'
                 }`}
@@ -350,10 +276,7 @@ export function GlobalFindingsPage() {
             className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6"
             onSubmit={(e) => {
               e.preventDefault()
-              setSubmittedSearch(searchInput.trim())
-              setSubmittedTeam(teamInput.trim())
-              setActivePreset('custom')
-              setPage(1)
+              update({ search: searchInput.trim(), team: teamInput.trim() })
             }}
           >
             <div className="relative lg:col-span-2">
@@ -368,30 +291,18 @@ export function GlobalFindingsPage() {
 
             <ReachabilityFilterSelect
               value={reachability}
-              onChange={(value) => {
-                setReachability(value)
-                setActivePreset('custom')
-                setPage(1)
-              }}
+              onChange={(value) => update({ reachability: value })}
             />
 
             <ScopeFilterSelect
               value={scope}
-              onChange={(value) => {
-                setScope(value)
-                setActivePreset('custom')
-                setPage(1)
-              }}
+              onChange={(value) => update({ scope: value })}
             />
 
             <Select
               aria-label="Filter by status"
               value={status}
-              onChange={(e) => {
-                setStatus(e.target.value as FindingStatus | '')
-                setActivePreset('custom')
-                setPage(1)
-              }}
+              onChange={(e) => update({ status: e.target.value as FindingStatus | '' })}
             >
               <option value="">All statuses</option>
               <option value="Open">Open</option>
@@ -402,11 +313,7 @@ export function GlobalFindingsPage() {
             <Select
               aria-label="Filter by severity"
               value={severity}
-              onChange={(e) => {
-                setSeverity(e.target.value as FindingSeverity | '')
-                setActivePreset('custom')
-                setPage(1)
-              }}
+              onChange={(e) => update({ severity: e.target.value as FindingSeverity | '' })}
             >
               <option value="">All severities</option>
               <option value="Critical">Critical</option>
@@ -419,10 +326,7 @@ export function GlobalFindingsPage() {
             <Select
               aria-label="Filter by product group"
               value={groupId}
-              onChange={(e) => {
-                setGroupId(e.target.value)
-                setPage(1)
-              }}
+              onChange={(e) => update({ groupId: e.target.value })}
             >
               <option value="">All groups</option>
               {(groupsQuery.data ?? []).map((g) => (
@@ -435,10 +339,7 @@ export function GlobalFindingsPage() {
             <Select
               aria-label="Filter by criticality tier"
               value={tier}
-              onChange={(e) => {
-                setTier(e.target.value as '' | ProjectCriticalityTier)
-                setPage(1)
-              }}
+              onChange={(e) => update({ tier: e.target.value as '' | ProjectCriticalityTier })}
             >
               <option value="">All tiers</option>
               <option value="Tier1">Tier 1 · Critical</option>
@@ -450,11 +351,7 @@ export function GlobalFindingsPage() {
             <Select
               aria-label="Filter by finding type"
               value={type}
-              onChange={(e) => {
-                setType(e.target.value as FindingType | '')
-                setActivePreset('custom')
-                setPage(1)
-              }}
+              onChange={(e) => update({ type: e.target.value as FindingType | '' })}
             >
               <option value="">All types</option>
               <option value="Vulnerability">Vulnerability</option>
@@ -463,12 +360,8 @@ export function GlobalFindingsPage() {
 
             <Select
               aria-label="Filter by ticket status"
-              value={workItemFilter}
-              onChange={(e) => {
-                setWorkItemFilter(e.target.value as 'all' | 'without' | 'with')
-                setActivePreset('custom')
-                setPage(1)
-              }}
+              value={triage.ticket}
+              onChange={(e) => update({ ticket: e.target.value as 'all' | 'without' | 'with' })}
             >
               <option value="all">Any ticket state</option>
               <option value="without">No ticket yet</option>
@@ -486,12 +379,8 @@ export function GlobalFindingsPage() {
               min="0"
               max="1"
               step="0.05"
-              value={minEpssInput}
-              onChange={(e) => {
-                setMinEpssInput(e.target.value)
-                setActivePreset('custom')
-                setPage(1)
-              }}
+              value={triage.minEpss}
+              onChange={(e) => update({ minEpss: e.target.value }, { replace: true })}
               placeholder="Min EPSS (0-1)"
             />
 
@@ -500,11 +389,7 @@ export function GlobalFindingsPage() {
                 <input
                   type="checkbox"
                   checked={isKev}
-                  onChange={(e) => {
-                    setIsKev(e.target.checked)
-                    setActivePreset('custom')
-                    setPage(1)
-                  }}
+                  onChange={(e) => update({ isKev: e.target.checked })}
                   className="h-3.5 w-3.5 accent-primary"
                 />
                 <span>KEV only</span>
@@ -513,11 +398,7 @@ export function GlobalFindingsPage() {
                 <input
                   type="checkbox"
                   checked={overdueSlaOnly}
-                  onChange={(e) => {
-                    setOverdueSlaOnly(e.target.checked)
-                    setActivePreset('custom')
-                    setPage(1)
-                  }}
+                  onChange={(e) => update({ overdueSlaOnly: e.target.checked })}
                   className="h-3.5 w-3.5 accent-primary"
                 />
                 <span>Overdue SLA</span>
@@ -526,11 +407,7 @@ export function GlobalFindingsPage() {
                 <input
                   type="checkbox"
                   checked={fixableOnly}
-                  onChange={(e) => {
-                    setFixableOnly(e.target.checked)
-                    setActivePreset('custom')
-                    setPage(1)
-                  }}
+                  onChange={(e) => update({ fixableOnly: e.target.checked })}
                   className="h-3.5 w-3.5 accent-primary"
                 />
                 <span>Fixable</span>
@@ -566,7 +443,16 @@ export function GlobalFindingsPage() {
             </div>
           ) : items.length === 0 ? (
             <p className="py-12 text-center text-sm text-muted-foreground">
-              No findings match the current triage filters.
+              {totalCount > 0 ? (
+                <>
+                  There is no page {page} for these filters.{' '}
+                  <button type="button" className="text-primary underline" onClick={() => update({ page: 1 })}>
+                    Go to the first page
+                  </button>
+                </>
+              ) : (
+                'No findings match the current triage filters.'
+              )}
             </p>
           ) : (
             <>
@@ -763,7 +649,7 @@ export function GlobalFindingsPage() {
                       variant="outline"
                       size="sm"
                       disabled={page <= 1}
-                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      onClick={() => update({ page: page - 1 })}
                     >
                       Previous
                     </Button>
@@ -771,7 +657,7 @@ export function GlobalFindingsPage() {
                       variant="outline"
                       size="sm"
                       disabled={page >= totalPages}
-                      onClick={() => setPage((p) => p + 1)}
+                      onClick={() => update({ page: page + 1 })}
                     >
                       Next
                     </Button>
