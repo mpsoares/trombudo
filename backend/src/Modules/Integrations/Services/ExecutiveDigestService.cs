@@ -2,6 +2,7 @@ using TrombaPortal.Infrastructure.Governance;
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using NuGet.Versioning;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Modules.Integrations.Contracts;
@@ -197,7 +198,11 @@ public sealed class ExecutiveDigestService(TrombaDbContext db)
             .Select(g => new
             {
                 Key = g.Key,
-                Target = g.Select(x => x.FixedVersion!).OrderByDescending(v => v, StringComparer.OrdinalIgnoreCase).First(),
+                // Same order as the dashboard's quick wins: newest first, versions that cannot be parsed last.
+                Target = g.Select(x => x.FixedVersion!)
+                    .OrderByDescending(v => NuGetVersion.TryParse(v.Trim(), out var parsed) ? parsed : null!, VersionComparer.VersionRelease)
+                    .ThenBy(v => v, StringComparer.Ordinal)
+                    .First(),
                 Count = g.Count(),
                 Score = g.Count(x => x.IsKev) * 100 + g.Count(x => x.Severity == FindingSeverity.Critical) * 10 + g.Count(x => x.Severity == FindingSeverity.High) * 3 + g.Count()
             })
