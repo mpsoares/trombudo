@@ -16,7 +16,7 @@ Open `/dashboard` and select a product group, owner team or criticality tier. Ch
 
 ## Work the triage inbox
 
-Open `/findings`. The UI starts with open findings. Use the KEV or overdue preset first, then narrow by team, project, fix availability or ticket status. Filters, search and page are kept in the address, so you can bookmark or share a view and use Back. Results put KEV first, then higher severity, higher EPSS and earlier first-seen dates.
+Open `/findings`. The UI starts with open findings. Use the KEV or overdue preset first, then narrow by team, project, fix availability or ticket status. Filters, search and page are kept in the address, so you can bookmark or share a view and use Back. Results put KEV first, then higher severity, higher EPSS and earlier first-seen dates. A project's **Findings** tab uses the same order.
 
 For example, `GET /api/v1/findings?status=Open&isKev=true&hasWorkItem=false` lists open KEV findings without tickets. Set `status` explicitly in API calls when you want only open items. Additional filters include `severity`, `type`, `minEpss`, `fixableOnly`, `overdueSlaOnly`, `search`, `projectId`, `groupId`, `team` and `tier`. The API defaults to 25 rows per page and caps `pageSize` at 100.
 

@@ -116,6 +116,32 @@ public sealed class FindingsExportTests(WebApplicationFactory<Program> root)
     }
 
     [Fact]
+    public async Task ProjectFindings_UseTheRiskOrderOfTheInbox()
+    {
+        await using var app = Start();
+        var key = await CreateGlobalApiKeyAsync(app);
+        using var ci = Client(app, null);
+        using var dev = Client(app, AuthRoles.Dev);
+        var scan = await PostScanAsync(ci, key, Scan("risk", "Risk", [
+            ("a", "CVE-1-CRITICAL", FindingSeverity.Critical), ("a", "CVE-2-CRITICAL-EPSS", FindingSeverity.Critical),
+            ("a", "CVE-3-MEDIUM-KEV", FindingSeverity.Medium), ("a", "CVE-4-HIGH", FindingSeverity.High)]));
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            (await db.Findings.SingleAsync(f => f.ExternalId == "CVE-3-MEDIUM-KEV")).IsKev = true;
+            (await db.Findings.SingleAsync(f => f.ExternalId == "CVE-2-CRITICAL-EPSS")).EpssScore = 0.9m;
+            await db.SaveChangesAsync();
+        }
+
+        async Task<List<string?>> Order(string url) => (await dev.GetFromJsonAsync<JsonElement>(url))
+            .GetProperty("items").EnumerateArray().Select(f => f.GetProperty("externalId").GetString()).ToList();
+
+        var project = await Order($"/api/v1/projects/{scan.ProjectId}/findings");
+        Assert.Equal(["CVE-3-MEDIUM-KEV", "CVE-2-CRITICAL-EPSS", "CVE-1-CRITICAL", "CVE-4-HIGH"], project);
+        Assert.Equal(await Order("/api/v1/findings"), project);
+    }
+
+    [Fact]
     public async Task Export_HasEveryMatchingFinding_InTheOrderOfTheInbox()
     {
         await using var app = Start();
