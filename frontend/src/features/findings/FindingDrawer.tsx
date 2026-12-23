@@ -8,7 +8,7 @@ import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
-import { formatDateShort, formatEpss, severityBadgeClass, tierLabel } from '@/lib/format'
+import { formatDateShort, formatEpss, severityBadgeClass, tierLabel, toNumber } from '@/lib/format'
 import { referenceLinks } from '@/lib/reference-links'
 import { ReachabilitySection } from './Reachability'
 import { TicketLink } from './TicketLink'
@@ -63,6 +63,7 @@ export function FindingDrawer({ finding, slaIncludesNonProduction, onClose, onTi
     },
   })
   const info = supported ? query.data : undefined
+  const cvssVersion = /^CVSS:(\d\.\d)\//.exec(info?.cvssVector ?? '')?.[1]
   const open = finding.status === 'Open'
   const overdue = finding.sla?.status === 'Breached'
   const excludedFromSla = finding.sla?.status === 'Excluded'
@@ -121,7 +122,12 @@ export function FindingDrawer({ finding, slaIncludesNonProduction, onClose, onTi
               <dd><TicketLink projectId={finding.projectId} workItemId={finding.workItemId} /></dd></div>}
             {!license && <>
               <div><dt className="text-muted-foreground">EPSS</dt><dd>{formatEpss(finding.epssScore)}</dd></div>
-              <div><dt className="text-muted-foreground">CVSS score</dt><dd>{info?.cvssScore ?? '—'}</dd></div>
+              <div><dt className="text-muted-foreground">CVSS score</dt><dd>
+                {info?.cvssScore != null
+                  ? `${toNumber(info.cvssScore).toFixed(1)}${cvssVersion ? ` (v${cvssVersion})` : ''}`
+                  : info ? (info.cvssVector ? 'No published score, see the vector' : 'Not rated')
+                    : query.isFetching ? 'Loading…' : '—'}
+              </dd></div>
             </>}
           </dl>
           {!license && <ReachabilitySection reachability={finding.reachability} isKev={finding.isKev} />}

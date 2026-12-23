@@ -114,7 +114,7 @@ export function CreateWorkItemsDialog({ findingIds, onClose, onDone }: {
           <>
             <p className="text-sm">
               {readyIds.length > 0
-                ? `This creates ${plural(readyIds.length, 'work item')}, one per finding. You cannot undo this from the portal.`
+                ? `This creates ${plural(readyIds.length, 'work item')}${readyIds.length > 1 ? ', one per finding' : ''}. You cannot undo this from the portal.`
                 : 'There is nothing to create.'}
             </p>
             {data.destinations.length > 0 && (
