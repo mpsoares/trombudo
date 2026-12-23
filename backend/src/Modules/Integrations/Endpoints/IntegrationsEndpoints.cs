@@ -85,6 +85,14 @@ internal static class IntegrationsEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status502BadGateway);
 
+        endpoints.MapPost("/api/v1/findings/work-items/preview", PreviewWorkItemsAsync)
+            .RequireAuthorization(AuthPolicies.RequireDev)
+            .WithName("PreviewFindingWorkItems")
+            .WithSummary("Show how many work items would be created for these findings and where. Creates nothing.")
+            .WithTags("Integrations")
+            .Produces<WorkItemPreviewResponse>(StatusCodes.Status200OK)
+            .ProducesValidationProblem();
+
         var outbox = endpoints.MapGroup("/api/v1/admin/outbox")
             .RequireAuthorization(AuthPolicies.RequireAdmin).WithTags("Integrations");
         outbox.MapGet("/dead-letter", async (OutboxDispatcherService dispatcher, int? page, int? pageSize, CancellationToken ct) =>
@@ -580,6 +588,14 @@ internal static class IntegrationsEndpoints
         await db.SaveChangesAsync(ct);
         return Results.NoContent();
     }
+
+    private static async Task<IResult> PreviewWorkItemsAsync(
+        WorkItemPreviewRequest request,
+        AzureDevOpsConnector connector,
+        CancellationToken ct = default) =>
+        request.FindingIds is { Count: >= 1 and <= 100 }
+            ? Results.Ok(await connector.PreviewWorkItemsAsync(request.FindingIds, ct))
+            : Results.ValidationProblem(new Dictionary<string, string[]> { ["findingIds"] = ["Send between 1 and 100 finding ids."] });
 
     private static async Task<IResult> CreateWorkItemAsync(
         Guid findingId,

@@ -135,6 +135,35 @@ public sealed class AzureDevOpsConnector(
         return WorkItemTriggerResult.Succeeded(response);
     }
 
+    /// <summary>Says where work items for these findings would go, without contacting Azure DevOps or creating anything.</summary>
+    public async Task<WorkItemPreviewResponse> PreviewWorkItemsAsync(IReadOnlyCollection<Guid> findingIds, CancellationToken ct)
+    {
+        var findings = await db.Findings.AsNoTracking()
+            .Where(f => findingIds.Contains(f.Id))
+            .OrderBy(f => f.Project.Name).ThenBy(f => f.Id)
+            .Select(f => new { f.Id, f.ProjectId, ProjectName = f.Project.Name, f.WorkItemId })
+            .ToListAsync(ct);
+        var open = findings.Where(f => string.IsNullOrWhiteSpace(f.WorkItemId)).ToList();
+        var projectIds = open.Select(f => f.ProjectId).Distinct().ToArray();
+        var configs = await db.ProjectAzureDevOpsIntegrations.AsNoTracking()
+            .Where(c => c.ProjectId == null || projectIds.Contains(c.ProjectId.Value))
+            .ToListAsync(ct);
+
+        var routed = open.Select(f => (Finding: f, Config: SelectConfig(configs, f.ProjectId))).ToList();
+        var destinations = routed.Where(r => r.Config is { Enabled: true })
+            .GroupBy(r => r.Config!.Id)
+            .Select(g => new WorkItemDestination(
+                g.First().Config!.OrganizationUrl, g.First().Config!.AzureProject, g.First().Config!.WorkItemType,
+                g.First().Config!.AreaPath, g.First().Config!.IterationPath,
+                g.Select(r => r.Finding.ProjectName).Distinct().ToList(),
+                g.Select(r => r.Finding.Id).ToList()))
+            .OrderBy(d => d.AzureProject, StringComparer.Ordinal)
+            .ToList();
+        var unrouted = routed.Where(r => r.Config is not { Enabled: true }).Select(r => r.Finding.ProjectName).ToList();
+
+        return new WorkItemPreviewResponse(destinations, unrouted.Distinct().ToList(), unrouted.Count, findings.Count - open.Count);
+    }
+
     private async Task<CreateWorkItemResponse> CreateAndAttachWorkItemAsync(
         Finding finding,
         ProjectAzureDevOpsIntegration config,
@@ -281,9 +310,13 @@ public sealed class AzureDevOpsConnector(
             .Where(c => c.ProjectId == null || c.ProjectId == projectId)
             .ToListAsync(ct);
 
-        return configs.FirstOrDefault(c => c.ProjectId == projectId)
-            ?? configs.FirstOrDefault(c => c.ProjectId == null);
+        return SelectConfig(configs, projectId);
     }
+
+    // A project entry wins even when it is disabled.
+    private static ProjectAzureDevOpsIntegration? SelectConfig(List<ProjectAzureDevOpsIntegration> configs, Guid projectId) =>
+        configs.FirstOrDefault(c => c.ProjectId == projectId)
+            ?? configs.FirstOrDefault(c => c.ProjectId == null);
 
     private static string BuildWorkItemWebUrl(ProjectAzureDevOpsIntegration config, string workItemId) =>
         $"{config.OrganizationUrl.TrimEnd('/')}/{Uri.EscapeDataString(config.AzureProject.Trim())}/_workitems/edit/{workItemId}";

@@ -70,6 +70,28 @@ public sealed record CreateWorkItemResponse(
     string? WorkItemUrl,
     bool AlreadyExisted);
 
+public sealed record WorkItemPreviewRequest(IReadOnlyList<Guid> FindingIds);
+
+/// <summary>Where new work items would go. <c>FindingIds</c> would each get one.</summary>
+public sealed record WorkItemDestination(
+    string OrganizationUrl,
+    string AzureProject,
+    string WorkItemType,
+    string? AreaPath,
+    string? IterationPath,
+    IReadOnlyList<string> ProjectNames,
+    IReadOnlyList<Guid> FindingIds);
+
+/// <summary>
+/// What creating work items for a set of findings would do. Findings that no longer exist are left out.
+/// <c>ProjectsWithoutDestination</c> have no enabled Azure DevOps integration, so their findings would fail.
+/// </summary>
+public sealed record WorkItemPreviewResponse(
+    IReadOnlyList<WorkItemDestination> Destinations,
+    IReadOnlyList<string> ProjectsWithoutDestination,
+    int WithoutDestinationCount,
+    int AlreadyLinkedCount);
+
 public sealed record DeadLetterPage(DeadLetter[] Items, int Page, int PageSize, int Total);
 
 public sealed record DeadLetter(Guid Id, string EventType, Guid? ProjectId, string Destination,

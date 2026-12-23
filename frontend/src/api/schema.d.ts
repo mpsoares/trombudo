@@ -888,6 +888,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/findings/work-items/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Show how many work items would be created for these findings and where. Creates nothing. */
+        post: operations["PreviewFindingWorkItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/outbox/dispatch": {
         parameters: {
             query?: never;
@@ -3774,6 +3791,26 @@ export interface components {
             lastFailedAt: null | string;
             /** Format: double */
             staleAfterHours: number | string;
+        };
+        WorkItemDestination: {
+            organizationUrl: string;
+            azureProject: string;
+            workItemType: string;
+            areaPath: null | string;
+            iterationPath: null | string;
+            projectNames: string[];
+            findingIds: string[];
+        };
+        WorkItemPreviewRequest: {
+            findingIds: string[];
+        };
+        WorkItemPreviewResponse: {
+            destinations: components["schemas"]["WorkItemDestination"][];
+            projectsWithoutDestination: string[];
+            /** Format: int32 */
+            withoutDestinationCount: number | string;
+            /** Format: int32 */
+            alreadyLinkedCount: number | string;
         };
     };
     responses: never;
@@ -6989,6 +7026,39 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PreviewFindingWorkItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkItemPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkItemPreviewResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
         };

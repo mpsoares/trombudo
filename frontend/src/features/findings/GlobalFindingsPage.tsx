@@ -1,10 +1,11 @@
 import { SlaIndicator } from '@/features/sla/SlaIndicator'
+import { CreateWorkItemsDialog } from './CreateWorkItemsDialog'
 import { FindingDrawer } from './FindingDrawer'
 import { ReachabilityBadge, ReachabilityFilterSelect } from './Reachability'
 import { ScopeBadges, ScopeFilterSelect, UnconfirmedBadge } from '@/features/assessment/Assessment'
 import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { useEffect, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Download,
   Flame,
@@ -97,7 +98,8 @@ export function GlobalFindingsPage() {
   const [submittedSearch, setSubmittedSearch] = useState('')
   const [page, setPage] = useState(1)
 
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [selection, setSelection] = useState<{ view: string; ids: string[] }>({ view: '', ids: [] })
+  const [ticketIds, setTicketIds] = useState<string[] | null>(null)
   const [detail, setDetail] = useState<FindingListItem | null>(null)
   const [requestingFinding, setRequestingFinding] = useState<FindingListItem | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -145,7 +147,6 @@ export function GlobalFindingsPage() {
     setWorkItemFilter('all')
     setMinEpssInput('')
     setPage(1)
-    setSelectedIds(new Set())
 
     switch (preset) {
       case 'kev':
@@ -237,73 +238,6 @@ export function GlobalFindingsPage() {
   const totalCount = toNumber(findingsQuery.data?.totalCount)
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
 
-  const createWorkItemMutation = useMutation({
-    mutationFn: async (findingId: string) => {
-      const { data, error } = await apiClient.POST('/api/v1/findings/{findingId}/work-item', {
-        params: { path: { findingId } },
-      })
-      if (error || !data) {
-        throw new Error(extractErrorMessage(error, 'Failed to create Azure DevOps work item'))
-      }
-      return data
-    },
-    onSuccess: (res) => {
-      setActionError(null)
-      setNotice(
-        res.alreadyExisted
-          ? `Finding is already linked to work item #${res.workItemId}.`
-          : `Created Azure DevOps work item #${res.workItemId}.`,
-      )
-      void queryClient.invalidateQueries({ queryKey: ['global-findings'] })
-    },
-    onError: (err) => {
-      setNotice(null)
-      setActionError(err instanceof Error ? err.message : 'Failed to create work item')
-    },
-  })
-
-  const bulkCreateMutation = useMutation({
-    mutationFn: async (findingIds: string[]) => {
-      let created = 0
-      let skipped = 0
-      let failed = 0
-      let lastError: string | null = null
-
-      for (const findingId of findingIds) {
-        const { data, error } = await apiClient.POST('/api/v1/findings/{findingId}/work-item', {
-          params: { path: { findingId } },
-        })
-        if (error || !data) {
-          failed++
-          lastError = extractErrorMessage(error, 'Failed to create work item')
-        } else if (!data.alreadyExisted) {
-          created++
-        } else {
-          skipped++
-        }
-      }
-
-      return { created, skipped, failed, lastError }
-    },
-    onSuccess: (summary) => {
-      setSelectedIds(new Set())
-      void queryClient.invalidateQueries({ queryKey: ['global-findings'] })
-      if (summary.failed > 0 && summary.created === 0) {
-        setNotice(null)
-        setActionError(
-          `Bulk work item creation failed for ${summary.failed} finding(s): ${summary.lastError ?? 'Check Azure DevOps integration settings.'}`,
-        )
-      } else {
-        setActionError(
-          summary.failed > 0 ? `${summary.failed} item(s) failed: ${summary.lastError}` : null,
-        )
-        setNotice(
-          `Bulk action finished: ${summary.created} created, ${summary.skipped} already linked.`,
-        )
-      }
-    },
-  })
-
   async function handleExportCsv() {
     setIsExporting(true)
     setActionError(null)
@@ -324,24 +258,24 @@ export function GlobalFindingsPage() {
     }
   }
 
+  // A selection belongs to the filters and page it was made on. Only findings the user can still see count as selected.
+  const view = JSON.stringify([filters, page])
   const selectableOnPage = items.filter((f) => f.status === 'Open' && !f.workItemId)
-  const allSelectableChecked =
-    selectableOnPage.length > 0 && selectableOnPage.every((f) => selectedIds.has(f.id))
+  if (selection.view !== view) {
+    setSelection({ view, ids: [] })
+  }
+  const selectedIds =
+    selection.view === view ? selectableOnPage.map((f) => f.id).filter((id) => selection.ids.includes(id)) : []
+  const allSelectableChecked = selectableOnPage.length > 0 && selectedIds.length === selectableOnPage.length
 
   function toggleAllOnPage() {
-    if (allSelectableChecked) {
-      setSelectedIds(new Set())
-    } else {
-      setSelectedIds(new Set(selectableOnPage.map((f) => f.id)))
-    }
+    setSelection({ view, ids: allSelectableChecked ? [] : selectableOnPage.map((f) => f.id) })
   }
 
   function toggleOne(id: string) {
-    setSelectedIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
+    setSelection({
+      view,
+      ids: selectedIds.includes(id) ? selectedIds.filter((x) => x !== id) : [...selectedIds, id],
     })
   }
 
@@ -370,17 +304,10 @@ export function GlobalFindingsPage() {
               </CardDescription>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {selectedIds.size > 0 && (
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={bulkCreateMutation.isPending}
-                  onClick={() => bulkCreateMutation.mutate(Array.from(selectedIds))}
-                >
+              {selectedIds.length > 0 && (
+                <Button type="button" size="sm" onClick={() => setTicketIds(selectedIds)}>
                   <Ticket className="mr-1.5 h-4 w-4" />
-                  {bulkCreateMutation.isPending
-                    ? 'Creating Tickets…'
-                    : `Create ${selectedIds.size} Work Item${selectedIds.size === 1 ? '' : 's'}`}
+                  Create {selectedIds.length} Work Item{selectedIds.length === 1 ? '' : 's'}…
                 </Button>
               )}
               <Button
@@ -678,7 +605,7 @@ export function GlobalFindingsPage() {
                           <input
                             type="checkbox"
                             aria-label={`Select ${finding.externalId}`}
-                            checked={selectedIds.has(finding.id)}
+                            checked={selectedIds.includes(finding.id)}
                             disabled={!canBulkTicket}
                             onChange={() => toggleOne(finding.id)}
                             className="h-3.5 w-3.5 accent-primary disabled:opacity-30"
@@ -800,8 +727,7 @@ export function GlobalFindingsPage() {
                                   variant="outline"
                                   size="sm"
                                   className="h-7 px-2 text-xs"
-                                  disabled={createWorkItemMutation.isPending}
-                                  onClick={() => createWorkItemMutation.mutate(finding.id)}
+                                  onClick={() => setTicketIds([finding.id])}
                                 >
                                   <Ticket className="mr-1 h-3 w-3" />
                                   Ticket
@@ -838,10 +764,7 @@ export function GlobalFindingsPage() {
                       variant="outline"
                       size="sm"
                       disabled={page <= 1}
-                      onClick={() => {
-                        setPage((p) => Math.max(1, p - 1))
-                        setSelectedIds(new Set())
-                      }}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
                     >
                       Previous
                     </Button>
@@ -849,10 +772,7 @@ export function GlobalFindingsPage() {
                       variant="outline"
                       size="sm"
                       disabled={page >= totalPages}
-                      onClick={() => {
-                        setPage((p) => p + 1)
-                        setSelectedIds(new Set())
-                      }}
+                      onClick={() => setPage((p) => p + 1)}
                     >
                       Next
                     </Button>
@@ -867,15 +787,27 @@ export function GlobalFindingsPage() {
       {detail && (
         <FindingDrawer
           finding={detail}
-          ticketPending={createWorkItemMutation.isPending}
           onClose={() => setDetail(null)}
           onTicket={() => {
             setDetail(null)
-            createWorkItemMutation.mutate(detail.id)
+            setTicketIds([detail.id])
           }}
           onSuppress={() => {
             setDetail(null)
             setRequestingFinding(detail)
+          }}
+        />
+      )}
+      {ticketIds && (
+        <CreateWorkItemsDialog
+          findingIds={ticketIds}
+          onClose={() => setTicketIds(null)}
+          onDone={(result) => {
+            setTicketIds(null)
+            setSelection({ view, ids: [] })
+            setNotice(result.notice)
+            setActionError(result.error)
+            void queryClient.invalidateQueries({ queryKey: ['global-findings'] })
           }}
         />
       )}

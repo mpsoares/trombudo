@@ -48,7 +48,6 @@ function ComponentFindingsPanel({
   projectId,
   componentId,
   filters,
-  ticketPending,
   onDetail,
   onCreateWorkItem,
   onRequestSuppression,
@@ -56,7 +55,6 @@ function ComponentFindingsPanel({
   projectId: string
   componentId: string
   filters: TreeFindingFilters
-  ticketPending: boolean
   onDetail: (f: FindingListItem) => void
   onCreateWorkItem: (findingId: string) => void
   onRequestSuppression: (f: FindingListItem) => void
@@ -209,7 +207,6 @@ function ComponentFindingsPanel({
                       <Button
                         variant="outline"
                         size="sm"
-                        disabled={ticketPending}
                         onClick={() => onCreateWorkItem(f.id)}
                       >
                         <Ticket className="h-3.5 w-3.5" />
@@ -258,7 +255,6 @@ export function ProjectFindingsComponentTree({
   projectId,
   filters,
   selectedComponentIds,
-  ticketPending,
   onDetail,
   onCreateWorkItem,
   onRequestSuppression,
@@ -266,7 +262,6 @@ export function ProjectFindingsComponentTree({
   projectId: string
   filters: TreeFindingFilters
   selectedComponentIds: string[]
-  ticketPending: boolean
   onDetail: (f: FindingListItem) => void
   onCreateWorkItem: (findingId: string) => void
   onRequestSuppression: (f: FindingListItem) => void
@@ -412,7 +407,6 @@ export function ProjectFindingsComponentTree({
                           projectId={projectId}
                           componentId={comp.id}
                           filters={filters}
-                          ticketPending={ticketPending}
                           onDetail={onDetail}
                           onCreateWorkItem={onCreateWorkItem}
                           onRequestSuppression={onRequestSuppression}

@@ -16,13 +16,12 @@ import { ComponentClassificationBadge } from '@/features/projects/ComponentPrimi
 
 type Finding = components['schemas']['FindingListItem']
 
-export function FindingDrawer({ finding, slaIncludesNonProduction, onClose, onTicket, onSuppress, ticketPending }: {
+export function FindingDrawer({ finding, slaIncludesNonProduction, onClose, onTicket, onSuppress }: {
   finding: Finding
   slaIncludesNonProduction?: boolean
   onClose: () => void
   onTicket: () => void
   onSuppress: () => void
-  ticketPending: boolean
 }) {
   const panel = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -215,7 +214,7 @@ export function FindingDrawer({ finding, slaIncludesNonProduction, onClose, onTi
         </div>
         {open && <footer className="flex flex-wrap items-center gap-2 border-t p-4">
           {finding.workItemId ? <span>Ticket #{finding.workItemId}</span> :
-            <Button disabled={ticketPending} onClick={onTicket}><Ticket /> Create work item</Button>}
+            <Button onClick={onTicket}><Ticket /> Create work item</Button>}
           <Button variant="outline" onClick={onSuppress}><ShieldOff /> Request suppression</Button>
         </footer>}
       </div>
