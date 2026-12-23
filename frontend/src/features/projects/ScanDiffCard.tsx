@@ -86,14 +86,19 @@ function FindingList({ title, hint, empty, findings }: {
   )
 }
 
+function scanLabel(scan: ScanDiffResponse['currentScan']): string {
+  return scan.source === 'ActiveScan'
+    ? `active scan of ${scan.branch}`
+    : `${scan.branch} @${scan.commitSha.slice(0, 7)}`
+}
+
 function describeBaseline({ currentScan, baselineScan }: ScanDiffResponse): string {
   if (!baselineScan) {
     return currentScan.source === 'ActiveScan'
       ? 'First active scan of this project, so there is nothing to compare with.'
       : 'No earlier complete CI scan of a protected branch covers the same folder, so there is nothing to compare with.'
   }
-  const kind = baselineScan.source === 'ActiveScan' ? 'active scan' : 'scan'
-  return `Compared with the ${kind} of ${baselineScan.branch} @${baselineScan.commitSha.slice(0, 7)} from ${formatDateTime(baselineScan.scannedAt)}.`
+  return `Compared with ${baselineScan.source === 'ActiveScan' ? 'the ' : ''}${scanLabel(baselineScan)} from ${formatDateTime(baselineScan.scannedAt)}.`
 }
 
 function DiffFindings({ diff }: { diff: ScanDiffResponse }) {
@@ -115,7 +120,7 @@ function DiffFindings({ diff }: { diff: ScanDiffResponse }) {
     return (
       <FindingList
         title="First reported by this scan"
-        empty="This scan reported nothing the project did not already have."
+        empty="Every finding this scan reported was already known to the project, from a CI scan or an earlier active scan."
         findings={introducedFindings}
       />
     )
@@ -168,7 +173,7 @@ export function ScanDiffCard({ projectId, scanId, onClose }: { projectId: string
         <div className="min-w-0">
           <CardTitle className="flex flex-wrap items-center gap-2 text-base [overflow-wrap:anywhere]">
             <GitCompare className="h-4 w-4 shrink-0 text-primary" />
-            {diff ? `Scan Diff · ${diff.currentScan.branch} @${diff.currentScan.commitSha.slice(0, 7)}` : 'Scan Diff'}
+            {diff ? `Scan Diff · ${scanLabel(diff.currentScan)}` : 'Scan Diff'}
           </CardTitle>
           {diff && <CardDescription>{describeBaseline(diff)}</CardDescription>}
         </div>
