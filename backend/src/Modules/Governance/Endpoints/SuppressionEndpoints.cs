@@ -83,6 +83,18 @@ internal static class SuppressionEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
+        endpoints.MapPost("/api/v1/suppressions/review", ReviewManyAsync)
+            .RequireAuthorization(AuthPolicies.RequireAuditor)
+            .WithName("ReviewSuppressions")
+            .WithSummary("Give several pending requests the same decision and comment. Each keeps its requested expiry. If one cannot be reviewed, none are.")
+            .WithTags("Governance")
+            .Produces<IReadOnlyList<SuppressionResponse>>(StatusCodes.Status200OK)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
         endpoints.MapPut("/api/v1/suppressions/{id:guid}", UpdateAsync)
             .RequireAuthorization(AuthPolicies.RequireAuditor)
             .WithName("UpdateSuppression")
@@ -107,6 +119,8 @@ internal static class SuppressionEndpoints
 
     /// <summary>Upper bound for views that must evaluate every matching rule before paging (unmatched, gate overrides).</summary>
     private const int MaxRulesForEvaluatedViews = 2000;
+
+    private const int MaxRulesPerReview = 100;
 
     private static IResult GetTaxonomy() =>
         Results.Ok(SuppressionTaxonomy.Mappings
@@ -176,7 +190,8 @@ internal static class SuppressionEndpoints
             .Include(s => s.Project)
             .OrderByDescending(s => s.ReviewedAt.HasValue)
             .ThenByDescending(s => s.ReviewedAt)
-            .ThenByDescending(s => s.ExpiresAt);
+            .ThenByDescending(s => s.ExpiresAt)
+            .ThenBy(s => s.Id);
 
         int totalCount;
         List<Suppression> pageRows;
@@ -659,24 +674,76 @@ internal static class SuppressionEndpoints
         ILicenseEvaluationNotifier? licenseEvaluationNotifier = null,
         CancellationToken ct = default)
     {
-        var entity = await db.Suppressions
-            .Include(s => s.Project)
-            .FirstOrDefaultAsync(s => s.Id == id, ct);
+        var (error, reviewed) = await DecideAsync([id], request, user, db, policyCache, licenseEvaluationNotifier, ct);
+        return error ?? Results.Ok(reviewed[0]);
+    }
 
-        if (entity is null)
+    private static async Task<IResult> ReviewManyAsync(
+        ReviewSuppressionsRequest request,
+        ClaimsPrincipal user,
+        TrombaDbContext db,
+        PolicyCache policyCache,
+        ILicenseEvaluationNotifier? licenseEvaluationNotifier = null,
+        CancellationToken ct = default)
+    {
+        var ids = request.Ids?.Distinct().ToArray() ?? [];
+        if (ids.Length is 0 or > MaxRulesPerReview)
         {
-            return NotFound(id);
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(request.Ids)] = [$"Choose between 1 and {MaxRulesPerReview} suppression requests."]
+            });
         }
 
-        if (entity.Status != SuppressionStatus.Pending)
+        // Approve is the enum's default, so a request without a decision must not pass as one.
+        if (request.Decision is not (SuppressionReviewDecision.Approve or SuppressionReviewDecision.Reject))
         {
-            return Results.Problem(
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(request.Decision)] = ["Decision must be Approve or Reject."]
+            });
+        }
+
+        var (error, reviewed) = await DecideAsync(ids, new ReviewSuppressionRequest(request.Decision.Value, request.Comment),
+            user, db, policyCache, licenseEvaluationNotifier, ct);
+        return error ?? Results.Ok(reviewed);
+    }
+
+    /// <summary>Applies one decision to every given request, or to none of them. Without a new expiry each keeps the one it asked for.</summary>
+    private static async Task<(IResult? Error, IReadOnlyList<SuppressionResponse> Reviewed)> DecideAsync(
+        Guid[] ids,
+        ReviewSuppressionRequest request,
+        ClaimsPrincipal user,
+        TrombaDbContext db,
+        PolicyCache policyCache,
+        ILicenseEvaluationNotifier? licenseEvaluationNotifier,
+        CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // Lock first, then read, so a second reviewer waits here and sees the first decision.
+        await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM suppressions WHERE "Id" = ANY({ids}) ORDER BY "Id" FOR UPDATE""", ct);
+        var rules = await db.Suppressions
+            .Include(s => s.Project)
+            .Where(s => ids.Contains(s.Id))
+            .OrderBy(s => s.Id)
+            .ToListAsync(ct);
+
+        if (rules.Count != ids.Length)
+        {
+            return (NotFound(ids.Except(rules.Select(s => s.Id)).First()), []);
+        }
+
+        var decided = rules.Where(s => s.Status != SuppressionStatus.Pending).ToList();
+        if (decided.Count > 0)
+        {
+            return (Results.Problem(
                 title: "Suppression already reviewed",
-                detail: $"Suppression '{id}' has status '{entity.Status}' and cannot be reviewed again.",
-                statusCode: StatusCodes.Status409Conflict);
+                detail: $"Nothing was changed. No longer pending: {string.Join(", ", decided.Select(s => $"{s.TargetValue} ({s.Status})"))}.",
+                statusCode: StatusCodes.Status409Conflict), []);
         }
 
         var now = DateTimeOffset.UtcNow;
+        var approved = request.Decision == SuppressionReviewDecision.Approve;
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         var trimmedComment = string.IsNullOrWhiteSpace(request.Comment) ? null : request.Comment.Trim();
 
@@ -685,49 +752,55 @@ internal static class SuppressionEndpoints
             errors[nameof(request.Comment)] = ["Comment must be 1000 characters or fewer."];
         }
 
-        if (request.Decision == SuppressionReviewDecision.Reject && trimmedComment is null)
+        if (!approved && trimmedComment is null)
         {
             errors[nameof(request.Comment)] = ["A review comment is required when rejecting a suppression request."];
         }
 
-        var effectiveExpiry = request.ExpiresAt ?? entity.ExpiresAt;
-        if (request.Decision == SuppressionReviewDecision.Approve && effectiveExpiry <= now)
+        var lapsed = rules.Where(s => (request.ExpiresAt ?? s.ExpiresAt) <= now).ToList();
+        if (approved && lapsed.Count > 0)
         {
-            errors[nameof(request.ExpiresAt)] = ["ExpiresAt must be a future UTC timestamp when approving a suppression."];
+            errors[nameof(request.ExpiresAt)] =
+                [$"ExpiresAt must be a future UTC timestamp when approving a suppression. Past expiry: {string.Join(", ", lapsed.Select(s => s.TargetValue))}."];
         }
 
         if (errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            return (Results.ValidationProblem(errors), []);
         }
 
-        var approved = request.Decision == SuppressionReviewDecision.Approve;
-        entity.Status = approved ? SuppressionStatus.Approved : SuppressionStatus.Rejected;
-        entity.ExpiresAt = effectiveExpiry;
-        entity.ReviewedBy = AuditLogger.GetActor(user);
-        entity.ReviewedAt = now;
-        entity.ReviewComment = trimmedComment;
+        foreach (var entity in rules)
+        {
+            entity.Status = approved ? SuppressionStatus.Approved : SuppressionStatus.Rejected;
+            entity.ExpiresAt = request.ExpiresAt ?? entity.ExpiresAt;
+            entity.ReviewedBy = AuditLogger.GetActor(user);
+            entity.ReviewedAt = now;
+            entity.ReviewComment = trimmedComment;
 
-        AuditLogger.AddEntry(
-            db,
-            user,
-            action: approved ? "Suppression.Approved" : "Suppression.Rejected",
-            entityType: EntityType,
-            entityId: entity.Id,
-            details: new
-            {
-                entity.ProjectId,
-                ProjectSlug = entity.Project?.Slug,
-                entity.TargetType,
-                entity.TargetValue,
-                entity.RequestedBy,
-                entity.Status,
-                entity.ExpiresAt,
-                entity.ReviewComment
-            },
-            timestamp: now);
+            AuditLogger.AddEntry(
+                db,
+                user,
+                action: approved ? "Suppression.Approved" : "Suppression.Rejected",
+                entityType: EntityType,
+                entityId: entity.Id,
+                details: new
+                {
+                    entity.ProjectId,
+                    ProjectSlug = entity.Project?.Slug,
+                    entity.TargetType,
+                    entity.TargetValue,
+                    entity.RequestedBy,
+                    entity.Status,
+                    entity.ExpiresAt,
+                    entity.ReviewComment
+                },
+                timestamp: now);
+        }
 
-        await SlaRecorder.SaveAsync(db, now, ct, refresh: true, projectId: entity.ProjectId);
+        // SLA clocks are refreshed for one project only when every rule belongs to it. A global rule can touch any project.
+        var projects = rules.Select(s => s.ProjectId).Distinct().ToList();
+        await SlaRecorder.SaveAsync(db, now, ct, refresh: true, projectId: projects.Count == 1 ? projects[0] : null);
+        await transaction.CommitAsync(ct);
 
         if (approved)
         {
@@ -735,20 +808,7 @@ internal static class SuppressionEndpoints
         }
         licenseEvaluationNotifier?.Requested("PolicyChange");
 
-        return Results.Ok(new SuppressionResponse(
-            entity.Id,
-            entity.ProjectId,
-            entity.Project?.Slug,
-            entity.TargetType,
-            entity.TargetValue,
-            entity.ReasonType,
-            entity.Justification,
-            entity.Status,
-            entity.ExpiresAt,
-            entity.RequestedBy,
-            entity.ReviewedBy,
-            entity.ReviewedAt,
-            entity.ReviewComment));
+        return (null, rules.Select(s => ToResponse(s, null)).ToList());
     }
 
     private static async Task<IResult> DeleteAsync(

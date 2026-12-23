@@ -1,6 +1,6 @@
 import { ReferenceLinks } from '@/components/ReferenceLinks'
-import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Clock, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
 import type { components } from '@/api/schema'
 import { Badge } from '@/components/ui/badge'
@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { BulkReviewModal } from '@/features/suppressions/BulkReviewModal'
 import { ReviewSuppressionModal } from '@/features/suppressions/ReviewSuppressionModal'
 import { SuppressionModal } from '@/features/suppressions/SuppressionModal'
 import { RuleStatusChips, VexKindChip } from '@/features/suppressions/SuppressionTaxonomy'
@@ -22,6 +23,7 @@ type SuppressionStatus = components['schemas']['SuppressionStatus']
 type SuppressionTargetType = components['schemas']['SuppressionTargetType']
 
 const PAGE_SIZE = 25
+const QUEUE_PAGE_SIZE = 50
 
 type RuleState = '' | 'expired' | 'unmatched' | 'gate'
 
@@ -50,17 +52,21 @@ export function SuppressionsPage() {
     decision: SuppressionReviewDecision
   } | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [queuePage, setQueuePage] = useState(1)
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set())
+  const [bulkDecision, setBulkDecision] = useState<SuppressionReviewDecision | null>(null)
 
   const pendingQueueQuery = useQuery({
-    queryKey: ['suppressions', 'pending-queue'],
+    queryKey: ['suppressions', 'pending-queue', queuePage],
+    placeholderData: keepPreviousData,
     enabled: auth.isAuditor,
     queryFn: async () => {
       const { data, error } = await apiClient.GET('/api/v1/suppressions', {
         params: {
           query: {
             status: 'Pending',
-            page: 1,
-            pageSize: 50,
+            page: queuePage,
+            pageSize: QUEUE_PAGE_SIZE,
           },
         },
       })
@@ -124,6 +130,29 @@ export function SuppressionsPage() {
   const nowMs = Date.now()
 
   const pendingItems = pendingQueueQuery.data?.items ?? []
+  const pendingTotal = toNumber(pendingQueueQuery.data?.totalCount)
+  const queuePages = Math.max(1, Math.ceil(pendingTotal / QUEUE_PAGE_SIZE))
+  // Only requests still waiting on this page count as selected, so one reviewed elsewhere drops out.
+  const selected = pendingItems.filter((req) => selectedIds.has(req.id))
+  const allSelected = pendingItems.length > 0 && selected.length === pendingItems.length
+
+  const goToQueuePage = (next: number) => {
+    setQueuePage(next)
+    setSelectedIds(new Set())
+  }
+
+  // Reviewing the last requests of the last page leaves it empty: step back to one that still exists.
+  const queueLoaded = pendingQueueQuery.isSuccess && !pendingQueueQuery.isPlaceholderData
+  useEffect(() => {
+    if (queueLoaded && queuePage > queuePages) setQueuePage(queuePages)
+  }, [queueLoaded, queuePage, queuePages])
+
+  const toggleSelected = (id: string) =>
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
 
   return (
     <div className="space-y-6">
@@ -143,7 +172,7 @@ export function SuppressionsPage() {
               variant="outline"
               className="border-amber-200 bg-amber-50 text-amber-800"
             >
-              {pendingQueueQuery.isPending ? '…' : `${pendingItems.length} pending`}
+              {pendingQueueQuery.isPending ? '…' : pendingQueueQuery.isError ? 'Unavailable' : `${pendingTotal} pending`}
             </Badge>
           </CardHeader>
 
@@ -152,14 +181,54 @@ export function SuppressionsPage() {
               <p className="py-4 text-center text-xs text-muted-foreground">
                 Loading pending requests…
               </p>
+            ) : pendingQueueQuery.isError ? (
+              <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
+                {pendingQueueQuery.error instanceof Error
+                  ? pendingQueueQuery.error.message
+                  : 'Failed to load pending approvals'}
+              </div>
             ) : pendingItems.length === 0 ? (
               <p className="py-4 text-center text-xs text-muted-foreground">
                 No pending suppression requests in the queue.
               </p>
             ) : (
+              <>
+              <div className="mb-3 flex min-h-8 flex-wrap items-center gap-2 text-xs">
+                <span className="text-muted-foreground" aria-live="polite">
+                  {selected.length === 0
+                    ? 'Select requests to give them the same decision.'
+                    : `${selected.length} selected`}
+                </span>
+                {selected.length > 0 && (
+                  <>
+                    <Button size="sm" onClick={() => setBulkDecision('Approve')}>
+                      <Check className="h-3.5 w-3.5" />
+                      Approve selected
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => setBulkDecision('Reject')}>
+                      <X className="h-3.5 w-3.5 text-destructive" />
+                      Reject selected
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setSelectedIds(new Set())}>
+                      Clear
+                    </Button>
+                  </>
+                )}
+              </div>
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead className="w-8">
+                      <input
+                        type="checkbox"
+                        aria-label="Select all requests on this page"
+                        checked={allSelected}
+                        onChange={() =>
+                          setSelectedIds(allSelected ? new Set() : new Set(pendingItems.map((req) => req.id)))
+                        }
+                        className="h-3.5 w-3.5 accent-primary"
+                      />
+                    </TableHead>
                     <TableHead>Target</TableHead>
                     <TableHead>Scope</TableHead>
                     <TableHead>Requested By & Reason</TableHead>
@@ -170,6 +239,15 @@ export function SuppressionsPage() {
                 <TableBody>
                   {pendingItems.map((req) => (
                     <TableRow key={req.id}>
+                      <TableCell>
+                        <input
+                          type="checkbox"
+                          aria-label={`Select request for ${req.targetValue} in ${req.projectSlug ?? 'all projects'}`}
+                          checked={selectedIds.has(req.id)}
+                          onChange={() => toggleSelected(req.id)}
+                          className="h-3.5 w-3.5 accent-primary"
+                        />
+                      </TableCell>
                       <TableCell>
                         <div className="space-y-0.5">
                           <p className="font-mono text-xs font-semibold">{req.targetType === 'Package' ? req.targetValue : <ReferenceLinks id={req.targetValue} license={req.targetType === 'License'} />}</p>
@@ -229,6 +307,32 @@ export function SuppressionsPage() {
                   ))}
                 </TableBody>
               </Table>
+              {queuePages > 1 && (
+                <div className="mt-4 flex items-center justify-between border-t pt-4 text-xs text-muted-foreground">
+                  <span>
+                    Page {queuePage} of {queuePages} ({pendingTotal} pending)
+                  </span>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={queuePage <= 1}
+                      onClick={() => goToQueuePage(queuePage - 1)}
+                    >
+                      Previous
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={queuePage >= queuePages}
+                      onClick={() => goToQueuePage(queuePage + 1)}
+                    >
+                      Next
+                    </Button>
+                  </div>
+                </div>
+              )}
+              </>
             )}
           </CardContent>
         </Card>
@@ -494,6 +598,18 @@ export function SuppressionsPage() {
       </Card>
 
       <SuppressionModal open={modalOpen} editing={editing} onClose={() => setModalOpen(false)} />
+
+      {bulkDecision && (
+        <BulkReviewModal
+          requests={selected}
+          decision={bulkDecision}
+          onClose={() => setBulkDecision(null)}
+          onReviewed={() => {
+            setBulkDecision(null)
+            setSelectedIds(new Set())
+          }}
+        />
+      )}
 
       <ReviewSuppressionModal
         suppression={reviewing?.suppression ?? null}

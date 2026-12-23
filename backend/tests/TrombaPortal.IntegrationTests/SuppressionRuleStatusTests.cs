@@ -429,6 +429,120 @@ public sealed class SuppressionRuleStatusTests(WebApplicationFactory<Program> ro
             HttpStatusCode.Created);
     }
 
+    private static Task<SuppressionResponse> Request(Harness h, Guid? projectId, string target, int days = 30) =>
+        Ok<SuppressionResponse>(h, HttpMethod.Post, "/api/v1/suppressions/request", AuthRoles.Dev,
+            Rule(projectId, SuppressionTargetType.Cve, target) with { ExpiresAt = DateTimeOffset.UtcNow.AddDays(days) }, HttpStatusCode.Created);
+
+    private static Task<HttpResponseMessage> ReviewMany(Harness h, object body, string role = AuthRoles.Auditor) =>
+        h.Client.SendAsync(Req(HttpMethod.Post, "/api/v1/suppressions/review", role, body));
+
+    [Fact]
+    public async Task SeveralRequests_GetOneDecision_AndKeepTheirOwnExpiry()
+    {
+        var h = await StartAsync();
+        await using var app = h.App;
+        var project = await UploadAsync(h, "bulk", DateTimeOffset.UtcNow.AddMinutes(-5), Vuln("CVE-1", FindingSeverity.High));
+        await UploadAsync(h, "bulk-other", DateTimeOffset.UtcNow.AddMinutes(-5), Vuln("CVE-2", FindingSeverity.High));
+        var requests = new[] { await Request(h, project, "CVE-1", 10), await Request(h, null, "CVE-2", 20) };
+        var untouched = await Request(h, project, "CVE-3");
+
+        var response = await ReviewMany(h, new { ids = requests.Select(r => r.Id), decision = "Approve", comment = " Reviewed together " });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var rules = (await List(h)).ToDictionary(r => r.Id);
+        foreach (var request in requests)
+        {
+            var rule = rules[request.Id];
+            Assert.Equal((SuppressionStatus.Approved, "Reviewed together", "auditor@supstat.test"), (rule.Status, rule.ReviewComment, rule.ReviewedBy));
+            Assert.Equal(request.ExpiresAt, rule.ExpiresAt, TimeSpan.FromMilliseconds(1));
+        }
+        Assert.Equal(SuppressionStatus.Pending, rules[untouched.Id].Status);
+
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        Assert.Equal(requests.Select(r => r.Id.ToString()).Order(),
+            (await db.AuditLogs.Where(a => a.Action == "Suppression.Approved").Select(a => a.EntityId).ToListAsync()).Order());
+        // One decision covers a project rule and a global one, so findings in both projects are paused.
+        var latest = (await db.Set<SlaCheckpoint>().AsNoTracking().ToListAsync()).GroupBy(c => c.FindingId).Select(g => g.MaxBy(c => c.Id)!).ToList();
+        Assert.Equal(2, latest.Count);
+        Assert.All(latest, c => Assert.NotNull(c.Clock.PausedAt));
+    }
+
+    [Fact]
+    public async Task SeveralRequests_AreReviewedTogetherOrNotAtAll()
+    {
+        var h = await StartAsync();
+        await using var app = h.App;
+        var (open, reviewed, lapsed) = (await Request(h, null, "CVE-1"), await Request(h, null, "CVE-2"), await Request(h, null, "CVE-3"));
+        await Ok<SuppressionResponse>(h, HttpMethod.Post, $"/api/v1/suppressions/{reviewed.Id}/review", AuthRoles.Auditor, new { decision = "Approve" });
+        using (var scope = app.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<TrombaDbContext>().Suppressions.Where(s => s.Id == lapsed.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, DateTimeOffset.UtcNow.AddDays(-1)));
+
+        async Task Refused(HttpStatusCode status, string message, object body, string role = AuthRoles.Auditor)
+        {
+            var response = await ReviewMany(h, body, role);
+            Assert.Equal(status, response.StatusCode);
+            Assert.Contains(message, await response.Content.ReadAsStringAsync());
+        }
+
+        await Refused(HttpStatusCode.Conflict, "CVE-2", new { ids = new[] { open.Id, reviewed.Id }, decision = "Approve" });
+        await Refused(HttpStatusCode.BadRequest, "CVE-3", new { ids = new[] { open.Id, lapsed.Id }, decision = "Approve" });
+        await Refused(HttpStatusCode.BadRequest, "comment is required", new { ids = new[] { open.Id }, decision = "Reject" });
+        await Refused(HttpStatusCode.NotFound, "not found", new { ids = new[] { open.Id, Guid.NewGuid() }, decision = "Approve" });
+        await Refused(HttpStatusCode.BadRequest, "between 1 and 100", new { ids = Array.Empty<Guid>(), decision = "Approve" });
+        await Refused(HttpStatusCode.BadRequest, "between 1 and 100", new { decision = "Approve" });
+        await Refused(HttpStatusCode.BadRequest, "must be Approve or Reject", new { ids = new[] { open.Id } });
+        await Refused(HttpStatusCode.BadRequest, "between 1 and 100", new { ids = Enumerable.Range(0, 101).Select(_ => Guid.NewGuid()), decision = "Approve" });
+        await Refused(HttpStatusCode.Forbidden, "", new { ids = new[] { open.Id }, decision = "Approve" }, AuthRoles.Dev);
+        Assert.Equal(SuppressionStatus.Pending, (await List(h)).Single(r => r.Id == open.Id).Status);
+
+        // A lapsed request can still be rejected, which is how it leaves the queue.
+        Assert.Equal(HttpStatusCode.OK, (await ReviewMany(h, new { ids = new[] { open.Id, lapsed.Id }, decision = "Reject", comment = "No" })).StatusCode);
+        Assert.Empty(await List(h, "&status=Pending"));
+    }
+
+    [Fact]
+    public async Task RequestsWithTheSameExpiry_AppearOnExactlyOnePage()
+    {
+        var h = await StartAsync();
+        await using var app = h.App;
+        for (var i = 0; i < 12; i++) await Request(h, null, $"CVE-{i}");
+        using (var scope = app.Services.CreateScope())
+        {
+            var expiry = DateTimeOffset.UtcNow.AddDays(30);
+            await scope.ServiceProvider.GetRequiredService<TrombaDbContext>().Suppressions
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, expiry));
+        }
+
+        var seen = new List<Guid>();
+        for (var page = 1; page <= 4; page++)
+        {
+            var result = await Ok<GovernancePagedResponse<SuppressionResponse>>(h, HttpMethod.Get,
+                $"/api/v1/suppressions?status=Pending&pageSize=3&page={page}", AuthRoles.Auditor);
+            Assert.Equal(12, result.TotalCount);
+            seen.AddRange(result.Items.Select(r => r.Id));
+        }
+        Assert.Equal(seen.Order(), seen);
+        Assert.Equal(12, seen.Distinct().Count());
+    }
+
+    [Fact]
+    public async Task TwoReviewersAtOnce_OnlyOneDecides()
+    {
+        var h = await StartAsync();
+        await using var app = h.App;
+        for (var i = 0; i < 5; i++)
+        {
+            var request = await Request(h, null, $"CVE-{i}");
+            var codes = await Task.WhenAll(
+                Task.Run(async () => (await ReviewMany(h, new { ids = new[] { request.Id }, decision = "Approve" })).StatusCode),
+                Task.Run(async () => (await h.Client.SendAsync(Req(HttpMethod.Post, $"/api/v1/suppressions/{request.Id}/review", AuthRoles.Auditor,
+                    new { decision = "Reject", comment = "No" }))).StatusCode));
+            Assert.Equal([HttpStatusCode.OK, HttpStatusCode.Conflict], codes.Order());
+        }
+    }
+
     [Fact]
     public async Task TooManyRulesForAnEvaluatedViewIsAClearError_NotATruncatedList()
     {
