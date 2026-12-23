@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowDownRight, ArrowUpRight, Flame, GitCompare } from 'lucide-react'
 import type { components } from '@/api/schema'
+import { CopyLinkButton } from '@/components/CopyLinkButton'
 import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -177,9 +178,12 @@ export function ScanDiffCard({ projectId, scanId, onClose }: { projectId: string
           </CardTitle>
           {diff && <CardDescription>{describeBaseline(diff)}</CardDescription>}
         </div>
-        <Button variant="ghost" size="sm" onClick={onClose}>
-          Close Diff
-        </Button>
+        <div className="flex items-center gap-2">
+          <CopyLinkButton path={`/projects/${projectId}?tab=scans&compare=${scanId}`} />
+          <Button variant="ghost" size="sm" onClick={onClose}>
+            Close Diff
+          </Button>
+        </div>
       </CardHeader>
       <CardContent className="space-y-4">
         {query.isPending && <p className="text-sm text-muted-foreground">Comparing scans…</p>}
