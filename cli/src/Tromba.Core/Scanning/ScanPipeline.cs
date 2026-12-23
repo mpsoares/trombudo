@@ -423,7 +423,8 @@ public static class ScanPipeline
             // Only the portal knows its package decisions. Its answer replaces the verdict above, which stays as the fallback.
             if (checkPackages && PortalClient.PackagesToCheck(report.Licenses) is { Count: > 0 } toCheck)
             {
-                var check = await PortalClient.CheckPackagesAsync(portalContext!, toCheck.Select(PortalClient.ToQuestion).ToList(), portalProjectMissing,
+                var portalLicenses = PortalClient.PortalLicensePolicy(portalPolicy);
+                var check = await PortalClient.CheckPackagesAsync(portalContext!, toCheck.Select(p => PortalClient.ToQuestion(p, portalLicenses)).ToList(), portalProjectMissing,
                     http, TimeSpan.FromSeconds(opts.TimeoutSeconds), verbose, ct, deps.Delay).ConfigureAwait(false);
                 if (check.Warning is not null)
                 {
@@ -431,7 +432,11 @@ public static class ScanPipeline
                     {
                         return Fatal("PORTAL_SYNC_ERROR", portalContext.BaseUri.ToString(), $"--portal-strict enabled: {check.Warning}");
                     }
-                    warnings.Add(check.Warning);
+                    // The repository supplies the list, so a refused one must not pass as an outage.
+                    if (check.Rejected)
+                        report.OperationalErrors.Add(new OperationalError { Code = "PORTAL_CHECK_REJECTED", Scope = portalContext.BaseUri.ToString(), Message = check.Warning });
+                    else
+                        warnings.Add(check.Warning);
                 }
                 if (check.Answers is not null)
                 {

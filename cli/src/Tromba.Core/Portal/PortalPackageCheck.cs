@@ -23,7 +23,8 @@ public sealed record PortalPackageAnswers(IReadOnlyList<PortalPackageAnswer?>? P
 
 /// <param name="Answers">One per question, in the same order. Null when the license policy must decide instead.</param>
 /// <param name="Warning">Why the check failed. Null for a portal that does not have the check.</param>
-public sealed record PortalPackageCheckResult(IReadOnlyList<PortalPackageAnswer>? Answers, string? Warning);
+/// <param name="Rejected">The portal was reached but refused the list or did not answer it, which is not an outage.</param>
+public sealed record PortalPackageCheckResult(IReadOnlyList<PortalPackageAnswer>? Answers, string? Warning, bool Rejected = false);
 
 /// <summary>What the scan summary says about the portal's answers.</summary>
 public sealed record PortalPackageSummary(int Checked, int Denied, int NeedsReview);
@@ -39,7 +40,8 @@ public static partial class PortalClient
         PortalContext context, IReadOnlyList<PortalPackageQuestion> packages, bool projectMissing, HttpClient http, TimeSpan timeout,
         Action<string> verbose, CancellationToken ct, Func<TimeSpan, CancellationToken, Task>? delay = null)
     {
-        static PortalPackageCheckResult Failed(string why) => new(null, $"portal package check failed ({why}); {NotChecked}");
+        static PortalPackageCheckResult Failed(string why, bool rejected = false) =>
+            new(null, $"portal package check failed ({why}); {NotChecked}", rejected);
 
         var uri = new Uri(context.BaseUri, "api/v1/policy/packages"
             + (projectMissing ? "" : $"?project={Uri.EscapeDataString(context.ProjectSlug)}"));
@@ -56,14 +58,17 @@ public static partial class PortalClient
                     return new(null, null);
                 }
 
-                if (status != HttpStatusCode.OK) return Failed($"HTTP {(int)status}");
+                if (status != HttpStatusCode.OK) 
+                {
+                    return Failed($"HTTP {(int)status}", rejected: status is HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge);
+                }
 
                 var got = JsonSerializer.Deserialize(body, PortalJsonContext.Default.PortalPackageAnswers)?.Packages;
-                if (got?.Count != part.Length) return Failed("incomplete answer");
+                if (got?.Count != part.Length) return Failed("incomplete answer", rejected: true);
                 for (var i = 0; i < part.Length; i++)
                 {
                     if (got[i] is not { Decision: "Approved" or "Denied" or "Pending" } answer || !IsAnswerTo(part[i], answer))
-                        return Failed("unexpected answer");
+                        return Failed("unexpected answer", rejected: true);
                     answers.Add(answer);
                 }
             }
@@ -85,16 +90,37 @@ public static partial class PortalClient
         return new(answers, null);
     }
 
-    /// <summary>The license the project itself declares. A local override must not look like one: it would beat the portal's rules.</summary>
-    internal static string DetectedLicense(LicenseInventoryItem item) => item.Curation?.DetectedLicense ?? item.License;
+    /// <summary>
+    /// The license the project itself declares. A local override must not look like one: it would beat the portal's rules. When
+    /// projects declare different ones, the strictest by the portal's rules, so that local settings cannot choose.
+    /// </summary>
+    internal static string DetectedLicense(LicenseInventoryItem item, LicensePolicy portalPolicy)
+    {
+        var detected = item.Curation?.DetectedLicense ?? item.License;
+        if (item.AdditionalEvidence.Count == 0) return detected;
+        return item.AdditionalEvidence.Select(e => e.License).Append(detected)
+            .OrderBy(LicenseTiers.IsUnknownMarker)
+            .ThenByDescending(id => portalPolicy.Evaluate(id).Violates)
+            .ThenByDescending(id => LicenseTiers.RestrictiveRank(LicenseTiers.Classify(id, NoTiers)))
+            .ThenBy(id => id, StringComparer.Ordinal).First();
+    }
+
+    private static readonly Dictionary<string, string> NoTiers = [];
+
+    /// <summary>The portal's license rules alone. Without a policy nothing is denied.</summary>
+    internal static LicensePolicy PortalLicensePolicy(PortalEffectivePolicy? policy) =>
+        new([], LicenseIds(policy, "Denied"), LicenseIds(policy, "Approved"));
+
+    private static List<string> LicenseIds(PortalEffectivePolicy? policy, string decision) => (policy?.LicenseRules ?? [])
+        .Where(r => string.Equals(r.Decision, decision, StringComparison.OrdinalIgnoreCase)).Select(r => r.SpdxId).ToList();
 
     /// <summary>The packages to ask about. One without a name or version would make the portal refuse the whole list.</summary>
     internal static List<LicenseInventoryItem> PackagesToCheck(LicenseSummary licenses) =>
         licenses.Packages.Where(p => !string.IsNullOrWhiteSpace(p.Ecosystem) && !string.IsNullOrWhiteSpace(p.Name)
             && !string.IsNullOrWhiteSpace(p.ResolvedVersion)).ToList();
 
-    internal static PortalPackageQuestion ToQuestion(LicenseInventoryItem item) =>
-        new(item.Ecosystem.Trim().ToLowerInvariant(), item.Name.Trim(), item.ResolvedVersion.Trim(), DetectedLicense(item));
+    internal static PortalPackageQuestion ToQuestion(LicenseInventoryItem item, LicensePolicy portalPolicy) =>
+        new(item.Ecosystem.Trim().ToLowerInvariant(), item.Name.Trim(), item.ResolvedVersion.Trim(), DetectedLicense(item, portalPolicy));
 
     /// <summary>
     /// Replaces the local license verdict with the portal's. Approved portal suppressions still lift a denial, because the
@@ -104,15 +130,13 @@ public static partial class PortalClient
         LicenseSummary licenses, IReadOnlyList<LicenseInventoryItem> items, IReadOnlyList<PortalPackageAnswer> answers,
         PortalEffectivePolicy policy, IReadOnlyDictionary<string, string> tiers, bool ignoreDev, DateTimeOffset now)
     {
-        List<string> Rules(string decision) => policy.LicenseRules
-            .Where(r => string.Equals(r.Decision, decision, StringComparison.OrdinalIgnoreCase)).Select(r => r.SpdxId).ToList();
         List<PortalSuppressionRule> Suppressions(string type) => policy.Suppressions
             .Where(s => string.Equals(s.TargetType, type, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(s.TargetValue)
                 && s.ExpiresAt > now).ToList();
 
-        var denied = Rules("Denied");
-        var approved = Rules("Approved");
-        var portalPolicy = new LicensePolicy([], denied, approved);
+        var denied = LicenseIds(policy, "Denied");
+        var approved = LicenseIds(policy, "Approved");
+        var portalPolicy = PortalLicensePolicy(policy);
         var licenseSuppressions = Suppressions("License");
         var packageSuppressions = Suppressions("Package").Select(s => (Rule: s, Target: ParsePackageTarget(s.TargetValue)))
             .ToLookup(s => s.Target.Name, StringComparer.OrdinalIgnoreCase);
@@ -138,7 +162,7 @@ public static partial class PortalClient
         foreach (var (item, answer) in items.Zip(answers))
         {
             item.PortalAnswer = answer;
-            var license = string.IsNullOrWhiteSpace(answer.EffectiveLicense) ? DetectedLicense(item) : answer.EffectiveLicense.Trim();
+            var license = string.IsNullOrWhiteSpace(answer.EffectiveLicense) ? DetectedLicense(item, portalPolicy) : answer.EffectiveLicense.Trim();
             var suppression = packageSuppressions[item.Name.Trim()].FirstOrDefault(s =>
                 (s.Target.Ecosystem is null || s.Target.Ecosystem.Equals(item.Ecosystem, StringComparison.OrdinalIgnoreCase))
                 && (s.Target.Version is null || s.Target.Version.Equals(item.ResolvedVersion.Trim(), StringComparison.OrdinalIgnoreCase))).Rule;

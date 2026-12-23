@@ -219,11 +219,9 @@ public sealed class PortalPackageCheckTests
     [Theory]
     [InlineData(HttpStatusCode.ServiceUnavailable, null)]
     [InlineData(HttpStatusCode.Forbidden, null)]
-    [InlineData(HttpStatusCode.BadRequest, null)]
+    [InlineData(HttpStatusCode.InternalServerError, null)]
     [InlineData(HttpStatusCode.NotFound, """{"title":"Project not found","status":404}""")]
     [InlineData(HttpStatusCode.OK, "not json")]
-    [InlineData(HttpStatusCode.OK, """{"packages":[]}""")]
-    [InlineData(HttpStatusCode.OK, """{"packages":[{"ecosystem":"npm","name":"other","version":"1.0.0","decision":"Approved"},null,null]}""")]
     public async Task Failed_check_warns_and_falls_back_or_stops_when_strict(HttpStatusCode status, string? body)
     {
         FakePortal Portal() => new() { LicenseRules = """[{"spdxId":"GPL-3.0-only","decision":"Denied"}]""", AskStatus = status, AskBody = body };
@@ -240,11 +238,44 @@ public sealed class PortalPackageCheckTests
         Assert.Null(strictPortal.Upload);
     }
 
-    [Fact]
-    public async Task Unknown_decision_is_a_failed_check_not_a_pass()
+    /// <summary>The list comes from the repository, so a refusal must not become a way around the check.</summary>
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, null)]
+    [InlineData(HttpStatusCode.RequestEntityTooLarge, null)]
+    [InlineData(HttpStatusCode.OK, """{"packages":[]}""")]
+    [InlineData(HttpStatusCode.OK, """{"packages":[{"ecosystem":"npm","name":"other","version":"1.0.0","decision":"Approved"},null,null]}""")]
+    [InlineData(HttpStatusCode.OK, """{"packages":[{"ecosystem":"npm","name":"gpl-lib","version":"1.0.0","decision":"Quarantined"},null,null]}""")]
+    public async Task Refused_check_is_an_error_even_without_strict(HttpStatusCode status, string? body)
     {
-        var result = await new FakePortal { Decide = _ => new("Quarantined", "None", null, "") }.ScanAsync(["--portal-strict"]);
+        var result = await new FakePortal { AskStatus = status, AskBody = body }.ScanAsync(allowError: true);
+
         Assert.Equal(ExitCodes.OperationalError, result.ExitCode);
+        Assert.Contains("[PORTAL_CHECK_REJECTED]", result.Stderr);
+    }
+
+    [Fact]
+    public async Task Local_settings_cannot_choose_which_of_two_declared_licenses_the_portal_judges()
+    {
+        var portal = new FakePortal { LicenseRules = """[{"spdxId":"GPL-3.0-only","decision":"Denied"}]""" };
+        await portal.ScanAsync(["--deny-license", "MIT"], config: """
+            licenses:
+              tiers:
+                GPL-3.0-only: permissive
+                MIT: strong-copyleft
+            """, arrange: dir =>
+        {
+            foreach (var (name, license) in new[] { ("a", "MIT"), ("b", "GPL-3.0-only") })
+            {
+                var project = Directory.CreateDirectory(Path.Combine(dir, name)).FullName;
+                File.WriteAllText(Path.Combine(project, "package.json"), $$$"""{"name":"{{{name}}}","dependencies":{"dual":"1.0.0"}}""");
+                File.WriteAllText(Path.Combine(project, "package-lock.json"),
+                    $$$$"""{"name":"{{{{name}}}}","lockfileVersion":3,"packages":{"":{"name":"{{{{name}}}}","dependencies":{"dual":"1.0.0"}},"node_modules/dual":{"version":"1.0.0","license":"{{{{license}}}}"}}}""");
+            }
+        });
+
+        Assert.Equal("GPL-3.0-only", portal.Asked().Single(p => p.Name == "dual").License);
+        Assert.Equal("GPL-3.0-only", portal.Upload!["packages"]!.AsArray()
+            .Single(p => (string)p!["name"]! == "dual")!["license"]!.GetValue<string>());
     }
 
     [Fact]
@@ -379,7 +410,7 @@ public sealed class PortalPackageCheckTests
             return MockHttpHandler.Json("""{"projectId":"11111111-1111-1111-1111-111111111111","projectSlug":"demo"}""", HttpStatusCode.Created);
         }
 
-        public async Task<TestSupport.CliResult> ScanAsync(string[]? flags = null, string? config = null)
+        public async Task<TestSupport.CliResult> ScanAsync(string[]? flags = null, string? config = null, bool allowError = false, Action<string>? arrange = null)
         {
             var dir = TestSupport.NewTempDir();
             try
@@ -391,6 +422,7 @@ public sealed class PortalPackageCheckTests
                       "node_modules/gpl-lib":{"version":"1.0.0","license":"GPL-3.0-only"},
                       "node_modules/no-license":{"version":"1.0.0"}
                     """ + Extra + "}}");
+                arrange?.Invoke(dir);
                 if (config is not null) File.WriteAllText(TestSupport.ProjectFile(dir), config);
                 var deps = new ScanDependencies
                 {
@@ -404,7 +436,7 @@ public sealed class PortalPackageCheckTests
                     ["scan", dir, "--source", $"local:{TestSupport.Advisories}", "--portal-url", "https://portal", "--api-key", "trmb_test_secret",
                      "--portal-project", "demo", "--no-tui", "--no-cache", .. format, .. failOn, .. flags ?? []],
                     stdout, stderr, false, deps, TestContext.Current.CancellationToken);
-                if (exit == ExitCodes.OperationalError && flags?.Contains("--portal-strict") != true) Assert.Fail(stderr.ToString());
+                if (!allowError && exit == ExitCodes.OperationalError && flags?.Contains("--portal-strict") != true) Assert.Fail(stderr.ToString());
                 return new TestSupport.CliResult(exit, stdout.ToString(), stderr.ToString());
             }
             finally

@@ -847,9 +847,10 @@ public static partial class PortalClient
         var licenseLookup = new Dictionary<(string Eco, string Name, string Ver), string>();
         if (licenses?.Packages is { Count: > 0 } licPkgs)
         {
+            var portalLicenses = PortalLicensePolicy(effectivePolicy);
             foreach (var lp in licPkgs)
             {
-                var lic = DetectedLicense(lp)?.Trim();
+                var lic = DetectedLicense(lp, portalLicenses).Trim();
                 if (string.IsNullOrWhiteSpace(lic)) continue;
                 var key = (lp.Ecosystem.Trim().ToLowerInvariant(), lp.Name.Trim(), lp.ResolvedVersion.Trim());
                 licenseLookup.TryAdd(key, lic);
