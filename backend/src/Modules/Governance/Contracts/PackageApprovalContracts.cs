@@ -35,7 +35,7 @@ public sealed record PackageSample(string Ecosystem, string Name, string Version
 public sealed record LicenseIdentificationPreview(
     int Matched, int Identified, int Declared, int ProjectCount, LicenseDecision? LicensePolicy, IReadOnlyList<PackageSample> Samples);
 
-/// <param name="Licenses">For an approval: the licenses the preview showed. Refused when the matching packages have others now.</param>
+/// <param name="ReviewToken">From the preview. The decision is refused when the matching packages changed since.</param>
 public sealed record PackageDecisionRequest(
     string? Ecosystem,
     string? NamePattern,
@@ -44,7 +44,7 @@ public sealed record PackageDecisionRequest(
     Guid? ProjectId = null,
     string? Notes = null,
     string? EvidenceRef = null,
-    IReadOnlyList<string>? Licenses = null);
+    string? ReviewToken = null);
 
 public sealed record PackageDecisionResponse(
     Guid Id,
@@ -64,7 +64,8 @@ public sealed record PackageDecisionResponse(
 
 /// <param name="Licenses">The licenses an approval would cover; a package that changes to another one needs review again.</param>
 /// <param name="LicenseDenied">Matches a license policy denies now; approving overrides that.</param>
-public sealed record PackageDecisionPreview(int Matched, int ProjectCount, int LicenseDenied, IReadOnlyList<string> Licenses, IReadOnlyList<PackageSample> Samples);
+public sealed record PackageDecisionPreview(int Matched, int ProjectCount, int LicenseDenied, IReadOnlyList<string> Licenses, IReadOnlyList<PackageSample> Samples,
+    string ReviewToken);
 
 public enum PackageReviewScope
 {
@@ -79,17 +80,18 @@ public sealed record PackageReviewFilter(
     string? License = null,
     string? Search = null);
 
-/// <summary>A package as the reviewer saw it. An approval is refused when its licenses changed since.</summary>
-public sealed record ReviewedPackage(Guid PackageId, IReadOnlyList<string>? Licenses);
+/// <summary>A package as the reviewer saw it, with the <c>reviewToken</c> of its row in the list.</summary>
+public sealed record ReviewedPackage(Guid PackageId, string? ReviewToken);
 
 /// <summary>
-/// Either <paramref name="Packages"/>, or <paramref name="Filter"/> with the <c>listToken</c> of the list the reviewer saw.
+/// Either <paramref name="Packages"/>, or <paramref name="Filter"/> with the <c>reviewToken</c> of the list. The
+/// decision is refused when licenses, permission or decisions changed since.
 /// </summary>
 public sealed record ReviewPackagesRequest(
     PackageDecisionKind? Decision,
     IReadOnlyList<ReviewedPackage>? Packages = null,
     PackageReviewFilter? Filter = null,
-    string? ListToken = null,
+    string? ReviewToken = null,
     PackageReviewScope? Scope = null,
     Guid? ProjectId = null,
     string? Notes = null,
@@ -111,11 +113,12 @@ public sealed record PackageApprovalItem(
     PackagePermissionDecision Permission,
     PackagePermissionSource DecidedBy,
     PackageAuditStatus AuditStatus,
-    PackageDecisionResponse? Decision);
+    PackageDecisionResponse? Decision,
+    string ReviewToken);
 
-/// <param name="ListToken">Identifies everything the filters matched, on all pages, so a review can prove what it was based on.</param>
+/// <param name="ReviewToken">Identifies everything the filters matched, on all pages, so a review can prove what it was based on.</param>
 public sealed record PackageApprovalsResponse(
-    IReadOnlyList<PackageApprovalItem> Items, int TotalCount, int Page, int PageSize, int Pending, int Approved, int Denied, string ListToken);
+    IReadOnlyList<PackageApprovalItem> Items, int TotalCount, int Page, int PageSize, int Pending, int Approved, int Denied, string ReviewToken);
 
 // Asked by the CLI, once per scan
 public sealed record PackagePermissionQuery(string? Ecosystem, string? Name, string? Version, string? License = null);

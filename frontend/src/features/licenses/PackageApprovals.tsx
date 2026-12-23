@@ -27,7 +27,7 @@ const PAGE_SIZE = 50
 const PERMISSION_LABELS: Record<Permission, string> = { Approved: 'Allowed', Denied: 'Denied', Pending: 'Undecided' }
 
 /** The packages a review is about: ones picked by hand, or everything the filter shows. */
-type Selection = { kind: Kind; items?: Item[]; filter?: Filter; listToken?: string; count: number; projectId: string }
+type Selection = { kind: Kind; items?: Item[]; filter?: Filter; reviewToken?: string; count: number; projectId: string }
 
 function useRefreshApprovals() {
   const queryClient = useQueryClient()
@@ -179,7 +179,7 @@ export function PackageApprovals() {
                       disabled={stale}
                       onClick={() => setReviewing(selected.length > 0
                         ? { kind, items: selected, count: selected.length, projectId }
-                        : { kind, filter, listToken: queue.data.listToken, count: total, projectId })}
+                        : { kind, filter, reviewToken: queue.data.reviewToken, count: total, projectId })}
                     >
                       {kind === 'Approved' ? <Check className="h-3.5 w-3.5" /> : <X className="h-3.5 w-3.5 text-destructive" />}
                       {kind === 'Approved' ? 'Approve' : 'Deny'} {selected.length > 0 ? 'selected' : `all ${total}`}
@@ -281,7 +281,7 @@ function OverrideWarning({ denied, total }: { denied: number; total: number }) {
 }
 
 function ReviewDialog({ selection, onClose, onReviewed }: { selection: Selection; onClose: () => void; onReviewed: () => void }) {
-  const { kind, items, filter, listToken, count, projectId } = selection
+  const { kind, items, filter, reviewToken, count, projectId } = selection
   const refresh = useRefreshApprovals()
   const projects = useProjectOptions()
   const [scope, setScope] = useState<'Version' | 'AllVersions'>('Version')
@@ -320,8 +320,8 @@ function ReviewDialog({ selection, onClose, onReviewed }: { selection: Selection
       const { error } = await apiClient.POST('/api/v1/package-approvals/review', {
         body: {
           decision: kind, scope,
-          packages: items?.map((i) => ({ packageId: i.packageId, licenses: i.licenses })) ?? null,
-          filter: filter ?? null, listToken: listToken ?? null,
+          packages: items?.map((i) => ({ packageId: i.packageId, reviewToken: i.reviewToken })) ?? null,
+          filter: filter ?? null, reviewToken: reviewToken ?? null,
           projectId: projectLocked || onlyProject ? projectId : null,
           notes: notes.trim() || null, evidenceRef: evidenceRef.trim() || null,
         },
@@ -405,7 +405,7 @@ function PatternDialog({ onClose }: { onClose: () => void }) {
   })
   const save = useMutation({
     mutationFn: async () => {
-      const { error } = await apiClient.POST('/api/v1/package-decisions', { body: { ...body, licenses: preview.data?.licenses } })
+      const { error } = await apiClient.POST('/api/v1/package-decisions', { body: { ...body, reviewToken: preview.data?.reviewToken } })
       if (error) throw new Error(extractErrorMessage(error, 'Could not save the decision.'))
     },
     onSuccess: () => {

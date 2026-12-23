@@ -2963,6 +2963,7 @@ export interface components {
             decidedBy: components["schemas"]["PackagePermissionSource"];
             auditStatus: components["schemas"]["PackageAuditStatus"];
             decision: null | components["schemas"]["PackageDecisionResponse"];
+            reviewToken: string;
         };
         PackageApprovalsResponse: {
             items: components["schemas"]["PackageApprovalItem"][];
@@ -2978,7 +2979,7 @@ export interface components {
             approved: number | string;
             /** Format: int32 */
             denied: number | string;
-            listToken: string;
+            reviewToken: string;
         };
         /** @enum {unknown} */
         PackageAuditStatus: "Pending" | "Approved" | "Denied";
@@ -2993,6 +2994,7 @@ export interface components {
             licenseDenied: number | string;
             licenses: string[];
             samples: components["schemas"]["PackageSample"][];
+            reviewToken: string;
         };
         PackageDecisionRequest: {
             ecosystem: null | string;
@@ -3003,7 +3005,7 @@ export interface components {
             projectId?: null | string;
             notes?: null | string;
             evidenceRef?: null | string;
-            licenses?: null | string[];
+            reviewToken?: null | string;
         };
         PackageDecisionResponse: {
             /** Format: uuid */
@@ -3575,13 +3577,13 @@ export interface components {
         ReviewedPackage: {
             /** Format: uuid */
             packageId: string;
-            licenses: null | string[];
+            reviewToken: null | string;
         };
         ReviewPackagesRequest: {
             decision: null | components["schemas"]["PackageDecisionKind"];
             packages?: null | components["schemas"]["ReviewedPackage"][];
             filter?: null | components["schemas"]["PackageReviewFilter"];
-            listToken?: null | string;
+            reviewToken?: null | string;
             scope?: null | components["schemas"]["PackageReviewScope"];
             /** Format: uuid */
             projectId?: null | string;

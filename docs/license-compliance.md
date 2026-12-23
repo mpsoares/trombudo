@@ -137,8 +137,8 @@ All endpoints need at least the **Dev** role; creating, deciding, previewing and
 | Endpoint | Purpose |
 | --- | --- |
 | `GET`, `POST /api/v1/license-identification-rules`, `DELETE .../{id}`, `POST .../preview` | Identification rules. |
-| `GET /api/v1/package-approvals`, `POST .../review` | The approval list and bulk decisions. A review sends the `listToken` of the list, or each package with the licenses shown, and gets a 409 when they changed. |
-| `GET`, `POST /api/v1/package-decisions`, `DELETE .../{id}`, `POST .../preview` | Decisions by pattern, history with `includeHistory=true`, revoke. An approval sends the `licenses` its preview showed. |
+| `GET /api/v1/package-approvals`, `POST .../review` | The approval list and bulk decisions. A review sends the `reviewToken` of the list, or of each chosen package, and gets a 409 when licenses or decisions changed since. |
+| `GET`, `POST /api/v1/package-decisions`, `DELETE .../{id}`, `POST .../preview` | Decisions by pattern, history with `includeHistory=true`, revoke. Creating one sends the `reviewToken` of its preview. |
 | `POST /api/v1/policy/packages?project=<slug>` | For the CLI, also with an API key: may these packages be used? See `contracts/`. |
 | `GET /api/v1/licenses/inventory` | Paged cross-project list. Filters: `projectId`, `ecosystem`, `license`, `obligation`, `curation` (`none`, `curated`, `preserved`, `conflict`, `overdue`, `expired`), `reviewOverdue`, `search`, `page`, `pageSize` (max 200). An unknown `obligation` or `curation` is a 400, not an empty list. |
 | `GET /api/v1/licenses/inventory/summary` | The summary cards. Optional `projectId`. |

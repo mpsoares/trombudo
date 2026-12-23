@@ -64,8 +64,8 @@ Reads need `RequireDev`, writes `RequireAuditor`. A missing or unknown decision 
 
 * `GET|POST /api/v1/license-identification-rules`, `DELETE …/{id}`, `POST …/preview` (what a rule would identify, and matches it leaves alone because they declare a license).
 * `GET /api/v1/package-approvals`: paged queue; filters `status`, `permission`, `ecosystem`, `license`, `projectId`, `search`.
-* `POST /api/v1/package-approvals/review`: up to 500 `packages` with the licenses the reviewer saw, or a filter with the `listToken` of the list; `409` when they changed. One version or all versions.
-* `GET|POST /api/v1/package-decisions` (an approval sends the `licenses` its preview showed), `POST …/preview`, `DELETE …/{id}` (revoke). The list can include history.
+* `POST /api/v1/package-approvals/review`: up to 500 `packages`, each with its `reviewToken`, or a filter with the `reviewToken` of the list; `409` when licenses, permission or decisions changed since. One version or all versions.
+* `GET|POST /api/v1/package-decisions` (creating one sends the `reviewToken` of its preview), `POST …/preview`, `DELETE …/{id}` (revoke). The list can include history.
 * `POST /api/v1/policy/packages?project=<slug>` (`RequirePolicyRead`, same project-scoped key checks as `GET /policy`): up to 20,000 `{ecosystem, name, version, license}`; answers per package `decision`, `needsReview`, `effectiveLicense`, `decidedBy` and `reason`. Read-only.
 
 ## 6. Background Jobs
@@ -90,12 +90,12 @@ None new. Every write requests a `LicenseEvaluation` run.
 2. A denied package with an approved license is `Denied`; an approved package with a denied license is `Approved`.
 3. An approved package keeps its vulnerability findings unchanged.
 4. A `nuget:DevExpress.*` rule identifies existing packages and those a later scan brings, survives a rescan, and is undone by deleting it.
-5. A license from the project's own scan or the registry is never replaced. One that only another project reported does not beat a rule.
+5. A rule never replaces a license from the project's own scan or the registry. (A scan that declares a license still replaces the registry's, `sbom-import.md` rule 3.10.4.) One that only another project reported does not beat a rule.
    A scan that finds no license keeps the known one.
 6. An approval stops applying when the license changes.
 7. A project decision wins over a global one.
 8. A project-scoped API key cannot ask for another project.
-9. An approval is refused when the packages or licenses changed since the reviewer saw them.
+9. A decision is refused when the packages, their licenses or a colleague's decision changed since the reviewer saw them.
 10. Approving all versions covers only the licenses of the chosen versions.
 
 ## 11. Out of Scope / Follow-ups
