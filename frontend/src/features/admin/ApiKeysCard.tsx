@@ -338,7 +338,6 @@ function CreateApiKeyDialog({
             id="ak-name"
             required
             maxLength={150}
-            autoFocus
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g., azure-pipelines-prod"

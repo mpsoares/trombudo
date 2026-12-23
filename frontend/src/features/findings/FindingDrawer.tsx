@@ -1,6 +1,6 @@
 import { SlaDetails } from '@/features/sla/SlaIndicator'
 import { Link } from '@/lib/router'
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ExternalLink, ShieldOff, Ticket, X } from 'lucide-react'
 import type { components } from '@/api/schema'
@@ -27,7 +27,8 @@ export function FindingDrawer({ finding, slaIncludesNonProduction, onClose, onTi
   onSuppress: () => void
 }) {
   const panel = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  // The cleanup of a layout effect runs before the element leaves the page, which close() needs to give focus back.
+  useLayoutEffect(() => {
     const element = panel.current!
     element.showModal()
     return () => element.close()

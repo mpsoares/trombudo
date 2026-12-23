@@ -139,7 +139,7 @@ export function CreateWorkItemsDialog({ findingIds, onClose, onDone }: {
           </>
         )}
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" autoFocus disabled={isCreating} onClick={close}>
+          <Button type="button" variant="outline" disabled={isCreating} onClick={close}>
             Cancel
           </Button>
           <Button type="button" disabled={readyIds.length === 0 || isCreating} onClick={() => create.mutate(readyIds)}>

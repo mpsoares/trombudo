@@ -317,7 +317,7 @@ function CreateUserDialog({
           <label htmlFor="nu-email" className="text-sm font-medium">
             Email
           </label>
-          <Input id="nu-email" type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Input id="nu-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         </div>
         <div className="space-y-1.5">
           <label htmlFor="nu-name" className="text-sm font-medium">
