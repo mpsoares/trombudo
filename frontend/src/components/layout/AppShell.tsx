@@ -24,6 +24,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Select } from '@/components/ui/select'
 import { ADMIN_SECTIONS } from '@/features/admin/admin-sections'
+import { NotificationBell } from '@/features/notifications/NotificationBell'
 import { useProject } from '@/features/projects/useProject'
 import { VulnerabilityDataBadge, VulnerabilityDataBanner } from '@/features/scanning/VulnerabilityDataStatus'
 import { apiClient } from '@/lib/api-client'
@@ -159,6 +160,7 @@ const PAGE_TITLES: Record<AppRoute['page'], string> = {
   'sla-settings': 'SLA Policies',
   suppressions: 'Suppressions',
   audit: 'Audit Logs',
+  notifications: 'Notifications',
   'not-found': 'Page not found',
 }
 
@@ -414,6 +416,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </Select>
               </div>
             )}
+
+            <NotificationBell />
 
             <div className="flex items-center gap-2 text-sm">
               <UserCheck className="h-4 w-4 text-muted-foreground" />

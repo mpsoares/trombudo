@@ -61,6 +61,7 @@ public static class IntegrationsModule
         endpoints.MapIntegrationsApiEndpoints();
         endpoints.MapAdvisoryEndpoints();
         endpoints.MapIncidents();
+        endpoints.MapNotifications();
         return endpoints;
     }
 }

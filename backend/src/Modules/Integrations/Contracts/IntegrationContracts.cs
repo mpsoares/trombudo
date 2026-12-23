@@ -145,6 +145,33 @@ public sealed record SendExecutiveDigestResponse(
     string Message,
     ExecutiveDigestSnapshot Snapshot);
 
+/// <summary>The outbox event types that people are told about.</summary>
+public enum NotificationKind
+{
+    SlaAtRisk,
+    SlaBreached,
+    NewCriticalFinding,
+    EpssSpike,
+    SuppressionRequested,
+    SuppressionExpiringSoon,
+    WeeklyExecutiveDigest
+}
+
+/// <summary>
+/// Events of one kind, project and UTC day. <c>Subject</c> is the advisory or suppression target, and is only set when
+/// <c>Count</c> is 1. <c>FindingId</c> likewise, for a finding.
+/// </summary>
+public sealed record NotificationItem(
+    string Id,
+    NotificationKind Kind,
+    DateTimeOffset OccurredAt,
+    Guid? ProjectId,
+    string? ProjectName,
+    int Count,
+    Guid? FindingId,
+    string? Subject,
+    ExecutiveDigestSnapshot? Digest);
+
 public sealed record AdvisoryFeedStatus(bool HasSavedToken, bool HasEnvironmentToken);
 public sealed record UpdateAdvisoryFeed(string? GitHubToken = null, bool ClearSavedToken = false);
 public sealed record AdvisoryDetails(

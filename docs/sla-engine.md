@@ -53,7 +53,7 @@ On initial rollout with `Database:AutoMigrate` enabled, the API seeds existing u
 
 Only active portal approvals pause an SLA. CLI suppression remains visible and the SLA continues. A project or global approval can match the advisory ID, exact package name, package name with version, or license for a license finding. Overlapping approvals share one pause. Revocation of the final matching approval resumes the clock immediately. Expiry resumes it at the expiration timestamp even if the worker was offline.
 
-The dashboard, triage, finding details, compliance exports and executive digest read the same clock history. The analytics page displays current warnings and breaches directly. The `SlaAlerts` job records `SlaAtRisk` and `SlaBreached` at most once per finding, state and UTC day. The job runs independently of the outbox dispatcher. Set `BackgroundJobs:SlaAlerts:Enabled` to control it and `BackgroundJobs:SlaAlerts:IntervalMinutes` to change its five-minute default. These events stay in the portal and bypass external delivery. No Teams webhook is required.
+The dashboard, triage, finding details, compliance exports and executive digest read the same clock history. The analytics page displays current warnings and breaches directly. The `SlaAlerts` job records `SlaAtRisk` and `SlaBreached` at most once per finding, state and UTC day. The job runs independently of the outbox dispatcher. Set `BackgroundJobs:SlaAlerts:Enabled` to control it and `BackgroundJobs:SlaAlerts:IntervalMinutes` to change its five-minute default. People see them in the portal's [notifications](dashboard.md#follow-notifications), on the first day of each state. They bypass external delivery. No Teams webhook is required.
 
 ## Evaluate a finding
 
