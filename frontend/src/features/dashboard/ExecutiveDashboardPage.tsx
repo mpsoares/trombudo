@@ -330,10 +330,9 @@ export function ExecutiveDashboardPage() {
                     </strong>
                   </span>
                 </div>
+                {overdueTotal > 0 && <p className="text-xs text-muted-foreground">{overdueSummary}</p>}
                 <p className="text-xs text-muted-foreground">
-                  {overdueTotal > 0
-                    ? overdueSummary
-                    : `${toNumber(data.slaMetrics.resolvedInWindowCount)} resolved in last ${days}d`}
+                  {toNumber(data.slaMetrics.resolvedInWindowCount)} resolved in last {days}d and not reopened
                 </p>
               </CardContent>
             </Card>

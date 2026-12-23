@@ -62,7 +62,9 @@ public sealed partial class FindingReachabilityTests
         var breached = (await client.GetFromJsonAsync<SlaReport>(MetricsUrl + "?status=Breached", Json))!;
         Assert.Equal("CVE-1", Assert.Single(breached.Items).Advisory);
         var dashboard = (await client.GetFromJsonAsync<DashboardOverviewResponse>("/api/v1/dashboard/overview?days=90", Json))!;
-        Assert.Equal(46 * 24, dashboard.SlaMetrics.OverallMttrHours);
+        // SLA analytics keeps the undone fix above. The dashboard counts only findings that are still resolved.
+        Assert.Equal(0, dashboard.SlaMetrics.ResolvedInWindowCount);
+        Assert.Null(dashboard.SlaMetrics.OverallMttrHours);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(MetricsUrl + "?range=custom")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(MetricsUrl + "?severity=invalid")).StatusCode);
     }

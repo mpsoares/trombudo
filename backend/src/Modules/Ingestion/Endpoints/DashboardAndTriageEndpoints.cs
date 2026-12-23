@@ -226,7 +226,7 @@ public static class DashboardAndTriageEndpoints
         var fixableOpenCount = openFindings.Count(f => !string.IsNullOrWhiteSpace(f.FixedVersion));
 
         // 5. SLA & MTTR metrics
-        var windowStart = now.AddDays(-windowDays);
+        var windowStart = TrendStart(windowDays, now);
         var resolvedInWindow = await SlaHistory.ResolutionsAsync(db, projectIds.ToArray(), windowStart, now, ct);
 
         var slaMetrics = new SlaMetricsSummary(
@@ -243,9 +243,7 @@ public static class DashboardAndTriageEndpoints
             LowMttrHours: AverageMttrHours(resolvedInWindow.Where(f => f.Severity == FindingSeverity.Low)));
 
         // 6. Time-series burn-down trend, over the same findings as the counts above
-        var countedIds = countedFindings.Select(f => f.Id).ToHashSet();
-        var trend = BuildTrendPoints(
-            countedFindings, resolvedInWindow.Where(r => countedIds.Contains(r.FindingId)).ToList(), windowDays, now);
+        var trend = BuildTrendPoints(countedFindings, resolvedInWindow, windowDays, now);
 
         // 7. Quick-Win Remediation Leaderboard (top 10 fixable packages)
         var quickWins = openFindings
@@ -902,6 +900,10 @@ public static class DashboardAndTriageEndpoints
         return durations.Count == 0 ? null : Math.Round(durations.Average(), 1);
     }
 
+    /// <summary>The first UTC day of the window, today included.</summary>
+    private static DateTimeOffset TrendStart(int windowDays, DateTimeOffset now) =>
+        new(now.UtcDateTime.Date.AddDays(1 - windowDays), TimeSpan.Zero);
+
     private static IReadOnlyList<BurnDownTrendPoint> BuildTrendPoints(
         IReadOnlyList<FindingSnapshot> findings,
         IReadOnlyList<SlaIssue> resolutions,
@@ -916,9 +918,9 @@ public static class DashboardAndTriageEndpoints
         };
 
         var todayStart = new DateTimeOffset(now.Year, now.Month, now.Day, 0, 0, 0, TimeSpan.Zero);
-        var startDay = todayStart.AddDays(-(windowDays - 1));
+        var startDay = TrendStart(windowDays, now);
         var points = new List<BurnDownTrendPoint>();
-        var fixes = resolutions.GroupBy(r => r.FindingId).ToDictionary(g => g.Key, g => g.Max(r => r.Clock.ResolvedAt));
+        var fixes = resolutions.ToDictionary(r => r.FindingId, r => r.Clock.ResolvedAt);
 
         for (var cursor = startDay; cursor <= todayStart; cursor = cursor.AddDays(stepDays))
         {

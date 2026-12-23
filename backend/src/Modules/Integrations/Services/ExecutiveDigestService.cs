@@ -122,6 +122,7 @@ public sealed class ExecutiveDigestService(TrombaDbContext db)
                     f.FixedVersion,
                     f.Reachability,
                     f.Project.CriticalityTier,
+                    Counted = !f.IsNonProduction || f.Project.SlaIncludesNonProduction,
                     f.FirstSeenAt,
                     f.LastSeenAt,
                     f.Package.Ecosystem,
@@ -129,7 +130,8 @@ public sealed class ExecutiveDigestService(TrombaDbContext db)
                 })
                 .ToListAsync(ct);
 
-        var openFindings = findings.Where(f => f.Status == FindingStatus.Open).ToList();
+        // Same scope as the dashboard: test and development-only findings count only where the project says so.
+        var openFindings = findings.Where(f => f.Status == FindingStatus.Open && f.Counted).ToList();
         var openByProject = openFindings.GroupBy(f => f.ProjectId).ToDictionary(g => g.Key, g => g.ToList());
 
         double weightedSum = 0;
