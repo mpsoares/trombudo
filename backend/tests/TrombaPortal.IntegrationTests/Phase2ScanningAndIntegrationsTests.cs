@@ -132,6 +132,16 @@ public sealed class Phase2ScanningAndIntegrationsTests(WebApplicationFactory<Pro
                 LastSeenScanId = seedScanId
             });
 
+            var component = new ProjectComponent
+            {
+                Id = Guid.NewGuid(), ProjectId = projectId, Path = "src/Api/Api.csproj", Name = "Api",
+                Kind = ComponentKind.DotnetProject, FirstSeenAt = now, LastSeenAt = now
+            };
+            db.AddRange(component, new ComponentDependency
+            {
+                ComponentId = component.Id, PackageId = packageId, IsTransitive = false, LastSeenScanId = seedScanId
+            });
+
             db.Suppressions.Add(new Suppression
             {
                 Id = expiringSupId,
@@ -287,7 +297,9 @@ public sealed class Phase2ScanningAndIntegrationsTests(WebApplicationFactory<Pro
             Assert.Equal(0, dispatch.Failed);
 
             Assert.Empty(teamsCalls);
-            Assert.Single(azdoCalls);
+            var autoTicket = WorkItemContextTests.Description(Assert.Single(azdoCalls).Body);
+            Assert.Contains("src/Api/Api.csproj (direct)", autoTicket);
+            Assert.Contains("Fix by:", autoTicket);
 
             using (var scope = factory.Services.CreateScope())
             {
@@ -336,6 +348,7 @@ public sealed class Phase2ScanningAndIntegrationsTests(WebApplicationFactory<Pro
             await db.Suppressions.Where(s => s.Id == expiringSupId).ExecuteDeleteAsync();
             await db.ProjectDependencies.Where(d => d.ProjectId == projectId).ExecuteDeleteAsync();
             await db.Findings.Where(f => f.ProjectId == projectId).ExecuteDeleteAsync();
+            await db.ProjectComponents.Where(c => c.ProjectId == projectId).ExecuteDeleteAsync();
             await db.Scans.Where(s => s.ProjectId == projectId).ExecuteDeleteAsync();
             await db.Projects.Where(p => p.Id == projectId).ExecuteDeleteAsync();
             await db.Packages.Where(p => p.Id == packageId).ExecuteDeleteAsync();

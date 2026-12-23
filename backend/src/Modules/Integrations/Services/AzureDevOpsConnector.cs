@@ -4,7 +4,11 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Governance;
+using TrombaPortal.Infrastructure.Observability;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Modules.Integrations.Contracts;
 
@@ -13,7 +17,9 @@ namespace TrombaPortal.Modules.Integrations.Services;
 public sealed class AzureDevOpsConnector(
     TrombaDbContext db,
     AzureDevOpsCredentials credentials,
-    IHttpClientFactory httpClientFactory)
+    IHttpClientFactory httpClientFactory,
+    IConfiguration configuration,
+    ILogger<AzureDevOpsConnector> logger)
     : IIntegrationEventHandler
 {
     public const string HttpClientName = "AzureDevOps";
@@ -191,6 +197,9 @@ public sealed class AzureDevOpsConnector(
             .AppendLine($"<p><strong>Severity:</strong> {finding.Severity}{(finding.IsKev ? " (CISA KEV)" : "")}</p>")
             .AppendLine($"<p><strong>EPSS:</strong> {(finding.EpssScore is not null ? $"{finding.EpssScore.Value * 100m:F2}%" : "N/A")}</p>")
             .AppendLine($"<p><strong>Fixed Version:</strong> {System.Net.WebUtility.HtmlEncode(finding.FixedVersion ?? "None reported")}</p>")
+            .Append(await DescribeSlaAsync(finding, ct))
+            .Append(await DescribeComponentsAsync(finding.Id, ct))
+            .Append(PortalLink(finding.Id))
             .ToString();
 
         var (workItemId, webUrl) = await PostWorkItemAsync(config, title, description,
@@ -219,6 +228,54 @@ public sealed class AzureDevOpsConnector(
         });
 
         return new CreateWorkItemResponse(finding.Id, workItemId, webUrl, AlreadyExisted: false);
+    }
+
+    /// <summary>The deadline as the portal shows it now. It can move later, so the text says when it was read.</summary>
+    private async Task<string> DescribeSlaAsync(Finding finding, CancellationToken ct)
+    {
+        var history = await SlaHistory.LoadAsync(db, ct, [finding.Id]);
+        var sla = history.Evaluate(finding.Id, finding.ProjectId, finding.Project.CriticalityTier, finding.Severity, finding.IsKev,
+            finding.Reachability, finding.Status, finding.FirstSeenAt, DateTimeOffset.UtcNow);
+        var due = sla?.DueAt?.ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'", System.Globalization.CultureInfo.InvariantCulture);
+        var text = sla?.Status switch
+        {
+            SlaStatus.Paused => "SLA paused by a suppression when this ticket was created",
+            SlaStatus.OnTrack or SlaStatus.AtRisk when due is not null => $"{due} (SLA when this ticket was created)",
+            SlaStatus.Breached when due is not null => $"{due}, already overdue (SLA when this ticket was created)",
+            _ => null
+        };
+        return text is null ? "" : $"<p><strong>Fix by:</strong> {text}</p>\n";
+    }
+
+    private async Task<string> DescribeComponentsAsync(Guid findingId, CancellationToken ct)
+    {
+        const int shown = 10;
+        var components = await db.FindingComponents.AsNoTracking()
+            .Where(c => c.FindingId == findingId && c.Component.Status == ComponentStatus.Active)
+            .Select(c => new { c.Component.Path, c.Component.Name, c.IsDirect })
+            .ToListAsync(ct);
+        if (components.Count == 0) return "";
+
+        var names = components
+            .OrderByDescending(c => c.IsDirect).ThenBy(c => c.Path, StringComparer.OrdinalIgnoreCase)
+            .Take(shown)
+            .Select(c => System.Net.WebUtility.HtmlEncode(c.Path.Length > 0 ? c.Path : c.Name) + (c.IsDirect ? " (direct)" : ""));
+        var more = components.Count > shown ? $" and {components.Count - shown} more" : "";
+        return $"<p><strong>Components:</strong> {string.Join(", ", names)}{more}</p>\n";
+    }
+
+    // Tickets are also created by background jobs, which have no request to take the portal's address from.
+    private string PortalLink(Guid findingId)
+    {
+        var configured = configuration["Portal:PublicUrl"];
+        if (string.IsNullOrWhiteSpace(configured)) return "";
+        if (ObservabilityLinksOptions.SanitizeHttpUrl(configured) is not { } url)
+        {
+            logger.LogWarning("Portal:PublicUrl is not an http or https address without credentials, so work items carry no portal link.");
+            return "";
+        }
+        var href = $"{new Uri(url).GetLeftPart(UriPartial.Path).TrimEnd('/')}/findings?finding={findingId}";
+        return $"<p><a href=\"{System.Net.WebUtility.HtmlEncode(href)}\">Open this finding in Tromba Portal</a></p>\n";
     }
 
     private async Task CreateIncidentTicketAsync(OutboxMessage message, CancellationToken ct)
