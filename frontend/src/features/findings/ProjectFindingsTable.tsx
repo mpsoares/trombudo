@@ -1,7 +1,7 @@
 import { TicketLink } from './TicketLink'
 import { SlaIndicator } from '@/features/sla/SlaIndicator'
 import { CreateWorkItemsDialog } from './CreateWorkItemsDialog'
-import { FindingDrawer } from './FindingDrawer'
+import { LinkedFindingDrawer } from './LinkedFindingDrawer'
 import { ProjectFindingsComponentTree } from './ProjectFindingsComponentTree'
 import { ReachabilityBadge, ReachabilityFilterSelect } from './Reachability'
 import { ScopeBadges, ScopeFilterSelect, UnconfirmedBadge } from '@/features/assessment/Assessment'
@@ -27,7 +27,7 @@ import {
   severityBadgeClass,
   toNumber,
 } from '@/lib/format'
-import { useRouter } from '@/lib/router'
+import { useRouter, useUrlParam } from '@/lib/router'
 
 type FindingListItem = components['schemas']['FindingListItem']
 type FindingSeverity = components['schemas']['FindingSeverity']
@@ -63,7 +63,7 @@ export function ProjectFindingsTable({
   const [searchInput, setSearchInput] = useState('')
   const [submittedSearch, setSubmittedSearch] = useState('')
   const [page, setPage] = useState(1)
-  const [detail, setDetail] = useState<FindingListItem | null>(null)
+  const [detailId, setDetailId] = useUrlParam('finding')
   const [requestingFinding, setRequestingFinding] = useState<FindingListItem | null>(null)
   const [ticketIds, setTicketIds] = useState<string[] | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
@@ -341,7 +341,7 @@ export function ProjectFindingsTable({
               search: submittedSearch,
             }}
             selectedComponentIds={selectedComponentIds}
-            onDetail={(f) => setDetail(f)}
+            onDetail={(f) => setDetailId(f.id)}
             onCreateWorkItem={(id) => setTicketIds([id])}
             onRequestSuppression={(f) => setRequestingFinding(f)}
           />
@@ -402,7 +402,7 @@ export function ProjectFindingsTable({
                           <ScopeBadges scope={f.scope} isExcluded={f.isExcluded} />
                           <UnconfirmedBadge isUnconfirmed={f.isUnconfirmed} />
                           <button type="button" className="text-primary underline underline-offset-2"
-                            aria-label={`Details for ${f.externalId} in ${f.packageName}`} onClick={() => setDetail(f)}>
+                            aria-label={`Details for ${f.externalId} in ${f.packageName}`} onClick={() => setDetailId(f.id)}>
                             Details
                           </button>
                         </div>
@@ -515,18 +515,19 @@ export function ProjectFindingsTable({
         )}
       </CardContent>
 
-      {detail && (
-        <FindingDrawer
-          finding={detail}
+      {detailId && (
+        <LinkedFindingDrawer
+          id={detailId}
+          row={items.find((f) => f.id === detailId)}
           slaIncludesNonProduction={slaIncludesNonProduction}
-          onClose={() => setDetail(null)}
-          onTicket={() => {
-            setDetail(null)
-            setTicketIds([detail.id])
+          onClose={() => setDetailId(null)}
+          onTicket={(finding) => {
+            setDetailId(null)
+            setTicketIds([finding.id])
           }}
-          onSuppress={() => {
-            setDetail(null)
-            setRequestingFinding(detail)
+          onSuppress={(finding) => {
+            setDetailId(null)
+            setRequestingFinding(finding)
           }}
         />
       )}

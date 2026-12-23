@@ -1,6 +1,6 @@
 import { SlaIndicator } from '@/features/sla/SlaIndicator'
 import { CreateWorkItemsDialog } from './CreateWorkItemsDialog'
-import { FindingDrawer } from './FindingDrawer'
+import { LinkedFindingDrawer } from './LinkedFindingDrawer'
 import { TicketLink } from './TicketLink'
 import { ReachabilityBadge, ReachabilityFilterSelect } from './Reachability'
 import { ScopeBadges, ScopeFilterSelect, UnconfirmedBadge } from '@/features/assessment/Assessment'
@@ -35,7 +35,7 @@ import {
   tierLabel,
   toNumber,
 } from '@/lib/format'
-import { Link, useRouter } from '@/lib/router'
+import { Link, useRouter, useUrlParam } from '@/lib/router'
 import { useDraft } from '@/lib/use-draft'
 import { cn } from '@/lib/utils'
 import { activePreset, filterCount, parseTriageView, presetFilters, triageUrl, type PresetId, type TriageView } from './triage-view'
@@ -99,7 +99,7 @@ export function GlobalFindingsPage() {
 
   const [selection, setSelection] = useState<{ view: string; ids: string[] }>({ view: '', ids: [] })
   const [ticketIds, setTicketIds] = useState<string[] | null>(null)
-  const [detail, setDetail] = useState<FindingListItem | null>(null)
+  const [detailId, setDetailId] = useUrlParam('finding')
   const [requestingFinding, setRequestingFinding] = useState<FindingListItem | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -167,6 +167,7 @@ export function GlobalFindingsPage() {
   })
 
   const items = findingsQuery.data?.items ?? []
+  const detailRow = items.find((f) => f.id === detailId)
   const totalCount = toNumber(findingsQuery.data?.totalCount)
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
 
@@ -588,7 +589,7 @@ export function GlobalFindingsPage() {
                               <span>{finding.type}</span>
                               <button type="button" className="text-primary underline underline-offset-2"
                                 aria-label={`Details for ${finding.externalId} in ${finding.packageName}`}
-                                onClick={() => setDetail(toModalFinding(finding))}>
+                                onClick={() => setDetailId(finding.id)}>
                                 Details
                               </button>
                               {finding.epssScore !== null && (
@@ -712,17 +713,18 @@ export function GlobalFindingsPage() {
         </CardContent>
       </Card>
 
-      {detail && (
-        <FindingDrawer
-          finding={detail}
-          onClose={() => setDetail(null)}
-          onTicket={() => {
-            setDetail(null)
-            setTicketIds([detail.id])
+      {detailId && (
+        <LinkedFindingDrawer
+          id={detailId}
+          row={detailRow && toModalFinding(detailRow)}
+          onClose={() => setDetailId(null)}
+          onTicket={(finding) => {
+            setDetailId(null)
+            setTicketIds([finding.id])
           }}
-          onSuppress={() => {
-            setDetail(null)
-            setRequestingFinding(detail)
+          onSuppress={(finding) => {
+            setDetailId(null)
+            setRequestingFinding(finding)
           }}
         />
       )}

@@ -132,6 +132,24 @@ export function useRouter(): RouterContextValue {
   return ctx
 }
 
+/**
+ * One query parameter as state, for something open on the page that can be linked. Setting it adds a history entry, so Back
+ * closes it. Clearing it does not.
+ */
+export function useUrlParam(name: string): [string | null, (value: string | null) => void] {
+  const { pathname, search, navigate } = useRouter()
+  return [
+    new URLSearchParams(search).get(name),
+    (value) => {
+      const params = new URLSearchParams(search)
+      if (value === null) params.delete(name)
+      else params.set(name, value)
+      const query = params.toString()
+      navigate(query ? `${pathname}?${query}` : pathname, { replace: value === null, scroll: false })
+    },
+  ]
+}
+
 interface LinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> {
   to: string
 }

@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ExternalLink, ShieldOff, Ticket, X } from 'lucide-react'
 import type { components } from '@/api/schema'
+import { CopyLinkButton } from '@/components/CopyLinkButton'
 import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { Markdown } from '@/components/Markdown'
 import { Button } from '@/components/ui/button'
@@ -104,7 +105,10 @@ export function FindingDrawer({ finding, slaIncludesNonProduction, onClose, onTi
               )}
             </p>
           </div>
-          <Button size="icon" variant="ghost" aria-label="Close finding details" onClick={onClose}><X /></Button>
+          <div className="flex shrink-0 items-center gap-1">
+            <CopyLinkButton path={`/findings?finding=${finding.id}`} />
+            <Button size="icon" variant="ghost" aria-label="Close finding details" onClick={onClose}><X /></Button>
+          </div>
         </header>
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-5 text-sm [overflow-wrap:anywhere]">
           <dl className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/30 p-4">

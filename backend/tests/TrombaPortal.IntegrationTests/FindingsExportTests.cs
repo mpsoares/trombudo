@@ -142,6 +142,35 @@ public sealed class FindingsExportTests(WebApplicationFactory<Program> root)
     }
 
     [Fact]
+    public async Task AFindingOpensByItsId_WhateverTheInboxFiltersOut()
+    {
+        await using var app = Start();
+        var key = await CreateGlobalApiKeyAsync(app);
+        using var ci = Client(app, null);
+        using var dev = Client(app, AuthRoles.Dev);
+        var scan = await PostScanAsync(ci, key, Scan("link", "Link", [("a", "CVE-1", FindingSeverity.High), ("b", "CVE-2", FindingSeverity.Low)]));
+
+        var listed = (await dev.GetFromJsonAsync<JsonElement>("/api/v1/findings?search=CVE-2")).GetProperty("items")[0];
+        var url = $"/api/v1/findings/{listed.GetProperty("id").GetString()}";
+        Assert.Equal(listed.GetRawText(), (await dev.GetFromJsonAsync<JsonElement>(url)).GetRawText());
+
+        // A link outlives the finding's place in the inbox: fixed since, in a project that is now archived.
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            await db.Findings.Where(f => f.ExternalId == "CVE-2").ExecuteUpdateAsync(f => f.SetProperty(x => x.Status, FindingStatus.Resolved));
+            await db.Projects.Where(p => p.Id == scan.ProjectId).ExecuteUpdateAsync(p => p.SetProperty(x => x.IsArchived, true));
+        }
+        var later = await dev.GetFromJsonAsync<JsonElement>(url);
+        Assert.Equal(("CVE-2", "Resolved"), (later.GetProperty("externalId").GetString(), later.GetProperty("status").GetString()));
+
+        var missing = await dev.GetAsync($"/api/v1/findings/{Guid.NewGuid()}");
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        Assert.Equal("Finding not found", (await missing.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("title").GetString());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await ci.GetAsync(url)).StatusCode);
+    }
+
+    [Fact]
     public async Task Export_HasEveryMatchingFinding_InTheOrderOfTheInbox()
     {
         await using var app = Start();

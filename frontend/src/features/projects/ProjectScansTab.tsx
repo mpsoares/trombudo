@@ -12,6 +12,7 @@ import { ScanDiffCard } from '@/features/projects/ScanDiffCard'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { formatDateTime, toNumber } from '@/lib/format'
+import { useUrlParam } from '@/lib/router'
 
 type ProjectDetailResponse = components['schemas']['ProjectDetailResponse']
 type ScanImportInfo = components['schemas']['ScanImportInfo']
@@ -33,7 +34,7 @@ export function ProjectScansTab({
 }) {
   const auth = useAuth()
   const projectId = project.id
-  const [selectedScanId, setSelectedScanId] = useState<string | null>(null)
+  const [selectedScanId, setSelectedScanId] = useUrlParam('compare')
   const [importModalOpen, setImportModalOpen] = useState(false)
 
   const scansQuery = useQuery({

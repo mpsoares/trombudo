@@ -30,6 +30,12 @@ public static class DashboardAndTriageEndpoints
             .WithName("GetGlobalFindings")
             .WithSummary("Query the cross-project findings triage inbox with SLA, KEV, EPSS, ticket, and ownership filters.");
 
+        group.MapGet("/findings/{id:guid}", GetFindingAsync)
+            .WithName("GetFinding")
+            .WithSummary("Get one finding by id, whatever its status and also in an archived project.")
+            .Produces<GlobalFindingListItem>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         group.MapGet("/findings/export", ExportGlobalFindingsAsync)
             .WithName("ExportGlobalFindings")
             .WithSummary("Download every finding that matches the triage inbox filters as CSV, in inbox order.")
@@ -495,6 +501,18 @@ public static class DashboardAndTriageEndpoints
             db, query.InRiskOrder().Skip((currentPage - 1) * currentPageSize).Take(currentPageSize), policies, now, ct);
 
         return TypedResults.Ok(new PagedResponse<GlobalFindingListItem>(items, totalCount, currentPage, currentPageSize));
+    }
+
+    private static async Task<IResult> GetFindingAsync(Guid id, TrombaDbContext db, CancellationToken ct)
+    {
+        var found = await LoadFindingsAsync(
+            db, db.Findings.AsNoTracking().Where(f => f.Id == id), policies: null, DateTimeOffset.UtcNow, ct);
+        return found.Count == 1
+            ? TypedResults.Ok(found[0])
+            : TypedResults.Problem(
+                title: "Finding not found",
+                detail: "This finding does not exist. It may have been deleted with its project.",
+                statusCode: StatusCodes.Status404NotFound);
     }
 
     private static async Task<IResult> ExportGlobalFindingsAsync(
