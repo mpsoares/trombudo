@@ -2215,6 +2215,7 @@ export interface components {
              * @default 0
              */
             componentCount: number | string;
+            suppression?: null | components["schemas"]["FindingSuppression"];
             /** Format: date-time */
             slaDueAt?: null | string;
         };
@@ -2260,6 +2261,24 @@ export interface components {
         };
         /** @enum {unknown} */
         FindingStatus: "Open" | "Suppressed" | "Resolved";
+        FindingSuppression: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: null | string;
+            targetType: components["schemas"]["SuppressionTargetType"];
+            targetValue: string;
+            reasonType: components["schemas"]["SuppressionReasonType"];
+            status: components["schemas"]["SuppressionStatus"];
+            /** Format: date-time */
+            expiresAt: string;
+            isExpired: boolean;
+            requestedBy: string;
+            reviewedBy: null | string;
+            /** Format: date-time */
+            reviewedAt: null | string;
+            reviewComment: null | string;
+        };
         /** @enum {unknown} */
         FindingType: "Vulnerability" | "License";
         FragmentationResponse: {
@@ -2357,6 +2376,7 @@ export interface components {
              * @default 0
              */
             componentCount: number | string;
+            suppression?: null | components["schemas"]["FindingSuppression"];
         };
         GovernancePagedResponseOfAuditLogResponse: {
             items: components["schemas"]["AuditLogResponse"][];
@@ -6551,6 +6571,15 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

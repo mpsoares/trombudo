@@ -16,6 +16,7 @@ import { TicketLink } from './TicketLink'
 import { ScopeBadges, UnconfirmedBadge, scopeLabel } from '@/features/assessment/Assessment'
 import { useProject } from '@/features/projects/useProject'
 import { ComponentClassificationBadge } from '@/features/projects/ComponentPrimitives'
+import { awaitsSuppressionReview, SuppressionSection } from '@/features/suppressions/FindingSuppression'
 
 type Finding = components['schemas']['FindingListItem']
 
@@ -132,6 +133,7 @@ export function FindingDrawer({ finding, slaIncludesNonProduction, onClose, onTi
               </dd></div>
             </>}
           </dl>
+          <SuppressionSection finding={finding} />
           {!license && <ReachabilitySection reachability={finding.reachability} isKev={finding.isKev} />}
           {(componentsQuery.isPending || (componentsQuery.data && componentsQuery.data.length > 0) || excludedFromSla || (finding.isNonProduction && slaIncludesNonProduction)) && (
             <section className="space-y-2" aria-label="Components">
@@ -236,9 +238,10 @@ export function FindingDrawer({ finding, slaIncludesNonProduction, onClose, onTi
             </section>}
           </>}
         </div>
-        {open && <footer className="flex flex-wrap items-center gap-2 border-t p-4">
+        {open && !(finding.workItemId && awaitsSuppressionReview(finding)) && <footer className="flex flex-wrap items-center gap-2 border-t p-4">
           {!finding.workItemId && <Button onClick={onTicket}><Ticket /> Create work item</Button>}
-          <Button variant="outline" onClick={onSuppress}><ShieldOff /> Request suppression</Button>
+          {!awaitsSuppressionReview(finding) &&
+            <Button variant="outline" onClick={onSuppress}><ShieldOff /> Request suppression</Button>}
         </footer>}
       </div>
     </dialog>

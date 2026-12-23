@@ -180,4 +180,5 @@ public sealed record GlobalFindingListItem(
     FindingSla? Sla = null,
     bool IsNonProduction = false,
     IReadOnlyList<FindingComponentRef>? Components = null,
-    int ComponentCount = 0);
+    int ComponentCount = 0,
+    FindingSuppression? Suppression = null);

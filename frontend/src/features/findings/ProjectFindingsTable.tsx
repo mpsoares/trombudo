@@ -17,6 +17,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { awaitsSuppressionReview, SuppressionStateBadge } from '@/features/suppressions/FindingSuppression'
 import { RequestSuppressionModal } from '@/features/suppressions/RequestSuppressionModal'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import {
@@ -441,6 +442,7 @@ export function ProjectFindingsTable({
                         <Badge variant="outline" className={findingStatusBadgeClass(f.status)}>
                           {f.status}
                         </Badge>
+                        <SuppressionStateBadge finding={f} />
                         {f.workItemId && <TicketLink projectId={f.projectId} workItemId={f.workItemId} />}
                       </div>
                     </TableCell>
@@ -464,14 +466,16 @@ export function ProjectFindingsTable({
                               Create Work Item
                             </Button>
                           )}
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setRequestingFinding(f)}
-                          >
-                            <ShieldOff className="h-3.5 w-3.5" />
-                            Request Suppression
-                          </Button>
+                          {!awaitsSuppressionReview(f) && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setRequestingFinding(f)}
+                            >
+                              <ShieldOff className="h-3.5 w-3.5" />
+                              Request Suppression
+                            </Button>
+                          )}
                         </div>
                       ) : (
                         <span className="text-xs text-muted-foreground">—</span>
@@ -541,7 +545,10 @@ export function ProjectFindingsTable({
       <RequestSuppressionModal
         finding={requestingFinding}
         onClose={() => setRequestingFinding(null)}
-        onSubmitted={(msg) => setNotice(msg)}
+        onSubmitted={(msg) => {
+          setNotice(msg)
+          void queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'findings'] })
+        }}
       />
     </Card>
   )

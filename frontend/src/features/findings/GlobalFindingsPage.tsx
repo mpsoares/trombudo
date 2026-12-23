@@ -24,6 +24,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { awaitsSuppressionReview, SuppressionStateBadge } from '@/features/suppressions/FindingSuppression'
 import { RequestSuppressionModal } from '@/features/suppressions/RequestSuppressionModal'
 import { apiClient, extractErrorMessage, saveBlob } from '@/lib/api-client'
 import {
@@ -75,6 +76,7 @@ function toModalFinding(item: GlobalFindingListItem): FindingListItem {
     isNonProduction: item.isNonProduction,
     components: item.components,
     componentCount: item.componentCount,
+    suppression: item.suppression,
   }
 }
 
@@ -629,6 +631,7 @@ export function GlobalFindingsPage() {
                             >
                               {finding.status}
                             </Badge>
+                            <SuppressionStateBadge finding={finding} />
                           </div>
                         </TableCell>
 
@@ -659,7 +662,7 @@ export function GlobalFindingsPage() {
                                 </Button>
                               )
                             )}
-                            {finding.status === 'Open' && (
+                            {finding.status === 'Open' && !awaitsSuppressionReview(finding) && (
                               <Button
                                 type="button"
                                 variant="ghost"

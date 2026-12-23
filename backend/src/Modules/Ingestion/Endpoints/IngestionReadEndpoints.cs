@@ -883,6 +883,7 @@ internal static class IngestionReadEndpoints
         var now = DateTimeOffset.UtcNow;
         var scopes = await DependencyScopeLookup.LoadAsync(db, [id], rows.Select(r => r.PackageId).ToArray(), ct);
         var findingComponents = await ProjectComponentEndpoints.LoadFindingComponentsAsync(db, findingIds, ct);
+        var suppressions = await FindingSuppressionLookup.LoadAsync(db, [id], now, ct);
 
         var items = rows.Select(f =>
         {
@@ -896,7 +897,8 @@ internal static class IngestionReadEndpoints
                 Sla: policies.Evaluate(f.Id, f.ProjectId, f.CriticalityTier, f.Severity, f.IsKev, f.Reachability, f.Status, f.FirstSeenAt, now),
                 IsNonProduction: f.IsNonProduction,
                 Components: comps,
-                ComponentCount: compCount);
+                ComponentCount: compCount,
+                Suppression: suppressions.Get(f.ProjectId, f.Type, f.ExternalId, f.Ecosystem, f.PackageName, f.PackageVersion));
         }).ToList();
 
         return Results.Ok(new PagedResponse<FindingListItem>(items, totalCount, currentPage, currentPageSize));
