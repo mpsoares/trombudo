@@ -82,7 +82,7 @@ public enum SuppressionReviewDecision
 }
 
 public sealed record ReviewSuppressionRequest(
-    SuppressionReviewDecision Decision,
+    SuppressionReviewDecision? Decision,
     string? Comment = null,
     DateTimeOffset? ExpiresAt = null);
 

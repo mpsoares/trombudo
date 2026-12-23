@@ -695,16 +695,7 @@ internal static class SuppressionEndpoints
             });
         }
 
-        // Approve is the enum's default, so a request without a decision must not pass as one.
-        if (request.Decision is not (SuppressionReviewDecision.Approve or SuppressionReviewDecision.Reject))
-        {
-            return Results.ValidationProblem(new Dictionary<string, string[]>
-            {
-                [nameof(request.Decision)] = ["Decision must be Approve or Reject."]
-            });
-        }
-
-        var (error, reviewed) = await DecideAsync(ids, new ReviewSuppressionRequest(request.Decision.Value, request.Comment),
+        var (error, reviewed) = await DecideAsync(ids, new ReviewSuppressionRequest(request.Decision, request.Comment),
             user, db, policyCache, licenseEvaluationNotifier, ct);
         return error ?? Results.Ok(reviewed);
     }
@@ -719,6 +710,15 @@ internal static class SuppressionEndpoints
         ILicenseEvaluationNotifier? licenseEvaluationNotifier,
         CancellationToken ct)
     {
+        // Approve is the enum's default, so a request without a decision must not pass as one.
+        if (request.Decision is not (SuppressionReviewDecision.Approve or SuppressionReviewDecision.Reject))
+        {
+            return (Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                [nameof(request.Decision)] = ["Decision must be Approve or Reject."]
+            }), []);
+        }
+
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // Lock first, then read, so a second reviewer waits here and sees the first decision.
         await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM suppressions WHERE "Id" = ANY({ids}) ORDER BY "Id" FOR UPDATE""", ct);

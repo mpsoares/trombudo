@@ -3263,7 +3263,7 @@ export interface components {
             temporaryPassword: null | string;
         };
         ReviewSuppressionRequest: {
-            decision: components["schemas"]["SuppressionReviewDecision"];
+            decision: null | components["schemas"]["SuppressionReviewDecision"];
             comment?: null | string;
             /** Format: date-time */
             expiresAt?: null | string;
@@ -3717,7 +3717,7 @@ export interface components {
             vexKind?: null | string;
         };
         /** @enum {unknown} */
-        SuppressionReviewDecision: "Approve" | "Reject";
+        SuppressionReviewDecision: "Approve" | "Reject" | null;
         /** @enum {unknown} */
         SuppressionStatus: "Pending" | "Approved" | "Rejected" | "Expired";
         /** @enum {unknown} */
