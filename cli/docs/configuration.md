@@ -216,7 +216,7 @@ The CLI and the interactive UI use one per-user cache by default, shared by ever
 | `--cache-ttl <duration>` / config `cache_ttl` | entry lifetime (default `6h`) |
 | `tromba cache info` / `tromba cache clean [--expired-only]` | inspect / clear (`--cache-dir` or the per-user default) |
 
-Per-user default: `%LOCALAPPDATA%\tromba\cache` on Windows, `$XDG_CACHE_HOME/tromba/cache` or `~/.cache/tromba/cache` on Linux. A cache directory inside the scanned target is refused; when the per-user default lies inside the target, the scan runs uncached. A relative config `cache_dir` resolves against the config file, so it gives that repository its own cache; leave it unset to share. Concurrent scans can share the directory: writes are atomic and unreadable entries count as misses.
+Per-user default: `%LOCALAPPDATA%\tromba\cache` on Windows, `$XDG_CACHE_HOME/tromba/cache` or `~/.cache/tromba/cache` on Linux. A cache directory inside the scanned target is refused; when the per-user default lies inside the target, the scan runs uncached. A relative config `cache_dir` resolves against the config file, so it gives that repository its own cache; leave it unset to share. The portal policy is never read from a config `cache_dir`; it stays in the per-user cache. Concurrent scans can share the directory: writes are atomic and unreadable entries count as misses.
 
 Cached: advisory lookups and records per source, the KEV catalog, EPSS scores, registry metadata for health checks. Never cached: `local:` sources, credentials or request headers, failed or partial responses. The cache prunes itself (expired entries; oldest entries above 100 MiB or 10,000 files), at most once a day.
 

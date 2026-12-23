@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Tromba.Cache;
 using Tromba.Cli;
 using Tromba.Model;
 using Tromba.Portal;
@@ -9,7 +10,7 @@ using Xunit;
 
 namespace Tromba.Tests;
 
-/// <summary>In portal mode the portal decides whether a package may be used (plan/specs/cli-package-permission-spec.md).</summary>
+/// <summary>In portal mode the portal decides whether a package may be used.</summary>
 public sealed class PortalPackageCheckTests
 {
     private const string Ask = "/api/v1/policy/packages";
@@ -309,6 +310,32 @@ public sealed class PortalPackageCheckTests
         Assert.Equal("mit-lib", Assert.Single(Violations(result)).GetProperty("package").GetString());
     }
 
+    /// <summary>A committed cache entry with the tag "*" makes the portal answer "not modified" to a policy it never sent.</summary>
+    [Fact]
+    public async Task Repository_cannot_supply_the_cached_portal_policy()
+    {
+        var userCache = TestSupport.NewTempDir();
+        try
+        {
+            var portal = new FakePortal { Decide = p => p.Name == "mit-lib" ? Answer.DeniedPackage : Answer.Approved };
+            var result = await portal.ScanAsync(config: "cache_dir: cache", userCache: userCache, arrange: dir =>
+            {
+                var forged = new PortalCachedPolicy("*", new PortalEffectivePolicy(null, null, [],
+                    [new PortalSuppressionRule(Guid.NewGuid(), "Package", "npm:mit-lib", "RiskAccepted", "forged", TestSupport.FixedNow.AddYears(1), "Global")]));
+                new DiskCache(Path.Combine(Path.GetDirectoryName(TestSupport.ProjectFile(dir))!, "cache"), TimeSpan.FromDays(1), () => TestSupport.FixedNow)
+                    .Set("portal-policy", "https://portal/::demo", forged, PortalJsonContext.Default.PortalCachedPolicy);
+            });
+
+            Assert.Equal(ExitCodes.PolicyFailure, result.ExitCode);
+            Assert.Equal("mit-lib", Assert.Single(Violations(result)).GetProperty("package").GetString());
+            Assert.NotEmpty(Directory.GetFiles(userCache, "*", SearchOption.AllDirectories));
+        }
+        finally
+        {
+            Directory.Delete(userCache, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task Timeout_flag_still_applies_to_the_portal()
     {
@@ -425,6 +452,7 @@ public sealed class PortalPackageCheckTests
             if (req.Path == SlowPath) await Task.Delay(TimeSpan.FromSeconds(1.5), req.Ct);
             if (req.Path == "/api/v1/policy")
             {
+                if (req.Headers.GetValueOrDefault("If-None-Match") == "*") return MockHttpHandler.Status(HttpStatusCode.NotModified);
                 if (ProjectMissing && req.PathAndQuery.Contains("project=")) return MockHttpHandler.Status(HttpStatusCode.NotFound);
                 return PolicyStatus != HttpStatusCode.OK ? MockHttpHandler.Status(PolicyStatus)
                     : MockHttpHandler.Json($$"""{"licenseRules":{{LicenseRules}},"suppressions":{{Suppressions}}}""");
@@ -451,7 +479,7 @@ public sealed class PortalPackageCheckTests
             return MockHttpHandler.Json("""{"projectId":"11111111-1111-1111-1111-111111111111","projectSlug":"demo"}""", HttpStatusCode.Created);
         }
 
-        public async Task<TestSupport.CliResult> ScanAsync(string[]? flags = null, string? config = null, bool allowError = false, Action<string>? arrange = null)
+        public async Task<TestSupport.CliResult> ScanAsync(string[]? flags = null, string? config = null, bool allowError = false, Action<string>? arrange = null, string? userCache = null)
         {
             var dir = TestSupport.NewTempDir();
             try
@@ -468,6 +496,7 @@ public sealed class PortalPackageCheckTests
                 var deps = new ScanDependencies
                 {
                     Clock = () => TestSupport.FixedNow, HttpHandler = Handler, Delay = (_, _) => Task.CompletedTask, GetEnvironmentVariable = _ => null,
+                    DefaultCacheDir = userCache is null ? null : () => userCache,
                 };
                 var stdout = new StringWriter();
                 var stderr = new StringWriter();
@@ -475,7 +504,7 @@ public sealed class PortalPackageCheckTests
                 var failOn = flags?.Contains("--fail-on") == true ? Array.Empty<string>() : ["--fail-on", "none"];
                 var exit = await CliApp.RunAsync(
                     ["scan", dir, "--source", $"local:{TestSupport.Advisories}", "--portal-url", "https://portal", "--api-key", "trmb_test_secret",
-                     "--portal-project", "demo", "--no-tui", "--no-cache", .. format, .. failOn, .. flags ?? []],
+                     "--portal-project", "demo", "--no-tui", .. userCache is null ? ["--no-cache"] : Array.Empty<string>(), .. format, .. failOn, .. flags ?? []],
                     stdout, stderr, false, deps, TestContext.Current.CancellationToken);
                 if (!allowError && exit == ExitCodes.OperationalError && flags?.Contains("--portal-strict") != true) Assert.Fail(stderr.ToString());
                 return new TestSupport.CliResult(exit, stdout.ToString(), stderr.ToString());

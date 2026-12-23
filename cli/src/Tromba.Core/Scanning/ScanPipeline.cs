@@ -137,6 +137,7 @@ public static class ScanPipeline
 
         // Environment cache defaults sit between explicit flags and repository config.
         ApplyCacheEnvironment(opts, deps.GetEnvironmentVariable);
+        var cacheDirFromOperator = opts.CacheDir is not null;
 
         // Repository config (explicit --config or discovered) is merged before anything reads the options.
         var warnings = new List<string>();
@@ -159,6 +160,7 @@ public static class ScanPipeline
             return Fatal("CONFIG_ERROR", opts.ConfigPath, ex.Message);
         }
 
+        var cacheDirFromConfig = !cacheDirFromOperator && opts.CacheEnabled;
         if (!opts.NoCache && !opts.CacheEnabled && deps.DefaultCacheDir?.Invoke() is { Length: > 0 } defaultCache)
         {
             if (DiskCache.InsideTarget(defaultCache, opts.Target)) verbose($"per-user cache \"{defaultCache}\" lies inside the scanned target; caching disabled");
@@ -269,6 +271,11 @@ public static class ScanPipeline
             verbose($"local disk cache enabled (dir={cache.Dir}, ttl={GoDuration.FormatGo(cache.Ttl)})");
         }
 
+        // The repository could commit a forged policy into its own cache_dir, so the portal's policy stays in the per-user cache.
+        var policyCache = !cacheDirFromConfig ? cache
+            : deps.DefaultCacheDir?.Invoke() is { Length: > 0 } userCache && !DiskCache.InsideTarget(userCache, opts.Target)
+                ? new DiskCache(Path.GetFullPath(userCache), opts.CacheTtl, deps.Clock) : null;
+
         using var gc = new GcOnExit(cache, verbose);
         using var http = CreateHttpClient(deps);
         var portalContext = PortalContext.Resolve(opts, displayTarget, SourceRevision(displayTarget, deps.GetEnvironmentVariable), deps.GetEnvironmentVariable, warnings);
@@ -293,7 +300,7 @@ public static class ScanPipeline
                 portalContext,
                 http,
                 PortalTimeout(opts),
-                cache,
+                policyCache,
                 verbose,
                 ct,
                 deps.Delay).ConfigureAwait(false);
