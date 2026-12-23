@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ExternalLink, ShieldOff, Ticket, X } from 'lucide-react'
 import type { components } from '@/api/schema'
 import { ReferenceLinks } from '@/components/ReferenceLinks'
+import { Markdown } from '@/components/Markdown'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
@@ -223,7 +224,7 @@ export function FindingDrawer({ finding, slaIncludesNonProduction, onClose, onTi
               {info.cvssVector && <p className="font-mono text-xs">{info.cvssVector}</p>}
               {info.cwes.length > 0 && <p>{info.cwes.join(' · ')}</p>}
               {info.aliases.map(alias => <div key={alias}><ReferenceLinks id={alias} /></div>)}
-              <p className="whitespace-pre-wrap leading-relaxed">{info.description}</p>
+              {info.description && <Markdown>{info.description}</Markdown>}
             </section>
             {info.references.length > 0 && <section className="space-y-2">
               <h3 className="font-semibold">References</h3>
