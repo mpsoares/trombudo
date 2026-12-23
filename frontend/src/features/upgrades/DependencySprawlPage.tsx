@@ -161,7 +161,14 @@ export function DependencySprawlPage() {
                   </TableCell>
                 </TableRow>
               ))}
-              {!list.isPending && items.length === 0 && (
+              {list.isPending && (
+                <TableRow>
+                  <TableCell colSpan={6} className="py-8 text-center text-sm text-muted-foreground" role="status">
+                    Comparing package versions across projects…
+                  </TableCell>
+                </TableRow>
+              )}
+              {list.isSuccess && items.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={6} className="py-8 text-center text-sm text-muted-foreground">
                     {filtered ? 'No packages match these filters.' : 'No package is used at more than one version.'}

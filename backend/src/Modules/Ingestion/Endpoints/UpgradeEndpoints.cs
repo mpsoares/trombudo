@@ -82,28 +82,33 @@ internal static class UpgradeEndpoints
         var minimum = Math.Clamp(minVersions ?? 2, 2, 1000);
         var size = Math.Clamp(pageSize ?? 25, 1, 100);
         var current = Math.Max(page ?? 1, 1);
-        var fragmented = await rows
-            .GroupBy(d => new { Ecosystem = d.Package.Ecosystem.ToLower(), Key = d.Package.Name.ToLower() })
-            .Select(g => new
-            {
-                g.Key.Ecosystem,
-                g.Key.Key,
-                Name = g.Max(d => d.Package.Name),
-                Versions = g.Select(d => d.Package.Version).Distinct().Count(),
-                Projects = g.Select(d => d.ProjectId).Distinct().Count()
-            })
-            .Where(g => g.Versions >= minimum)
+        // Distinct rows first, then a plain count. Written as distinct counts inside one GroupBy, EF turns each into a
+        // subquery per package that reads the whole table again.
+        var versionCounts = rows
+            .Select(d => new { Ecosystem = d.Package.Ecosystem.ToLower(), Key = d.Package.Name.ToLower(), d.Package.Version }).Distinct()
+            .GroupBy(d => new { d.Ecosystem, d.Key })
+            .Select(g => new { g.Key.Ecosystem, g.Key.Key, Count = g.Count() })
+            .Where(g => g.Count >= minimum);
+        var projectCounts = rows
+            .Select(d => new { Ecosystem = d.Package.Ecosystem.ToLower(), Key = d.Package.Name.ToLower(), d.ProjectId }).Distinct()
+            .GroupBy(d => new { d.Ecosystem, d.Key })
+            .Select(g => new { g.Key.Ecosystem, g.Key.Key, Count = g.Count() });
+        var fragmented = await versionCounts
+            .Join(projectCounts, v => new { v.Ecosystem, v.Key }, p => new { p.Ecosystem, p.Key },
+                (v, p) => new { v.Ecosystem, v.Key, Versions = v.Count, Projects = p.Count })
             .OrderByDescending(g => g.Versions).ThenByDescending(g => g.Projects).ThenBy(g => g.Key)
             .ToListAsync(ct);
 
         var pageRows = fragmented.Skip((current - 1) * size).Take(size).ToList();
         var keys = pageRows.Select(r => r.Key).Distinct().ToArray();
 
-        // The newest version is organization-wide, so it ignores the filters above.
+        // The name and newest version are organization-wide, so they ignore the filters above.
         var versionRows = await db.ProjectDependencies.AsNoTracking()
             .Where(d => !d.Project.IsArchived && keys.Contains(d.Package.Name.ToLower()))
-            .Select(d => new { Ecosystem = d.Package.Ecosystem.ToLower(), Key = d.Package.Name.ToLower(), d.Package.Version })
+            .Select(d => new { Ecosystem = d.Package.Ecosystem.ToLower(), Key = d.Package.Name.ToLower(), d.Package.Name, d.Package.Version })
             .Distinct().ToListAsync(ct);
+        var names = versionRows.GroupBy(v => (v.Ecosystem, v.Key))
+            .ToDictionary(g => g.Key, g => g.Select(v => v.Name).Order(StringComparer.Ordinal).First());
         var latest = versionRows.GroupBy(v => (v.Ecosystem, v.Key))
             .ToDictionary(g => g.Key, g => UpgradeCampaignProgress.Latest(g.Select(v => v.Version)));
         var active = (await db.UpgradeCampaigns.AsNoTracking()
@@ -113,7 +118,7 @@ internal static class UpgradeEndpoints
         var items = pageRows.Select(r =>
         {
             active.TryGetValue((r.Ecosystem, r.Key), out var campaign);
-            return new FragmentedPackageItem(r.Ecosystem, r.Name ?? r.Key, r.Versions, r.Projects,
+            return new FragmentedPackageItem(r.Ecosystem, names.GetValueOrDefault((r.Ecosystem, r.Key), r.Key), r.Versions, r.Projects,
                 latest.GetValueOrDefault((r.Ecosystem, r.Key)), campaign?.Id, campaign?.TargetVersion);
         }).ToList();
         return Results.Ok(new FragmentationResponse(fragmented.Count, fragmented.Sum(r => r.Versions - 1), current, size, items));
