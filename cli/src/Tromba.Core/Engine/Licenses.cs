@@ -300,6 +300,9 @@ public static class LicenseInventory
     internal static (string, string, string) Identity(string ecosystem, string name, string version) =>
         (ecosystem, Ecosystems.IsCaseInsensitive(ecosystem) ? name.ToUpperInvariant() : name, version);
 
+    internal static Dictionary<string, string> TierOverrides(LicenseConfig? cfg) =>
+        (cfg?.Tiers ?? []).ToDictionary(t => t.Key.Trim().ToUpperInvariant(), t => t.Value.Trim().ToLowerInvariant(), StringComparer.Ordinal);
+
     /// <summary>
     /// Annotates occurrences with License/LicenseTier (in place) and builds the deduplicated inventory plus license policy
     /// violations (<see cref="LicensePolicy"/>). Packages with an active <c>licenses.allow</c> exception never violate; expired
@@ -309,7 +312,7 @@ public static class LicenseInventory
         IReadOnlyCollection<string>? denyLicenses = null, IReadOnlyCollection<string>? allowLicenses = null, DateTimeOffset? now = null,
         IReadOnlyDictionary<string, Health.PackageMetadata>? registryMeta = null, bool captureLocations = false)
     {
-        var overrides = (cfg?.Tiers ?? []).ToDictionary(t => t.Key.Trim().ToUpperInvariant(), t => t.Value.Trim().ToLowerInvariant(), StringComparer.Ordinal);
+        var overrides = TierOverrides(cfg);
         var policy = new LicensePolicy(failOnTiers, denyLicenses ?? cfg?.DenyLicenses ?? [], allowLicenses ?? cfg?.AllowLicenses ?? [], overrides);
         var instant = now ?? DateTimeOffset.UtcNow;
         var (allow, expired) = SplitExpired(cfg?.Allow ?? [], instant);
@@ -615,6 +618,8 @@ public sealed record LicenseVerdict(bool Violates, string? Rule = null, string? 
 public sealed class LicensePolicy
 {
     public const string RuleDenyLicense = "deny-license";
+    /// <summary>The portal denies the package itself, whatever its license.</summary>
+    public const string RuleDenyPackage = "deny-package";
     public const string RuleFailOnTier = "fail-on-tier";
 
     private readonly HashSet<string> _failTiers;

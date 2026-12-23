@@ -52,6 +52,8 @@ public sealed class ScanOutcome
     public List<Inventory.ContextGraph> Graphs { get; init; } = [];
     /// <summary>Portal upload summary when Tromba Portal sync succeeded.</summary>
     public PortalUploadSummary? PortalUpload { get; init; }
+    /// <summary>Set when the portal decided which packages are allowed.</summary>
+    public PortalPackageSummary? PortalPackages { get; init; }
     /// <summary>Fatal pre-scan error (target/config/baseline): caller fails fast with exit 2 and never writes --output.</summary>
     public string? FatalError { get; init; }
 }
@@ -271,6 +273,10 @@ public static class ScanPipeline
         using var http = CreateHttpClient(deps);
         var portalContext = PortalContext.Resolve(opts, displayTarget, SourceRevision(displayTarget, deps.GetEnvironmentVariable), deps.GetEnvironmentVariable, warnings);
         PortalEffectivePolicy? portalPolicy = null;
+        PortalPackageSummary? portalPackages = null;
+        var checkPackages = false;
+        var portalProjectMissing = false;
+        var localLicenseSettings = LocalLicenseSettings(opts);
         var skipPortalUpload = false;
 
         ScanOutcome MissingPortalProject(PortalContext context, string? warning)
@@ -286,8 +292,8 @@ public static class ScanPipeline
             var sync = await PortalClient.FetchPolicyAsync(
                 portalContext,
                 http,
-                TimeSpan.FromSeconds(opts.TimeoutSeconds),
-                cache,
+                PortalTimeout(opts),
+                PolicyCache(opts, deps, portalContext, verbose),
                 verbose,
                 ct,
                 deps.Delay).ConfigureAwait(false);
@@ -304,6 +310,9 @@ public static class ScanPipeline
                 }
                 warnings.Add(sync.Warning);
             }
+            checkPackages = !sync.Degraded;
+            portalProjectMissing = sync.ProjectMissing;
+            if (sync.Degraded) warnings.Add(PortalClient.NotChecked);
             if (sync.Policy is not null)
             {
                 portalPolicy = sync.Policy;
@@ -404,11 +413,45 @@ public static class ScanPipeline
         if (opts.Licenses)
         {
             var ignoreDevLic = opts.IgnoreDevInPolicy || (opts.FilterAffectsPolicy && opts.ProdOnly);
+            // The config file belongs to the repository, so only the flags may exempt dev-only packages from the portal's answer.
+            bool ByFlag(string flag, bool value) => value && opts.ExplicitFlags.Contains(flag);
+            var ignoreDevByFlag = ByFlag("--ignore-dev-in-policy", opts.IgnoreDevInPolicy)
+                || (ByFlag("--filter-affects-policy", opts.FilterAffectsPolicy) && ByFlag("--prod-only", opts.ProdOnly));
             report.Licenses = LicenseInventory.Build(disc.Occurrences, opts.FailOnLicense, ignoreDevLic, opts.LicenseConfig, opts.DenyLicenses, opts.AllowLicenses, deps.Clock());
             warnings.AddRange(report.Licenses.CurationDiagnostics ?? []);
             if (report.Licenses.ExpiredExceptions is { } expiredLic)
             {
                 warnings.AddRange(expiredLic.Select(e => e.Message));
+            }
+
+            // Only the portal knows its package decisions. Its answer replaces the verdict above, which stays as the fallback.
+            if (checkPackages && report.Licenses.Packages.Count > 0)
+            {
+                var portalRules = new PortalLicenseRules(portalPolicy, deps.Clock());
+                var check = await PortalClient.CheckPackagesAsync(portalContext!, report.Licenses.Packages.Select(p => PortalClient.ToQuestion(p, portalRules)).ToList(), portalProjectMissing,
+                    http, PortalTimeout(opts), verbose, ct, deps.Delay).ConfigureAwait(false);
+                if (check.Warning is not null)
+                {
+                    if (portalContext!.Strict)
+                    {
+                        return Fatal("PORTAL_SYNC_ERROR", portalContext.BaseUri.ToString(), $"--portal-strict enabled: {check.Warning}");
+                    }
+                    // The repository supplies the list, so a refused one must not pass as an outage.
+                    if (check.Rejected)
+                        report.OperationalErrors.Add(new OperationalError { Code = "PORTAL_CHECK_REJECTED", Scope = portalContext.BaseUri.ToString(), Message = check.Warning });
+                    else
+                        warnings.Add(check.Warning);
+                }
+                if (check.Answers is not null)
+                {
+                    portalPackages = PortalClient.ApplyAnswers(report.Licenses, check.Answers, portalRules,
+                        LicenseInventory.TierOverrides(opts.LicenseConfig), ignoreDevByFlag);
+                    if (ignoreDevLic && !ignoreDevByFlag) localLicenseSettings.Add(opts.IgnoreDevInPolicy ? "ignore_dev_in_policy" : "filter_affects_policy");
+                    if (localLicenseSettings.Count > 0)
+                    {
+                        warnings.Add($"local license settings are not used, because the portal decides which packages are allowed: {string.Join(", ", localLicenseSettings)}");
+                    }
+                }
             }
         }
 
@@ -669,7 +712,7 @@ public static class ScanPipeline
                 portalContext,
                 uploadPayload,
                 http,
-                TimeSpan.FromSeconds(opts.TimeoutSeconds),
+                PortalTimeout(opts),
                 verbose,
                 ct,
                 deps.Delay).ConfigureAwait(false);
@@ -712,8 +755,21 @@ public static class ScanPipeline
             Occurrences = disc.Occurrences,
             Graphs = disc.Graphs,
             PortalUpload = portalUpload,
+            PortalPackages = portalPackages,
             Warnings = warnings,
         };
+    }
+
+    /// <summary>The repository's license settings that decide the gate, read before the portal's policy is merged into them.</summary>
+    private static List<string> LocalLicenseSettings(ScanOptions opts)
+    {
+        var names = new List<string>();
+        if (opts.FailOnLicense.Count > 0) names.Add("fail_on");
+        if (opts.DenyLicenses.Count > 0) names.Add("deny_licenses");
+        if (opts.AllowLicenses.Count > 0) names.Add("allow_licenses");
+        if (opts.LicenseConfig?.Allow is { Count: > 0 }) names.Add("allow");
+        if (opts.LicenseConfig?.Overrides is { Count: > 0 }) names.Add("overrides");
+        return names;
     }
 
     /// <summary>One HttpClient per scan; HttpClient.Timeout is disabled because --timeout is enforced per request.</summary>
@@ -809,4 +865,26 @@ public static class ScanPipeline
             }
         }
     }
+
+    /// <summary>
+    /// The cache for the portal's policy. The repository could commit a forged policy, so never one inside it or chosen by its
+    /// config, which does not set the lifetime either.
+    /// </summary>
+    private static DiskCache? PolicyCache(ScanOptions opts, ScanDependencies deps, PortalContext portal, Action<string> verbose)
+    {
+        if (!opts.CacheEnabled) return null;
+        var dir = opts.CacheDirFromConfig ? deps.DefaultCacheDir?.Invoke() : opts.CacheDir;
+        if (string.IsNullOrWhiteSpace(dir)) return null;
+        if (DiskCache.InsideTarget(dir, portal.RepoRoot ?? opts.Target))
+        {
+            verbose($"portal policy is not cached: \"{dir}\" lies inside the repository");
+            return null;
+        }
+
+        return new DiskCache(Path.GetFullPath(dir), opts.ExplicitFlags.Contains("--cache-ttl") ? opts.CacheTtl : DiskCache.DefaultTtl, deps.Clock);
+    }
+
+    /// <summary>The config file belongs to the repository. It may raise the portal timeout, not force one that skips the package check.</summary>
+    private static TimeSpan PortalTimeout(ScanOptions opts) => TimeSpan.FromSeconds(
+        opts.ExplicitFlags.Contains("--timeout") ? opts.TimeoutSeconds : Math.Max(opts.TimeoutSeconds, new ScanOptions().TimeoutSeconds));
 }

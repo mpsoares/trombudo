@@ -160,7 +160,7 @@ internal static class HelpText
                                        Without it, a scan for an unknown project is not uploaded.
           --portal-branch <name>       Override git branch (default: CI env or .git/HEAD).
           --portal-default-branch <n>  Override default branch for SBOM replacement (default: main).
-          --portal-strict              Fail closed (exit 2) if Portal policy sync or scan upload fails (or TROMBA_PORTAL_STRICT=true).
+          --portal-strict              Fail closed (exit 2) if Portal policy sync, package check or scan upload fails (or TROMBA_PORTAL_STRICT=true).
 
         EXIT CODES
           0  assessment complete and policy passed

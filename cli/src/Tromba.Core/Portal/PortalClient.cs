@@ -9,6 +9,7 @@ using Tromba.Advisory;
 using Tromba.Cache;
 using Tromba.Config;
 using Tromba.Discovery;
+using Tromba.Engine;
 using Tromba.Model;
 using Tromba.Render;
 using Tromba.Scanning;
@@ -519,9 +520,11 @@ public sealed record PortalScanUploadResult(
 [JsonSerializable(typeof(PortalCachedPolicy))]
 [JsonSerializable(typeof(PortalScanUploadRequest))]
 [JsonSerializable(typeof(PortalScanUploadResponse))]
+[JsonSerializable(typeof(PortalPackageQuestions))]
+[JsonSerializable(typeof(PortalPackageAnswers))]
 internal partial class PortalJsonContext : JsonSerializerContext;
 
-public static class PortalClient
+public static partial class PortalClient
 {
     private const string ApiKeyHeader = "X-Api-Key";
     private const string CacheNamespace = "portal-policy";
@@ -844,9 +847,10 @@ public static class PortalClient
         var licenseLookup = new Dictionary<(string Eco, string Name, string Ver), string>();
         if (licenses?.Packages is { Count: > 0 } licPkgs)
         {
+            var portalLicenses = new PortalLicenseRules(effectivePolicy, scannedAt);
             foreach (var lp in licPkgs)
             {
-                var lic = lp.License?.Trim();
+                var lic = DetectedLicense(lp, portalLicenses).Trim();
                 if (string.IsNullOrWhiteSpace(lic)) continue;
                 var key = (lp.Ecosystem.Trim().ToLowerInvariant(), lp.Name.Trim(), lp.ResolvedVersion.Trim());
                 licenseLookup.TryAdd(key, lic);
@@ -1005,34 +1009,33 @@ public static class PortalClient
             AddVulnFindings(suppressedFindings.Select(s => s.Finding), isSuppressed: true);
         }
 
-        if (licenses?.PolicyViolations is { Count: > 0 } violations)
+        void AddLicenseFindings(IEnumerable<LicenseViolation> violations, bool isSuppressed)
         {
             foreach (var v in violations)
             {
                 var eco = v.Ecosystem.Trim().ToLowerInvariant();
                 var name = v.Package.Trim();
                 var ver = v.ResolvedVersion.Trim();
-                var spdx = (v.MatchedLicense ?? v.License).Trim();
-                var key = (eco, name, ver, spdx);
+                var externalId = v.Rule == LicensePolicy.RuleDenyPackage ? PackageDeniedId : (v.MatchedLicense ?? v.License).Trim();
+                var key = (eco, name, ver, externalId);
                 if (findingMap.ContainsKey(key)) continue;
-
-                var severity = string.Equals(v.Rule, "deny-license", StringComparison.OrdinalIgnoreCase)
-                    ? "High"
-                    : "Medium";
 
                 findingMap[key] = new PortalScanFinding(
                     Ecosystem: eco,
                     PackageName: name,
                     PackageVersion: ver,
                     Type: "License",
-                    ExternalId: spdx,
-                    Severity: severity,
+                    ExternalId: externalId,
+                    Severity: v.Rule == LicensePolicy.RuleFailOnTier ? "Medium" : "High",
                     FixedVersion: null,
                     EpssScore: null,
                     IsKev: false,
-                    IsSuppressed: false);
+                    IsSuppressed: isSuppressed);
             }
         }
+
+        AddLicenseFindings(licenses?.PolicyViolations ?? [], isSuppressed: false);
+        AddLicenseFindings(licenses?.SuppressedViolations ?? [], isSuppressed: true);
 
         // Surface Portal ReviewRequired license policies as Medium license findings for Auditor visibility.
         if (effectivePolicy is not null && licenses?.Packages is { Count: > 0 } inventoryPkgs)
@@ -1053,8 +1056,8 @@ public static class PortalClient
             {
                 foreach (var lp in inventoryPkgs)
                 {
-                    if (lp.Allowed || lp.PolicyExcluded) continue;
-                    var spdx = lp.License?.Trim();
+                    if (lp.Allowed || lp.PolicyExcluded || lp.PortalAnswer is { Decision: not "Pending" }) continue;
+                    var spdx = (lp.PortalAnswer?.EffectiveLicense ?? lp.License)?.Trim();
                     if (string.IsNullOrWhiteSpace(spdx) || !reviewSpdx.Contains(spdx)) continue;
 
                     var eco = lp.Ecosystem.Trim().ToLowerInvariant();
@@ -1195,58 +1198,15 @@ public static class PortalClient
         {
             var uri = new Uri(context.BaseUri, "api/v1/scans");
             var jsonBytes = JsonSerializer.SerializeToUtf8Bytes(payload, PortalJsonContext.Default.PortalScanUploadRequest);
-            var useGzip = jsonBytes.Length >= GzipThresholdBytes;
-            byte[] bodyBytes = useGzip ? CompressGzip(jsonBytes) : jsonBytes;
+            var (lastStatus, lastBody, compressNote) = await PostWithApiKeyAsync(http, uri, context.ApiKey, jsonBytes, timeout, delay, ct).ConfigureAwait(false);
 
-            HttpStatusCode lastStatus = 0;
-            string lastBody = string.Empty;
-
-            for (var attempt = 0; attempt <= MaxTransientRetries; attempt++)
+            if ((int)lastStatus is >= 200 and < 300)
             {
-                using var content = new ByteArrayContent(bodyBytes);
-                content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
-                if (useGzip)
-                {
-                    content.Headers.ContentEncoding.Add("gzip");
-                }
-
-                using var req = new HttpRequestMessage(HttpMethod.Post, uri) { Content = content };
-                req.Headers.TryAddWithoutValidation(ApiKeyHeader, context.ApiKey);
-                req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-
-                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                timeoutCts.CancelAfter(timeout);
-
-                try
-                {
-                    using var resp = await http.SendAsync(req, timeoutCts.Token).ConfigureAwait(false);
-                    lastStatus = resp.StatusCode;
-                    lastBody = await resp.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false);
-
-                    if (resp.IsSuccessStatusCode)
-                    {
-                        var parsed = string.IsNullOrWhiteSpace(lastBody)
-                            ? null
-                            : JsonSerializer.Deserialize(lastBody, PortalJsonContext.Default.PortalScanUploadResponse);
-                        var compressNote = useGzip ? $", gzip {bodyBytes.Length / 1024}KB/{jsonBytes.Length / 1024}KB" : "";
-                        verbose($"uploaded scan to portal (project={context.ProjectSlug}, branch={context.Branch}, defaultBranch={context.DefaultBranch}, baselineUpdated={parsed?.DefaultBranchUpdated}, packages={payload.Packages.Count}, findings={payload.Findings.Count}, scanId={parsed?.ScanId}{compressNote})");
-                        return new PortalScanUploadResult(parsed, Degraded: false, Warning: null);
-                    }
-
-                    if (!IsTransientStatus(lastStatus) || attempt == MaxTransientRetries)
-                    {
-                        break;
-                    }
-                }
-                catch (HttpRequestException) when (attempt < MaxTransientRetries)
-                {
-                    // Retry transient socket/connection errors.
-                }
-
-                if (delay is not null)
-                {
-                    await delay(TimeSpan.FromMilliseconds(250 * (attempt + 1)), ct).ConfigureAwait(false);
-                }
+                var parsed = string.IsNullOrWhiteSpace(lastBody)
+                    ? null
+                    : JsonSerializer.Deserialize(lastBody, PortalJsonContext.Default.PortalScanUploadResponse);
+                verbose($"uploaded scan to portal (project={context.ProjectSlug}, branch={context.Branch}, defaultBranch={context.DefaultBranch}, baselineUpdated={parsed?.DefaultBranchUpdated}, packages={payload.Packages.Count}, findings={payload.Findings.Count}, scanId={parsed?.ScanId}{compressNote})");
+                return new PortalScanUploadResult(parsed, Degraded: false, Warning: null);
             }
 
             if (lastStatus == HttpStatusCode.NotFound && IsMissingProject(lastBody, out var detail))
@@ -1291,6 +1251,47 @@ public static class PortalClient
         }
     }
 
+    /// <summary>POSTs JSON, compressed when large, and retries transient failures. Note is for the verbose log.</summary>
+    private static async Task<(HttpStatusCode Status, string Body, string Note)> PostWithApiKeyAsync(
+        HttpClient http, Uri uri, string apiKey, byte[] json, TimeSpan timeout, Func<TimeSpan, CancellationToken, Task>? delay, CancellationToken ct)
+    {
+        var useGzip = json.Length >= GzipThresholdBytes;
+        var bytes = useGzip ? CompressGzip(json) : json;
+        var note = useGzip ? $", gzip {bytes.Length / 1024}KB/{json.Length / 1024}KB" : "";
+
+        for (var attempt = 0; attempt <= MaxTransientRetries; attempt++)
+        {
+            using var content = new ByteArrayContent(bytes);
+            content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
+            if (useGzip) content.Headers.ContentEncoding.Add("gzip");
+
+            using var req = new HttpRequestMessage(HttpMethod.Post, uri) { Content = content };
+            req.Headers.TryAddWithoutValidation(ApiKeyHeader, apiKey);
+            req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(timeout);
+
+            try
+            {
+                using var resp = await http.SendAsync(req, timeoutCts.Token).ConfigureAwait(false);
+                var body = await resp.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false);
+                if (!IsTransientStatus(resp.StatusCode) || attempt == MaxTransientRetries) return (resp.StatusCode, body, note);
+            }
+            catch (HttpRequestException) when (attempt < MaxTransientRetries)
+            {
+                // Retry transient socket/connection errors.
+            }
+
+            if (delay is not null)
+            {
+                await delay(TimeSpan.FromMilliseconds(250 * (attempt + 1)), ct).ConfigureAwait(false);
+            }
+        }
+
+        throw new HttpRequestException($"POST {uri} failed after retries");
+    }
+
     private static bool IsMissingProject(string body, out string? detail)
     {
         detail = null;
@@ -1330,7 +1331,8 @@ public static class PortalClient
             using var req = new HttpRequestMessage(HttpMethod.Get, uri);
             req.Headers.TryAddWithoutValidation(ApiKeyHeader, apiKey);
             req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-            if (!string.IsNullOrWhiteSpace(ifNoneMatch))
+            // "*" matches any policy, so the portal would confirm a cached one it never sent.
+            if (EntityTagHeaderValue.TryParse(ifNoneMatch, out var tag) && tag.Tag != "*")
             {
                 req.Headers.TryAddWithoutValidation("If-None-Match", ifNoneMatch);
             }

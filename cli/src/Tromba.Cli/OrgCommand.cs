@@ -163,6 +163,10 @@ internal static class OrgCommand
                 {
                     Progress($"{repo.Name}: portal synced -> {portal.ProjectUrl}");
                 }
+                if (outcome.PortalPackages is { } packages)
+                {
+                    Progress($"{repo.Name}: portal licenses checked for {packages.Checked} packages: {packages.Denied} denied, {packages.NeedsReview} waiting for review");
+                }
                 foreach (var w in outcome.Warnings) Progress($"{repo.Name}: warning: {w}");
                 foreach (var e in outcome.Report.OperationalErrors) Progress($"{repo.Name}: warning: [{e.Code}] {e.Scope}: {e.Message}");
                 return outcome;

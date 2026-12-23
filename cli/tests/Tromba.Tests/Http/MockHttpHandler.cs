@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.IO.Compression;
 using System.Net;
 using System.Text;
 
@@ -38,9 +39,17 @@ internal sealed class MockHttpHandler(Func<MockHttpHandler.Request, Task<HttpRes
         return r;
     }
 
+    private static async Task<string> ReadBodyAsync(HttpContent content, CancellationToken ct)
+    {
+        if (!content.Headers.ContentEncoding.Contains("gzip")) return await content.ReadAsStringAsync(ct);
+        await using var gzip = new GZipStream(await content.ReadAsStreamAsync(ct), CompressionMode.Decompress);
+        using var reader = new StreamReader(gzip);
+        return await reader.ReadToEndAsync(ct);
+    }
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
+        var body = request.Content is null ? "" : await ReadBodyAsync(request.Content, cancellationToken);
         var headers = request.Headers.ToDictionary(h => h.Key, h => string.Join(",", h.Value), StringComparer.OrdinalIgnoreCase);
         var rec = new Request(request.Method, request.RequestUri!, body, headers, cancellationToken);
         Requests.Enqueue(rec);

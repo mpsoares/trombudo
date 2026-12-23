@@ -17,6 +17,8 @@ tromba licenses [target] [--format table|html|markdown|csv|json|notices | --sugg
 
 ## Curating missing licenses
 
+With a [Tromba Portal](configuration.md#the-portal-decides-which-packages-are-allowed), overrides and exceptions change local reports only. The portal gets the detected license and decides the gate, so identify vendor packages with a rule in the portal instead.
+
 To list unresolved packages by vendor or npm scope, run
 
 ~~~sh

@@ -158,11 +158,19 @@ public static class SarifRenderer
         {
             w.WriteStartObject();
             w.WriteString("id", LicenseRuleId(lr));
-            w.WriteString("name", lr == LicensePolicy.RuleDenyLicense ? "DeniedLicense" : "LicenseTierNotAllowed");
+            w.WriteString("name", lr switch
+            {
+                LicensePolicy.RuleDenyLicense => "DeniedLicense",
+                LicensePolicy.RuleDenyPackage => "DeniedPackage",
+                _ => "LicenseTierNotAllowed",
+            });
             w.WriteStartObject("shortDescription");
-            w.WriteString("text", lr == LicensePolicy.RuleDenyLicense
-                ? "Package license is listed in the license policy deny list"
-                : "Package license tier is not allowed by the license policy (fail_on)");
+            w.WriteString("text", lr switch
+            {
+                LicensePolicy.RuleDenyLicense => "Package license is listed in the license policy deny list",
+                LicensePolicy.RuleDenyPackage => "Package is denied in the Tromba Portal",
+                _ => "Package license tier is not allowed by the license policy (fail_on)",
+            });
             w.WriteEndObject();
             w.WriteStartObject("defaultConfiguration");
             w.WriteString("level", "error");
@@ -724,7 +732,8 @@ public static class CycloneDxRenderer
 
         // License policy status per component, only when a license gate ran (fail_on tiers or deny list).
         var eff = r.Metadata.EffectiveOptions;
-        var policyRan = r.Licenses is not null && (eff?.FailOnLicense is { Count: > 0 } || eff?.DenyLicenses is { Count: > 0 });
+        var policyRan = r.Licenses is not null && (eff?.FailOnLicense is { Count: > 0 } || eff?.DenyLicenses is { Count: > 0 }
+            || r.Licenses.PolicyViolations is { Count: > 0 });
         var violationRule = new Dictionary<string, string>(StringComparer.Ordinal);
         if (policyRan)
         {

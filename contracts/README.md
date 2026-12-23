@@ -8,7 +8,7 @@ The contract is the table below. It is the only list of contract surfaces: `AGEN
 | :--- | :--- | :--- |
 | `POST /api/v1/scans` | `backend/src/Modules/Ingestion/Contracts/IngestionContracts.cs` | `cli/src/Tromba.Core/Portal/PortalClient.cs` |
 | `GET /api/v1/policy` | `backend/src/Modules/Governance/Endpoints/PolicySyncEndpoints.cs`, `.../Contracts/GovernanceContracts.cs` | `cli/src/Tromba.Core/Portal/PortalClient.cs` |
-| `POST /api/v1/policy/packages` | `backend/src/Modules/Governance/Endpoints/PackagePermissionEndpoint.cs`, `.../Contracts/PackageApprovalContracts.cs` | Planned: `CLI-05` |
+| `POST /api/v1/policy/packages` | `backend/src/Modules/Governance/Endpoints/PackagePermissionEndpoint.cs`, `.../Contracts/PackageApprovalContracts.cs` | `cli/src/Tromba.Core/Portal/PortalPackageCheck.cs` |
 | `POST /api/v1/projects/{slug}/reachability` | `backend/src/Modules/Ingestion/Endpoints/ReachabilityUploadEndpoints.cs` | `cli/src/Tromba.Core/Portal/PortalClient.cs` |
 | Report and config JSON schemas | — | `cli/schemas/*.json` |
 

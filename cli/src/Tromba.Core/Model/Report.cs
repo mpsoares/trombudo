@@ -522,11 +522,13 @@ public sealed class LicenseInventoryItem
     /// <summary>Where license metadata came from: lockfile | nuspec | node_modules | license-file | registry | config.</summary>
     public string? LicenseSource { get; init; }
     public List<string>? Obligations { get; init; }
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Allowed { get; init; }
-    public string? AllowReason { get; init; }
-    public string? AllowAuthor { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Allowed { get; internal set; }
+    public string? AllowReason { get; internal set; }
+    public string? AllowAuthor { get; internal set; }
     /// <summary>Expiry (YYYY-MM-DD) of the active <c>licenses.allow</c> exception, when it has one.</summary>
-    public string? AllowExpires { get; init; }
+    public string? AllowExpires { get; internal set; }
+    /// <summary>The portal's answer for this package, when the portal decided.</summary>
+    internal Portal.PortalPackageAnswer? PortalAnswer { get; set; }
     /// <summary>Raw license file text captured locally (used for THIRD-PARTY-NOTICES; omitted from standard scan JSON).</summary>
     [JsonIgnore] public string? LicenseText { get; init; }
     /// <summary>Raw upstream NOTICE file text captured locally (used for THIRD-PARTY-NOTICES; omitted from standard scan JSON).</summary>
@@ -541,7 +543,7 @@ public sealed class LicenseViolation
     public required string License { get; init; }
     public required string Tier { get; init; }
     public List<string>? Projects { get; init; }
-    /// <summary>deny-license | fail-on-tier.</summary>
+    /// <summary>deny-license | deny-package | fail-on-tier.</summary>
     public required string Rule { get; init; }
     /// <summary>The SPDX leaf of the expression that failed the policy.</summary>
     public string? MatchedLicense { get; init; }
@@ -563,6 +565,8 @@ public sealed class LicenseSummary
     public int TotalPackages { get; set; }
     public LicenseTierCounts ByTier { get; set; } = new();
     public List<LicenseViolation>? PolicyViolations { get; set; }
+    /// <summary>Portal denials that an approved suppression lifts; uploaded as suppressed findings.</summary>
+    internal List<LicenseViolation> SuppressedViolations { get; set; } = [];
     public List<ExpiredLicenseException>? ExpiredExceptions { get; set; }
     public List<LicenseInventoryItem> Packages { get; set; } = [];
 }

@@ -118,11 +118,13 @@ public sealed class ConfigForm
     private readonly string _reportScope;
     private readonly Func<string, string?> _env;
     private bool _repositoryChanged;
+    private bool _cacheDirFromConfig;
 
     public ConfigForm(ScanOptions display, IEnumerable<string> explicitFlags, Func<string, string?>? env = null)
     {
         _env = env ?? Environment.GetEnvironmentVariable;
         _reportScope = display.ReportScope;
+        _cacheDirFromConfig = display.CacheDirFromConfig;
         _explicitFlags = new HashSet<string>(explicitFlags, StringComparer.Ordinal);
         foreach (var f in Fields.Where(f => f.Kind != FieldKind.Button))
         {
@@ -230,6 +232,7 @@ public sealed class ConfigForm
             var cache = this[CacheDir].Trim();
             o.NoCache = cache.Length == 0;
             o.CacheDir = o.NoCache ? null : cache;
+            o.CacheDirFromConfig = _cacheDirFromConfig && !ExplicitCache;
             o.ExplicitFlags.Add(o.NoCache ? "--no-cache" : "--cache-dir");
         }
 
@@ -290,6 +293,7 @@ public sealed class ConfigForm
         if (located.Path is { } path && (located.Optional || File.Exists(path))) ConfigMerger.Apply(o, located.Load(), path);
         ApplyDisplayDefaults(o, _env);
         LoadedConfigPath = located.Path;
+        _cacheDirFromConfig = o.CacheDirFromConfig;
         foreach (var field in Fields.Where(f => f.Kind != FieldKind.Button && !Applies(f)))
             _values[field.Id] = field.Read(o);
         _repositoryChanged = false;

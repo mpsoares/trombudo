@@ -184,6 +184,11 @@ public static class CliApp
             await stderr.WriteLineAsync($"warning: {TerminalText.Sanitize(w)}").ConfigureAwait(false);
         }
 
+        if (outcome.PortalPackages is { } checkedPackages)
+        {
+            await stderr.WriteLineAsync($"portal: licenses checked for {checkedPackages.Checked} packages: {checkedPackages.Denied} denied, {checkedPackages.NeedsReview} waiting for review").ConfigureAwait(false);
+        }
+
         if (outcome.FatalError is not null)
         {
             await stderr.WriteLineAsync($"error: {outcome.FatalError}").ConfigureAwait(false);

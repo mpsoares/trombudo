@@ -485,7 +485,7 @@
               "license": { "type": "string" },
               "tier": { "type": "string", "enum": ["permissive", "weak-copyleft", "strong-copyleft", "proprietary", "unknown"] },
               "projects": { "type": "array", "items": { "type": "string" } },
-              "rule": { "type": "string", "enum": ["deny-license", "fail-on-tier"] },
+              "rule": { "type": "string", "enum": ["deny-license", "deny-package", "fail-on-tier"] },
               "matchedLicense": { "type": "string" },
               "reason": { "type": "string" }
             }
