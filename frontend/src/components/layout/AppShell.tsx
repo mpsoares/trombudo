@@ -24,6 +24,7 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Select } from '@/components/ui/select'
 import { ADMIN_SECTIONS } from '@/features/admin/admin-sections'
+import { useProject } from '@/features/projects/useProject'
 import { VulnerabilityDataBadge, VulnerabilityDataBanner } from '@/features/scanning/VulnerabilityDataStatus'
 import { apiClient } from '@/lib/api-client'
 import type { DevRole } from '@/lib/auth'
@@ -158,6 +159,7 @@ const PAGE_TITLES: Record<AppRoute['page'], string> = {
   'sla-settings': 'SLA Policies',
   suppressions: 'Suppressions',
   audit: 'Audit Logs',
+  'not-found': 'Page not found',
 }
 
 /** Pages whose content depends on how recent the vulnerability data is. */
@@ -196,6 +198,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       ? `Admin Console · ${ADMIN_SECTIONS.find((s) => s.id === route.section)?.label ?? 'Access & Identity'}`
       : PAGE_TITLES[route.page]
 
+  // Browser tabs and history entries tell pages apart, and projects apart from each other.
+  const project = useProject(route.page === 'project-detail' ? route.projectId : '')
+  const documentTitle = route.page === 'project-detail' ? (project.data?.name ?? pageTitle) : pageTitle
+  useEffect(() => {
+    document.title = `${documentTitle} · Tromba`
+  }, [documentTitle])
+
   const healthQuery = useQuery({
     queryKey: ['health'],
     queryFn: async () => {
@@ -224,6 +233,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Link
                 key={item.to}
                 to={item.to}
+                aria-current={active ? 'page' : undefined}
                 className={cn(
                   'flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium transition-colors',
                   active
@@ -255,8 +265,19 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen bg-muted/20">
+      <a
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault()
+          document.getElementById('main')?.focus()
+        }}
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-primary-foreground"
+      >
+        Skip to content
+      </a>
+
       {/* Sidebar */}
-      <aside className="hidden w-64 shrink-0 flex-col border-r bg-card md:flex">
+      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r bg-card md:flex">
         <div className="flex h-16 items-center justify-between gap-2 border-b px-5">
           <Link to="/dashboard" className="flex items-center gap-2 focus-visible:outline-none">
             <img src="/brand/tromba-logo.svg" alt="Tromba" className="h-8 w-auto" />
@@ -446,6 +467,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Link
                   key={item.to}
                   to={item.to}
+                  aria-current={active ? 'page' : undefined}
                   className={cn(
                     'whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium',
                     active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent',
@@ -457,7 +479,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             })}
         </nav>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 p-4 md:p-6">
+        <main id="main" tabIndex={-1} className="mx-auto w-full max-w-7xl flex-1 p-4 focus:outline-none md:p-6">
           {FINDING_PAGES.has(route.page) && <VulnerabilityDataBanner />}
           {children}
         </main>

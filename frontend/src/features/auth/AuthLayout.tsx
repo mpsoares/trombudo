@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
 /** Shell for the pages shown before the portal proper: no navigation, just a centred card. */
@@ -11,6 +11,10 @@ export function AuthLayout({
   description?: string
   children: ReactNode
 }) {
+  useEffect(() => {
+    document.title = `${title} · Tromba`
+  }, [title])
+
   return (
     <div className="flex min-h-screen items-center justify-center bg-muted/20 p-4">
       <div className="w-full max-w-sm space-y-6">

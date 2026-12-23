@@ -20,6 +20,7 @@ export type AppRoute =
   | { page: 'sla-settings' }
   | { page: 'suppressions' }
   | { page: 'audit' }
+  | { page: 'not-found' }
 
 export function parseRoute(pathname: string): AppRoute {
   const clean = pathname.replace(/\/+$/, '') || '/'
@@ -33,9 +34,6 @@ export function parseRoute(pathname: string): AppRoute {
   if (clean === '/admin/operations') return { page: 'admin', section: 'operations' }
   if (clean === '/admin/integrations' || clean === '/integrations') {
     return { page: 'admin', section: 'integrations' }
-  }
-  if (clean.startsWith('/admin/')) {
-    return { page: 'admin', section: 'access' }
   }
   if (clean === '/' || clean === '/dashboard') {
     return { page: 'dashboard' }
@@ -70,7 +68,7 @@ export function parseRoute(pathname: string): AppRoute {
   if (clean === '/audit') {
     return { page: 'audit' }
   }
-  return { page: 'dashboard' }
+  return { page: 'not-found' }
 }
 
 interface RouterContextValue {
