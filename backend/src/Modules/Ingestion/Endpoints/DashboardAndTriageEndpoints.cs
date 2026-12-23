@@ -172,9 +172,9 @@ public static class DashboardAndTriageEndpoints
 
         // 4. Compute open findings aggregates & per-project health scores
         // Counted findings govern health score & dashboard KPIs (§3.5.6): non-production findings are skipped unless SlaIncludesNonProduction is on.
-        var openFindings = findings.Where(f =>
-            f.Status == FindingStatus.Open
-            && (!f.IsNonProduction || projectById[f.ProjectId].SlaIncludesNonProduction)).ToList();
+        var countedFindings = findings.Where(f =>
+            !f.IsNonProduction || projectById[f.ProjectId].SlaIncludesNonProduction).ToList();
+        var openFindings = countedFindings.Where(f => f.Status == FindingStatus.Open).ToList();
         var openByProject = openFindings.GroupBy(f => f.ProjectId).ToDictionary(g => g.Key, g => g.ToList());
 
         var policies = await SlaHistory.LoadAsync(db, ct, findings.Select(f => f.Id).ToArray());
@@ -236,8 +236,10 @@ public static class DashboardAndTriageEndpoints
             MediumMttrHours: AverageMttrHours(resolvedInWindow.Where(f => f.Severity == FindingSeverity.Medium)),
             LowMttrHours: AverageMttrHours(resolvedInWindow.Where(f => f.Severity == FindingSeverity.Low)));
 
-        // 6. Time-series burn-down trend
-        var trend = BuildTrendPoints(findings, resolvedInWindow, windowDays, now);
+        // 6. Time-series burn-down trend, over the same findings as the counts above
+        var countedIds = countedFindings.Select(f => f.Id).ToHashSet();
+        var trend = BuildTrendPoints(
+            countedFindings, resolvedInWindow.Where(r => countedIds.Contains(r.FindingId)).ToList(), windowDays, now);
 
         // 7. Quick-Win Remediation Leaderboard (top 10 fixable packages)
         var quickWins = openFindings
