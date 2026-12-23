@@ -177,6 +177,31 @@ public sealed class SuppressionRuleStatusTests(WebApplicationFactory<Program> ro
     }
 
     [Fact]
+    public async Task Preview_CountsWhatARuleWouldCover_WithoutSavingIt()
+    {
+        var h = await StartAsync();
+        await using var _ = h.App;
+        var at = DateTimeOffset.UtcNow.AddMinutes(-10);
+        ScanFindingInput Shared(string package) => new("npm", package, "1.0.0", FindingType.Vulnerability, "CVE-2099-1", FindingSeverity.High);
+        var a = await UploadAsync(h, "prev-a", at, Shared("one"), Shared("two"), Vuln("CVE-2099-2", FindingSeverity.Low));
+        await UploadAsync(h, "prev-b", at, Shared("one"));
+
+        async Task<SuppressionEvaluation> Preview(string query) =>
+            await Ok<SuppressionEvaluation>(h, HttpMethod.Get, "/api/v1/suppressions/preview?" + query, AuthRoles.Dev);
+
+        var project = await Preview($"projectId={a}&targetType=Cve&targetValue=cve-2099-1");
+        Assert.Equal(2, project.MatchedFindings);
+        Assert.Equal(2, project.GateFindings);
+        Assert.Equal(3, (await Preview("targetType=Cve&targetValue=CVE-2099-1")).MatchedFindings); // every project
+        Assert.Equal(1, (await Preview($"projectId={a}&targetType=Package&targetValue=two@1.0.0")).MatchedFindings);
+        Assert.Equal(0, (await Preview($"projectId={a}&targetType=Cve&targetValue=CVE-0")).MatchedFindings);
+        Assert.Empty(await List(h));
+
+        var missing = await h.Client.SendAsync(Req(HttpMethod.Get, "/api/v1/suppressions/preview?targetType=Cve&targetValue=%20", AuthRoles.Dev));
+        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+    }
+
+    [Fact]
     public async Task EveryRuleGetsAnExpiredMatchedAndGateStatus_ThatTheFiltersAgreeWith()
     {
         var h = await StartAsync();

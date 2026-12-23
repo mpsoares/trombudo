@@ -6,9 +6,10 @@ A suppression is a time-limited exception. Use it when a finding needs a documen
 
 1. As a Dev, Auditor or Admin, open a finding under `/findings` or in the project's **Findings** tab. Choose **Request suppression**. The form scopes the request to that project.
 2. Check the target. Use `Cve` for the recorded CVE or GHSA ID, `Package` for a package or `License` for a license ID. Check the [matching rules](suppression-taxonomy.md) before choosing a broad target.
-3. Select the reason, explain the evidence and mitigation, and choose a future expiry. Submit and look for `Pending` in `/suppressions`.
+3. Read how many current findings the rule would cover. A rule applies to every match in the project, not only the finding you opened. A known exploited vulnerability (KEV) shows an extra warning.
+4. Select the reason (none is preselected), explain the evidence and mitigation, and choose a future expiry. Submit and look for `Pending` in `/suppressions`.
 
-The API equivalent is `POST /api/v1/suppressions/request`. Include `projectId` for a project exception. Omitting it requests a global exception. The target value is limited to 300 characters, justification to 2,000 and `expiresAt` must be a future UTC timestamp. Eligible local rules imported during a baseline scan also enter review as pending requests.
+`GET /api/v1/suppressions/preview?projectId={id}&targetType=Cve&targetValue={cve}` returns the same count without saving anything. The API equivalent of the form is `POST /api/v1/suppressions/request`. Include `projectId` for a project exception. Omitting it requests a global exception. The target value is limited to 300 characters, justification to 2,000 and `expiresAt` must be a future UTC timestamp. Eligible local rules imported during a baseline scan also enter review as pending requests.
 
 ## Review and verify
 

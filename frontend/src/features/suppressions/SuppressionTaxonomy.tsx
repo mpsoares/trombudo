@@ -103,7 +103,7 @@ export function RuleStatusChips({ suppression, className }: { suppression: Suppr
 
 /**
  * Reason select that names the VEX kind each reason syncs as, with what it asserts. Same four values as before, so what is
- * saved does not change.
+ * saved does not change. Nothing is preselected for a new rule: the reason is a claim the person has to make.
  */
 export function ReasonSelect({
   id,
@@ -111,7 +111,7 @@ export function ReasonSelect({
   onChange,
 }: {
   id: string
-  value: SuppressionReasonType
+  value: SuppressionReasonType | ''
   onChange: (reason: SuppressionReasonType) => void
 }) {
   const taxonomy = useSuppressionTaxonomy()
@@ -120,7 +120,10 @@ export function ReasonSelect({
 
   return (
     <div className="space-y-1">
-      <Select id={id} value={value} onChange={(e) => onChange(e.target.value as SuppressionReasonType)}>
+      <Select id={id} required value={value} onChange={(e) => onChange(e.target.value as SuppressionReasonType)}>
+        <option value="" disabled>
+          Choose a reason…
+        </option>
         {entries
           ? entries.map((e) => (
               <option key={e.reasonType} value={e.reasonType}>
