@@ -27,7 +27,7 @@ const PAGE_SIZE = 50
 const PERMISSION_LABELS: Record<Permission, string> = { Approved: 'Allowed', Denied: 'Denied', Pending: 'Undecided' }
 
 /** The packages a review is about: ones picked by hand, or everything the filter shows. */
-type Selection = { kind: Kind; items?: Item[]; filter?: Filter; count: number; projectId: string }
+type Selection = { kind: Kind; items?: Item[]; filter?: Filter; listToken?: string; count: number; projectId: string }
 
 function useRefreshApprovals() {
   const queryClient = useQueryClient()
@@ -101,8 +101,8 @@ export function PackageApprovals() {
             )}
           </div>
           <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-            Denying a package is recorded here but does not stop pipelines yet. The Tromba CLI has to ask the portal first, which
-            comes with a later CLI release. A license policy that denies a license the package declares already fails the build.
+            Package decisions do not reach pipelines yet: a denied package still builds, and approving a package does not unblock a
+            build that fails on a denied license. That needs a later Tromba CLI release. License policies already reach pipelines.
           </p>
 
           <div role="group" aria-label="Audit status" className="flex flex-wrap gap-2">
@@ -179,7 +179,7 @@ export function PackageApprovals() {
                       disabled={stale}
                       onClick={() => setReviewing(selected.length > 0
                         ? { kind, items: selected, count: selected.length, projectId }
-                        : { kind, filter, count: total, projectId })}
+                        : { kind, filter, listToken: queue.data.listToken, count: total, projectId })}
                     >
                       {kind === 'Approved' ? <Check className="h-3.5 w-3.5" /> : <X className="h-3.5 w-3.5 text-destructive" />}
                       {kind === 'Approved' ? 'Approve' : 'Deny'} {selected.length > 0 ? 'selected' : `all ${total}`}
@@ -269,8 +269,19 @@ export function PackageApprovals() {
   )
 }
 
+/** Approving a package beats the license policy, so say so before it happens. */
+function OverrideWarning({ denied, total }: { denied: number; total: number }) {
+  if (denied === 0) return null
+  return (
+    <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-900">
+      A license policy denies {denied} of {plural(total, 'package')}. Approving overrides that policy in the portal. Pipelines keep
+      failing on the denied license until the Tromba CLI asks the portal.
+    </div>
+  )
+}
+
 function ReviewDialog({ selection, onClose, onReviewed }: { selection: Selection; onClose: () => void; onReviewed: () => void }) {
-  const { kind, items, filter, count, projectId } = selection
+  const { kind, items, filter, listToken, count, projectId } = selection
   const refresh = useRefreshApprovals()
   const projects = useProjectOptions()
   const [scope, setScope] = useState<'Version' | 'AllVersions'>('Version')
@@ -280,16 +291,18 @@ function ReviewDialog({ selection, onClose, onReviewed }: { selection: Selection
   const approving = kind === 'Approved'
   const verb = approving ? 'Approve' : 'Deny'
   const project = projects.data?.find((p) => p.id === projectId)
-  // A review by filter covers pages the auditor has not seen, so ask how many of those packages are denied now.
+  // A review by filter covers pages the auditor has not seen, so ask how many of those packages a license policy denies.
+  // Packages denied by a decision are not waiting, so status Pending leaves them out.
   const deniedInFilter = useQuery({
     queryKey: ['package-approvals', 'denied-count', filter, projectId],
-    enabled: approving && Boolean(filter) && filter?.permission !== 'Approved' && filter?.permission !== 'Pending',
+    enabled: approving && Boolean(filter) && filter?.permission !== 'Approved' && filter?.permission !== 'Pending'
+      && (!filter?.status || filter.status === 'Pending'),
     staleTime: 0,
     queryFn: async () => {
       const { data, error } = await apiClient.GET('/api/v1/package-approvals', {
         params: {
           query: {
-            status: filter?.status ?? undefined, permission: 'Denied', ecosystem: filter?.ecosystem ?? undefined,
+            status: 'Pending', permission: 'Denied', ecosystem: filter?.ecosystem ?? undefined,
             license: filter?.license ?? undefined, search: filter?.search ?? undefined, projectId: projectId || undefined, page: 1, pageSize: 1,
           },
         },
@@ -298,7 +311,7 @@ function ReviewDialog({ selection, onClose, onReviewed }: { selection: Selection
       return toNumber(data.totalCount)
     },
   })
-  const overridden = items ? items.filter((i) => i.permission === 'Denied').length : (deniedInFilter.data ?? 0)
+  const overridden = items ? items.filter((i) => i.permission === 'Denied' && i.decidedBy === 'License').length : (deniedInFilter.data ?? 0)
   // The filter's list was worked out for the chosen project, so its count only holds for a decision on that project.
   const projectLocked = Boolean(filter && projectId)
 
@@ -307,8 +320,8 @@ function ReviewDialog({ selection, onClose, onReviewed }: { selection: Selection
       const { error } = await apiClient.POST('/api/v1/package-approvals/review', {
         body: {
           decision: kind, scope,
-          packageIds: items?.map((i) => i.packageId) ?? null,
-          filter: filter ?? null, expectedCount: filter ? count : null,
+          packages: items?.map((i) => ({ packageId: i.packageId, licenses: i.licenses })) ?? null,
+          filter: filter ?? null, listToken: listToken ?? null,
           projectId: projectLocked || onlyProject ? projectId : null,
           notes: notes.trim() || null, evidenceRef: evidenceRef.trim() || null,
         },
@@ -332,12 +345,7 @@ function ReviewDialog({ selection, onClose, onReviewed }: { selection: Selection
         {items
           ? <SampleList samples={items.map((i) => ({ ...i, license: i.licenses.join(', ') }))} total={items.length} />
           : <p className="text-sm">This covers every package the filters show now, on all pages.</p>}
-        {approving && overridden > 0 && (
-          <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-900">
-            {overridden} of {plural(count, 'package')} {overridden === 1 ? 'is' : 'are'} denied now, by a license policy or an earlier
-            decision. Approving allows {overridden === 1 ? 'it' : 'them'}.
-          </div>
-        )}
+        {approving && <OverrideWarning denied={overridden} total={count} />}
         {deniedInFilter.isError && <ErrorBox error={deniedInFilter.error} />}
         <Field id="review-scope" label="Applies to"
           hint={approving
@@ -397,7 +405,7 @@ function PatternDialog({ onClose }: { onClose: () => void }) {
   })
   const save = useMutation({
     mutationFn: async () => {
-      const { error } = await apiClient.POST('/api/v1/package-decisions', { body })
+      const { error } = await apiClient.POST('/api/v1/package-decisions', { body: { ...body, licenses: preview.data?.licenses } })
       if (error) throw new Error(extractErrorMessage(error, 'Could not save the decision.'))
     },
     onSuccess: () => {
@@ -464,6 +472,7 @@ function PatternDialog({ onClose }: { onClose: () => void }) {
                 ? 'No package in use matches, so there is nothing to approve yet.'
                 : `Matches ${plural(matched, 'package')} in ${plural(toNumber(impact.projectCount), 'project')}.`}
             </p>
+            {approving && <OverrideWarning denied={toNumber(impact.licenseDenied)} total={matched} />}
             {approving && matched > 0 && (
               <p className="text-xs">
                 Covers these licenses: {impact.licenses.join(', ')}. A matching package with any other license still waits for approval.

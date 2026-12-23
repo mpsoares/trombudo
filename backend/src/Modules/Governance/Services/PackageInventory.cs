@@ -7,7 +7,7 @@ using TrombaPortal.Modules.Governance.Contracts;
 namespace TrombaPortal.Modules.Governance.Services;
 
 /// <param name="Licenses">Distinct effective licenses across the projects that use the package; <c>UNKNOWN</c> when missing.</param>
-/// <param name="Undeclared">At least one use has no declared license, so an identification rule can apply.</param>
+/// <param name="Undeclared">At least one use reports no license and the registry has none either, so an identification rule can apply.</param>
 internal sealed record InventoryPackage(
     Guid Id, string Ecosystem, string Name, string Version, string[] Licenses, bool Undeclared, Guid? RuleId, Guid[] ProjectIds)
 {
@@ -24,7 +24,7 @@ internal static class PackageInventory
             .Select(d => new
             {
                 d.ProjectId, d.PackageId, d.Package.Ecosystem, d.Package.Name, d.Package.Version,
-                Reported = d.License, d.Package.License, d.Package.IdentifiedLicense, d.Package.IdentificationRuleId
+                Reported = d.License, d.Package.License, d.Package.LicenseSource, d.Package.IdentifiedLicense, d.Package.IdentificationRuleId
             })
             .ToListAsync(ct);
 
@@ -35,7 +35,7 @@ internal static class PackageInventory
                 return new InventoryPackage(g.Key, p.Ecosystem, p.Name, p.Version,
                     g.Select(r => PackagePermission.Snapshot(EffectiveLicense.Resolve(r.Reported, r.License, r.IdentifiedLicense)))
                         .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray(),
-                    g.Any(r => EffectiveLicense.IsMissing(r.Reported) && EffectiveLicense.IsMissing(r.License)),
+                    g.Any(r => EffectiveLicense.IsMissing(r.Reported) && !EffectiveLicense.IsFromRegistry(r.License, r.LicenseSource)),
                     p.IdentificationRuleId,
                     g.Select(r => r.ProjectId).ToArray());
             })

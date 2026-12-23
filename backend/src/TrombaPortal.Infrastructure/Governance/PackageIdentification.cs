@@ -17,11 +17,11 @@ public static class PackageIdentification
         if (rules.Count == 0) query = query.Where(p => p.IdentifiedLicense != null);
 
         var packages = await query
-            .Select(p => new { p.Id, p.Ecosystem, p.Name, p.Version, p.IdentifiedLicense, p.IdentificationRuleId })
+            .Select(p => new { p.Id, p.Ecosystem, p.Name, p.Version, p.License, p.LicenseSource, p.IdentifiedLicense, p.IdentificationRuleId })
             .ToListAsync(ct);
         // In ID order, so two runs at once cannot deadlock on each other's rows.
         var changes = packages
-            .Select(p => (Package: p, Rule: EffectiveLicense.Identify(rules, p.Ecosystem, p.Name, p.Version)))
+            .Select(p => (Package: p, Rule: EffectiveLicense.IdentifiedBy(rules, p.Ecosystem, p.Name, p.Version, p.License, p.LicenseSource)))
             .Where(c => c.Rule?.Id != c.Package.IdentificationRuleId || c.Rule?.LicenseId != c.Package.IdentifiedLicense)
             .OrderBy(c => c.Package.Id)
             .ToList();

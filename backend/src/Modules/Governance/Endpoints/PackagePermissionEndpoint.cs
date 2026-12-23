@@ -48,16 +48,16 @@ internal static class PackagePermissionEndpoint
         var names = asked.Where(p => EffectiveLicense.IsMissing(p.License)).Select(p => p.Name.ToLowerInvariant()).Distinct().ToArray();
         var known = names.Length == 0 ? [] : (await db.Packages.AsNoTracking()
                 .Where(p => p.License != null && names.Contains(p.Name.ToLower()))
-                .Select(p => new { p.Ecosystem, p.Name, p.Version, p.License }).ToListAsync(ct))
+                .Select(p => new { p.Ecosystem, p.Name, p.Version, p.License, p.LicenseSource }).ToListAsync(ct))
             .Where(p => !EffectiveLicense.IsMissing(p.License))
             .GroupBy(p => (p.Ecosystem, PackageSelector.NameKey(p.Ecosystem, p.Name), p.Version))
-            .ToDictionary(g => g.Key, g => g.First().License);
+            .ToDictionary(g => g.Key, g => (g.First().License, g.First().LicenseSource));
 
         var answers = asked.Select(p =>
         {
-            var license = EffectiveLicense.Resolve(p.License,
-                known.GetValueOrDefault((p.Ecosystem, PackageSelector.NameKey(p.Ecosystem, p.Name), p.Version)),
-                EffectiveLicense.Identify(rules, p.Ecosystem, p.Name, p.Version)?.LicenseId);
+            var (knownLicense, knownSource) = known.GetValueOrDefault((p.Ecosystem, PackageSelector.NameKey(p.Ecosystem, p.Name), p.Version));
+            var license = EffectiveLicense.Resolve(p.License, knownLicense,
+                EffectiveLicense.IdentifiedBy(rules, p.Ecosystem, p.Name, p.Version, knownLicense, knownSource)?.LicenseId);
             var result = PackagePermission.Decide(p.Ecosystem, p.Name, p.Version, license, projectId,
                 decisions.For(p.Ecosystem, p.Name), licenseRules);
             return new PackagePermissionAnswer(p.Ecosystem, p.Name, p.Version, result.Decision,

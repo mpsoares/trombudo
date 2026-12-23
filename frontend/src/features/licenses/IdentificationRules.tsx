@@ -245,7 +245,7 @@ function AddRuleDialog({ onClose }: { onClose: () => void }) {
                 : `${plural(toNumber(impact.identified), 'package')} in ${plural(toNumber(impact.projectCount), 'project')} would get this license.`}
             </p>
             {toNumber(impact.declared) > 0 && (
-              <p className="text-xs">{plural(toNumber(impact.declared), 'matching package')} already declare a license and stay as they are.</p>
+              <p className="text-xs">{plural(toNumber(impact.declared), 'matching package')} already have a license and stay as they are.</p>
             )}
             <p className="text-xs text-muted-foreground">
               {impact.licensePolicy

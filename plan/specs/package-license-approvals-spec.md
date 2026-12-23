@@ -25,7 +25,7 @@ Two independent questions get two independent answers. **May this package be use
 1. A rule maps `ecosystem:pattern` (optional version) to one license ID, with a category, a reason and an optional reference. Rules are global.
 2. Matching equals the CLI's `licenses.yaml`: `nuget` or `npm`; `*` and `?` wildcards after a literal prefix; NuGet names ignore case, npm names do not; a version is exact or a numeric prefix ending in `.*`; no version means every version.
 3. When several rules match, an exact name wins over a pattern, then an exact version, then the longer version prefix, then the longer pattern. Two rules cannot have the same selector.
-4. A rule only fills a **missing** license: empty, `UNKNOWN`, `NOASSERTION` or `NONE`. A declared license always wins, including `UNLICENSED` and `SEE LICENSE IN ...`.
+4. A rule only fills a **missing** license: empty, `UNKNOWN`, `NOASSERTION` or `NONE`. A license from the project's own scan, or from the package registry, always wins, including `UNLICENSED` and `SEE LICENSE IN ...`. One that only another project reported does not: a scan or a local override elsewhere must not undo an auditor's rule.
 5. The result is stored on the shared package (`IdentifiedLicense`), next to the detected license and never over it. It is recomputed for every package when a rule is added or removed, and for the uploaded packages on each ingest. Removing a rule restores the previous state.
 6. **Effective license**, everywhere: the project dependency's license if known, else the package's if known, else the identified license, else whatever was reported.
 
@@ -64,8 +64,8 @@ Reads need `RequireDev`, writes `RequireAuditor`. A missing or unknown decision 
 
 * `GET|POST /api/v1/license-identification-rules`, `DELETE …/{id}`, `POST …/preview` (what a rule would identify, and matches it leaves alone because they declare a license).
 * `GET /api/v1/package-approvals`: paged queue; filters `status`, `permission`, `ecosystem`, `license`, `projectId`, `search`.
-* `POST /api/v1/package-approvals/review`: up to 500 `packageIds`, or a filter with `expectedCount` (`409` when the count changed); one version or all versions.
-* `GET|POST /api/v1/package-decisions`, `POST …/preview`, `DELETE …/{id}` (revoke). The list can include history.
+* `POST /api/v1/package-approvals/review`: up to 500 `packages` with the licenses the reviewer saw, or a filter with the `listToken` of the list; `409` when they changed. One version or all versions.
+* `GET|POST /api/v1/package-decisions` (an approval sends the `licenses` its preview showed), `POST …/preview`, `DELETE …/{id}` (revoke). The list can include history.
 * `POST /api/v1/policy/packages?project=<slug>` (`RequirePolicyRead`, same project-scoped key checks as `GET /policy`): up to 20,000 `{ecosystem, name, version, license}`; answers per package `decision`, `needsReview`, `effectiveLicense`, `decidedBy` and `reason`. Read-only.
 
 ## 6. Background Jobs
@@ -74,7 +74,7 @@ None new. Every write requests a `LicenseEvaluation` run.
 
 ## 7. UI
 
-`/licenses` gains **Package approvals** (queue, bulk approve or deny, decisions) and **Identification rules** (list, add with preview, delete). `Dev` sees both read-only. The page says that denials reach pipelines only with `CLI-05`.
+`/licenses` gains **Package approvals** (queue, bulk approve or deny, decisions) and **Identification rules** (list, add with preview, delete). `Dev` sees both read-only. The page says that decisions reach pipelines only with `CLI-05`, and warns before an approval overrides a denied license.
 
 ## 8. Audit, Security & Observability
 
@@ -90,11 +90,13 @@ None new. Every write requests a `LicenseEvaluation` run.
 2. A denied package with an approved license is `Denied`; an approved package with a denied license is `Approved`.
 3. An approved package keeps its vulnerability findings unchanged.
 4. A `nuget:DevExpress.*` rule identifies existing packages and those a later scan brings, survives a rescan, and is undone by deleting it.
-5. A declared license is never replaced.
+5. A license from the project's own scan or the registry is never replaced. One that only another project reported does not beat a rule.
+   A scan that finds no license keeps the known one.
 6. An approval stops applying when the license changes.
 7. A project decision wins over a global one.
 8. A project-scoped API key cannot ask for another project.
-9. A bulk review by filter is refused when the number of matches changed.
+9. An approval is refused when the packages or licenses changed since the reviewer saw them.
+10. Approving all versions covers only the licenses of the chosen versions.
 
 ## 11. Out of Scope / Follow-ups
 
@@ -105,8 +107,7 @@ None new. Every write requests a `LicenseEvaluation` run.
 
 Built on `feat/b3-app-package-approvals`: identification rules, package decisions, the approval list and `POST /api/v1/policy/packages`, with both screens.
 
-* Shared logic is in `backend/src/TrombaPortal.Infrastructure/Governance` (`EffectiveLicense`, `PackageIdentification`, `PackagePermission`, `PackageSelector`). SQL readers use the function `effective_license`, created by the migration `AddPackageApprovals`.
-* A bulk approval says how many of its packages are denied now, because approving overrides a denied license.
+* Shared logic is in `backend/src/TrombaPortal.Infrastructure/Governance` (`EffectiveLicense`, `PackageIdentification`, `PackagePermission`, `PackageSelector`). SQL readers use the function `effective_license`, created by the migration `AddPackageApprovals` and reordered by `RankIdentifiedLicenseAboveOtherProjects`.
 * Identification rules cannot be edited, only deleted and added again.
 * Import-fed projects get license findings from package denials and identified licenses. CLI-fed projects get neither until `CLI-05`.
 

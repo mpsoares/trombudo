@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -17,7 +19,7 @@ namespace TrombaPortal.Modules.Governance.Endpoints;
 internal static class PackageApprovalEndpoints
 {
     private const string EntityType = "PackageDecision";
-    private const int MaxPackageIds = 500;
+    private const int MaxPackages = 500;
 
     public static void MapPackageApprovalEndpoints(this IEndpointRouteBuilder endpoints)
     {
@@ -58,7 +60,7 @@ internal static class PackageApprovalEndpoints
                 r.Package.Name, r.Package.Version, r.Package.Licenses, r.Package is { Undeclared: true, RuleId: not null },
                 r.Package.ProjectIds.Length, r.Permission, r.DecidedBy, r.AuditStatus,
                 r.Decision is { } d ? ToResponse(d, d.ProjectId is { } p ? slugs.GetValueOrDefault(p) : null) : null)).ToList(),
-            items.Count, currentPage, size, Count(PackageAuditStatus.Pending), Count(PackageAuditStatus.Approved), Count(PackageAuditStatus.Denied)));
+            items.Count, currentPage, size, Count(PackageAuditStatus.Pending), Count(PackageAuditStatus.Approved), Count(PackageAuditStatus.Denied), ListToken(items)));
     }
 
     private static async Task<IResult> ReviewAsync(ReviewPackagesRequest request, ClaimsPrincipal user, TrombaDbContext db,
@@ -66,36 +68,37 @@ internal static class PackageApprovalEndpoints
     {
         var errors = await ValidateAsync(request.Decision, request.ProjectId, request.Notes, request.EvidenceRef, db, ct);
         if (request.Scope is { } s && !Enum.IsDefined(s)) errors["scope"] = ["Choose this version or all versions."];
-        if ((request.PackageIds is null) == (request.Filter is null))
-            errors["packageIds"] = ["Send either packageIds or a filter."];
-        else if (request.PackageIds is { } sent && (sent.Count is 0 or > MaxPackageIds))
-            errors["packageIds"] = [$"Choose 1 to {MaxPackageIds} packages."];
-        else if (request.Filter is not null && request.ExpectedCount is null)
-            errors["expectedCount"] = ["Send how many packages the filter showed."];
+        if ((request.Packages is null) == (request.Filter is null))
+            errors["packages"] = ["Send either packages or a filter."];
+        else if (request.Packages is { } sent && (sent.Count is 0 or > MaxPackages || sent.Any(p => p?.Licenses is null)))
+            errors["packages"] = [$"Choose 1 to {MaxPackages} packages, each with the licenses shown for it."];
+        else if (request.Filter is not null && string.IsNullOrWhiteSpace(request.ListToken))
+            errors["listToken"] = ["Send the listToken of the list you reviewed."];
         if (errors.Count > 0) return Results.ValidationProblem(errors);
 
         var all = await LoadAsync(db, request.ProjectId, ct);
         List<InventoryPackage> chosen;
-        if (request.PackageIds is { } packageIds)
+        if (request.Packages is { } picked)
         {
-            var ids = packageIds.ToHashSet();
-            chosen = all.Where(r => ids.Contains(r.Package.Id)).Select(r => r.Package).ToList();
-            if (chosen.Count != ids.Count)
-                return Invalid("packageIds", "Some packages are no longer in use. Refresh the list and try again.");
+            var seen = picked.DistinctBy(p => p.PackageId).ToDictionary(p => p.PackageId, p => p.Licenses!);
+            chosen = all.Where(r => seen.ContainsKey(r.Package.Id)).Select(r => r.Package).ToList();
+            if (chosen.Count != seen.Count)
+                return Invalid("packages", "Some packages are no longer in use. Refresh the list and try again.");
+            if (request.Decision == PackageDecisionKind.Approved && chosen.Any(p => !Covers(seen[p.Id], p.Licenses)))
+                return Changed("A license of the chosen packages changed since you opened the list.");
         }
         else
         {
-            chosen = Filter(all, request.Filter!).Select(r => r.Package).ToList();
-            if (chosen.Count != request.ExpectedCount)
-                return Results.Problem(title: "The list changed", statusCode: 409,
-                    detail: $"The filter now matches {chosen.Count} packages instead of {request.ExpectedCount}. Refresh the list and review it again.");
+            var listed = Filter(all, request.Filter!).ToList();
+            if (ListToken(listed) != request.ListToken) return Changed($"The filter now matches {listed.Count} packages, or their licenses changed.");
+            chosen = listed.Select(r => r.Package).ToList();
             if (chosen.Count == 0) return Invalid("filter", "The filter matches no packages.");
         }
 
         var allVersions = request.Scope == PackageReviewScope.AllVersions;
-        var byName = all.Select(r => r.Package).ToLookup(NameKey);
+        // Only the licenses of the chosen versions: another version with a different license still needs its own review.
         var targets = allVersions
-            ? chosen.DistinctBy(NameKey).Select(p => (new PackageSelector(p.Ecosystem, p.Name, null), byName[NameKey(p)].SelectMany(v => v.Licenses)))
+            ? chosen.GroupBy(NameKey).Select(g => (new PackageSelector(g.First().Ecosystem, g.First().Name, null), g.SelectMany(p => p.Licenses)))
             : chosen.Select(p => (new PackageSelector(p.Ecosystem, p.Name, p.Version), p.Licenses.AsEnumerable()));
         var (saved, error) = await SaveAsync(db, user, targets.ToList(), request.Decision!.Value, request.ProjectId, request.Notes, request.EvidenceRef, ct);
         if (error is not null) return error;
@@ -130,8 +133,11 @@ internal static class PackageApprovalEndpoints
     private static async Task<IResult> PreviewAsync(PackageDecisionRequest request, TrombaDbContext db, CancellationToken ct)
     {
         var (_, matched, error) = await ReadAsync(request, db, ct);
-        return error ?? Results.Ok(new PackageDecisionPreview(matched.Count, PackageInventory.CountProjects(matched),
-            Licenses(matched.SelectMany(p => p.Licenses)), matched.Take(50).Select(p => p.ToSample()).ToList()));
+        if (error is not null) return error;
+        var packages = matched.Select(r => r.Package).ToList();
+        return Results.Ok(new PackageDecisionPreview(matched.Count, PackageInventory.CountProjects(packages),
+            matched.Count(r => r is { Permission: PackagePermissionDecision.Denied, DecidedBy: PackagePermissionSource.License }),
+            Licenses(packages.SelectMany(p => p.Licenses)), packages.Take(50).Select(p => p.ToSample()).ToList()));
     }
 
     private static async Task<IResult> CreateAsync(PackageDecisionRequest request, ClaimsPrincipal user, TrombaDbContext db,
@@ -142,7 +148,14 @@ internal static class PackageApprovalEndpoints
         if (matched.Count == 0 && request.Decision == PackageDecisionKind.Approved)
             return Invalid("namePattern", "No package in use matches. An approval covers the licenses it was given for, so there must be one to review.");
 
-        (var saved, error) = await SaveAsync(db, user, [(selector, matched.SelectMany(p => p.Licenses))], request.Decision!.Value,
+        var licenses = matched.SelectMany(r => r.Package.Licenses).ToList();
+        if (request.Decision == PackageDecisionKind.Approved)
+        {
+            if (request.Licenses is not { Count: > 0 } seen) return Invalid("licenses", "Send the licenses the preview showed.");
+            if (!Covers(seen, licenses)) return Changed("The matching packages now have other licenses than the preview showed.");
+        }
+
+        (var saved, error) = await SaveAsync(db, user, [(selector, licenses)], request.Decision!.Value,
             request.ProjectId, request.Notes, request.EvidenceRef, ct);
         if (error is not null) return error;
         notifier?.Requested("PolicyChange");
@@ -201,15 +214,15 @@ internal static class PackageApprovalEndpoints
             && (string.IsNullOrEmpty(search) || $"{r.Package.Name}@{r.Package.Version}".Contains(search, StringComparison.OrdinalIgnoreCase)));
     }
 
-    private static async Task<(PackageSelector Selector, List<InventoryPackage> Matched, IResult? Error)> ReadAsync(
+    private static async Task<(PackageSelector Selector, List<Reviewed> Matched, IResult? Error)> ReadAsync(
         PackageDecisionRequest request, TrombaDbContext db, CancellationToken ct)
     {
         var selector = PackageSelector.Parse(request.Ecosystem, request.NamePattern, request.VersionPattern);
         var errors = await ValidateAsync(request.Decision, request.ProjectId, request.Notes, request.EvidenceRef, db, ct);
         foreach (var (field, messages) in selector.Validate()) errors[field] = messages;
         if (errors.Count > 0) return (selector, [], Results.ValidationProblem(errors));
-        return (selector, (await PackageInventory.LoadAsync(db, request.ProjectId, ct))
-            .Where(p => selector.Matches(p.Ecosystem, p.Name, p.Version)).ToList(), null);
+        return (selector, (await LoadAsync(db, request.ProjectId, ct))
+            .Where(r => selector.Matches(r.Package.Ecosystem, r.Package.Name, r.Package.Version)).ToList(), null);
     }
 
     private static async Task<Dictionary<string, string[]>> ValidateAsync(PackageDecisionKind? decision, Guid? projectId, string? notes,
@@ -276,6 +289,16 @@ internal static class PackageApprovalEndpoints
 
     private static PackageDecisionResponse ToResponse(PackageDecision d, string? slug) => new(d.Id, d.ProjectId, slug, d.Ecosystem,
         d.NamePattern, d.VersionPattern, d.Decision, d.LicensesAtReview, d.Notes, d.EvidenceRef, d.ReviewedBy, d.ReviewedAt, d.RevokedAt, d.RevokedBy);
+
+    private static bool Covers(IEnumerable<string> seen, IEnumerable<string> current) =>
+        current.All(seen.ToHashSet(StringComparer.OrdinalIgnoreCase).Contains);
+
+    /// <summary>Changes whenever a package joins or leaves the list, or its licenses or permission change.</summary>
+    private static string ListToken(IEnumerable<Reviewed> rows) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
+        string.Join('\n', rows.OrderBy(r => r.Package.Id).Select(r => $"{r.Package.Id:N}|{r.Permission}|{string.Join('|', r.Package.Licenses)}")))));
+
+    private static IResult Changed(string detail) =>
+        Results.Problem(title: "The list changed", statusCode: 409, detail: detail + " Refresh and review it again.");
 
     private static IResult Invalid(string field, string message) =>
         Results.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] });

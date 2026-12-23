@@ -2978,6 +2978,7 @@ export interface components {
             approved: number | string;
             /** Format: int32 */
             denied: number | string;
+            listToken: string;
         };
         /** @enum {unknown} */
         PackageAuditStatus: "Pending" | "Approved" | "Denied";
@@ -2988,6 +2989,8 @@ export interface components {
             matched: number | string;
             /** Format: int32 */
             projectCount: number | string;
+            /** Format: int32 */
+            licenseDenied: number | string;
             licenses: string[];
             samples: components["schemas"]["PackageSample"][];
         };
@@ -3000,6 +3003,7 @@ export interface components {
             projectId?: null | string;
             notes?: null | string;
             evidenceRef?: null | string;
+            licenses?: null | string[];
         };
         PackageDecisionResponse: {
             /** Format: uuid */
@@ -3568,12 +3572,16 @@ export interface components {
             user: components["schemas"]["AdminUserResponse"];
             temporaryPassword: null | string;
         };
+        ReviewedPackage: {
+            /** Format: uuid */
+            packageId: string;
+            licenses: null | string[];
+        };
         ReviewPackagesRequest: {
             decision: null | components["schemas"]["PackageDecisionKind"];
-            packageIds?: null | string[];
+            packages?: null | components["schemas"]["ReviewedPackage"][];
             filter?: null | components["schemas"]["PackageReviewFilter"];
-            /** Format: int32 */
-            expectedCount?: null | number | string;
+            listToken?: null | string;
             scope?: null | components["schemas"]["PackageReviewScope"];
             /** Format: uuid */
             projectId?: null | string;

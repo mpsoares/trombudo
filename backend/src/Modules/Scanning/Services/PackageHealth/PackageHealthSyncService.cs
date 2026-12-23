@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Infrastructure.Observability;
 using TrombaPortal.Infrastructure.Health;
 using TrombaPortal.Infrastructure.Persistence;
@@ -273,7 +274,9 @@ public sealed class PackageHealthSyncService(
                         && packageEntity.License is null)
                     {
                         packageEntity.License = registryLicense;
-                        packageEntity.LicenseSource = "registry";
+                        packageEntity.LicenseSource = EffectiveLicense.RegistrySource;
+                        packageEntity.IdentifiedLicense = null;
+                        packageEntity.IdentificationRuleId = null;
                     }
                 }
             }

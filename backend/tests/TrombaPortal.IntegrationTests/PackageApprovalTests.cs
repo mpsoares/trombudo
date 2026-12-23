@@ -121,9 +121,12 @@ public sealed class PackageApprovalTests(WebApplicationFactory<Program> root)
     private Task<LicensePolicyResponse> Policy(string license, LicenseDecision decision) =>
         Call<LicensePolicyResponse>(HttpMethod.Post, "license-policies", new CreateLicensePolicyRequest(license, null, decision), HttpStatusCode.Created);
 
-    private Task<PackageDecisionResponse> Decide(string pattern, PackageDecisionKind decision, Guid? project = null, string? version = null) =>
-        Call<PackageDecisionResponse>(HttpMethod.Post, "package-decisions",
-            new PackageDecisionRequest("nuget", pattern, decision, version, project), HttpStatusCode.Created);
+    private async Task<PackageDecisionResponse> Decide(string pattern, PackageDecisionKind decision, Guid? project = null, string? version = null)
+    {
+        var request = new PackageDecisionRequest("nuget", pattern, decision, version, project);
+        var preview = await Call<PackageDecisionPreview>(HttpMethod.Post, "package-decisions/preview", request);
+        return await Call<PackageDecisionResponse>(HttpMethod.Post, "package-decisions", request with { Licenses = preview.Licenses }, HttpStatusCode.Created);
+    }
 
     private Task<PackageApprovalsResponse> Queue(string query = "") =>
         Call<PackageApprovalsResponse>(HttpMethod.Get, "package-approvals?pageSize=200" + query);
@@ -267,24 +270,96 @@ public sealed class PackageApprovalTests(WebApplicationFactory<Program> root)
     }
 
     [Fact]
-    public async Task BulkReview_WorksByIdAndByFilter_AndRefusesAStaleCount()
+    public async Task AScanThatFindsNoLicense_KeepsTheKnownOne_AndItsApproval()
+    {
+        await Scan("first", null, ("nuget", "Acme.Grid", "1.0.0", "MIT"));
+        await Decide("Acme.Grid", PackageDecisionKind.Approved);
+        foreach (var missing in new[] { "UNKNOWN", "NOASSERTION", null })
+            await Scan("second", null, ("nuget", "Acme.Grid", "1.0.0", missing));
+
+        var item = (await Queue()).Items.Single();
+        Assert.Equal(["MIT"], item.Licenses);
+        Assert.Equal(PackageAuditStatus.Approved, item.AuditStatus);
+
+        // Another license is news, so it still counts.
+        await Scan("second", null, ("nuget", "Acme.Grid", "1.0.0", "GPL-3.0-only"));
+        Assert.Equal(PackageAuditStatus.Pending, (await Queue()).Items.Single().AuditStatus);
+    }
+
+    [Fact]
+    public async Task ARule_BeatsWhatAnotherProjectClaims_ButNotTheRegistry()
+    {
+        await Policy("LicenseRef-DevExpress", LicenseDecision.Denied);
+        await Policy("MIT", LicenseDecision.Approved);
+        await Identify("DevExpress.*", "LicenseRef-DevExpress");
+        await Scan("honest", null, ("nuget", "DevExpress.Xpo", "1.0.0", "UNKNOWN"));
+        await Scan("other", null, ("nuget", "DevExpress.Xpo", "1.0.0", "MIT"));
+
+        Assert.Equal((PackagePermissionDecision.Denied, "LicenseRef-DevExpress"), await Answer("honest"));
+        Assert.Equal(["LicenseRef-DevExpress", "MIT"], (await Queue()).Items.Single().Licenses);
+
+        await DbAsync(db => db.Packages.ExecuteUpdateAsync(s => s.SetProperty(p => p.License, "MIT").SetProperty(p => p.LicenseSource, "registry")));
+        await Scan("honest", null, ("nuget", "DevExpress.Xpo", "1.0.0", "UNKNOWN"));
+        Assert.Equal((PackagePermissionDecision.Approved, "MIT"), await Answer("honest"));
+        Assert.Equal(["MIT"], (await Queue()).Items.Single().Licenses);
+
+        async Task<(PackagePermissionDecision, string?)> Answer(string project)
+        {
+            var answer = await Ask("DevExpress.Xpo", "1.0.0", "UNKNOWN", project);
+            return (answer.Decision, answer.EffectiveLicense);
+        }
+    }
+
+    [Fact]
+    public async Task APatternApproval_WarnsAboutDeniedLicenses_AndRefusesOnesThePreviewDidNotShow()
+    {
+        await Policy("GPL-3.0-only", LicenseDecision.Denied);
+        await Scan("pattern", null, ("nuget", "Acme.A", "1.0.0", "MIT"));
+        var request = new PackageDecisionRequest("nuget", "Acme.*", PackageDecisionKind.Approved);
+        var before = await Call<PackageDecisionPreview>(HttpMethod.Post, "package-decisions/preview", request);
+        await Scan("pattern", null, ("nuget", "Acme.A", "1.0.0", "MIT"), ("nuget", "Acme.B", "1.0.0", "GPL-3.0-only"));
+
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "package-decisions", request with { Licenses = before.Licenses })).StatusCode);
+        var after = await Call<PackageDecisionPreview>(HttpMethod.Post, "package-decisions/preview", request);
+        Assert.Equal((0, 1), (before.LicenseDenied, after.LicenseDenied));
+        await Call<PackageDecisionResponse>(HttpMethod.Post, "package-decisions", request with { Licenses = after.Licenses }, HttpStatusCode.Created);
+        Assert.Equal(2, (await Queue()).Approved);
+    }
+
+    [Fact]
+    public async Task ApprovingAllVersions_CoversOnlyTheLicensesOfTheChosenOnes()
+    {
+        await Scan("versions", null, ("npm", "a", "1.0.0", "MIT"), ("npm", "a", "2.0.0", "GPL-3.0-only"));
+        var chosen = (await Queue()).Items.Single(i => i.Version == "1.0.0");
+        await Call<ReviewPackagesResponse>(HttpMethod.Post, "package-approvals/review",
+            new ReviewPackagesRequest(PackageDecisionKind.Approved, [new(chosen.PackageId, chosen.Licenses)], Scope: PackageReviewScope.AllVersions));
+        Assert.Equal("2.0.0", (await Queue("&status=Pending")).Items.Single().Version);
+    }
+
+    [Fact]
+    public async Task BulkReview_WorksByIdAndByFilter_AndRefusesWhatTheReviewerDidNotSee()
     {
         await Scan("bulk", null, ("npm", "a", "1.0.0", "MIT"), ("npm", "a", "2.0.0", "MIT"), ("npm", "b", "1.0.0", "MIT"), ("nuget", "C", "1.0.0", "ISC"));
         var a1 = (await Queue("&search=a")).Items.First(i => i is { Name: "a", Version: "1.0.0" });
         var byId = await Call<ReviewPackagesResponse>(HttpMethod.Post, "package-approvals/review",
-            new ReviewPackagesRequest(PackageDecisionKind.Approved, [a1.PackageId], Notes: "ok", EvidenceRef: "SEC-1"));
+            new ReviewPackagesRequest(PackageDecisionKind.Approved, [new(a1.PackageId, a1.Licenses)], Notes: "ok", EvidenceRef: "SEC-1"));
         Assert.Equal(new ReviewPackagesResponse(1, 1), byId);
         var reviewed = (await Queue("&status=Approved")).Items.Single();
         Assert.Equal(("1.0.0", "ok", "SEC-1", "auditor@approval.test"),
             (reviewed.Version, reviewed.Decision!.Notes, reviewed.Decision.EvidenceRef, reviewed.Decision.ReviewedBy));
 
         var filter = new PackageReviewFilter(PackageAuditStatus.Pending, License: "MIT");
-        var stale = new ReviewPackagesRequest(PackageDecisionKind.Approved, Filter: filter, ExpectedCount: 3);
+        const string filterQuery = "&status=Pending&license=MIT";
+        var stale = new ReviewPackagesRequest(PackageDecisionKind.Approved, Filter: filter, ListToken: (await Queue(filterQuery)).ListToken);
+        // The same two packages, but one now has a license that contains MIT and is not MIT.
+        await Scan("bulk", null, ("npm", "a", "1.0.0", "MIT"), ("npm", "a", "2.0.0", "MIT"), ("npm", "b", "1.0.0", "MIT AND GPL-3.0-only"), ("nuget", "C", "1.0.0", "ISC"));
         Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "package-approvals/review", stale)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "package-approvals/review", new ReviewPackagesRequest(
+            PackageDecisionKind.Approved, [new((await Queue("&search=b@")).Items.Single().PackageId, ["MIT"])]))).StatusCode);
         Assert.Equal(1, (await Queue()).Approved);
         // Every version of a and of b: two decisions for two packages in the filter.
         Assert.Equal(new ReviewPackagesResponse(2, 2), await Call<ReviewPackagesResponse>(HttpMethod.Post, "package-approvals/review",
-            stale with { ExpectedCount = 2, Scope = PackageReviewScope.AllVersions }));
+            stale with { ListToken = (await Queue(filterQuery)).ListToken, Scope = PackageReviewScope.AllVersions }));
         var queue = await Queue();
         Assert.Equal((1, 3, 0), (queue.Pending, queue.Approved, queue.Denied));
         Assert.Equal(3, await DbAsync(db => db.AuditLogs.CountAsync(l => l.Action == "PackageDecision.Approved")));
@@ -302,9 +377,11 @@ public sealed class PackageApprovalTests(WebApplicationFactory<Program> root)
             ("package-decisions", new { ecosystem = "nuget", namePattern = "*", decision = "Denied" }),
             ("package-decisions", new { ecosystem = "nuget", namePattern = "Nothing.Matches", decision = "Approved" }),
             ("package-decisions", new { ecosystem = "nuget", namePattern = "Acme", decision = "Denied", projectId = Guid.NewGuid() }),
-            ("package-approvals/review", new { packageIds = new[] { id } }),
+            ("package-approvals/review", new { packages = new[] { new { packageId = id, licenses = new[] { "MIT" } } } }),
+            ("package-approvals/review", new { decision = "Approved", packages = new[] { new { packageId = id } } }),
+            ("package-decisions", new { ecosystem = "nuget", namePattern = "Acme", decision = "Approved" }),
             ("package-approvals/review", new { decision = "Approved" }),
-            ("package-approvals/review", new { decision = "Approved", packageIds = new[] { Guid.NewGuid() } }),
+            ("package-approvals/review", new { decision = "Approved", packages = new[] { new { packageId = Guid.NewGuid(), licenses = new[] { "MIT" } } } }),
             ("package-approvals/review", new { decision = "Approved", filter = new { license = "MIT" } }),
             ("license-identification-rules", new { ecosystem = "nuget", namePattern = "*", licenseId = "X", category = "Proprietary", reason = "r" }),
             ("license-identification-rules", new { ecosystem = "nuget", namePattern = "A.*", licenseId = "UNKNOWN", category = "Proprietary", reason = "r" }),
