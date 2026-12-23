@@ -317,6 +317,28 @@ public sealed class SuppressionRuleStatusTests(WebApplicationFactory<Program> ro
         Assert.Equal(SuppressionMatchState.Matched, Eval(afterRescan, critical.Id).Match);
     }
 
+    /// <summary>GOV-03: silence is not an approval, and an unknown number is not a rejection.</summary>
+    [Theory]
+    [InlineData("""{"comment":"Looks fine"}""")]
+    [InlineData("""{"decision":null,"comment":"Looks fine"}""")]
+    [InlineData("""{"decision":5,"comment":"Looks fine"}""")]
+    public async Task AReviewWithoutAValidDecision_IsRefused_AndDecidesNothing(string body)
+    {
+        var h = await StartAsync();
+        await using var _ = h.App;
+        var asked = await Ok<SuppressionResponse>(h, HttpMethod.Post, "/api/v1/suppressions/request", AuthRoles.Dev,
+            new RequestSuppressionRequest(null, SuppressionTargetType.Cve, "CVE-2099-1", SuppressionReasonType.Temporary, "need time",
+                DateTimeOffset.UtcNow.AddDays(7)), HttpStatusCode.Created);
+
+        var response = await h.Client.SendAsync(Req(HttpMethod.Post, $"/api/v1/suppressions/{asked.Id}/review", AuthRoles.Auditor,
+            JsonDocument.Parse(body).RootElement));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("Decision must be Approve or Reject.", await response.Content.ReadAsStringAsync());
+        var after = await Ok<SuppressionResponse>(h, HttpMethod.Get, $"/api/v1/suppressions/{asked.Id}", AuthRoles.Auditor);
+        Assert.Equal((SuppressionStatus.Pending, null), (after.Status, after.ReviewedBy));
+    }
+
     /// <summary>The suppression each finding shows, by finding id. The inbox and the project's own list must agree.</summary>
     private static async Task<Dictionary<string, JsonElement>> Shown(Harness h, Guid projectId)
     {

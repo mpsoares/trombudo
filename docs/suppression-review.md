@@ -24,7 +24,7 @@ An Auditor or Admin opens **Pending Approvals Queue** in `/suppressions`. Waitin
 | Approve | Keep or set a future expiry | `Approved`. The active rule enters [policy sync](scan-upload.md) and can pause a matching [SLA](sla-engine.md). |
 | Reject | Explain the decision in a comment | `Rejected`. The rule stays out of policy. |
 
-`POST /api/v1/suppressions/{id}/review` accepts `decision` (`Approve` or `Reject`), `comment` (up to 1,000 characters) and an optional `expiresAt`. A `400` indicates invalid input. A `409` means the request is no longer pending. Reload the register before acting again.
+`POST /api/v1/suppressions/{id}/review` accepts `decision` (`Approve` or `Reject`), `comment` (up to 1,000 characters) and an optional `expiresAt`. A `400` indicates invalid input, including a missing or unknown `decision`, and nothing is decided. A `409` means the request is no longer pending. Reload the register before acting again.
 
 To give several requests the same decision, select them in the queue and choose **Approve selected** or **Reject selected**. The queue shows 50 requests per page and a selection covers one page. The dialog lists every request with its warnings. The comment is recorded for each one, and each approval keeps the expiry its request asked for. If one request can no longer be reviewed, nothing changes and the message names it. To approve a request past its expiry, review it on its own and set a new date.
 
