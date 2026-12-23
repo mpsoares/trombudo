@@ -317,6 +317,118 @@ public sealed class SuppressionRuleStatusTests(WebApplicationFactory<Program> ro
         Assert.Equal(SuppressionMatchState.Matched, Eval(afterRescan, critical.Id).Match);
     }
 
+    /// <summary>The suppression each finding shows, by finding id. The inbox and the project's own list must agree.</summary>
+    private static async Task<Dictionary<string, JsonElement>> Shown(Harness h, Guid projectId)
+    {
+        async Task<Dictionary<string, JsonElement>> Read(string url) =>
+            (await Ok<JsonElement>(h, HttpMethod.Get, url, AuthRoles.Dev)).GetProperty("items").EnumerateArray()
+                .ToDictionary(f => f.GetProperty("externalId").GetString()!, f => f.GetProperty("suppression"));
+
+        var inbox = await Read($"/api/v1/findings?projectId={projectId}&pageSize=100");
+        var project = await Read($"/api/v1/projects/{projectId}/findings?pageSize=100");
+        Assert.Equal(inbox.ToDictionary(f => f.Key, f => f.Value.GetRawText()), project.ToDictionary(f => f.Key, f => f.Value.GetRawText()));
+        return inbox;
+    }
+
+    private static string? Text(JsonElement suppression, string property) => suppression.GetProperty(property).GetString();
+
+    [Fact]
+    public async Task AFindingShowsItsRequest_FromPendingToTheDecision()
+    {
+        var h = await StartAsync();
+        await using var _ = h.App;
+        var at = DateTimeOffset.UtcNow.AddMinutes(-10);
+        var a = await UploadAsync(h, "show-a", at, Vuln("CVE-2099-1", FindingSeverity.High), Vuln("CVE-2099-2", FindingSeverity.High));
+        var b = await UploadAsync(h, "show-b", at, Vuln("CVE-2099-1", FindingSeverity.High));
+        var expiry = DateTimeOffset.UtcNow.AddDays(7);
+
+        Task<HttpResponseMessage> Ask(Guid? project, string target) => h.Client.SendAsync(Req(HttpMethod.Post, "/api/v1/suppressions/request",
+            AuthRoles.Dev, new RequestSuppressionRequest(project, SuppressionTargetType.Cve, target, SuppressionReasonType.Temporary, "need time", expiry)));
+        Task<SuppressionResponse> Review(string id, SuppressionReviewDecision decision, string comment) => Ok<SuppressionResponse>(h, HttpMethod.Post,
+            $"/api/v1/suppressions/{id}/review", AuthRoles.Auditor, new ReviewSuppressionRequest(decision, comment));
+
+        Assert.Equal(JsonValueKind.Null, (await Shown(h, a))["CVE-2099-1"].ValueKind);
+
+        Assert.Equal(HttpStatusCode.Created, (await Ask(a, "CVE-2099-1")).StatusCode);
+        var pending = (await Shown(h, a))["CVE-2099-1"];
+        Assert.Equal(("Pending", "dev@supstat.test"), (Text(pending, "status"), Text(pending, "requestedBy")));
+        Assert.Equal(JsonValueKind.Null, (await Shown(h, a))["CVE-2099-2"].ValueKind);
+        Assert.Equal(JsonValueKind.Null, (await Shown(h, b))["CVE-2099-1"].ValueKind);
+
+        // The same request again is refused while the first one waits. Another scope is a different request.
+        var duplicate = await Ask(a, " cve-2099-1 ");
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        Assert.Contains("dev@supstat.test", await duplicate.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Created, (await Ask(b, "CVE-2099-1")).StatusCode);
+
+        await Review(Text(pending, "id")!, SuppressionReviewDecision.Reject, "Show the call path first");
+        var rejected = (await Shown(h, a))["CVE-2099-1"];
+        Assert.Equal(("Rejected", "Show the call path first", "auditor@supstat.test"),
+            (Text(rejected, "status"), Text(rejected, "reviewComment"), Text(rejected, "reviewedBy")));
+
+        // A rejected request can be raised again, and the new one takes over.
+        Assert.Equal(HttpStatusCode.Created, (await Ask(a, "CVE-2099-1")).StatusCode);
+        var second = (await Shown(h, a))["CVE-2099-1"];
+        Assert.Equal("Pending", Text(second, "status"));
+        await Review(Text(second, "id")!, SuppressionReviewDecision.Approve, "Evidence is fine");
+        var approved = (await Shown(h, a))["CVE-2099-1"];
+        Assert.Equal(("Approved", "Evidence is fine", false),
+            (Text(approved, "status"), Text(approved, "reviewComment"), approved.GetProperty("isExpired").GetBoolean()));
+        Assert.Equal(expiry, approved.GetProperty("expiresAt").GetDateTimeOffset(), TimeSpan.FromSeconds(1));
+    }
+
+    [Fact]
+    public async Task AFindingShowsTheRuleThatDecidesIt_MatchedLikeTheRegister()
+    {
+        var h = await StartAsync();
+        await using var _ = h.App;
+        var project = await UploadAsync(h, "pick", DateTimeOffset.UtcNow.AddMinutes(-10),
+            Vuln("CVE-2099-1", FindingSeverity.High), Vuln("CVE-2099-2", FindingSeverity.High), Vuln("CVE-2099-3", FindingSeverity.High),
+            Vuln("CVE-2099-4", FindingSeverity.High), Vuln("CVE-2099-5", FindingSeverity.High), LicenseFinding("GPL-3.0", FindingSeverity.High));
+
+        Suppression Seed(string note, SuppressionTargetType type, string target, SuppressionStatus status, int expiresInDays, int? reviewedDaysAgo, Guid? scope) => new()
+        {
+            Id = Guid.NewGuid(), ProjectId = scope, TargetType = type, TargetValue = target, Justification = note, Status = status,
+            ReasonType = SuppressionReasonType.Temporary, RequestedBy = "seed", ReviewComment = note,
+            ExpiresAt = DateTimeOffset.UtcNow.AddDays(expiresInDays),
+            ReviewedAt = reviewedDaysAgo is { } days ? DateTimeOffset.UtcNow.AddDays(-days) : null
+        };
+        using (var scope = h.App.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            db.Suppressions.AddRange(
+                // An approval in force wins over a request and over a later rejection, and the longest one is shown.
+                Seed("short approval", SuppressionTargetType.Cve, "CVE-2099-1", SuppressionStatus.Approved, 5, 3, project),
+                Seed("long approval", SuppressionTargetType.Cve, "cve-2099-1", SuppressionStatus.Approved, 50, 9, null),
+                Seed("extension", SuppressionTargetType.Cve, "CVE-2099-1", SuppressionStatus.Pending, 90, null, project),
+                Seed("later no", SuppressionTargetType.Cve, "CVE-2099-1", SuppressionStatus.Rejected, 90, 1, project),
+                // With nothing in force or waiting, the latest decision is shown.
+                Seed("old no", SuppressionTargetType.Cve, "CVE-2099-2", SuppressionStatus.Rejected, 90, 60, project),
+                Seed("lapsed approval", SuppressionTargetType.Cve, "CVE-2099-2", SuppressionStatus.Approved, -1, 30, project),
+                // Package and license targets.
+                Seed("package version", SuppressionTargetType.Package, "npm:lib-cve-2099-3@1.0.0", SuppressionStatus.Approved, 5, 1, project),
+                Seed("other version", SuppressionTargetType.Package, "lib-cve-2099-4@2.0.0", SuppressionStatus.Approved, 5, 1, project),
+                Seed("license", SuppressionTargetType.License, "gpl-3.0", SuppressionStatus.Pending, 5, null, null),
+                // A request nobody answered in time.
+                Seed("unanswered", SuppressionTargetType.Cve, "CVE-2099-5", SuppressionStatus.Pending, -1, null, project));
+            await db.SaveChangesAsync();
+        }
+
+        var shown = await Shown(h, project);
+        (string?, bool) State(string id) => (Text(shown[id], "reviewComment"), shown[id].GetProperty("isExpired").GetBoolean());
+        Assert.Equal(("long approval", false), State("CVE-2099-1"));
+        Assert.Equal(("lapsed approval", true), State("CVE-2099-2"));
+        Assert.Equal(("package version", false), State("CVE-2099-3"));
+        Assert.Equal(JsonValueKind.Null, shown["CVE-2099-4"].ValueKind);
+        Assert.Equal(("unanswered", true), State("CVE-2099-5"));
+        Assert.Equal(("license", false), State("GPL-3.0"));
+
+        // Nobody can wait on a request that ran out, so it does not block a new one.
+        await Ok<SuppressionResponse>(h, HttpMethod.Post, "/api/v1/suppressions/request", AuthRoles.Dev,
+            new RequestSuppressionRequest(project, SuppressionTargetType.Cve, "CVE-2099-5", SuppressionReasonType.Temporary, "again", DateTimeOffset.UtcNow.AddDays(7)),
+            HttpStatusCode.Created);
+    }
+
     [Fact]
     public async Task TooManyRulesForAnEvaluatedViewIsAClearError_NotATruncatedList()
     {

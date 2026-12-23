@@ -7,9 +7,13 @@ A suppression is a time-limited exception. Use it when a finding needs a documen
 1. As a Dev, Auditor or Admin, open a finding under `/findings` or in the project's **Findings** tab. Choose **Request suppression**. The form scopes the request to that project.
 2. Check the target. Use `Cve` for the recorded CVE or GHSA ID, `Package` for a package or `License` for a license ID. Check the [matching rules](suppression-taxonomy.md) before choosing a broad target.
 3. Read how many current findings the rule would cover. A rule applies to every match in the project, not only the finding you opened. A known exploited vulnerability (KEV) shows an extra warning.
-4. Select the reason (none is preselected), explain the evidence and mitigation, and choose a future expiry. Submit and look for `Pending` in `/suppressions`.
+4. Select the reason (none is preselected), explain the evidence and mitigation, and choose a future expiry. Submit.
 
-`GET /api/v1/suppressions/preview?projectId={id}&targetType=Cve&targetValue={cve}` returns the same count without saving anything. The API equivalent of the form is `POST /api/v1/suppressions/request`. Include `projectId` for a project exception. Omitting it requests a global exception. The target value is limited to 300 characters, justification to 2,000 and `expiresAt` must be a future UTC timestamp. Eligible local rules imported during a baseline scan also enter review as pending requests.
+The finding then shows **Suppression pending** in the inbox and in the project's **Findings** tab, and offers no second request while that one waits. Open the finding to follow the decision: who reviewed it, the comment, and how long an approval lasts. An approved finding stays `Open` until the next scan of the project applies the rule. After a rejection you can read the reason there and request again.
+
+If several rules match, the finding shows an approval in effect first, then a waiting request, then the latest decision that no longer covers it. Matching follows the [register's rules](suppression-taxonomy.md#how-a-rule-is-matched). The API returns the same information as `suppression` on each item of `GET /api/v1/findings` and `GET /api/v1/projects/{id}/findings`.
+
+`GET /api/v1/suppressions/preview?projectId={id}&targetType=Cve&targetValue={cve}` returns the same count without saving anything. The API equivalent of the form is `POST /api/v1/suppressions/request`. Include `projectId` for a project exception. Omitting it requests a global exception. The target value is limited to 300 characters, justification to 2,000 and `expiresAt` must be a future UTC timestamp. A `409` means the same target already has a request waiting in that scope. A request past its expiry does not count. Eligible local rules imported during a baseline scan also enter review as pending requests.
 
 ## Review and verify
 

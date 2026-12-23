@@ -730,6 +730,7 @@ public static class DashboardAndTriageEndpoints
         var scopes = await DependencyScopeLookup.LoadAsync(
             db, rows.Select(r => r.ProjectId).ToArray(), rows.Select(r => r.PackageId).ToArray(), ct);
         var findingComponents = await ProjectComponentEndpoints.LoadFindingComponentsAsync(db, pageFindingIds, ct);
+        var suppressions = await FindingSuppressionLookup.LoadAsync(db, rows.Select(r => r.ProjectId), now, ct);
 
         return rows.Select(r =>
         {
@@ -772,7 +773,8 @@ public static class DashboardAndTriageEndpoints
                 Sla: sla,
                 IsNonProduction: r.IsNonProduction,
                 Components: comps,
-                ComponentCount: compCount);
+                ComponentCount: compCount,
+                Suppression: suppressions.Get(r.ProjectId, r.Type, r.ExternalId, r.Ecosystem, r.PackageName, r.PackageVersion));
         }).ToList();
     }
 

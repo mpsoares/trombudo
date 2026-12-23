@@ -69,7 +69,8 @@ internal static class SuppressionEndpoints
             .Produces<SuppressionResponse>(StatusCodes.Status201Created)
             .ProducesValidationProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status403Forbidden);
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         endpoints.MapPost("/api/v1/suppressions/{id:guid}/review", ReviewAsync)
             .RequireAuthorization(AuthPolicies.RequireAuditor)
@@ -555,6 +556,21 @@ internal static class SuppressionEndpoints
         if (errors.Count > 0)
         {
             return Results.ValidationProblem(errors);
+        }
+
+        // An expired request does not block a new one, because nobody is expected to answer it any more.
+        var target = request.TargetValue.Trim().ToUpperInvariant();
+        var waiting = await db.Suppressions.AsNoTracking()
+            .Where(s => s.Status == SuppressionStatus.Pending && s.ExpiresAt > now && s.ProjectId == request.ProjectId
+                && s.TargetType == request.TargetType && s.TargetValue.ToUpper() == target)
+            .Select(s => new { s.RequestedBy })
+            .FirstOrDefaultAsync(ct);
+        if (waiting is not null)
+        {
+            return Results.Problem(
+                title: "Suppression already requested",
+                detail: $"A request for '{request.TargetValue.Trim()}' by {waiting.RequestedBy} is already waiting for review.",
+                statusCode: StatusCodes.Status409Conflict);
         }
 
         var actor = AuditLogger.GetActor(user);

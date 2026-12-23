@@ -16,6 +16,7 @@ import {
   useProjectComponents,
 } from '@/features/projects/ComponentPrimitives'
 import { SlaIndicator } from '@/features/sla/SlaIndicator'
+import { awaitsSuppressionReview, SuppressionStateBadge } from '@/features/suppressions/FindingSuppression'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import {
   findingStatusBadgeClass,
@@ -190,6 +191,7 @@ function ComponentFindingsPanel({
                   <Badge variant="outline" className={findingStatusBadgeClass(f.status)}>
                     {f.status}
                   </Badge>
+                  <SuppressionStateBadge finding={f} />
                   {f.workItemId && <TicketLink projectId={f.projectId} workItemId={f.workItemId} />}
                 </div>
               </TableCell>
@@ -210,10 +212,12 @@ function ComponentFindingsPanel({
                         Work Item
                       </Button>
                     )}
-                    <Button variant="outline" size="sm" onClick={() => onRequestSuppression(f)}>
-                      <ShieldOff className="h-3.5 w-3.5" />
-                      Suppress
-                    </Button>
+                    {!awaitsSuppressionReview(f) && (
+                      <Button variant="outline" size="sm" onClick={() => onRequestSuppression(f)}>
+                        <ShieldOff className="h-3.5 w-3.5" />
+                        Suppress
+                      </Button>
+                    )}
                   </div>
                 ) : (
                   <span className="text-xs text-muted-foreground">—</span>

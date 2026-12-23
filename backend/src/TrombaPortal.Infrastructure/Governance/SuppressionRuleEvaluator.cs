@@ -156,10 +156,13 @@ public static class SuppressionRuleEvaluator
     private static IEnumerable<Row> MatchPackage(List<Row> rows, (string? Ecosystem, string Name, string? Version) target) =>
         target.Name.Length == 0
             ? []
-            : rows.Where(r =>
-                r.PackageName.Equals(target.Name, StringComparison.OrdinalIgnoreCase)
-                && (target.Ecosystem is null || r.Ecosystem.Equals(target.Ecosystem, StringComparison.OrdinalIgnoreCase))
-                && (target.Version is null || r.PackageVersion.Equals(target.Version, StringComparison.OrdinalIgnoreCase)));
+            : rows.Where(r => MatchesPackage(target, r.Ecosystem, r.PackageName, r.PackageVersion));
+
+    /// <summary>Whether a parsed package target covers this package. A target without an ecosystem or version covers all of them.</summary>
+    public static bool MatchesPackage((string? Ecosystem, string Name, string? Version) target, string ecosystem, string name, string version) =>
+        name.Equals(target.Name, StringComparison.OrdinalIgnoreCase)
+        && (target.Ecosystem is null || ecosystem.Equals(target.Ecosystem, StringComparison.OrdinalIgnoreCase))
+        && (target.Version is null || version.Equals(target.Version, StringComparison.OrdinalIgnoreCase));
 
     private static List<string> Keys(List<Suppression> rules, SuppressionTargetType type) =>
         rules.Where(r => r.TargetType == type)
