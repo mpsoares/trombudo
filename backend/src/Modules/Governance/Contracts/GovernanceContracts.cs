@@ -86,6 +86,11 @@ public sealed record ReviewSuppressionRequest(
     string? Comment = null,
     DateTimeOffset? ExpiresAt = null);
 
+public sealed record ReviewSuppressionsRequest(
+    IReadOnlyList<Guid> Ids,
+    SuppressionReviewDecision? Decision,
+    string? Comment = null);
+
 public sealed record SuppressionResponse(
     Guid Id,
     Guid? ProjectId,

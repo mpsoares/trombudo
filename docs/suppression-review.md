@@ -26,6 +26,10 @@ An Auditor or Admin opens **Pending Approvals Queue** in `/suppressions`. Waitin
 
 `POST /api/v1/suppressions/{id}/review` accepts `decision` (`Approve` or `Reject`), `comment` (up to 1,000 characters) and an optional `expiresAt`. A `400` indicates invalid input. A `409` means the request is no longer pending. Reload the register before acting again.
 
+To give several requests the same decision, select them in the queue and choose **Approve selected** or **Reject selected**. The queue shows 50 requests per page and a selection covers one page. The dialog lists every request with its warnings. The comment is recorded for each one, and each approval keeps the expiry its request asked for. If one request can no longer be reviewed, nothing changes and the message names it. To approve a request past its expiry, review it on its own and set a new date.
+
+`POST /api/v1/suppressions/review` does the same with `ids` (1 to 100), `decision` and `comment`.
+
 Auditors and Admins can also create an approved rule directly with `POST /api/v1/suppressions` or update or delete it with `PUT` or `DELETE` on `/api/v1/suppressions/{id}`. Check the effective policy for the project's slug after a decision. A rule stops applying at expiry even if its stored status still says `Approved`. Use **Rule state → Expired rules** to find it.
 
 ## Trace a decision
