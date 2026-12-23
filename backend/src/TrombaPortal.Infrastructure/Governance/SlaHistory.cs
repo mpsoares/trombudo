@@ -33,10 +33,19 @@ public sealed class SlaHistory
         return defaults.Evaluate(project, tier, severity, isKev, reachability, status, firstSeen, now);
     }
 
+    /// <summary>
+    /// The latest fix of each finding that is still resolved. A finding that came back is not a fix, and one fixed twice is one.
+    /// Test and development-only findings are left out unless their project counts them, as in the open counts.
+    /// </summary>
     public static async Task<List<SlaIssue>> ResolutionsAsync(TrombaDbContext db, Guid[] projects,
-        DateTimeOffset from, DateTimeOffset until, CancellationToken ct) =>
-        await db.Set<SlaCheckpoint>().AsNoTracking()
-            .Where(c => projects.Contains(c.Finding.ProjectId) && c.Excluded == null && c.ResolvedAt >= from && c.ResolvedAt <= until)
+        DateTimeOffset from, DateTimeOffset until, CancellationToken ct)
+    {
+        var fixes = await db.Set<SlaCheckpoint>().AsNoTracking()
+            .Where(c => projects.Contains(c.Finding.ProjectId) && c.Excluded == null && c.ResolvedAt >= from && c.ResolvedAt <= until
+                && c.Finding.Status == FindingStatus.Resolved
+                && (!c.Finding.IsNonProduction || c.Finding.Project.SlaIncludesNonProduction))
             .Select(c => new SlaIssue(c.FindingId, c.Finding.ProjectId, c.Severity, c.IsKev, c.Clock, false))
             .ToListAsync(ct);
+        return fixes.GroupBy(f => f.FindingId).Select(g => g.MaxBy(f => f.Clock.ResolvedAt)!).ToList();
+    }
 }
