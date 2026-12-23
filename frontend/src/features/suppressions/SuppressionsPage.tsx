@@ -276,7 +276,7 @@ export function SuppressionsPage() {
                 />
               </div>
               <Button type="submit" variant="secondary">
-                Filter
+                Search
               </Button>
             </form>
 

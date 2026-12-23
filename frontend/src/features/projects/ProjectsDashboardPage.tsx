@@ -250,9 +250,9 @@ export function ProjectsDashboardPage() {
               }}
             >
               <option value="">All tiers</option>
-              <option value="Tier1">Tier 1 — Critical</option>
-              <option value="Tier2">Tier 2 — Standard</option>
-              <option value="Tier3">Tier 3 — Low</option>
+              <option value="Tier1">Tier 1 · Critical</option>
+              <option value="Tier2">Tier 2 · Prod</option>
+              <option value="Tier3">Tier 3 · Internal</option>
               <option value="Experimental">Experimental</option>
             </Select>
 
@@ -264,7 +264,7 @@ export function ProjectsDashboardPage() {
 
             <div className="flex items-center gap-2">
               <Button type="submit" variant="secondary" className="flex-1">
-                Filter
+                Apply
               </Button>
               {hasActiveFilters && (
                 <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>

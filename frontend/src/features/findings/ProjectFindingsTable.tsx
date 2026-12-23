@@ -191,7 +191,7 @@ export function ProjectFindingsTable({
               />
             </div>
             <Button type="submit" variant="secondary">
-              Go
+              Search
             </Button>
           </form>
 

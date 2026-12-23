@@ -1,6 +1,6 @@
 import type { components } from '@/api/schema'
 import { Badge } from '@/components/ui/badge'
-import { tierLabel } from '@/lib/format'
+import { formatDateTime, tierLabel } from '@/lib/format'
 
 type Sla = components['schemas']['FindingSla']
 
@@ -23,7 +23,7 @@ export function SlaIndicator({ sla }: { sla?: Sla | null }) {
   const overdue = sla.status === 'Breached'
   const warning = sla.status === 'AtRisk'
   return (
-    <Badge variant="outline" title={new Date(sla.dueAt).toLocaleString()}
+    <Badge variant="outline" title={formatDateTime(sla.dueAt)}
       className={overdue ? 'border-red-300 bg-red-50 text-red-700'
         : warning ? 'border-amber-300 bg-amber-50 text-amber-800' : 'text-muted-foreground'}>
       {overdue ? `Overdue by ${remaining}` : `${warning ? 'At risk · ' : ''}Due in ${remaining}`}
@@ -43,9 +43,9 @@ export function SlaDetails({ sla }: { sla?: Sla | null }) {
         {hours != null && ` · ${hours}h`}
         {hours !== rule.remediationHours && (hours == null ? ' · Unreachable excluded' : ' · Unreachable extension')}
       </dd>}
-      {sla.episodeOpenedAt && <dd>Episode opened · {new Date(sla.episodeOpenedAt).toLocaleString()}</dd>}
-      {sla.startedAt && sla.startedAt !== sla.episodeOpenedAt && <dd>Clock restarted · {new Date(sla.startedAt).toLocaleString()}</dd>}
-      {sla.resolvedAt && <dd>Resolved · {new Date(sla.resolvedAt).toLocaleString()}</dd>}
+      {sla.episodeOpenedAt && <dd>Episode opened · {formatDateTime(sla.episodeOpenedAt)}</dd>}
+      {sla.startedAt && sla.startedAt !== sla.episodeOpenedAt && <dd>Clock restarted · {formatDateTime(sla.startedAt)}</dd>}
+      {sla.resolvedAt && <dd>Resolved · {formatDateTime(sla.resolvedAt)}</dd>}
       <dd><SlaIndicator sla={sla} /></dd>
     </div>
   )

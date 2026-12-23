@@ -107,7 +107,7 @@ export function DependencySprawlPage() {
               {[2, 3, 5, 10].map((n) => <option key={n} value={n}>{n}+ versions</option>)}
             </Select>
             <div className="flex gap-2 sm:col-span-2 lg:col-span-6">
-              <Button type="submit">Apply filters</Button>
+              <Button type="submit">Apply</Button>
               {filtered && (
                 <Button type="button" variant="outline" onClick={() => { setDraft(NO_FILTERS); setApplied(NO_FILTERS); setPage(1) }}>
                   Clear

@@ -30,6 +30,7 @@ import {
   formatDurationHours,
   formatEpss,
   formatGrade,
+  formatShare,
   gradeBadgeClass,
   licenseDecisionBadgeClass,
   severityBadgeClass,
@@ -122,7 +123,6 @@ export function ExecutiveDashboardPage() {
   const healthScore = data?.healthScore == null ? null : toNumber(data.healthScore)
   const healthGrade = data?.healthGrade ?? null
   const noDataProjects = toNumber(data?.noDataProjectsCount)
-  const fixablePct = openTotal > 0 ? Math.round((fixableOpen / openTotal) * 100) : 0
 
   return (
     <div className="space-y-6">
@@ -345,7 +345,7 @@ export function ExecutiveDashboardPage() {
               <CardContent className="space-y-1.5">
                 <div className="flex items-baseline justify-between">
                   <p className="text-2xl font-bold">{fixableOpen}</p>
-                  <Badge variant="secondary">{fixablePct}% fixable</Badge>
+                  <Badge variant="secondary">{formatShare(fixableOpen, openTotal)} fixable</Badge>
                 </div>
                 <button
                   type="button"

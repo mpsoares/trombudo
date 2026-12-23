@@ -9,7 +9,7 @@ import { Markdown } from '@/components/Markdown'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
-import { formatDateShort, formatEpss, severityBadgeClass, tierLabel, toNumber } from '@/lib/format'
+import { formatDateShort, formatDateTime, formatEpss, severityBadgeClass, tierLabel, toNumber } from '@/lib/format'
 import { referenceLinks } from '@/lib/reference-links'
 import { ReachabilitySection } from './Reachability'
 import { TicketLink } from './TicketLink'
@@ -115,7 +115,7 @@ export function FindingDrawer({ finding, slaIncludesNonProduction, onClose, onTi
                   : finding.sla?.status === 'Paused'
                     ? 'Paused'
                     : finding.slaDueAt
-                      ? new Date(finding.slaDueAt).toLocaleString()
+                      ? formatDateTime(finding.slaDueAt)
                       : '—'}
               </dd>
             </div>

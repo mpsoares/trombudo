@@ -400,7 +400,7 @@ export function LicenseInventory() {
                 className="w-32"
               />
               <Button type="submit" variant="secondary">
-                Filter
+                Apply
               </Button>
             </form>
 
