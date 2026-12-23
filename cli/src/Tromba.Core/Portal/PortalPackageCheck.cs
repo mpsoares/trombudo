@@ -58,9 +58,9 @@ public static partial class PortalClient
                     return new(null, null);
                 }
 
-                if (status != HttpStatusCode.OK) 
+                if (status != HttpStatusCode.OK)
                 {
-                    return Failed($"HTTP {(int)status}", rejected: status is HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge);
+                    return Failed($"HTTP {(int)status}", rejected: !IsOutage(status));
                 }
 
                 var got = JsonSerializer.Deserialize(body, PortalJsonContext.Default.PortalPackageAnswers)?.Packages;
@@ -94,79 +94,43 @@ public static partial class PortalClient
     /// The license the project itself declares. A local override must not look like one: it would beat the portal's rules. When
     /// projects declare different ones, the strictest by the portal's rules, so that local settings cannot choose.
     /// </summary>
-    internal static string DetectedLicense(LicenseInventoryItem item, LicensePolicy portalPolicy)
+    internal static string DetectedLicense(LicenseInventoryItem item, PortalLicenseRules rules)
     {
         var detected = item.Curation?.DetectedLicense ?? item.License;
         if (item.AdditionalEvidence.Count == 0) return detected;
         return item.AdditionalEvidence.Select(e => e.License).Append(detected)
             .OrderBy(LicenseTiers.IsUnknownMarker)
-            .ThenByDescending(id => portalPolicy.Evaluate(id).Violates)
+            .ThenBy(rules.Rank)
             .ThenByDescending(id => LicenseTiers.RestrictiveRank(LicenseTiers.Classify(id, NoTiers)))
             .ThenBy(id => id, StringComparer.Ordinal).First();
     }
 
     private static readonly Dictionary<string, string> NoTiers = [];
 
-    /// <summary>The portal's license rules alone. Without a policy nothing is denied.</summary>
-    internal static LicensePolicy PortalLicensePolicy(PortalEffectivePolicy? policy) =>
-        new([], LicenseIds(policy, "Denied"), LicenseIds(policy, "Approved"));
-
-    private static List<string> LicenseIds(PortalEffectivePolicy? policy, string decision) => (policy?.LicenseRules ?? [])
-        .Where(r => string.Equals(r.Decision, decision, StringComparison.OrdinalIgnoreCase)).Select(r => r.SpdxId).ToList();
-
-    /// <summary>The packages to ask about. One without a name or version would make the portal refuse the whole list.</summary>
-    internal static List<LicenseInventoryItem> PackagesToCheck(LicenseSummary licenses) =>
-        licenses.Packages.Where(p => !string.IsNullOrWhiteSpace(p.Ecosystem) && !string.IsNullOrWhiteSpace(p.Name)
-            && !string.IsNullOrWhiteSpace(p.ResolvedVersion)).ToList();
-
-    internal static PortalPackageQuestion ToQuestion(LicenseInventoryItem item, LicensePolicy portalPolicy) =>
-        new(item.Ecosystem.Trim().ToLowerInvariant(), item.Name.Trim(), item.ResolvedVersion.Trim(), DetectedLicense(item, portalPolicy));
+    internal static PortalPackageQuestion ToQuestion(LicenseInventoryItem item, PortalLicenseRules rules) =>
+        new(item.Ecosystem.Trim().ToLowerInvariant(), item.Name.Trim(), item.ResolvedVersion.Trim(), DetectedLicense(item, rules));
 
     /// <summary>
     /// Replaces the local license verdict with the portal's. Approved portal suppressions still lift a denial, because the
     /// portal's answer does not consider them.
     /// </summary>
     internal static PortalPackageSummary ApplyAnswers(
-        LicenseSummary licenses, IReadOnlyList<LicenseInventoryItem> items, IReadOnlyList<PortalPackageAnswer> answers,
-        PortalEffectivePolicy policy, IReadOnlyDictionary<string, string> tiers, bool ignoreDev, DateTimeOffset now)
+        LicenseSummary licenses, IReadOnlyList<PortalPackageAnswer> answers, PortalLicenseRules rules,
+        IReadOnlyDictionary<string, string> tiers, bool ignoreDev)
     {
-        List<PortalSuppressionRule> Suppressions(string type) => policy.Suppressions
-            .Where(s => string.Equals(s.TargetType, type, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(s.TargetValue)
-                && s.ExpiresAt > now).ToList();
-
-        var denied = LicenseIds(policy, "Denied");
-        var approved = LicenseIds(policy, "Approved");
-        var portalPolicy = PortalLicensePolicy(policy);
-        var licenseSuppressions = Suppressions("License");
-        var packageSuppressions = Suppressions("Package").Select(s => (Rule: s, Target: ParsePackageTarget(s.TargetValue)))
+        var packageSuppressions = rules.Suppressions("Package").Select(s => (Rule: s, Target: ParsePackageTarget(s.TargetValue)))
             .ToLookup(s => s.Target.Name, StringComparer.OrdinalIgnoreCase);
-
-        PortalSuppressionRule? LicenseSuppressionFor(string license)
-        {
-            if (licenseSuppressions.Count == 0 || !portalPolicy.Evaluate(license).Violates) return null;
-            var ids = licenseSuppressions.Select(s => LicensePolicy.Canon(s.TargetValue)).ToHashSet(StringComparer.Ordinal);
-            var relaxed = new LicensePolicy([], denied.Where(d => !ids.Contains(LicensePolicy.Canon(d))), approved.Concat(ids));
-            if (relaxed.Evaluate(license).Violates) return null;
-            var matched = LicensePolicy.Canon(portalPolicy.Evaluate(license).Matched ?? license);
-            return licenseSuppressions.FirstOrDefault(s => LicensePolicy.Canon(s.TargetValue) == matched) ?? licenseSuppressions[0];
-        }
-
-        foreach (var item in licenses.Packages)
-        {
-            item.PolicyExcluded = ignoreDev && item.IsDev == true;
-            SetException(item, null);
-        }
-
         var violations = new List<LicenseViolation>();
         var lifted = new List<LicenseViolation>();
-        foreach (var (item, answer) in items.Zip(answers))
+        foreach (var (item, answer) in licenses.Packages.Zip(answers))
         {
+            item.PolicyExcluded = ignoreDev && item.IsDev == true;
             item.PortalAnswer = answer;
-            var license = string.IsNullOrWhiteSpace(answer.EffectiveLicense) ? DetectedLicense(item, portalPolicy) : answer.EffectiveLicense.Trim();
+            var license = string.IsNullOrWhiteSpace(answer.EffectiveLicense) ? DetectedLicense(item, rules) : answer.EffectiveLicense.Trim();
             var suppression = packageSuppressions[item.Name.Trim()].FirstOrDefault(s =>
                 (s.Target.Ecosystem is null || s.Target.Ecosystem.Equals(item.Ecosystem, StringComparison.OrdinalIgnoreCase))
                 && (s.Target.Version is null || s.Target.Version.Equals(item.ResolvedVersion.Trim(), StringComparison.OrdinalIgnoreCase))).Rule;
-            if (suppression is null && answer is { IsDenied: true, ByPackage: false }) suppression = LicenseSuppressionFor(license);
+            if (suppression is null && answer is { IsDenied: true, ByPackage: false }) suppression = rules.SuppressionFor(license);
             SetException(item, suppression);
             if (!answer.IsDenied || item.PolicyExcluded) continue;
 
@@ -179,27 +143,8 @@ public static partial class PortalClient
                 Tier = LicenseTiers.Classify(license, tiers),
                 Projects = item.Projects,
                 Rule = answer.ByPackage ? LicensePolicy.RuleDenyPackage : LicensePolicy.RuleDenyLicense,
-                MatchedLicense = answer.ByPackage ? null : portalPolicy.Evaluate(license).Matched ?? license,
+                MatchedLicense = answer.ByPackage ? null : rules.DeniedId(license) ?? license,
                 Reason = string.IsNullOrWhiteSpace(answer.Reason) ? "denied by the portal" : answer.Reason.Trim(),
-            });
-        }
-
-        // Packages the portal could not be asked about: its license rules still apply, local exceptions still do not.
-        foreach (var item in licenses.Packages.Except(items).Where(i => !i.PolicyExcluded))
-        {
-            var license = DetectedLicense(item, portalPolicy);
-            if (portalPolicy.Evaluate(license) is not { Violates: true } verdict || LicenseSuppressionFor(license) is not null) continue;
-            violations.Add(new LicenseViolation
-            {
-                Ecosystem = item.Ecosystem,
-                Package = item.Name,
-                ResolvedVersion = item.ResolvedVersion,
-                License = license,
-                Tier = LicenseTiers.Classify(license, tiers),
-                Projects = item.Projects,
-                Rule = LicensePolicy.RuleDenyLicense,
-                MatchedLicense = verdict.Matched ?? license,
-                Reason = $"License {verdict.Matched ?? license} is denied.",
             });
         }
 
@@ -237,6 +182,58 @@ public static partial class PortalClient
         && string.Equals(q.Name, a.Name, StringComparison.OrdinalIgnoreCase)
         && string.Equals(q.Version, a.Version, StringComparison.OrdinalIgnoreCase);
 
+    // Anything else, a server error included, can be caused by the list itself, which the repository supplies.
+    private static bool IsOutage(HttpStatusCode status) => IsTransientStatus(status)
+        || status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.RequestTimeout;
+
     // The policy endpoints say this in the title; an older portal's 404 for an unknown route does not.
     private static bool IsProjectNotFound(string body) => body.Contains("Project not found", StringComparison.OrdinalIgnoreCase);
+}
+
+/// <summary>The portal's own license rules and approved suppressions, without anything from the repository.</summary>
+internal sealed class PortalLicenseRules
+{
+    private readonly PortalEffectivePolicy? _policy;
+    private readonly DateTimeOffset _now;
+    private readonly LicensePolicy _rules;
+    private readonly LicensePolicy _withSuppressions;
+    private readonly List<PortalSuppressionRule> _licenseSuppressions;
+    private readonly HashSet<string> _approved;
+    private readonly HashSet<string> _review;
+
+    public PortalLicenseRules(PortalEffectivePolicy? policy, DateTimeOffset now)
+    {
+        (_policy, _now) = (policy, now);
+        var denied = Ids("Denied");
+        var approved = Ids("Approved");
+        _licenseSuppressions = Suppressions("License");
+        var suppressed = _licenseSuppressions.Select(s => LicensePolicy.Canon(s.TargetValue)).ToHashSet(StringComparer.Ordinal);
+        _rules = new([], denied, approved);
+        _withSuppressions = new([], denied.Where(d => !suppressed.Contains(LicensePolicy.Canon(d))), approved.Concat(suppressed));
+        _approved = approved.Select(LicensePolicy.Canon).ToHashSet(StringComparer.Ordinal);
+        _review = Ids("ReviewRequired").Select(id => id.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    public List<PortalSuppressionRule> Suppressions(string type) => (_policy?.Suppressions ?? [])
+        .Where(s => string.Equals(s.TargetType, type, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(s.TargetValue)
+            && s.ExpiresAt > _now).ToList();
+
+    /// <summary>The denied ID inside a license expression, or null when the rules do not deny it.</summary>
+    public string? DeniedId(string license) => _rules.Evaluate(license) is { Violates: true } v ? v.Matched : null;
+
+    /// <summary>The approved suppression that lifts a denial by license, if one does.</summary>
+    public PortalSuppressionRule? SuppressionFor(string license) =>
+        _licenseSuppressions.Count == 0 || DeniedId(license) is not { } id || _withSuppressions.Evaluate(license).Violates ? null
+            : _licenseSuppressions.FirstOrDefault(s => LicensePolicy.Canon(s.TargetValue) == LicensePolicy.Canon(id)) ?? _licenseSuppressions[0];
+
+    /// <summary>Strictest first: denied, denied but suppressed, review required, no rule, approved.</summary>
+    public int Rank(string license) =>
+        _withSuppressions.Evaluate(license).Violates ? 0
+        : _rules.Evaluate(license).Violates ? 1
+        : _review.Contains(license.Trim()) ? 2
+        : _approved.Contains(LicensePolicy.Canon(license)) ? 4 : 3;
+
+    private List<string> Ids(string decision) => (_policy?.LicenseRules ?? [])
+        .Where(r => string.Equals(r.Decision, decision, StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(r.SpdxId))
+        .Select(r => r.SpdxId).ToList();
 }

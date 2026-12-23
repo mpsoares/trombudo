@@ -219,7 +219,7 @@ public sealed class PortalPackageCheckTests
     [Theory]
     [InlineData(HttpStatusCode.ServiceUnavailable, null)]
     [InlineData(HttpStatusCode.Forbidden, null)]
-    [InlineData(HttpStatusCode.InternalServerError, null)]
+    [InlineData(HttpStatusCode.Unauthorized, null)]
     [InlineData(HttpStatusCode.NotFound, """{"title":"Project not found","status":404}""")]
     [InlineData(HttpStatusCode.OK, "not json")]
     public async Task Failed_check_warns_and_falls_back_or_stops_when_strict(HttpStatusCode status, string? body)
@@ -242,6 +242,7 @@ public sealed class PortalPackageCheckTests
     [Theory]
     [InlineData(HttpStatusCode.BadRequest, null)]
     [InlineData(HttpStatusCode.RequestEntityTooLarge, null)]
+    [InlineData(HttpStatusCode.InternalServerError, null)]
     [InlineData(HttpStatusCode.OK, """{"packages":[]}""")]
     [InlineData(HttpStatusCode.OK, """{"packages":[{"ecosystem":"npm","name":"other","version":"1.0.0","decision":"Approved"},null,null]}""")]
     [InlineData(HttpStatusCode.OK, """{"packages":[{"ecosystem":"npm","name":"gpl-lib","version":"1.0.0","decision":"Quarantined"},null,null]}""")]
@@ -262,21 +263,37 @@ public sealed class PortalPackageCheckTests
               tiers:
                 GPL-3.0-only: permissive
                 MIT: strong-copyleft
-            """, arrange: dir =>
-        {
-            foreach (var (name, license) in new[] { ("a", "MIT"), ("b", "GPL-3.0-only") })
-            {
-                var project = Directory.CreateDirectory(Path.Combine(dir, name)).FullName;
-                File.WriteAllText(Path.Combine(project, "package.json"), $$$"""{"name":"{{{name}}}","dependencies":{"dual":"1.0.0"}}""");
-                File.WriteAllText(Path.Combine(project, "package-lock.json"),
-                    $$$$"""{"name":"{{{{name}}}}","lockfileVersion":3,"packages":{"":{"name":"{{{{name}}}}","dependencies":{"dual":"1.0.0"}},"node_modules/dual":{"version":"1.0.0","license":"{{{{license}}}}"}}}""");
-            }
-        });
+            """, arrange: DeclareDual("MIT", "GPL-3.0-only"));
 
         Assert.Equal("GPL-3.0-only", portal.Asked().Single(p => p.Name == "dual").License);
         Assert.Equal("GPL-3.0-only", portal.Upload!["packages"]!.AsArray()
             .Single(p => (string)p!["name"]! == "dual")!["license"]!.GetValue<string>());
     }
+
+    /// <summary>A suppressed denial, or a license the portal has approved, must not hide the other declaration.</summary>
+    [Theory]
+    [InlineData("AGPL-3.0-only", "MPL-2.0", """[{"spdxId":"AGPL-3.0-only","decision":"Denied"},{"spdxId":"MPL-2.0","decision":"Denied"}]""", "AGPL-3.0-only")]
+    [InlineData("GPL-3.0-only", "MPL-2.0", """[{"spdxId":"GPL-3.0-only","decision":"Approved"},{"spdxId":"MPL-2.0","decision":"ReviewRequired"}]""", null)]
+    [InlineData("GPL-3.0-only", "MPL-2.0", """[{"spdxId":"GPL-3.0-only","decision":"Approved"}]""", null)]
+    public async Task Strictest_declared_license_follows_the_portal_rules(string lenient, string strict, string rules, string? suppressed)
+    {
+        var portal = new FakePortal { LicenseRules = rules, Suppressions = suppressed is null ? "[]" : Suppression("License", suppressed) };
+        await portal.ScanAsync(arrange: DeclareDual(lenient, strict));
+
+        Assert.Equal(strict, portal.Asked().Single(p => p.Name == "dual").License);
+    }
+
+    /// <summary>Two projects that use the same package version with different declared licenses.</summary>
+    private static Action<string> DeclareDual(string first, string second) => dir =>
+    {
+        foreach (var (name, license) in new[] { ("a", first), ("b", second) })
+        {
+            var project = Directory.CreateDirectory(Path.Combine(dir, name)).FullName;
+            File.WriteAllText(Path.Combine(project, "package.json"), $$$"""{"name":"{{{name}}}","dependencies":{"dual":"1.0.0"}}""");
+            File.WriteAllText(Path.Combine(project, "package-lock.json"),
+                $$$$"""{"name":"{{{{name}}}}","lockfileVersion":3,"packages":{"":{"name":"{{{{name}}}}","dependencies":{"dual":"1.0.0"}},"node_modules/dual":{"version":"1.0.0","license":"{{{{license}}}}"}}}""");
+        }
+    };
 
     [Fact]
     public async Task Failed_policy_sync_does_not_ask_about_packages()
@@ -286,27 +303,6 @@ public sealed class PortalPackageCheckTests
 
         Assert.Empty(portal.Asks);
         Assert.Contains("package decisions were not checked", result.Stderr);
-    }
-
-    [Fact]
-    public async Task Package_that_cannot_be_asked_about_keeps_its_license_verdict()
-    {
-        var portal = new FakePortal
-        {
-            LicenseRules = """[{"spdxId":"GPL-3.0-only","decision":"Denied"}]""",
-            Extra = """, "node_modules/blank-version": {"version":" ","license":"GPL-3.0-only"}""",
-        };
-        var result = await portal.ScanAsync(config: """
-            licenses:
-              allow:
-                - package: npm:blank-version
-                  reason: local
-            """);
-
-        Assert.DoesNotContain(portal.Asked(), p => p.Name == "blank-version");
-        Assert.Contains("1 package(s) without a name or version could not be checked", result.Stderr);
-        Assert.Equal(ExitCodes.PolicyFailure, result.ExitCode);
-        Assert.Equal("blank-version", Assert.Single(Violations(result)).GetProperty("package").GetString());
     }
 
     [Fact]

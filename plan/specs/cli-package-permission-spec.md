@@ -20,14 +20,14 @@ In portal mode the portal decides whether each package may be used. A denied pac
 
 ## 3. Rules
 
-1. After the license inventory is built, the CLI sends every distinct package once, with its **detected** license (the strictest by the portal's rules when projects declare different ones), in requests of at most 20,000. A package without a name or version is not sent; the portal's license rules still apply to it, and the CLI warns.
+1. After the license inventory is built, the CLI sends every distinct package once, with its **detected** license (the strictest by the portal's rules when projects declare different ones), in requests of at most 20,000.
 2. When the portal has no such project, the question is asked without a project, so global rules apply, as for the license policy.
 3. A complete answer **replaces** the local license verdict. `licenses.fail_on`, `deny_licenses`, `allow_licenses`, `allow`, `overrides` and the matching options neither add nor remove a violation. If any gating setting is present the CLI warns that it is not used.
 4. Only `Denied` is a violation. A denial by package decision has the rule `deny-package`; one by license keeps `deny-license`.
 5. Approved portal suppressions still lift a denial, because the endpoint does not consider them. A `Package` suppression lifts any denial of the packages it matches, including its version. A `License` suppression lifts only a denial by license, when the license passes the portal's rules without the suppressed ID. The portal's own evaluation of imported projects does the same.
 6. `--ignore-dev-in-policy` still applies: it sets which packages any gate looks at and is not a license setting.
 7. The scan upload sends the detected license, never a local override. A package denial is uploaded as a `High` license finding with external ID `package-denied`; a license denial keeps the matched license ID. A lifted denial is uploaded as suppressed. A package approved by a package decision gets no finding.
-8. **Fallback.** If the policy sync already failed, the packages are not asked. If the portal cannot be reached or fails, the CLI warns that package decisions were not checked and uses the license policy as before. With `--portal-strict` it stops with `PORTAL_SYNC_ERROR` and exit code 2. A portal that refuses the list (`400`, `413`) or answers it wrongly is not an outage: the scan reports `PORTAL_CHECK_REJECTED` and is incomplete, also without `--portal-strict`, so that repository content cannot switch the check off.
+8. **Fallback.** If the policy sync already failed, the packages are not asked. If the portal cannot be reached or refuses the key (`401`, `403`, `429`, `502`-`504`, timeout), the CLI warns that package decisions were not checked and uses the license policy as before. With `--portal-strict` it stops with `PORTAL_SYNC_ERROR` and exit code 2. A portal that rejects the list, fails on it (`400`, `413`, `500`) or answers it wrongly is not an outage: the scan reports `PORTAL_CHECK_REJECTED` and is incomplete, also without `--portal-strict`, so that repository content cannot switch the check off.
 9. A portal without the endpoint (`404` or `405`) is not a failure: the CLI uses the license policy as before.
 10. Vulnerabilities are never affected by the answer.
 

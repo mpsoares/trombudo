@@ -274,7 +274,7 @@ With a portal, the CLI asks it once per scan whether each package may be used, a
 * An approved suppression in the portal still lifts a denial. `--ignore-dev-in-policy` still skips dev-only packages.
 * Vulnerabilities are gated separately. Approving a package never hides one.
 
-If the portal cannot be reached, the CLI warns that package decisions were not checked and uses the synced or cached license policy together with the local settings. With `--portal-strict` it exits 2 instead. If the portal refuses the package list, the assessment is incomplete (`PORTAL_CHECK_REJECTED`) even without `--portal-strict`. With a portal too old for this check, the license policy decides without a warning.
+If the portal cannot be reached, the CLI warns that package decisions were not checked and uses the synced or cached license policy together with the local settings. With `--portal-strict` it exits 2 instead. If the portal refuses the package list or fails on it, the assessment is incomplete (`PORTAL_CHECK_REJECTED`) even without `--portal-strict`. With a portal too old for this check, the license policy decides without a warning.
 
 For a first upload with a **global key**, run `tromba scan . --portal-project shop-api --portal-create-project`. The CLI prints the project link on stderr when the portal confirms creation. An existing project accepts an authorized scan as usual. Remove the flag or unset the variable after onboarding. Both boolean environment variables accept `1`, `true`, `yes` or `on` (case-insensitive). Repository config cannot enable creation.
 

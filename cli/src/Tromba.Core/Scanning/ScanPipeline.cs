@@ -423,9 +423,8 @@ public static class ScanPipeline
             // Only the portal knows its package decisions. Its answer replaces the verdict above, which stays as the fallback.
             if (checkPackages && report.Licenses.Packages.Count > 0)
             {
-                var toCheck = PortalClient.PackagesToCheck(report.Licenses);
-                var portalLicenses = PortalClient.PortalLicensePolicy(portalPolicy);
-                var check = await PortalClient.CheckPackagesAsync(portalContext!, toCheck.Select(p => PortalClient.ToQuestion(p, portalLicenses)).ToList(), portalProjectMissing,
+                var portalRules = new PortalLicenseRules(portalPolicy, deps.Clock());
+                var check = await PortalClient.CheckPackagesAsync(portalContext!, report.Licenses.Packages.Select(p => PortalClient.ToQuestion(p, portalRules)).ToList(), portalProjectMissing,
                     http, TimeSpan.FromSeconds(opts.TimeoutSeconds), verbose, ct, deps.Delay).ConfigureAwait(false);
                 if (check.Warning is not null)
                 {
@@ -441,12 +440,8 @@ public static class ScanPipeline
                 }
                 if (check.Answers is not null)
                 {
-                    if (report.Licenses.Packages.Count - toCheck.Count is > 0 and var notAsked)
-                    {
-                        warnings.Add($"{notAsked} package(s) without a name or version could not be checked with the portal; only its license rules were applied to them");
-                    }
-                    portalPackages = PortalClient.ApplyAnswers(report.Licenses, toCheck, check.Answers, portalPolicy!,
-                        LicenseInventory.TierOverrides(opts.LicenseConfig), ignoreDevLic, deps.Clock());
+                    portalPackages = PortalClient.ApplyAnswers(report.Licenses, check.Answers, portalRules,
+                        LicenseInventory.TierOverrides(opts.LicenseConfig), ignoreDevLic);
                     if (localLicenseSettings.Count > 0)
                     {
                         warnings.Add($"local license settings are not used, because the portal decides which packages are allowed: {string.Join(", ", localLicenseSettings)}");
