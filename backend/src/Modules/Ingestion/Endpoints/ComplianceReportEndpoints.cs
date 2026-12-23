@@ -9,6 +9,7 @@ using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Modules.Ingestion.Contracts;
 using TrombaPortal.Modules.Ingestion.Services;
+using TrombaPortal.Modules.Ingestion.Reporting;
 
 namespace TrombaPortal.Modules.Ingestion.Endpoints;
 
@@ -355,7 +356,8 @@ public static class ComplianceReportEndpoints
                 fileDownloadName: $"tromba-findings-{dateStamp}.csv"),
 
             "sarif" => Results.File(
-                Encoding.UTF8.GetBytes(ComplianceReportBuilder.BuildFindingsSarif(items)),
+                Encoding.UTF8.GetBytes(ComplianceReportBuilder.BuildFindingsSarif(items,
+                    await SarifParts.LoadPathsAsync(db, items.Select(i => i.Id).ToArray(), ct))),
                 contentType: "application/sarif+json; charset=utf-8",
                 fileDownloadName: $"tromba-findings-{dateStamp}.sarif"),
 

@@ -8,6 +8,7 @@ using TrombaPortal.Infrastructure.Assessments;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Modules.Ingestion.Contracts;
+using TrombaPortal.Modules.Ingestion.Reporting;
 
 namespace TrombaPortal.Modules.Ingestion.Services;
 
@@ -709,32 +710,20 @@ public static class ComplianceReportBuilder
         return sb.ToString();
     }
 
-    public static string BuildFindingsSarif(IReadOnlyList<GlobalFindingListItem> findings)
+    public static string BuildFindingsSarif(IReadOnlyList<GlobalFindingListItem> findings, ILookup<Guid, string> componentPaths)
     {
         var rules = findings
             .GroupBy(f => f.ExternalId, StringComparer.OrdinalIgnoreCase)
             .Select(g =>
             {
                 var first = g.First();
+                var worst = g.Max(f => f.Severity);
                 return new Dictionary<string, object?>
                 {
                     ["id"] = first.ExternalId,
                     ["name"] = first.ExternalId,
-                    ["shortDescription"] = new { text = $"{first.Type} finding {first.ExternalId} ({first.Severity})" },
-                    ["properties"] = new Dictionary<string, object?>
-                    {
-                        ["tags"] = first.IsKev
-                            ? new[] { "security", "kev", first.Type.ToString().ToLowerInvariant() }
-                            : new[] { "security", first.Type.ToString().ToLowerInvariant() },
-                        ["security-severity"] = first.Severity switch
-                        {
-                            FindingSeverity.Critical => "9.5",
-                            FindingSeverity.High => "7.5",
-                            FindingSeverity.Medium => "5.0",
-                            FindingSeverity.Low => "2.5",
-                            _ => "1.0"
-                        }
-                    }
+                    ["shortDescription"] = new { text = $"{first.Type} finding {first.ExternalId} ({worst})" },
+                    ["properties"] = SarifParts.RuleProperties(first.Type, worst, g.Any(f => f.IsKev))
                 };
             }).ToList();
 
@@ -755,19 +744,8 @@ public static class ComplianceReportBuilder
                 {
                     text = $"[{f.ProjectSlug}] {f.Ecosystem}:{f.PackageName}@{f.PackageVersion} has {f.Severity} {f.Type} {f.ExternalId} ({f.Status}). {fixNote}"
                 },
-                ["locations"] = new[]
-                {
-                    new
-                    {
-                        physicalLocation = new
-                        {
-                            artifactLocation = new
-                            {
-                                uri = $"{f.ProjectSlug}/{f.Ecosystem}/{f.PackageName}@{f.PackageVersion}"
-                            }
-                        }
-                    }
-                },
+                ["locations"] = SarifParts.Locations(componentPaths[f.Id], f.Ecosystem, f.PackageName, f.PackageVersion),
+                ["partialFingerprints"] = SarifParts.Fingerprints(f.ProjectId, f.ExternalId, f.Ecosystem, f.PackageName, f.PackageVersion),
                 ["properties"] = new Dictionary<string, object?>
                 {
                     ["projectSlug"] = f.ProjectSlug,
