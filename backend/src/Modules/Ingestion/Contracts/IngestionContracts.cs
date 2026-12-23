@@ -506,11 +506,43 @@ public sealed record ScanDiffDelta(
     int MediumDelta,
     int LowDelta);
 
+/// <summary>A finding as one scan reported it. The live finding may have changed since, or may not exist (feature branches).</summary>
+public sealed record ScanDiffFinding(
+    string Ecosystem,
+    string PackageName,
+    string PackageVersion,
+    FindingType Type,
+    string ExternalId,
+    FindingSeverity Severity,
+    string? FixedVersion,
+    decimal? EpssScore,
+    bool IsKev,
+    bool IsSuppressed,
+    FindingReachability? Reachability = null);
+
+public enum ScanDiffFindingLists
+{
+    /// <summary>Both scans have a finding list.</summary>
+    Compared = 0,
+    /// <summary>There is no scan to compare with, so every finding of this scan is listed as introduced.</summary>
+    NoBaseline = 1,
+    /// <summary>No finding list is stored for this scan; nothing is listed.</summary>
+    CurrentNotStored = 2,
+    /// <summary>No finding list is stored for the baseline scan; nothing is listed.</summary>
+    BaselineNotStored = 3
+}
+
+/// <summary>
+/// <c>ResolvedFindings</c> are the baseline's findings this scan did not list. When <c>CurrentScan.Assessment.Incomplete</c> is
+/// true they are not shown to be fixed.
+/// </summary>
 public sealed record ScanDiffResponse(
     ScanListItem CurrentScan,
     ScanListItem? BaselineScan,
     ScanDiffDelta Delta,
-    IReadOnlyList<FindingListItem> IntroducedFindings);
+    ScanDiffFindingLists FindingLists,
+    IReadOnlyList<ScanDiffFinding> IntroducedFindings,
+    IReadOnlyList<ScanDiffFinding> ResolvedFindings);
 
 public sealed record FindingListItem(
     Guid Id,

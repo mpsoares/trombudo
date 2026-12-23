@@ -1058,6 +1058,20 @@ public sealed class ScanIngestionService(
         var summary = BuildSummary(dedupedPackages, dedupedFindings.Values, newFindingsCount, resolvedFindingsCount, unconfirmedFindingsCount);
         scan.SummaryJson = JsonSerializer.Serialize(summary, SummaryJsonOptions);
 
+        // Stored for every branch so scans can be compared. The live findings still move with protected branches only (A4).
+        if (findingsMode == FindingsMode.Reported)
+        {
+            db.ScanFindingLists.Add(new ScanFindingList
+            {
+                ScanId = scan.Id,
+                FindingsJson = JsonSerializer.Serialize(dedupedFindings.Values.Select(f => new ScanDiffFinding(
+                    f.PackageKey.Ecosystem, f.PackageKey.Name, f.PackageKey.Version, f.Type, f.ExternalId, f.Severity,
+                    f.FixedVersion, f.EpssScore, f.IsKev, f.IsSuppressed,
+                    ReachabilityRollup.ToContract(f.Reachability?.Status, f.Reachability?.Level, f.Reachability?.Symbols,
+                        f.Reachability?.Evidence, f.Reachability?.Reason, commitSha, scannedAt))), SummaryJsonOptions)
+            });
+        }
+
         if (sbomMetadata is not null)
         {
             db.AuditLogs.Add(new AuditLog

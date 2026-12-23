@@ -93,6 +93,17 @@ public sealed class Scan
     public Project Project { get; set; } = null!;
 }
 
+/// <summary>
+/// What one uploaded scan found, kept so scans can be compared later: <see cref="Finding"/> holds only the current state of the
+/// protected branches. One row per scan, apart from <see cref="Scan"/> so reading scans does not load it. A scan without a row
+/// has no list (older scans, Active Scanning, SBOM imports), which is not the same as an empty one.
+/// </summary>
+public sealed class ScanFindingList
+{
+    public Guid ScanId { get; set; }
+    public string FindingsJson { get; set; } = "[]";
+}
+
 public sealed class Package
 {
     public Guid Id { get; set; }

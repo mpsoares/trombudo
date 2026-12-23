@@ -12,9 +12,17 @@ A project holds a repository's scan history, current package inventory (SBOM) an
 
 ## Find and compare scans
 
-Dev, Auditor and Admin users can search the directory and filter by product group, team or tier. Open a project to inspect dependencies, findings and scans. A scan diff compares summary counts against the preceding scan **across branches** by default. Introduced findings use the project's first-seen timestamps in the comparison window. Check both branch names before attributing a change to a release.
+Dev, Auditor and Admin users can search the directory and filter by product group, team or tier. Open a project to inspect dependencies, findings and scans.
 
-For an explicit comparison use `GET /api/v1/projects/{id}/scans/{scanId}/diff?compareTo={otherScanId}` with two scans from that project. The comparison has no effect on the live inventory.
+**Compare** under **Scan History & Diffs** names the findings a scan adds and the ones it no longer has:
+
+- A CI scan, feature branches included, is compared with the latest earlier CI scan of a protected branch. That scan must be complete and cover the same folder, because a partial scan or another folder would make findings look new or fixed. A scan of a protected branch prefers earlier scans of its own branch.
+- An active scan is compared with the previous active scan and lists what it reported first.
+- Findings match by package, version and advisory, like the CLI's `--baseline`. Upgrading a package that keeps a vulnerability shows as one new and one resolved finding. The CLI also looks at which project uses the package and at advisory aliases, so its pull request comment can differ slightly.
+- If the scan was incomplete, findings it did not list are shown as "Not listed by this scan", not as resolved.
+- Finding lists are stored from the upgrade that added them. Older scans and SBOM imports say that no finding list is stored. The first CI scan of a protected branch after the upgrade makes later scans comparable.
+
+For an explicit comparison use `GET /api/v1/projects/{id}/scans/{scanId}/diff?compareTo={otherScanId}` with two scans from that project. For an active scan, `compareTo` changes only the counts: the introduced findings are always those that scan reported first. Comparing never changes the live inventory or findings: only protected branches do.
 
 ## Manage membership and retirement
 
