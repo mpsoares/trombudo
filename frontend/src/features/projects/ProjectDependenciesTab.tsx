@@ -279,7 +279,7 @@ export function ProjectDependenciesTab({
               <span className="truncate font-medium">Excluded</span>
             </label>
             <Button type="submit" variant="secondary">
-              Go
+              Apply
             </Button>
           </div>
         </form>

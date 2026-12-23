@@ -1,8 +1,5 @@
 import { toNumber } from '@/lib/format'
 
-/** Only these background jobs accept manual runs via `POST /api/v1/admin/jobs/{jobName}/run`. */
-export const MANUAL_JOBS = new Set(['FeedSync', 'ActiveScan', 'ReportsDigest', 'ReportGenerator', 'ReportCleanup'])
-
 /** Format a .NET TimeSpan string like `06:00:00` or `7.00:00:00` into a short cadence label. */
 export function formatJobInterval(raw: string): string {
   const match = /^(?:(\d+)\.)?(\d{2}):(\d{2}):(\d{2})/.exec(raw.trim())

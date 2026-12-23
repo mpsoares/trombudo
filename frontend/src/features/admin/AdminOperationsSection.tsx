@@ -10,7 +10,6 @@ import {
   formatDurationMs,
   formatJobInterval,
   jobStatusBadgeClass,
-  MANUAL_JOBS,
 } from '@/features/admin/job-utils'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
@@ -23,6 +22,7 @@ export function AdminOperationsSection() {
   const queryClient = useQueryClient()
 
   const [jobFilter, setJobFilter] = useState('')
+  const [hideEmpty, setHideEmpty] = useState(true)
   const [runsLimit, setRunsLimit] = useState(50)
   const [deadLetterPage, setDeadLetterPage] = useState(1)
   const [jobFeedback, setJobFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
@@ -43,7 +43,7 @@ export function AdminOperationsSection() {
   })
 
   const runsQuery = useQuery({
-    queryKey: ['admin', 'job-runs', jobFilter, runsLimit],
+    queryKey: ['admin', 'job-runs', jobFilter, runsLimit, hideEmpty],
     enabled: auth.isAdmin,
     queryFn: async () => {
       const { data, error } = await apiClient.GET('/api/v1/admin/jobs/runs', {
@@ -51,6 +51,7 @@ export function AdminOperationsSection() {
           query: {
             name: jobFilter || undefined,
             limit: runsLimit,
+            hideEmpty,
           },
         },
       })
@@ -185,10 +186,7 @@ export function AdminOperationsSection() {
           <div>
             <CardTitle className="text-base">Background Jobs</CardTitle>
             <CardDescription>
-              Schedule status, latest execution, and manual triggers. Manual runs are supported for{' '}
-              <code className="font-mono">FeedSync</code>, <code className="font-mono">ActiveScan</code>,{' '}
-              <code className="font-mono">ReportsDigest</code>, <code className="font-mono">ReportGenerator</code>,
-              and <code className="font-mono">ReportCleanup</code>.
+              Schedule status, latest execution, and manual triggers.
             </CardDescription>
           </div>
           <Button type="button" size="sm" variant="outline" onClick={refreshAll}>
@@ -237,7 +235,7 @@ export function AdminOperationsSection() {
                 </TableRow>
               )}
               {jobs.map((job) => {
-                const canManualRun = MANUAL_JOBS.has(job.jobName)
+                const canManualRun = job.canRunManually
                 const isSubmitting = runJobMutation.isPending && pendingJobName === job.jobName
                 const statusLabel = job.isRunning ? 'Running' : job.lastStatus ?? 'Never'
                 return (
@@ -274,7 +272,7 @@ export function AdminOperationsSection() {
                           title={
                             canManualRun
                               ? `Queue a manual run of ${job.jobName}`
-                              : 'Only FeedSync, ActiveScan, ReportsDigest, ReportGenerator, and ReportCleanup support manual runs'
+                              : `${job.jobName} only runs on its schedule`
                           }
                           onClick={() => runJobMutation.mutate(job.jobName)}
                         >
@@ -283,7 +281,7 @@ export function AdminOperationsSection() {
                         </Button>
                         {!canManualRun && (
                           <span className="text-[11px] text-muted-foreground">
-                            Scheduled only (manual trigger unsupported)
+                            Scheduled only
                           </span>
                         )}
                       </div>
@@ -304,6 +302,15 @@ export function AdminOperationsSection() {
             <CardDescription>Recent scheduled, post-sync, and manual background executions.</CardDescription>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs">
+              <input
+                type="checkbox"
+                checked={hideEmpty}
+                onChange={(e) => setHideEmpty(e.target.checked)}
+                className="h-3.5 w-3.5 accent-primary"
+              />
+              Hide runs with nothing to do
+            </label>
             <Select
               aria-label="Filter runs by job"
               value={jobFilter}
@@ -359,7 +366,7 @@ export function AdminOperationsSection() {
               {!runsQuery.isPending && (runsQuery.data ?? []).length === 0 && (
                 <TableRow>
                   <TableCell colSpan={7} className="text-muted-foreground">
-                    No job runs recorded yet.
+                    {hideEmpty ? 'No failed runs and no runs that processed anything.' : 'No job runs recorded yet.'}
                   </TableCell>
                 </TableRow>
               )}

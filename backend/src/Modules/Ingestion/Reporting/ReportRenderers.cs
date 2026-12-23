@@ -240,7 +240,7 @@ public static class ReportRenderers
             {
                 var scopeFlags = f.IsExcluded ? "Excluded" : f.DependencyScope;
                 var vexLabel = f.VexKind is not null ? $"{f.VexKind} ({f.Status})" : f.Status;
-                sb.AppendLine($"<tr><td>{H(f.ProjectSlug)}</td><td><code>{H(f.Ecosystem)}:{H(f.PackageName)}@{H(f.PackageVersion)}</code></td><td><code>{H(f.ExternalId)}</code></td><td><span class=\"badge sev-{H(f.Severity)}\">{H(f.Severity)}</span></td><td>{H(f.Reachability)}</td><td>{(f.EpssScore.HasValue ? $"{f.EpssScore.Value * 100:0.1}%" : "—")}{(f.IsKev ? " · <strong>KEV</strong>" : "")}</td><td><code>{H(f.FixedVersion ?? "—")}</code></td><td>{H(scopeFlags)}</td><td>{H(vexLabel)}</td></tr>");
+                sb.AppendLine($"<tr><td>{H(f.ProjectSlug)}</td><td><code>{H(f.Ecosystem)}:{H(f.PackageName)}@{H(f.PackageVersion)}</code></td><td><code>{H(f.ExternalId)}</code></td><td><span class=\"badge sev-{H(f.Severity)}\">{H(f.Severity)}</span></td><td>{H(f.Reachability)}</td><td>{(f.EpssScore.HasValue ? $"{f.EpssScore.Value * 100:0.0}%" : "—")}{(f.IsKev ? " · <strong>KEV</strong>" : "")}</td><td><code>{H(f.FixedVersion ?? "—")}</code></td><td>{H(scopeFlags)}</td><td>{H(vexLabel)}</td></tr>");
             }
             sb.AppendLine("</tbody></table>");
         }

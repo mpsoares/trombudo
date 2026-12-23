@@ -9,6 +9,7 @@ import { Dialog } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { DEFAULT_KEY_DAYS, KeyExpiry, KeyLifetimeSelect, keyExpiresAt } from '@/features/admin/ApiKeyExpiry'
 import { FormError } from '@/features/auth/AuthLayout'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
@@ -16,6 +17,9 @@ import { formatDateTime } from '@/lib/format'
 import { Link } from '@/lib/router'
 
 type CreatedApiKey = components['schemas']['CreateApiKeyResponse']
+
+/** Scope select value for a key without a project. */
+const GLOBAL = 'global'
 
 const API_KEYS_KEY = ['api-keys', 'all'] as const
 
@@ -185,7 +189,7 @@ export function ApiKeysCard() {
                     {formatDateTime(k.lastUsedAt)}
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground">
-                    {k.expiresAt ? formatDateTime(k.expiresAt) : 'Never'}
+                    <KeyExpiry expiresAt={k.expiresAt} isActive={k.isActive} />
                   </TableCell>
                   <TableCell className="text-xs text-muted-foreground">
                     {formatDateTime(k.createdAt)}
@@ -275,18 +279,18 @@ function CreateApiKeyDialog({
   onCreated: (created: CreatedApiKey) => void
 }) {
   const [name, setName] = useState('')
-  const [projectId, setProjectId] = useState('')
-  const [expiresAtLocal, setExpiresAtLocal] = useState('')
+  /** A project id, GLOBAL, or empty until the person chooses. */
+  const [scope, setScope] = useState('')
+  const [lifetimeDays, setLifetimeDays] = useState(DEFAULT_KEY_DAYS)
   const [error, setError] = useState<string | null>(null)
 
   const createMutation = useMutation({
     mutationFn: async () => {
-      const expiresAtIso = expiresAtLocal ? new Date(expiresAtLocal).toISOString() : null
       const { data, error: problem } = await apiClient.POST('/api/v1/api-keys', {
         body: {
           name: name.trim(),
-          projectId: projectId || null,
-          expiresAt: expiresAtIso,
+          projectId: scope === GLOBAL ? null : scope,
+          expiresAt: keyExpiresAt(lifetimeDays),
         },
       })
       if (!data) {
@@ -296,8 +300,8 @@ function CreateApiKeyDialog({
     },
     onSuccess: (created) => {
       setName('')
-      setProjectId('')
-      setExpiresAtLocal('')
+      setScope('')
+      setLifetimeDays(DEFAULT_KEY_DAYS)
       setError(null)
       onCreated(created)
     },
@@ -311,12 +315,9 @@ function CreateApiKeyDialog({
       setError('Key name is required.')
       return
     }
-    if (expiresAtLocal) {
-      const parsed = new Date(expiresAtLocal)
-      if (Number.isNaN(parsed.getTime()) || parsed.getTime() <= Date.now()) {
-        setError('Expiration must be a future date and time.')
-        return
-      }
+    if (!scope) {
+      setError('Choose the project this key may upload to.')
+      return
     }
     createMutation.mutate()
   }
@@ -326,7 +327,7 @@ function CreateApiKeyDialog({
       open={open}
       onClose={onClose}
       title="New API key"
-      description="Create a global or project-scoped pipeline credential."
+      description="Create a pipeline credential for one project."
     >
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         <div className="space-y-1.5">
@@ -337,37 +338,39 @@ function CreateApiKeyDialog({
             id="ak-name"
             required
             maxLength={150}
-            autoFocus
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="e.g., azure-pipelines-global"
+            placeholder="e.g., azure-pipelines-prod"
           />
         </div>
 
         <div className="space-y-1.5">
           <label htmlFor="ak-scope" className="text-sm font-medium">
-            Scope
+            Scope *
           </label>
-          <Select id="ak-scope" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-            <option value="">Global (all projects)</option>
+          <Select id="ak-scope" required value={scope} onChange={(e) => setScope(e.target.value)}>
+            <option value="" disabled>
+              Choose a project…
+            </option>
             {projects.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name} ({p.slug})
               </option>
             ))}
+            <option value={GLOBAL}>Global (all projects)</option>
           </Select>
+          {scope === GLOBAL && (
+            <p className="text-xs text-amber-800">
+              A global key can upload scans for every project and create new ones. Use it only where one pipeline serves many projects.
+            </p>
+          )}
         </div>
 
         <div className="space-y-1.5">
           <label htmlFor="ak-expires" className="text-sm font-medium">
-            Expiration <span className="font-normal text-muted-foreground">(optional)</span>
+            Lifetime
           </label>
-          <Input
-            id="ak-expires"
-            type="datetime-local"
-            value={expiresAtLocal}
-            onChange={(e) => setExpiresAtLocal(e.target.value)}
-          />
+          <KeyLifetimeSelect id="ak-expires" value={lifetimeDays} onChange={setLifetimeDays} />
         </div>
 
         <FormError message={error} />

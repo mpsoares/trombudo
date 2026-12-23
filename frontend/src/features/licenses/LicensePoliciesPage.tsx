@@ -121,7 +121,7 @@ export function LicensePoliciesPage() {
                 />
               </div>
               <Button type="submit" variant="secondary">
-                Filter
+                Search
               </Button>
             </form>
 

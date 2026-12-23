@@ -12,6 +12,13 @@ export function toNumber(value: number | string | null | undefined): number {
   return Number.isFinite(parsed) ? parsed : 0
 }
 
+/** A share as a whole percentage. Rounds down, so 376 of 377 is 99% and only a complete share is 100%. */
+export function formatShare(part: number, total: number): string {
+  if (total <= 0 || part <= 0) return '0%'
+  const percent = Math.floor((part / total) * 100)
+  return percent === 0 ? '<1%' : `${percent}%`
+}
+
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return 'Never'
   const date = new Date(value)

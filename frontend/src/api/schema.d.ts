@@ -696,6 +696,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/suppressions/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Count the current findings a rule would cover. Saves nothing. Without a project the rule is global. */
+        get: operations["PreviewSuppression"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/suppressions/{id}": {
         parameters: {
             query?: never;
@@ -882,6 +899,39 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["CreateFindingWorkItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/findings/work-items/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Show how many work items would be created for these findings and where. Creates nothing. */
+        post: operations["PreviewFindingWorkItems"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-items/link-bases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetWorkItemLinkBases"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2444,6 +2494,7 @@ export interface components {
             lastDurationMs: null | number | string;
             lastError: null | string;
             isRunning: boolean;
+            canRunManually: boolean;
         };
         LicenseBreakdownItem: {
             spdxId: string;
@@ -3774,6 +3825,32 @@ export interface components {
             lastFailedAt: null | string;
             /** Format: double */
             staleAfterHours: number | string;
+        };
+        WorkItemDestination: {
+            organizationUrl: string;
+            azureProject: string;
+            workItemType: string;
+            areaPath: null | string;
+            iterationPath: null | string;
+            projectNames: string[];
+            findingIds: string[];
+        };
+        WorkItemLinkBases: {
+            default: null | string;
+            projects: {
+                [key: string]: string;
+            };
+        };
+        WorkItemPreviewRequest: {
+            findingIds: string[];
+        };
+        WorkItemPreviewResponse: {
+            destinations: components["schemas"]["WorkItemDestination"][];
+            projectsWithoutDestination: string[];
+            /** Format: int32 */
+            withoutDestinationCount: number | string;
+            /** Format: int32 */
+            alreadyLinkedCount: number | string;
         };
     };
     responses: never;
@@ -6223,6 +6300,57 @@ export interface operations {
             };
         };
     };
+    PreviewSuppression: {
+        parameters: {
+            query: {
+                targetType: components["schemas"]["SuppressionTargetType"];
+                targetValue: string;
+                projectId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuppressionEvaluation"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     GetSuppressionById: {
         parameters: {
             query?: never;
@@ -6989,6 +7117,59 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PreviewFindingWorkItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkItemPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkItemPreviewResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    GetWorkItemLinkBases: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkItemLinkBases"];
                 };
             };
         };
@@ -8715,6 +8896,7 @@ export interface operations {
             query?: {
                 name?: string;
                 limit?: number | string;
+                hideEmpty?: boolean;
             };
             header?: never;
             path?: never;

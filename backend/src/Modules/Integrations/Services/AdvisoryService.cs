@@ -127,7 +127,11 @@ public sealed class AdvisoryService(TrombaDbContext db, IDataProtectionProvider 
         }
 
         aliases.Remove(id);
-        var cvss = Field(github, "cvss");
+        // GitHub leaves "cvss" empty when an advisory only has a v4 rating. Score and vector always come from one rating:
+        // GitHub writes score 0 without a vector for "not rated", and OSV publishes vectors without scores.
+        var severities = Field(github, "cvss_severities");
+        var cvss = new[] { Field(github, "cvss"), Field(severities, "cvss_v4"), Field(severities, "cvss_v3") }
+            .FirstOrDefault(x => !string.IsNullOrEmpty(Text(x, "vector_string")));
         var score = Field(cvss, "score");
         var vector = Text(cvss, "vector_string") ?? Items(osv, "severity")
             .Select(x => Text(x, "score")).FirstOrDefault(x => x?.StartsWith("CVSS:", StringComparison.Ordinal) == true);

@@ -34,6 +34,16 @@ internal static class SuppressionEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
+        endpoints.MapGet("/api/v1/suppressions/preview", PreviewAsync)
+            .RequireAuthorization(AuthPolicies.RequireDev)
+            .WithName("PreviewSuppression")
+            .WithSummary("Count the current findings a rule would cover. Saves nothing. Without a project the rule is global.")
+            .WithTags("Governance")
+            .Produces<SuppressionEvaluation>(StatusCodes.Status200OK)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
         endpoints.MapGet("/api/v1/suppressions/{id:guid}", GetByIdAsync)
             .RequireAuthorization(AuthPolicies.RequireDev)
             .WithName("GetSuppressionById")
@@ -467,6 +477,28 @@ internal static class SuppressionEndpoints
             entity.ReviewedBy,
             entity.ReviewedAt,
             entity.ReviewComment));
+    }
+
+    private static async Task<IResult> PreviewAsync(
+        SuppressionTargetType targetType,
+        string targetValue,
+        TrombaDbContext db,
+        Guid? projectId = null,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(targetValue) || targetValue.Trim().Length > 300)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["targetValue"] = ["Enter a target of 1 to 300 characters."] });
+        }
+
+        // The evaluator that rates saved rules rates this one too, so the preview and the register agree.
+        var now = DateTimeOffset.UtcNow;
+        var rule = new Suppression
+        {
+            Id = Guid.NewGuid(), ProjectId = projectId, TargetType = targetType, TargetValue = targetValue.Trim(),
+            Status = SuppressionStatus.Pending, ExpiresAt = now.AddDays(1)
+        };
+        return Results.Ok((await SuppressionRuleEvaluator.EvaluateAsync(db, [rule], now, ct))[rule.Id]);
     }
 
     private static async Task<IResult> RequestAsync(

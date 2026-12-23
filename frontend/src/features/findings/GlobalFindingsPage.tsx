@@ -1,16 +1,19 @@
 import { SlaIndicator } from '@/features/sla/SlaIndicator'
+import { CreateWorkItemsDialog } from './CreateWorkItemsDialog'
 import { FindingDrawer } from './FindingDrawer'
+import { TicketLink } from './TicketLink'
 import { ReachabilityBadge, ReachabilityFilterSelect } from './Reachability'
 import { ScopeBadges, ScopeFilterSelect, UnconfirmedBadge } from '@/features/assessment/Assessment'
 import { ReferenceLinks } from '@/components/ReferenceLinks'
-import { useEffect, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Download,
   Flame,
   Search,
   ShieldAlert,
   ShieldOff,
+  SlidersHorizontal,
   Ticket,
   Wrench,
 } from 'lucide-react'
@@ -32,6 +35,9 @@ import {
   toNumber,
 } from '@/lib/format'
 import { Link, useRouter } from '@/lib/router'
+import { useDraft } from '@/lib/use-draft'
+import { cn } from '@/lib/utils'
+import { activePreset, filterCount, parseTriageView, presetFilters, triageUrl, type PresetId, type TriageView } from './triage-view'
 
 type GlobalFindingListItem = components['schemas']['GlobalFindingListItem']
 type FindingListItem = components['schemas']['FindingListItem']
@@ -39,8 +45,6 @@ type FindingSeverity = components['schemas']['FindingSeverity']
 type FindingStatus = components['schemas']['FindingStatus']
 type FindingType = components['schemas']['FindingType']
 type ProjectCriticalityTier = components['schemas']['ProjectCriticalityTier']
-
-type PresetId = 'all-open' | 'kev' | 'overdue' | 'no-ticket' | 'fixable' | 'high-epss' | 'custom'
 
 const PAGE_SIZE = 25
 
@@ -75,99 +79,29 @@ function toModalFinding(item: GlobalFindingListItem): FindingListItem {
 }
 
 export function GlobalFindingsPage() {
-  const { search: urlSearch } = useRouter()
+  const { search: urlSearch, navigate } = useRouter()
   const queryClient = useQueryClient()
 
-  const [activePreset, setActivePreset] = useState<PresetId>('all-open')
-  const [status, setStatus] = useState<FindingStatus | ''>('Open')
-  const [severity, setSeverity] = useState<FindingSeverity | ''>('')
-  const [type, setType] = useState<FindingType | ''>('')
-  const [isKev, setIsKev] = useState(false)
-  const [reachability, setReachability] = useState('')
-  const [scope, setScope] = useState('')
-  const [overdueSlaOnly, setOverdueSlaOnly] = useState(false)
-  const [fixableOnly, setFixableOnly] = useState(false)
-  const [workItemFilter, setWorkItemFilter] = useState<'all' | 'without' | 'with'>('all')
-  const [minEpssInput, setMinEpssInput] = useState('')
-  const [groupId, setGroupId] = useState('')
-  const [tier, setTier] = useState<'' | ProjectCriticalityTier>('')
-  const [teamInput, setTeamInput] = useState('')
-  const [submittedTeam, setSubmittedTeam] = useState('')
-  const [searchInput, setSearchInput] = useState('')
-  const [submittedSearch, setSubmittedSearch] = useState('')
-  const [page, setPage] = useState(1)
+  const triage = parseTriageView(urlSearch)
+  const { status, severity, type, isKev, reachability, scope, overdueSlaOnly, fixableOnly, groupId, tier, page } = triage
+  const currentPreset = activePreset(triage)
+  const activeFilters = filterCount(triage)
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [searchInput, setSearchInput] = useDraft(triage.search)
+  const [teamInput, setTeamInput] = useDraft(triage.team)
 
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  /** Filters live in the URL. Any change but a page change goes back to page 1. */
+  function update(change: Partial<TriageView>, options?: { replace?: boolean }) {
+    navigate(triageUrl({ ...triage, page: 1, ...change }), { ...options, scroll: false })
+  }
+
+  const [selection, setSelection] = useState<{ view: string; ids: string[] }>({ view: '', ids: [] })
+  const [ticketIds, setTicketIds] = useState<string[] | null>(null)
   const [detail, setDetail] = useState<FindingListItem | null>(null)
   const [requestingFinding, setRequestingFinding] = useState<FindingListItem | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [isExporting, setIsExporting] = useState(false)
-
-  // Hydrate initial filters from URL query string (e.g. from Executive Dashboard deep links)
-  useEffect(() => {
-    const params = new URLSearchParams(urlSearch)
-    const preset = params.get('preset')
-    const q = params.get('search')
-
-    if (preset === 'kev') {
-      applyPreset('kev')
-    } else if (preset === 'overdue') {
-      applyPreset('overdue')
-    } else if (preset === 'fixable') {
-      applyPreset('fixable')
-    } else if (preset === 'no-ticket') {
-      applyPreset('no-ticket')
-    }
-
-    if (q) {
-      setSearchInput(q)
-      setSubmittedSearch(q)
-      setStatus('Open')
-      setActivePreset('custom')
-      setPage(1)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [urlSearch])
-
-  function applyPreset(preset: Exclude<PresetId, 'custom'>) {
-    setActivePreset(preset)
-    setStatus('Open')
-    setSeverity('')
-    setType('')
-    setIsKev(false)
-    // A preset starts from a clean slate. A leftover reachability filter would keep hiding unreachable KEV findings
-    // under a preset that is supposed to show them.
-    setReachability('')
-    setScope('')
-    setOverdueSlaOnly(false)
-    setFixableOnly(false)
-    setWorkItemFilter('all')
-    setMinEpssInput('')
-    setPage(1)
-    setSelectedIds(new Set())
-
-    switch (preset) {
-      case 'kev':
-        setIsKev(true)
-        break
-      case 'overdue':
-        setStatus('')
-        setOverdueSlaOnly(true)
-        break
-      case 'no-ticket':
-        setWorkItemFilter('without')
-        break
-      case 'fixable':
-        setFixableOnly(true)
-        break
-      case 'high-epss':
-        setMinEpssInput('0.5')
-        break
-      case 'all-open':
-        break
-    }
-  }
 
   const groupsQuery = useQuery({
     queryKey: ['project-groups'],
@@ -180,14 +114,11 @@ export function GlobalFindingsPage() {
     },
   })
 
-  const parsedMinEpss = minEpssInput.trim() ? Number(minEpssInput.trim()) : undefined
+  const parsedMinEpss = triage.minEpss.trim() ? Number(triage.minEpss) : undefined
   const validMinEpss =
     parsedMinEpss !== undefined && Number.isFinite(parsedMinEpss) && parsedMinEpss >= 0
       ? parsedMinEpss
       : undefined
-
-  const hasWorkItemParam =
-    workItemFilter === 'with' ? true : workItemFilter === 'without' ? false : undefined
 
   // The list and the CSV export must select the same findings.
   const filters = {
@@ -199,12 +130,12 @@ export function GlobalFindingsPage() {
     scope: scope || undefined,
     overdueSlaOnly: overdueSlaOnly ? true : undefined,
     fixableOnly: fixableOnly ? true : undefined,
-    hasWorkItem: hasWorkItemParam,
+    hasWorkItem: triage.ticket === 'all' ? undefined : triage.ticket === 'with',
     minEpss: validMinEpss,
     groupId: groupId || undefined,
     tier: tier || undefined,
-    team: submittedTeam || undefined,
-    search: submittedSearch || undefined,
+    team: triage.team || undefined,
+    search: triage.search || undefined,
   }
 
   const findingsQuery = useQuery({
@@ -237,73 +168,6 @@ export function GlobalFindingsPage() {
   const totalCount = toNumber(findingsQuery.data?.totalCount)
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
 
-  const createWorkItemMutation = useMutation({
-    mutationFn: async (findingId: string) => {
-      const { data, error } = await apiClient.POST('/api/v1/findings/{findingId}/work-item', {
-        params: { path: { findingId } },
-      })
-      if (error || !data) {
-        throw new Error(extractErrorMessage(error, 'Failed to create Azure DevOps work item'))
-      }
-      return data
-    },
-    onSuccess: (res) => {
-      setActionError(null)
-      setNotice(
-        res.alreadyExisted
-          ? `Finding is already linked to work item #${res.workItemId}.`
-          : `Created Azure DevOps work item #${res.workItemId}.`,
-      )
-      void queryClient.invalidateQueries({ queryKey: ['global-findings'] })
-    },
-    onError: (err) => {
-      setNotice(null)
-      setActionError(err instanceof Error ? err.message : 'Failed to create work item')
-    },
-  })
-
-  const bulkCreateMutation = useMutation({
-    mutationFn: async (findingIds: string[]) => {
-      let created = 0
-      let skipped = 0
-      let failed = 0
-      let lastError: string | null = null
-
-      for (const findingId of findingIds) {
-        const { data, error } = await apiClient.POST('/api/v1/findings/{findingId}/work-item', {
-          params: { path: { findingId } },
-        })
-        if (error || !data) {
-          failed++
-          lastError = extractErrorMessage(error, 'Failed to create work item')
-        } else if (!data.alreadyExisted) {
-          created++
-        } else {
-          skipped++
-        }
-      }
-
-      return { created, skipped, failed, lastError }
-    },
-    onSuccess: (summary) => {
-      setSelectedIds(new Set())
-      void queryClient.invalidateQueries({ queryKey: ['global-findings'] })
-      if (summary.failed > 0 && summary.created === 0) {
-        setNotice(null)
-        setActionError(
-          `Bulk work item creation failed for ${summary.failed} finding(s): ${summary.lastError ?? 'Check Azure DevOps integration settings.'}`,
-        )
-      } else {
-        setActionError(
-          summary.failed > 0 ? `${summary.failed} item(s) failed: ${summary.lastError}` : null,
-        )
-        setNotice(
-          `Bulk action finished: ${summary.created} created, ${summary.skipped} already linked.`,
-        )
-      }
-    },
-  })
-
   async function handleExportCsv() {
     setIsExporting(true)
     setActionError(null)
@@ -324,28 +188,28 @@ export function GlobalFindingsPage() {
     }
   }
 
+  // A selection belongs to the filters and page it was made on. Only findings the user can still see count as selected.
+  const view = JSON.stringify([filters, page])
   const selectableOnPage = items.filter((f) => f.status === 'Open' && !f.workItemId)
-  const allSelectableChecked =
-    selectableOnPage.length > 0 && selectableOnPage.every((f) => selectedIds.has(f.id))
+  if (selection.view !== view) {
+    setSelection({ view, ids: [] })
+  }
+  const selectedIds =
+    selection.view === view ? selectableOnPage.map((f) => f.id).filter((id) => selection.ids.includes(id)) : []
+  const allSelectableChecked = selectableOnPage.length > 0 && selectedIds.length === selectableOnPage.length
 
   function toggleAllOnPage() {
-    if (allSelectableChecked) {
-      setSelectedIds(new Set())
-    } else {
-      setSelectedIds(new Set(selectableOnPage.map((f) => f.id)))
-    }
+    setSelection({ view, ids: allSelectableChecked ? [] : selectableOnPage.map((f) => f.id) })
   }
 
   function toggleOne(id: string) {
-    setSelectedIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
+    setSelection({
+      view,
+      ids: selectedIds.includes(id) ? selectedIds.filter((x) => x !== id) : [...selectedIds, id],
     })
   }
 
-  const presets: Array<{ id: Exclude<PresetId, 'custom'>; label: string }> = [
+  const presets: Array<{ id: PresetId; label: string }> = [
     { id: 'all-open', label: 'All Open' },
     { id: 'kev', label: 'KEV & Unpatched' },
     { id: 'overdue', label: 'Overdue SLA' },
@@ -370,17 +234,10 @@ export function GlobalFindingsPage() {
               </CardDescription>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {selectedIds.size > 0 && (
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={bulkCreateMutation.isPending}
-                  onClick={() => bulkCreateMutation.mutate(Array.from(selectedIds))}
-                >
+              {selectedIds.length > 0 && (
+                <Button type="button" size="sm" onClick={() => setTicketIds(selectedIds)}>
                   <Ticket className="mr-1.5 h-4 w-4" />
-                  {bulkCreateMutation.isPending
-                    ? 'Creating Tickets…'
-                    : `Create ${selectedIds.size} Work Item${selectedIds.size === 1 ? '' : 's'}`}
+                  Create {selectedIds.length} Work Item{selectedIds.length === 1 ? '' : 's'}…
                 </Button>
               )}
               <Button
@@ -405,9 +262,10 @@ export function GlobalFindingsPage() {
               <button
                 key={p.id}
                 type="button"
-                onClick={() => applyPreset(p.id)}
+                aria-pressed={currentPreset === p.id}
+                onClick={() => update(presetFilters(p.id))}
                 className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                  activePreset === p.id
+                  currentPreset === p.id
                     ? 'border-primary bg-primary text-primary-foreground'
                     : 'border-border bg-background text-muted-foreground hover:bg-accent hover:text-foreground'
                 }`}
@@ -422,194 +280,164 @@ export function GlobalFindingsPage() {
             className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6"
             onSubmit={(e) => {
               e.preventDefault()
-              setSubmittedSearch(searchInput.trim())
-              setSubmittedTeam(teamInput.trim())
-              setActivePreset('custom')
-              setPage(1)
+              update({ search: searchInput.trim(), team: teamInput.trim() })
             }}
           >
-            <div className="relative lg:col-span-2">
-              <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Search CVE, package, or project…"
-                className="pl-8"
-              />
+            <div className="flex gap-2 lg:col-span-2">
+              <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  placeholder="Search CVE, package, or project…"
+                  aria-label="Search CVE, package, or project"
+                  enterKeyHint="search"
+                  className="pl-8"
+                />
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                className="sm:hidden"
+                aria-expanded={filtersOpen}
+                aria-controls="triage-filters"
+                onClick={() => setFiltersOpen(!filtersOpen)}
+              >
+                <SlidersHorizontal className="h-4 w-4" />
+                Filters{activeFilters > 0 && ` (${activeFilters})`}
+              </Button>
             </div>
 
-            <ReachabilityFilterSelect
-              value={reachability}
-              onChange={(value) => {
-                setReachability(value)
-                setActivePreset('custom')
-                setPage(1)
-              }}
-            />
+            {/* On a phone the filters would push the first finding off the screen, so they open on demand. */}
+            <div id="triage-filters" className={cn('contents', !filtersOpen && 'max-sm:hidden')}>
 
-            <ScopeFilterSelect
-              value={scope}
-              onChange={(value) => {
-                setScope(value)
-                setActivePreset('custom')
-                setPage(1)
-              }}
-            />
+              <ReachabilityFilterSelect
+                value={reachability}
+                onChange={(value) => update({ reachability: value })}
+              />
 
-            <Select
-              aria-label="Filter by status"
-              value={status}
-              onChange={(e) => {
-                setStatus(e.target.value as FindingStatus | '')
-                setActivePreset('custom')
-                setPage(1)
-              }}
-            >
-              <option value="">All statuses</option>
-              <option value="Open">Open</option>
-              <option value="Suppressed">Suppressed</option>
-              <option value="Resolved">Resolved</option>
-            </Select>
+              <ScopeFilterSelect
+                value={scope}
+                onChange={(value) => update({ scope: value })}
+              />
 
-            <Select
-              aria-label="Filter by severity"
-              value={severity}
-              onChange={(e) => {
-                setSeverity(e.target.value as FindingSeverity | '')
-                setActivePreset('custom')
-                setPage(1)
-              }}
-            >
-              <option value="">All severities</option>
-              <option value="Critical">Critical</option>
-              <option value="High">High</option>
-              <option value="Medium">Medium</option>
-              <option value="Low">Low</option>
-              <option value="Unknown">Unknown</option>
-            </Select>
+              <Select
+                aria-label="Filter by status"
+                value={status}
+                onChange={(e) => update({ status: e.target.value as FindingStatus | '' })}
+              >
+                <option value="">All statuses</option>
+                <option value="Open">Open</option>
+                <option value="Suppressed">Suppressed</option>
+                <option value="Resolved">Resolved</option>
+              </Select>
 
-            <Select
-              aria-label="Filter by product group"
-              value={groupId}
-              onChange={(e) => {
-                setGroupId(e.target.value)
-                setPage(1)
-              }}
-            >
-              <option value="">All groups</option>
-              {(groupsQuery.data ?? []).map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            </Select>
+              <Select
+                aria-label="Filter by severity"
+                value={severity}
+                onChange={(e) => update({ severity: e.target.value as FindingSeverity | '' })}
+              >
+                <option value="">All severities</option>
+                <option value="Critical">Critical</option>
+                <option value="High">High</option>
+                <option value="Medium">Medium</option>
+                <option value="Low">Low</option>
+                <option value="Unknown">Unknown</option>
+              </Select>
 
-            <Select
-              aria-label="Filter by criticality tier"
-              value={tier}
-              onChange={(e) => {
-                setTier(e.target.value as '' | ProjectCriticalityTier)
-                setPage(1)
-              }}
-            >
-              <option value="">All tiers</option>
-              <option value="Tier1">Tier 1 · Critical</option>
-              <option value="Tier2">Tier 2 · Prod</option>
-              <option value="Tier3">Tier 3 · Internal</option>
-              <option value="Experimental">Experimental</option>
-            </Select>
+              <Select
+                aria-label="Filter by product group"
+                value={groupId}
+                onChange={(e) => update({ groupId: e.target.value })}
+              >
+                <option value="">All groups</option>
+                {(groupsQuery.data ?? []).map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </Select>
 
-            <Select
-              aria-label="Filter by finding type"
-              value={type}
-              onChange={(e) => {
-                setType(e.target.value as FindingType | '')
-                setActivePreset('custom')
-                setPage(1)
-              }}
-            >
-              <option value="">All types</option>
-              <option value="Vulnerability">Vulnerability</option>
-              <option value="License">License</option>
-            </Select>
+              <Select
+                aria-label="Filter by criticality tier"
+                value={tier}
+                onChange={(e) => update({ tier: e.target.value as '' | ProjectCriticalityTier })}
+              >
+                <option value="">All tiers</option>
+                <option value="Tier1">Tier 1 · Critical</option>
+                <option value="Tier2">Tier 2 · Prod</option>
+                <option value="Tier3">Tier 3 · Internal</option>
+                <option value="Experimental">Experimental</option>
+              </Select>
 
-            <Select
-              aria-label="Filter by ticket status"
-              value={workItemFilter}
-              onChange={(e) => {
-                setWorkItemFilter(e.target.value as 'all' | 'without' | 'with')
-                setActivePreset('custom')
-                setPage(1)
-              }}
-            >
-              <option value="all">Any ticket state</option>
-              <option value="without">No ticket yet</option>
-              <option value="with">Has ticket</option>
-            </Select>
+              <Select
+                aria-label="Filter by finding type"
+                value={type}
+                onChange={(e) => update({ type: e.target.value as FindingType | '' })}
+              >
+                <option value="">All types</option>
+                <option value="Vulnerability">Vulnerability</option>
+                <option value="License">License</option>
+              </Select>
 
-            <Input
-              value={teamInput}
-              onChange={(e) => setTeamInput(e.target.value)}
-              placeholder="Owner team…"
-            />
+              <Select
+                aria-label="Filter by ticket status"
+                value={triage.ticket}
+                onChange={(e) => update({ ticket: e.target.value as 'all' | 'without' | 'with' })}
+              >
+                <option value="all">Any ticket state</option>
+                <option value="without">No ticket yet</option>
+                <option value="with">Has ticket</option>
+              </Select>
 
-            <Input
-              type="number"
-              min="0"
-              max="1"
-              step="0.05"
-              value={minEpssInput}
-              onChange={(e) => {
-                setMinEpssInput(e.target.value)
-                setActivePreset('custom')
-                setPage(1)
-              }}
-              placeholder="Min EPSS (0-1)"
-            />
+              <Input
+                value={teamInput}
+                onChange={(e) => setTeamInput(e.target.value)}
+                placeholder="Owner team…"
+              />
 
-            <div className="flex flex-wrap items-center gap-3 text-xs lg:col-span-2">
-              <label className="inline-flex cursor-pointer items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={isKev}
-                  onChange={(e) => {
-                    setIsKev(e.target.checked)
-                    setActivePreset('custom')
-                    setPage(1)
-                  }}
-                  className="h-3.5 w-3.5 accent-primary"
-                />
-                <span>KEV only</span>
-              </label>
-              <label className="inline-flex cursor-pointer items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={overdueSlaOnly}
-                  onChange={(e) => {
-                    setOverdueSlaOnly(e.target.checked)
-                    setActivePreset('custom')
-                    setPage(1)
-                  }}
-                  className="h-3.5 w-3.5 accent-primary"
-                />
-                <span>Overdue SLA</span>
-              </label>
-              <label className="inline-flex cursor-pointer items-center gap-1.5">
-                <input
-                  type="checkbox"
-                  checked={fixableOnly}
-                  onChange={(e) => {
-                    setFixableOnly(e.target.checked)
-                    setActivePreset('custom')
-                    setPage(1)
-                  }}
-                  className="h-3.5 w-3.5 accent-primary"
-                />
-                <span>Fixable</span>
-              </label>
-              <Button type="submit" size="sm" variant="secondary" className="ml-auto">
-                Apply
-              </Button>
+              <Input
+                type="number"
+                min="0"
+                max="1"
+                step="0.05"
+                value={triage.minEpss}
+                onChange={(e) => update({ minEpss: e.target.value }, { replace: true })}
+                placeholder="Min EPSS (0-1)"
+              />
+
+              <div className="flex flex-wrap items-center gap-3 text-xs lg:col-span-2">
+                <label className="inline-flex cursor-pointer items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={isKev}
+                    onChange={(e) => update({ isKev: e.target.checked })}
+                    className="h-3.5 w-3.5 accent-primary"
+                  />
+                  <span>KEV only</span>
+                </label>
+                <label className="inline-flex cursor-pointer items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={overdueSlaOnly}
+                    onChange={(e) => update({ overdueSlaOnly: e.target.checked })}
+                    className="h-3.5 w-3.5 accent-primary"
+                  />
+                  <span>Overdue SLA</span>
+                </label>
+                <label className="inline-flex cursor-pointer items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={fixableOnly}
+                    onChange={(e) => update({ fixableOnly: e.target.checked })}
+                    className="h-3.5 w-3.5 accent-primary"
+                  />
+                  <span>Fixable</span>
+                </label>
+                <Button type="submit" size="sm" variant="secondary" className="ml-auto">
+                  Apply
+                </Button>
+              </div>
             </div>
           </form>
         </CardHeader>
@@ -638,17 +466,40 @@ export function GlobalFindingsPage() {
             </div>
           ) : items.length === 0 ? (
             <p className="py-12 text-center text-sm text-muted-foreground">
-              No findings match the current triage filters.
+              {totalCount > 0 ? (
+                <>
+                  There is no page {page} for these filters.{' '}
+                  <button type="button" className="text-primary underline" onClick={() => update({ page: 1 })}>
+                    Go to the first page
+                  </button>
+                </>
+              ) : (
+                'No findings match the current triage filters.'
+              )}
             </p>
           ) : (
             <>
-              <div className="text-xs text-muted-foreground">
-                Showing {items.length} of {totalCount} matching finding
-                {totalCount === 1 ? '' : 's'}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span>
+                  Showing {items.length} of {totalCount} matching finding
+                  {totalCount === 1 ? '' : 's'}
+                </span>
+                {selectableOnPage.length > 0 && (
+                  <label className="inline-flex items-center gap-1.5 lg:hidden">
+                    <input
+                      type="checkbox"
+                      checked={allSelectableChecked}
+                      onChange={toggleAllOnPage}
+                      className="h-3.5 w-3.5 accent-primary"
+                    />
+                    Select all without a ticket
+                  </label>
+                )}
               </div>
 
-              <Table>
-                <TableHeader>
+              {/* Below lg the table does not fit, so each row becomes a card. */}
+              <Table className="max-lg:block">
+                <TableHeader className="max-lg:hidden">
                   <TableRow>
                     <TableHead className="w-8">
                       <input
@@ -668,17 +519,20 @@ export function GlobalFindingsPage() {
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
-                <TableBody>
+                <TableBody className="max-lg:block max-lg:space-y-3 max-lg:[&_tr:last-child]:border">
                   {items.map((finding) => {
                     const canBulkTicket = finding.status === 'Open' && !finding.workItemId
                     const ageDays = toNumber(finding.ageDays)
                     return (
-                      <TableRow key={finding.id}>
+                      <TableRow
+                        key={finding.id}
+                        className="max-lg:relative max-lg:block max-lg:rounded-md max-lg:border max-lg:p-3 max-lg:[&>td]:block max-lg:[&>td]:p-0 max-lg:[&>td+td]:mt-2 max-lg:[&>td:first-child]:absolute max-lg:[&>td:first-child]:right-3 max-lg:[&>td:first-child]:top-3 max-lg:[&>td:nth-child(2)]:mt-0 max-lg:[&>td:nth-child(2)]:pr-8"
+                      >
                         <TableCell>
                           <input
                             type="checkbox"
                             aria-label={`Select ${finding.externalId}`}
-                            checked={selectedIds.has(finding.id)}
+                            checked={selectedIds.includes(finding.id)}
                             disabled={!canBulkTicket}
                             onChange={() => toggleOne(finding.id)}
                             className="h-3.5 w-3.5 accent-primary disabled:opacity-30"
@@ -788,11 +642,9 @@ export function GlobalFindingsPage() {
                         </TableCell>
 
                         <TableCell className="text-right">
-                          <div className="flex flex-wrap justify-end gap-1">
+                          <div className="flex flex-wrap gap-1 lg:justify-end">
                             {finding.workItemId ? (
-                              <Badge variant="secondary" className="font-mono text-[11px]">
-                                #{finding.workItemId}
-                              </Badge>
+                              <TicketLink projectId={finding.projectId} workItemId={finding.workItemId} />
                             ) : (
                               finding.status === 'Open' && (
                                 <Button
@@ -800,8 +652,7 @@ export function GlobalFindingsPage() {
                                   variant="outline"
                                   size="sm"
                                   className="h-7 px-2 text-xs"
-                                  disabled={createWorkItemMutation.isPending}
-                                  onClick={() => createWorkItemMutation.mutate(finding.id)}
+                                  onClick={() => setTicketIds([finding.id])}
                                 >
                                   <Ticket className="mr-1 h-3 w-3" />
                                   Ticket
@@ -838,10 +689,7 @@ export function GlobalFindingsPage() {
                       variant="outline"
                       size="sm"
                       disabled={page <= 1}
-                      onClick={() => {
-                        setPage((p) => Math.max(1, p - 1))
-                        setSelectedIds(new Set())
-                      }}
+                      onClick={() => update({ page: page - 1 })}
                     >
                       Previous
                     </Button>
@@ -849,10 +697,7 @@ export function GlobalFindingsPage() {
                       variant="outline"
                       size="sm"
                       disabled={page >= totalPages}
-                      onClick={() => {
-                        setPage((p) => p + 1)
-                        setSelectedIds(new Set())
-                      }}
+                      onClick={() => update({ page: page + 1 })}
                     >
                       Next
                     </Button>
@@ -867,15 +712,27 @@ export function GlobalFindingsPage() {
       {detail && (
         <FindingDrawer
           finding={detail}
-          ticketPending={createWorkItemMutation.isPending}
           onClose={() => setDetail(null)}
           onTicket={() => {
             setDetail(null)
-            createWorkItemMutation.mutate(detail.id)
+            setTicketIds([detail.id])
           }}
           onSuppress={() => {
             setDetail(null)
             setRequestingFinding(detail)
+          }}
+        />
+      )}
+      {ticketIds && (
+        <CreateWorkItemsDialog
+          findingIds={ticketIds}
+          onClose={() => setTicketIds(null)}
+          onDone={(result) => {
+            setTicketIds(null)
+            setSelection({ view, ids: [] })
+            setNotice(result.notice)
+            setActionError(result.error)
+            void queryClient.invalidateQueries({ queryKey: ['global-findings'] })
           }}
         />
       )}

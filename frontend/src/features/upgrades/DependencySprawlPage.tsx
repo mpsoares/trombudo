@@ -107,7 +107,7 @@ export function DependencySprawlPage() {
               {[2, 3, 5, 10].map((n) => <option key={n} value={n}>{n}+ versions</option>)}
             </Select>
             <div className="flex gap-2 sm:col-span-2 lg:col-span-6">
-              <Button type="submit">Apply filters</Button>
+              <Button type="submit">Apply</Button>
               {filtered && (
                 <Button type="button" variant="outline" onClick={() => { setDraft(NO_FILTERS); setApplied(NO_FILTERS); setPage(1) }}>
                   Clear
@@ -161,7 +161,14 @@ export function DependencySprawlPage() {
                   </TableCell>
                 </TableRow>
               ))}
-              {!list.isPending && items.length === 0 && (
+              {list.isPending && (
+                <TableRow>
+                  <TableCell colSpan={6} className="py-8 text-center text-sm text-muted-foreground" role="status">
+                    Comparing package versions across projects…
+                  </TableCell>
+                </TableRow>
+              )}
+              {list.isSuccess && items.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={6} className="py-8 text-center text-sm text-muted-foreground">
                     {filtered ? 'No packages match these filters.' : 'No package is used at more than one version.'}

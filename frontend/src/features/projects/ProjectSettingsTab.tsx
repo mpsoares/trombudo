@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { DEFAULT_KEY_DAYS, KeyExpiry, KeyLifetimeSelect, keyExpiresAt } from '@/features/admin/ApiKeyExpiry'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { formatDateTime } from '@/lib/format'
@@ -29,6 +30,7 @@ export function ProjectSettingsTab({
 
   const [snippetTab, setSnippetTab] = useState<'cli' | 'ado' | 'gha'>('cli')
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  const [lifetimeDays, setLifetimeDays] = useState(DEFAULT_KEY_DAYS)
   const [newKeyName, setNewKeyName] = useState('')
   const [createdRawKey, setCreatedRawKey] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
@@ -66,7 +68,7 @@ export function ProjectSettingsTab({
         body: {
           name: newKeyName.trim(),
           projectId: project.id,
-          expiresAt: null,
+          expiresAt: keyExpiresAt(lifetimeDays),
         },
       })
       if (error || !data) {
@@ -76,6 +78,7 @@ export function ProjectSettingsTab({
     },
     onSuccess: (created) => {
       setNewKeyName('')
+      setLifetimeDays(DEFAULT_KEY_DAYS)
       setCreatedRawKey(created.rawKey)
       setErrorMsg(null)
       void queryClient.invalidateQueries({ queryKey: ['api-keys', project.id] })
@@ -243,6 +246,7 @@ export function ProjectSettingsTab({
                 placeholder="Key name (e.g., azure-pipelines-prod)"
                 className="max-w-sm"
               />
+              <KeyLifetimeSelect id="project-key-lifetime" className="w-48" value={lifetimeDays} onChange={setLifetimeDays} />
               <Button type="submit" disabled={createKeyMutation.isPending || !newKeyName.trim()}>
                 <Plus className="h-4 w-4" />
                 Mint API Key
@@ -281,6 +285,7 @@ export function ProjectSettingsTab({
                     <TableHead>Prefix</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Last Used</TableHead>
+                    <TableHead>Expires</TableHead>
                     <TableHead className="text-right">Action</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -299,12 +304,15 @@ export function ProjectSettingsTab({
                           </Badge>
                         ) : (
                           <Badge variant="outline" className="text-muted-foreground">
-                            Revoked
+                            {k.revokedAt ? 'Revoked' : 'Expired'}
                           </Badge>
                         )}
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground">
                         {formatDateTime(k.lastUsedAt)}
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        <KeyExpiry expiresAt={k.expiresAt} isActive={k.isActive} />
                       </TableCell>
                       <TableCell className="text-right">
                         {k.isActive && (

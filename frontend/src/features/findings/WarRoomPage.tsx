@@ -1,3 +1,4 @@
+import { TicketLink } from './TicketLink'
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { ArrowUpRight, RadioTower, Search } from 'lucide-react'
@@ -212,7 +213,7 @@ function ProjectImpact({ project }: { project: Project }) {
                 <div key={f.id} className="flex flex-wrap items-center gap-2">
                   <ReferenceLinks id={f.externalId} />
                   <Badge variant="outline">{f.status}</Badge>
-                  {f.workItemId && <span>Ticket #{f.workItemId}</span>}
+                  {f.workItemId && <TicketLink projectId={project.projectId} workItemId={f.workItemId} />}
                 </div>
               ))}
             </div>

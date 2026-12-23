@@ -18,7 +18,20 @@ import { ProjectsDashboardPage } from '@/features/projects/ProjectsDashboardPage
 import { ReportsCenterPage } from '@/features/reports/ReportsCenterPage'
 import { SuppressionsPage } from '@/features/suppressions/SuppressionsPage'
 import { AuthProvider, useAuth } from '@/lib/auth-context'
-import { RouterProvider, useRouter } from '@/lib/router'
+import { Link, RouterProvider, useRouter } from '@/lib/router'
+
+function NotFoundPage() {
+  const { pathname } = useRouter()
+  return (
+    <div className="space-y-3 py-16 text-center text-sm">
+      <h2 className="text-lg font-semibold">This page does not exist</h2>
+      <p className="text-muted-foreground">
+        Nothing is at <code className="break-all font-mono">{pathname}</code>. The link may be old or mistyped.
+      </p>
+      <Link to="/dashboard" className="text-primary underline underline-offset-2">Go to the dashboard</Link>
+    </div>
+  )
+}
 
 function ActivePage() {
   const { route } = useRouter()
@@ -57,6 +70,8 @@ function ActivePage() {
       return <SuppressionsPage />
     case 'audit':
       return <AuditLogsPage />
+    case 'not-found':
+      return <NotFoundPage />
   }
 }
 
@@ -66,13 +81,13 @@ function ActivePage() {
  */
 function AuthGate() {
   const auth = useAuth()
-  const { route, pathname, navigate } = useRouter()
+  const { route, pathname, search, navigate } = useRouter()
 
   const target =
     auth.status === 'unauthenticated'
       ? route.page === 'login'
         ? null
-        : `/login${pathname === '/' || pathname === '/dashboard' ? '' : `?next=${encodeURIComponent(pathname)}`}`
+        : `/login${pathname === '/' || pathname === '/dashboard' ? '' : `?next=${encodeURIComponent(pathname + search)}`}`
       : auth.status === 'authenticated'
         ? auth.mustChangePassword
           ? route.page === 'change-password'

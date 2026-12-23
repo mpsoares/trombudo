@@ -1,3 +1,4 @@
+import { TicketLink } from './TicketLink'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight, Flame, FolderTree, ShieldOff, Ticket } from 'lucide-react'
@@ -48,7 +49,6 @@ function ComponentFindingsPanel({
   projectId,
   componentId,
   filters,
-  ticketPending,
   onDetail,
   onCreateWorkItem,
   onRequestSuppression,
@@ -56,7 +56,6 @@ function ComponentFindingsPanel({
   projectId: string
   componentId: string
   filters: TreeFindingFilters
-  ticketPending: boolean
   onDetail: (f: FindingListItem) => void
   onCreateWorkItem: (findingId: string) => void
   onRequestSuppression: (f: FindingListItem) => void
@@ -191,11 +190,7 @@ function ComponentFindingsPanel({
                   <Badge variant="outline" className={findingStatusBadgeClass(f.status)}>
                     {f.status}
                   </Badge>
-                  {f.workItemId && (
-                    <Badge variant="outline" className="gap-1 border-blue-200 bg-blue-50 font-mono text-blue-700">
-                      <Ticket className="h-3 w-3" />#{f.workItemId}
-                    </Badge>
-                  )}
+                  {f.workItemId && <TicketLink projectId={f.projectId} workItemId={f.workItemId} />}
                 </div>
               </TableCell>
               <TableCell className="text-xs text-muted-foreground">
@@ -209,7 +204,6 @@ function ComponentFindingsPanel({
                       <Button
                         variant="outline"
                         size="sm"
-                        disabled={ticketPending}
                         onClick={() => onCreateWorkItem(f.id)}
                       >
                         <Ticket className="h-3.5 w-3.5" />
@@ -258,7 +252,6 @@ export function ProjectFindingsComponentTree({
   projectId,
   filters,
   selectedComponentIds,
-  ticketPending,
   onDetail,
   onCreateWorkItem,
   onRequestSuppression,
@@ -266,7 +259,6 @@ export function ProjectFindingsComponentTree({
   projectId: string
   filters: TreeFindingFilters
   selectedComponentIds: string[]
-  ticketPending: boolean
   onDetail: (f: FindingListItem) => void
   onCreateWorkItem: (findingId: string) => void
   onRequestSuppression: (f: FindingListItem) => void
@@ -412,7 +404,6 @@ export function ProjectFindingsComponentTree({
                           projectId={projectId}
                           componentId={comp.id}
                           filters={filters}
-                          ticketPending={ticketPending}
                           onDetail={onDetail}
                           onCreateWorkItem={onCreateWorkItem}
                           onRequestSuppression={onRequestSuppression}

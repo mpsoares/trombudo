@@ -20,6 +20,7 @@ export type AppRoute =
   | { page: 'sla-settings' }
   | { page: 'suppressions' }
   | { page: 'audit' }
+  | { page: 'not-found' }
 
 export function parseRoute(pathname: string): AppRoute {
   const clean = pathname.replace(/\/+$/, '') || '/'
@@ -33,9 +34,6 @@ export function parseRoute(pathname: string): AppRoute {
   if (clean === '/admin/operations') return { page: 'admin', section: 'operations' }
   if (clean === '/admin/integrations' || clean === '/integrations') {
     return { page: 'admin', section: 'integrations' }
-  }
-  if (clean.startsWith('/admin/')) {
-    return { page: 'admin', section: 'access' }
   }
   if (clean === '/' || clean === '/dashboard') {
     return { page: 'dashboard' }
@@ -70,14 +68,15 @@ export function parseRoute(pathname: string): AppRoute {
   if (clean === '/audit') {
     return { page: 'audit' }
   }
-  return { page: 'dashboard' }
+  return { page: 'not-found' }
 }
 
 interface RouterContextValue {
   pathname: string
   search: string
   route: AppRoute
-  navigate: (to: string, options?: { replace?: boolean }) => void
+  /** `scroll: false` keeps the scroll position, for changes that update the current page. */
+  navigate: (to: string, options?: { replace?: boolean; scroll?: boolean }) => void
 }
 
 const RouterContext = createContext<RouterContextValue | null>(null)
@@ -96,7 +95,7 @@ export function RouterProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('popstate', onPopState)
   }, [])
 
-  const navigate = useCallback((to: string, options?: { replace?: boolean }) => {
+  const navigate = useCallback((to: string, options?: { replace?: boolean; scroll?: boolean }) => {
     if (typeof window === 'undefined') return
     const url = new URL(to, window.location.origin)
     const nextUrl = `${url.pathname}${url.search}`
@@ -109,7 +108,7 @@ export function RouterProvider({ children }: { children: ReactNode }) {
       }
     }
     setLocationState({ pathname: url.pathname, search: url.search })
-    window.scrollTo({ top: 0, behavior: 'instant' })
+    if (options?.scroll !== false) window.scrollTo({ top: 0, behavior: 'instant' })
   }, [])
 
   const value = useMemo<RouterContextValue>(

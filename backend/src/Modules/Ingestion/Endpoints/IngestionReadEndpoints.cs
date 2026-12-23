@@ -844,13 +844,7 @@ internal static class IngestionReadEndpoints
         var totalCount = await query.CountAsync(ct);
 
         var rows = await query
-            .OrderByDescending(f =>
-                f.Severity == FindingSeverity.Critical ? 4 :
-                f.Severity == FindingSeverity.High ? 3 :
-                f.Severity == FindingSeverity.Medium ? 2 :
-                f.Severity == FindingSeverity.Low ? 1 : 0)
-            .ThenByDescending(f => f.LastSeenAt)
-            .ThenBy(f => f.ExternalId)
+            .InRiskOrder()
             .Skip((currentPage - 1) * currentPageSize)
             .Take(currentPageSize)
             .Select(f => new

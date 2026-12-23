@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -162,6 +163,24 @@ public sealed partial class AdvisoryFeedsTests(WebApplicationFactory<Program> ro
         Assert.Empty(details.UnavailableSources);
         (await dev.GetAsync(Details.Replace("CVE", "cve"))).EnsureSuccessStatusCode();
         Assert.Equal(2, calls);
+    }
+
+    [Theory]
+    // GitHub leaves "cvss" empty when an advisory only has a v4 score.
+    [InlineData("""{"vector_string":null,"score":null}""", """{"cvss_v3":{"vector_string":null,"score":0.0},"cvss_v4":{"vector_string":"CVSS:4.0/GH","score":8.7}}""", "8.7", "CVSS:4.0/GH")]
+    [InlineData("""{"vector_string":"CVSS:3.1/GH","score":7.5}""", """{"cvss_v3":{"vector_string":"CVSS:3.1/GH","score":7.5},"cvss_v4":{"vector_string":"CVSS:4.0/GH","score":8.7}}""", "7.5", "CVSS:3.1/GH")]
+    // A score without a vector is GitHub's placeholder. It must not be paired with OSV's vector.
+    [InlineData("""{"vector_string":null,"score":0.0}""", """{"cvss_v3":{"vector_string":null,"score":0.0},"cvss_v4":{"vector_string":null,"score":0.0}}""", null, "CVSS:4.0/OSV")]
+    public async Task CvssScoreAndVector_ComeFromTheSameRating(string cvss, string severities, string? score, string vector)
+    {
+        await using var app = Start(req => Json(req.RequestUri!.Host == "api.osv.dev"
+            ? new { id = "CVE-2025-1234", aliases = new[] { "GHSA-abcd-1234-5678" }, severity = new[] { new { type = "CVSS_V4", score = "CVSS:4.0/OSV" } } }
+            : new { ghsa_id = "GHSA-abcd-1234-5678", cve_id = "CVE-2025-1234",
+                cvss = JsonSerializer.Deserialize<JsonElement>(cvss), cvss_severities = JsonSerializer.Deserialize<JsonElement>(severities) }));
+        using var dev = Client(app, AuthRoles.Dev);
+        var details = await dev.GetFromJsonAsync<AdvisoryDetails>(Details);
+        Assert.Equal(score is null ? null : decimal.Parse(score, System.Globalization.CultureInfo.InvariantCulture), details!.CvssScore);
+        Assert.Equal(vector, details.CvssVector);
     }
 
     [Fact]

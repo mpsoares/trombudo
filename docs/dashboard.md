@@ -9,6 +9,7 @@ Open `/dashboard` and select a product group, owner team or criticality tier. Ch
 - Check assessment coverage and **Stale** before interpreting the health grade. The stale list shows up to 15 projects with no scan or a last scan older than 14 days. A recent feature branch scan can leave the [baseline](protected-branches.md) unchanged.
 - Check **Vulnerability data** in the sidebar. An amber banner on finding pages says when stored packages were last checked against the vulnerability feeds if that check is out of date, failed or never ran. A low count means little until it is **Current**. See [feed freshness](background-jobs.md#check-feed-freshness).
 - **No data** means the portal holds no package and no unresolved finding for a project, so it cannot tell whether the project is clean. Such a project has no grade, stays out of the organization, group and team scores, and is counted under the health grade (`noDataProjectsCount`). `healthScore` and `healthGrade` are `null` when nothing in scope can be scored. The digest and reports follow the same rule.
+- The finding counts, leaderboard and hotspots leave out development and test dependencies, unless a project's SLA settings include them. Their links open the inbox with the production scope, so for such a project the inbox lists fewer findings than the dashboard counts. The burn-down trend counts every scope.
 - Compare open findings, known exploited vulnerabilities (KEV), [SLA and resolution metrics](sla-engine.md) and the burn-down trend. Check incomplete assessments before treating a drop in findings as a fix.
 - Use **Blast-Radius Hotspots** to identify advisories affecting several projects. Use the **Quick-Win Remediation Leaderboard** to find packages with reported fixes. Check version compatibility in each repository before upgrading.
 
@@ -16,13 +17,15 @@ Open `/dashboard` and select a product group, owner team or criticality tier. Ch
 
 ## Work the triage inbox
 
-Open `/findings`. The UI starts with open findings. Use the KEV or overdue preset first, then narrow by team, project, fix availability or ticket status. Results put KEV first, then higher severity, higher EPSS and earlier first-seen dates.
+Open `/findings`. The UI starts with open findings. Use the KEV or overdue preset first, then narrow by team, project, fix availability or ticket status. Filters, search and page are kept in the address, so you can bookmark or share a view and use Back. Results put KEV first, then higher severity, higher EPSS and earlier first-seen dates. A project's **Findings** tab uses the same order.
 
 For example, `GET /api/v1/findings?status=Open&isKev=true&hasWorkItem=false` lists open KEV findings without tickets. Set `status` explicitly in API calls when you want only open items. Additional filters include `severity`, `type`, `minEpss`, `fixableOnly`, `overdueSlaOnly`, `search`, `projectId`, `groupId`, `team` and `tier`. The API defaults to 25 rows per page and caps `pageSize` at 100.
 
 **Export CSV** downloads every finding that matches the current filters, in the same order as the list. The API equivalent is `GET /api/v1/findings/export` with the same filters. In this and the other CSV exports, text starting with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading apostrophe so a spreadsheet does not run it as a formula. The same applies after a semicolon, tab or line break inside a cell, where some spreadsheets start a new cell. Scoped npm packages are affected: `@angular/core` is written as `'@angular/core`, so remove the apostrophe before matching names in a script.
 
 Open the finding to check [advisory details](advisory-feeds.md), the affected version, any proposed fix and [reachability](reachability.md). Check for an existing work item before [creating one](background-jobs.md). For an exception, [request a suppression](suppression-review.md). For a cross-project incident, [preview the impact](war-room.md).
+
+**Ticket**, **Create work item** and the bulk **Create work items** button first show how many Azure DevOps work items would be created, in which organization and project, and which findings are skipped because their project has no enabled integration. Nothing is created until you confirm. Changing a filter or the page clears the selection. Ticket numbers link to the work item in Azure DevOps. The API equivalent of this check is `POST /api/v1/findings/work-items/preview` with up to 100 `findingIds`.
 
 ## Record an executive digest
 

@@ -1,6 +1,5 @@
 import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import {
   Archive,
   ArrowLeft,
@@ -30,9 +29,9 @@ import { useProjectComponents } from '@/features/projects/ComponentPrimitives'
 import { ProjectComponentsSummary, ProjectComponentsTab } from '@/features/projects/ProjectComponentsTab'
 import { ProjectDependenciesTab } from '@/features/projects/ProjectDependenciesTab'
 import { ProjectFormModal } from '@/features/projects/ProjectFormModal'
+import { useProject } from '@/features/projects/useProject'
 import { ProjectScansTab } from '@/features/projects/ProjectScansTab'
 import { ProjectSettingsTab } from '@/features/projects/ProjectSettingsTab'
-import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import {
   formatDateTime,
@@ -69,18 +68,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
   const componentsQuery = useProjectComponents(projectId, 'active')
   const [editModalOpen, setEditModalOpen] = useState(false)
 
-  const detailQuery = useQuery({
-    queryKey: ['projects', projectId],
-    queryFn: async () => {
-      const { data, error } = await apiClient.GET('/api/v1/projects/{id}', {
-        params: { path: { id: projectId } },
-      })
-      if (error || !data) {
-        throw new Error(extractErrorMessage(error, 'Failed to load project detail'))
-      }
-      return data
-    },
-  })
+  const detailQuery = useProject(projectId)
 
   if (detailQuery.isPending) {
     return <p className="py-12 text-center text-sm text-muted-foreground">Loading project…</p>

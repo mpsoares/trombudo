@@ -27,7 +27,7 @@ export function SuppressionModal({ open, editing, onClose }: SuppressionModalPro
   const [projectId, setProjectId] = useState('')
   const [targetType, setTargetType] = useState<SuppressionTargetType>('Cve')
   const [targetValue, setTargetValue] = useState('')
-  const [reasonType, setReasonType] = useState<SuppressionReasonType>('NotExploitable')
+  const [reasonType, setReasonType] = useState<SuppressionReasonType | ''>('')
   const [justification, setJustification] = useState('')
   const [expiresAt, setExpiresAt] = useState('')
   const [status, setStatus] = useState<SuppressionStatus>('Approved')
@@ -50,7 +50,7 @@ export function SuppressionModal({ open, editing, onClose }: SuppressionModalPro
       setProjectId('')
       setTargetType('Cve')
       setTargetValue('')
-      setReasonType('NotExploitable')
+      setReasonType('')
       setJustification('')
       setExpiresAt(defaultFutureExpiryInputValue(30))
       setStatus('Approved')
@@ -74,6 +74,7 @@ export function SuppressionModal({ open, editing, onClose }: SuppressionModalPro
 
   const saveMutation = useMutation({
     mutationFn: async (expiryIso: string) => {
+      if (!reasonType) throw new Error('Choose a reason.')
       if (editing) {
         const { data, error } = await apiClient.PUT('/api/v1/suppressions/{id}', {
           params: { path: { id: editing.id } },
@@ -121,6 +122,10 @@ export function SuppressionModal({ open, editing, onClose }: SuppressionModalPro
 
     if (!editing && !targetValue.trim()) {
       setErrorMsg('Target value is required.')
+      return
+    }
+    if (!reasonType) {
+      setErrorMsg('Choose a reason.')
       return
     }
     if (!justification.trim()) {

@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
-import { formatDateTime, formatDurationHours } from '@/lib/format'
+import { formatDateOnly, formatDateTime, formatDurationHours } from '@/lib/format'
 import { Link } from '@/lib/router'
 import { useSlaProjects } from './useSlaProjects'
 
@@ -156,7 +156,7 @@ export function SlaPage() {
               <span className="text-sm font-normal">Mean time to resolve <strong>{formatDurationHours(data.summary.mttrHours)}</strong> · {data.summary.resolvedCount} confirmed fixes</span>
             </CardTitle>
             <p className="text-sm text-muted-foreground">Select a bar segment to see the findings. Open counts are daily snapshots. Fixes count once.</p>
-            {data.historyFrom && data.historyFrom > data.from && <p className="text-sm text-muted-foreground">Recorded history starts {data.historyFrom.slice(0, 10)}. Earlier dates are unavailable.</p>}
+            {data.historyFrom && data.historyFrom > data.from && <p className="text-sm text-muted-foreground">Recorded history starts {formatDateOnly(data.historyFrom.slice(0, 10))}. Earlier dates are unavailable.</p>}
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="flex flex-wrap gap-4 text-xs">{series.map(s => <span className="flex items-center gap-1.5" key={s.key}>

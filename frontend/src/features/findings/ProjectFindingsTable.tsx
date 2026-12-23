@@ -1,4 +1,6 @@
+import { TicketLink } from './TicketLink'
 import { SlaIndicator } from '@/features/sla/SlaIndicator'
+import { CreateWorkItemsDialog } from './CreateWorkItemsDialog'
 import { FindingDrawer } from './FindingDrawer'
 import { ProjectFindingsComponentTree } from './ProjectFindingsComponentTree'
 import { ReachabilityBadge, ReachabilityFilterSelect } from './Reachability'
@@ -6,7 +8,7 @@ import { ScopeBadges, ScopeFilterSelect, UnconfirmedBadge } from '@/features/ass
 import { ComponentMultiSelect, FindingComponentChips } from '@/features/projects/ComponentPrimitives'
 import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Flame, FolderTree, List, Search, ShieldOff, Ticket } from 'lucide-react'
 import type { components } from '@/api/schema'
 import { Badge } from '@/components/ui/badge'
@@ -62,34 +64,9 @@ export function ProjectFindingsTable({
   const [page, setPage] = useState(1)
   const [detail, setDetail] = useState<FindingListItem | null>(null)
   const [requestingFinding, setRequestingFinding] = useState<FindingListItem | null>(null)
+  const [ticketIds, setTicketIds] = useState<string[] | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
-
-  const createWorkItemMutation = useMutation({
-    mutationFn: async (findingId: string) => {
-      const { data, error } = await apiClient.POST('/api/v1/findings/{findingId}/work-item', {
-        params: { path: { findingId } },
-      })
-      if (error || !data) {
-        throw new Error(extractErrorMessage(error, 'Failed to create Azure DevOps work item'))
-      }
-      return data
-    },
-    onSuccess: (res) => {
-      setActionError(null)
-      setNotice(
-        res.alreadyExisted
-          ? `Work item #${res.workItemId} is already linked to this finding.`
-          : `Created Azure DevOps work item #${res.workItemId}.`,
-      )
-      void queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'findings'] })
-    },
-    onError: (err) => {
-      setActionError(
-        err instanceof Error ? err.message : 'Failed to create Azure DevOps work item',
-      )
-    },
-  })
 
   const switchView = (next: 'list' | 'tree') => {
     setViewMode(next)
@@ -214,7 +191,7 @@ export function ProjectFindingsTable({
               />
             </div>
             <Button type="submit" variant="secondary">
-              Go
+              Search
             </Button>
           </form>
 
@@ -363,9 +340,8 @@ export function ProjectFindingsTable({
               search: submittedSearch,
             }}
             selectedComponentIds={selectedComponentIds}
-            ticketPending={createWorkItemMutation.isPending}
             onDetail={(f) => setDetail(f)}
-            onCreateWorkItem={(id) => createWorkItemMutation.mutate(id)}
+            onCreateWorkItem={(id) => setTicketIds([id])}
             onRequestSuppression={(f) => setRequestingFinding(f)}
           />
         ) : findingsQuery.isPending ? (
@@ -465,14 +441,7 @@ export function ProjectFindingsTable({
                         <Badge variant="outline" className={findingStatusBadgeClass(f.status)}>
                           {f.status}
                         </Badge>
-                        {f.workItemId && (
-                          <Badge
-                            variant="outline"
-                            className="gap-1 border-blue-200 bg-blue-50 font-mono text-blue-700"
-                          >
-                            <Ticket className="h-3 w-3" />#{f.workItemId}
-                          </Badge>
-                        )}
+                        {f.workItemId && <TicketLink projectId={f.projectId} workItemId={f.workItemId} />}
                       </div>
                     </TableCell>
 
@@ -489,8 +458,7 @@ export function ProjectFindingsTable({
                             <Button
                               variant="outline"
                               size="sm"
-                              disabled={createWorkItemMutation.isPending}
-                              onClick={() => createWorkItemMutation.mutate(f.id)}
+                              onClick={() => setTicketIds([f.id])}
                             >
                               <Ticket className="h-3.5 w-3.5" />
                               Create Work Item
@@ -547,15 +515,26 @@ export function ProjectFindingsTable({
         <FindingDrawer
           finding={detail}
           slaIncludesNonProduction={slaIncludesNonProduction}
-          ticketPending={createWorkItemMutation.isPending}
           onClose={() => setDetail(null)}
           onTicket={() => {
             setDetail(null)
-            createWorkItemMutation.mutate(detail.id)
+            setTicketIds([detail.id])
           }}
           onSuppress={() => {
             setDetail(null)
             setRequestingFinding(detail)
+          }}
+        />
+      )}
+      {ticketIds && (
+        <CreateWorkItemsDialog
+          findingIds={ticketIds}
+          onClose={() => setTicketIds(null)}
+          onDone={(result) => {
+            setTicketIds(null)
+            setNotice(result.notice)
+            setActionError(result.error)
+            void queryClient.invalidateQueries({ queryKey: ['projects', projectId, 'findings'] })
           }}
         />
       )}
