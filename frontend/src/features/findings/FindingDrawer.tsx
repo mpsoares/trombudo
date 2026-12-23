@@ -8,10 +8,11 @@ import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
-import { formatDateShort, formatEpss, severityBadgeClass } from '@/lib/format'
+import { formatDateShort, formatEpss, severityBadgeClass, tierLabel } from '@/lib/format'
 import { referenceLinks } from '@/lib/reference-links'
 import { ReachabilitySection } from './Reachability'
 import { ScopeBadges, UnconfirmedBadge, scopeLabel } from '@/features/assessment/Assessment'
+import { useProject } from '@/features/projects/useProject'
 import { ComponentClassificationBadge } from '@/features/projects/ComponentPrimitives'
 
 type Finding = components['schemas']['FindingListItem']
@@ -30,6 +31,7 @@ export function FindingDrawer({ finding, slaIncludesNonProduction, onClose, onTi
     return () => element.close()
   }, [])
 
+  const project = useProject(finding.projectId)
   const id = finding.externalId
   const license = finding.type === 'License'
   const supported = !license && referenceLinks(id, false).length > 0
@@ -85,6 +87,17 @@ export function FindingDrawer({ finding, slaIncludesNonProduction, onClose, onTi
               <ReferenceLinks id={id} license={license} />
             </h2>
             <p className="break-words font-mono text-sm">{finding.ecosystem}:{finding.packageName}@{finding.packageVersion}</p>
+            <p className="break-words text-sm">
+              <span className="text-muted-foreground">In project </span>
+              <Link to={`/projects/${finding.projectId}`} onClick={onClose} className="font-medium text-primary underline underline-offset-2">
+                {project.data?.name ?? (project.isError ? 'Open project' : '…')}
+              </Link>
+              {project.data && (
+                <span className="text-muted-foreground">
+                  {' '}· {tierLabel(project.data.criticalityTier)} · {project.data.ownerTeam || project.data.ownerEmail || 'No owner set'}
+                </span>
+              )}
+            </p>
           </div>
           <Button size="icon" variant="ghost" aria-label="Close finding details" onClick={onClose}><X /></Button>
         </header>
