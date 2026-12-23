@@ -1331,7 +1331,8 @@ public static partial class PortalClient
             using var req = new HttpRequestMessage(HttpMethod.Get, uri);
             req.Headers.TryAddWithoutValidation(ApiKeyHeader, apiKey);
             req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-            if (!string.IsNullOrWhiteSpace(ifNoneMatch))
+            // "*" matches any policy, so the portal would confirm a cached one it never sent.
+            if (EntityTagHeaderValue.TryParse(ifNoneMatch, out var tag) && tag.Tag != "*")
             {
                 req.Headers.TryAddWithoutValidation("If-None-Match", ifNoneMatch);
             }

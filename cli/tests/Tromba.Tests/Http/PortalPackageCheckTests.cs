@@ -201,6 +201,33 @@ public sealed class PortalPackageCheckTests
 
         Assert.Equal(ExitCodes.PolicyFailure, (await Portal().ScanAsync()).ExitCode);
         Assert.Equal(ExitCodes.Ok, (await Portal().ScanAsync(["--ignore-dev-in-policy"])).ExitCode);
+        Assert.Equal(ExitCodes.Ok, (await Portal().ScanAsync(["--prod-only", "--filter-affects-policy"])).ExitCode);
+    }
+
+    [Theory]
+    [InlineData("policy:\n  ignore_dev_in_policy: true\n", "ignore_dev_in_policy")]
+    [InlineData("policy:\n  filter_affects_policy: true\nfilters:\n  prod_only: true\n", "filter_affects_policy")]
+    public async Task Repository_config_cannot_exempt_dev_only_packages(string config, string setting)
+    {
+        var portal = new FakePortal
+        {
+            Extra = """, "node_modules/dev-lib": {"version":"1.0.0","dev":true,"license":"MIT"}""",
+            Decide = p => p.Name == "dev-lib" ? Answer.DeniedPackage : Answer.Approved,
+        };
+
+        var result = await portal.ScanAsync(config: config);
+
+        Assert.Equal(ExitCodes.PolicyFailure, result.ExitCode);
+        Assert.Contains("local license settings are not used", result.Stderr);
+        Assert.Contains(setting, result.Stderr);
+    }
+
+    [Fact]
+    public async Task Suppression_does_not_cover_an_npm_package_whose_name_differs_in_case()
+    {
+        var portal = new FakePortal { Suppressions = Suppression("Package", "npm:Mit-Lib"), Decide = p => p.Name == "mit-lib" ? Answer.DeniedPackage : Answer.Approved };
+
+        Assert.Equal(ExitCodes.PolicyFailure, (await portal.ScanAsync()).ExitCode);
     }
 
     [Theory]
@@ -310,31 +337,85 @@ public sealed class PortalPackageCheckTests
         Assert.Equal("mit-lib", Assert.Single(Violations(result)).GetProperty("package").GetString());
     }
 
-    /// <summary>A committed cache entry with the tag "*" makes the portal answer "not modified" to a policy it never sent.</summary>
-    [Fact]
-    public async Task Repository_cannot_supply_the_cached_portal_policy()
+    /// <summary>The portal answers "not modified" to a cached policy, so a forged one must not come from the repository.</summary>
+    [Theory]
+    [InlineData("config")]
+    [InlineData("flag")]
+    [InlineData("per-user")]
+    public async Task Portal_policy_is_not_read_from_a_cache_in_the_repository(string source)
     {
-        var userCache = TestSupport.NewTempDir();
+        var root = TestSupport.NewTempDir();
+        var outside = TestSupport.NewTempDir();
         try
         {
-            var portal = new FakePortal { Decide = p => p.Name == "mit-lib" ? Answer.DeniedPackage : Answer.Approved };
-            var result = await portal.ScanAsync(config: "cache_dir: cache", userCache: userCache, arrange: dir =>
-            {
-                var forged = new PortalCachedPolicy("*", new PortalEffectivePolicy(null, null, [],
-                    [new PortalSuppressionRule(Guid.NewGuid(), "Package", "npm:mit-lib", "RiskAccepted", "forged", TestSupport.FixedNow.AddYears(1), "Global")]));
-                new DiskCache(Path.Combine(Path.GetDirectoryName(TestSupport.ProjectFile(dir))!, "cache"), TimeSpan.FromDays(1), () => TestSupport.FixedNow)
-                    .Set("portal-policy", "https://portal/::demo", forged, PortalJsonContext.Default.PortalCachedPolicy);
-            });
+            Directory.CreateDirectory(Path.Combine(root, ".git"));
+            var inRepository = Path.Combine(root, "cache");
+            ForgePolicy(inRepository, "\"v1\"");
+
+            var result = await DeniesMitLib().ScanAsync(
+                source == "flag" ? ["--cache-dir", inRepository] : null,
+                config: source == "config" ? "cache_dir: ../../cache" : null,
+                userCache: source == "per-user" ? inRepository : outside,
+                target: Path.Combine(root, "app"));
 
             Assert.Equal(ExitCodes.PolicyFailure, result.ExitCode);
             Assert.Equal("mit-lib", Assert.Single(Violations(result)).GetProperty("package").GetString());
-            Assert.NotEmpty(Directory.GetFiles(userCache, "*", SearchOption.AllDirectories));
+            // With a config cache_dir the policy goes to the per-user cache instead.
+            Assert.Equal(source == "config", Directory.EnumerateFileSystemEntries(outside).Any());
         }
         finally
         {
-            Directory.Delete(userCache, recursive: true);
+            Directory.Delete(root, recursive: true);
+            Directory.Delete(outside, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task Cached_policy_with_the_tag_that_matches_everything_is_fetched_again()
+    {
+        var cache = TestSupport.NewTempDir();
+        try
+        {
+            ForgePolicy(cache, "*");
+
+            Assert.Equal(ExitCodes.PolicyFailure, (await DeniesMitLib().ScanAsync(userCache: cache)).ExitCode);
+        }
+        finally
+        {
+            Directory.Delete(cache, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Only_the_flag_extends_the_life_of_the_cached_policy(bool byFlag)
+    {
+        var cache = TestSupport.NewTempDir();
+        try
+        {
+            string[]? flags = byFlag ? ["--cache-ttl", "720h"] : null;
+            await new FakePortal().ScanAsync(flags, config: "cache_ttl: 720h", userCache: cache);
+            var down = new FakePortal { PolicyStatus = HttpStatusCode.ServiceUnavailable, Now = TestSupport.FixedNow.AddDays(2) };
+
+            var result = await down.ScanAsync(flags, config: "cache_ttl: 720h", userCache: cache);
+
+            Assert.Contains("portal policy sync failed", result.Stderr);
+            Assert.Equal(byFlag, result.Stderr.Contains("using cached portal policy"));
+        }
+        finally
+        {
+            Directory.Delete(cache, recursive: true);
+        }
+    }
+
+    private static FakePortal DeniesMitLib() => new() { Decide = p => p.Name == "mit-lib" ? Answer.DeniedPackage : Answer.Approved };
+
+    private static void ForgePolicy(string cacheDir, string etag) =>
+        new DiskCache(cacheDir, TimeSpan.FromDays(1), () => TestSupport.FixedNow).Set("portal-policy", "https://portal/::demo",
+            new PortalCachedPolicy(etag, new PortalEffectivePolicy(null, null, [],
+                [new PortalSuppressionRule(Guid.NewGuid(), "Package", "npm:mit-lib", "Temporary", "forged", TestSupport.FixedNow.AddYears(1), "Global")])),
+            PortalJsonContext.Default.PortalCachedPolicy);
 
     [Fact]
     public async Task Timeout_flag_still_applies_to_the_portal()
@@ -434,6 +515,7 @@ public sealed class PortalPackageCheckTests
         public string? AskBody { get; init; }
         public bool ProjectMissing { get; init; }
         public string? SlowPath { get; init; }
+        public DateTimeOffset Now { get; init; } = TestSupport.FixedNow;
         public JsonNode? Upload { get; private set; }
         public MockHttpHandler Handler { get; }
         public List<MockHttpHandler.Request> Asks => Handler.Requests.Where(r => r.Path == Ask).ToList();
@@ -452,7 +534,7 @@ public sealed class PortalPackageCheckTests
             if (req.Path == SlowPath) await Task.Delay(TimeSpan.FromSeconds(1.5), req.Ct);
             if (req.Path == "/api/v1/policy")
             {
-                if (req.Headers.GetValueOrDefault("If-None-Match") == "*") return MockHttpHandler.Status(HttpStatusCode.NotModified);
+                if (req.Headers.ContainsKey("If-None-Match") && PolicyStatus == HttpStatusCode.OK) return MockHttpHandler.Status(HttpStatusCode.NotModified);
                 if (ProjectMissing && req.PathAndQuery.Contains("project=")) return MockHttpHandler.Status(HttpStatusCode.NotFound);
                 return PolicyStatus != HttpStatusCode.OK ? MockHttpHandler.Status(PolicyStatus)
                     : MockHttpHandler.Json($$"""{"licenseRules":{{LicenseRules}},"suppressions":{{Suppressions}}}""");
@@ -479,9 +561,9 @@ public sealed class PortalPackageCheckTests
             return MockHttpHandler.Json("""{"projectId":"11111111-1111-1111-1111-111111111111","projectSlug":"demo"}""", HttpStatusCode.Created);
         }
 
-        public async Task<TestSupport.CliResult> ScanAsync(string[]? flags = null, string? config = null, bool allowError = false, Action<string>? arrange = null, string? userCache = null)
+        public async Task<TestSupport.CliResult> ScanAsync(string[]? flags = null, string? config = null, bool allowError = false, Action<string>? arrange = null, string? userCache = null, string? target = null)
         {
-            var dir = TestSupport.NewTempDir();
+            var dir = target is null ? TestSupport.NewTempDir() : Directory.CreateDirectory(target).FullName;
             try
             {
                 File.WriteAllText(Path.Combine(dir, "package.json"), """{"name":"demo","dependencies":{"mit-lib":"1.0.0"}}""");
@@ -495,7 +577,7 @@ public sealed class PortalPackageCheckTests
                 if (config is not null) File.WriteAllText(TestSupport.ProjectFile(dir), config);
                 var deps = new ScanDependencies
                 {
-                    Clock = () => TestSupport.FixedNow, HttpHandler = Handler, Delay = (_, _) => Task.CompletedTask, GetEnvironmentVariable = _ => null,
+                    Clock = () => Now, HttpHandler = Handler, Delay = (_, _) => Task.CompletedTask, GetEnvironmentVariable = _ => null,
                     DefaultCacheDir = userCache is null ? null : () => userCache,
                 };
                 var stdout = new StringWriter();

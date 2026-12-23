@@ -137,7 +137,6 @@ public static class ScanPipeline
 
         // Environment cache defaults sit between explicit flags and repository config.
         ApplyCacheEnvironment(opts, deps.GetEnvironmentVariable);
-        var cacheDirFromOperator = opts.CacheDir is not null;
 
         // Repository config (explicit --config or discovered) is merged before anything reads the options.
         var warnings = new List<string>();
@@ -160,7 +159,6 @@ public static class ScanPipeline
             return Fatal("CONFIG_ERROR", opts.ConfigPath, ex.Message);
         }
 
-        var cacheDirFromConfig = !cacheDirFromOperator && opts.CacheEnabled;
         if (!opts.NoCache && !opts.CacheEnabled && deps.DefaultCacheDir?.Invoke() is { Length: > 0 } defaultCache)
         {
             if (DiskCache.InsideTarget(defaultCache, opts.Target)) verbose($"per-user cache \"{defaultCache}\" lies inside the scanned target; caching disabled");
@@ -271,11 +269,6 @@ public static class ScanPipeline
             verbose($"local disk cache enabled (dir={cache.Dir}, ttl={GoDuration.FormatGo(cache.Ttl)})");
         }
 
-        // The repository could commit a forged policy into its own cache_dir, so the portal's policy stays in the per-user cache.
-        var policyCache = !cacheDirFromConfig ? cache
-            : deps.DefaultCacheDir?.Invoke() is { Length: > 0 } userCache && !DiskCache.InsideTarget(userCache, opts.Target)
-                ? new DiskCache(Path.GetFullPath(userCache), opts.CacheTtl, deps.Clock) : null;
-
         using var gc = new GcOnExit(cache, verbose);
         using var http = CreateHttpClient(deps);
         var portalContext = PortalContext.Resolve(opts, displayTarget, SourceRevision(displayTarget, deps.GetEnvironmentVariable), deps.GetEnvironmentVariable, warnings);
@@ -300,7 +293,7 @@ public static class ScanPipeline
                 portalContext,
                 http,
                 PortalTimeout(opts),
-                policyCache,
+                PolicyCache(opts, deps, portalContext, verbose),
                 verbose,
                 ct,
                 deps.Delay).ConfigureAwait(false);
@@ -420,6 +413,10 @@ public static class ScanPipeline
         if (opts.Licenses)
         {
             var ignoreDevLic = opts.IgnoreDevInPolicy || (opts.FilterAffectsPolicy && opts.ProdOnly);
+            // The config file belongs to the repository, so only the flags may exempt dev-only packages from the portal's answer.
+            bool ByFlag(string flag, bool value) => value && opts.ExplicitFlags.Contains(flag);
+            var ignoreDevByFlag = ByFlag("--ignore-dev-in-policy", opts.IgnoreDevInPolicy)
+                || (ByFlag("--filter-affects-policy", opts.FilterAffectsPolicy) && ByFlag("--prod-only", opts.ProdOnly));
             report.Licenses = LicenseInventory.Build(disc.Occurrences, opts.FailOnLicense, ignoreDevLic, opts.LicenseConfig, opts.DenyLicenses, opts.AllowLicenses, deps.Clock());
             warnings.AddRange(report.Licenses.CurationDiagnostics ?? []);
             if (report.Licenses.ExpiredExceptions is { } expiredLic)
@@ -448,7 +445,8 @@ public static class ScanPipeline
                 if (check.Answers is not null)
                 {
                     portalPackages = PortalClient.ApplyAnswers(report.Licenses, check.Answers, portalRules,
-                        LicenseInventory.TierOverrides(opts.LicenseConfig), ignoreDevLic);
+                        LicenseInventory.TierOverrides(opts.LicenseConfig), ignoreDevByFlag);
+                    if (ignoreDevLic && !ignoreDevByFlag) localLicenseSettings.Add(opts.IgnoreDevInPolicy ? "ignore_dev_in_policy" : "filter_affects_policy");
                     if (localLicenseSettings.Count > 0)
                     {
                         warnings.Add($"local license settings are not used, because the portal decides which packages are allowed: {string.Join(", ", localLicenseSettings)}");
@@ -866,6 +864,24 @@ public static class ScanPipeline
                 verbose($"local disk cache GC: removed {r.RemovedEntries} entries, {r.RemovedTemp} temp files ({r.FreedBytes} bytes)");
             }
         }
+    }
+
+    /// <summary>
+    /// The cache for the portal's policy. The repository could commit a forged policy, so never one inside it or chosen by its
+    /// config, which does not set the lifetime either.
+    /// </summary>
+    private static DiskCache? PolicyCache(ScanOptions opts, ScanDependencies deps, PortalContext portal, Action<string> verbose)
+    {
+        if (!opts.CacheEnabled) return null;
+        var dir = opts.CacheDirFromConfig ? deps.DefaultCacheDir?.Invoke() : opts.CacheDir;
+        if (string.IsNullOrWhiteSpace(dir)) return null;
+        if (DiskCache.InsideTarget(dir, portal.RepoRoot ?? opts.Target))
+        {
+            verbose($"portal policy is not cached: \"{dir}\" lies inside the repository");
+            return null;
+        }
+
+        return new DiskCache(Path.GetFullPath(dir), opts.ExplicitFlags.Contains("--cache-ttl") ? opts.CacheTtl : DiskCache.DefaultTtl, deps.Clock);
     }
 
     /// <summary>The config file belongs to the repository. It may raise the portal timeout, not force one that skips the package check.</summary>

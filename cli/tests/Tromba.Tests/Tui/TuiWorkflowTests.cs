@@ -365,6 +365,25 @@ public sealed partial class TuiTests
     }
 
     [Fact]
+    public void Form_remembers_that_the_cache_directory_comes_from_the_repository()
+    {
+        var first = TestSupport.NewTempDir();
+        var next = TestSupport.NewTempDir();
+        File.WriteAllText(TestSupport.ProjectFile(first), "cache_dir: .cache-a\n");
+        var form = ConfigForm.Create([first], _ => null).Form;
+        Assert.True(form.BuildOptions().CacheDirFromConfig);
+
+        form[ConfigForm.Target] = next;
+        Assert.False(form.BuildOptions().CacheDirFromConfig);
+
+        form[ConfigForm.Target] = first;
+        Assert.True(form.BuildOptions().CacheDirFromConfig);
+
+        form[ConfigForm.CacheDir] = next;
+        Assert.False(form.BuildOptions().CacheDirFromConfig);
+    }
+
+    [Fact]
     public void Changing_target_refreshes_advanced_settings_and_saves_to_the_selected_repository()
     {
         var first = CleanRepo();

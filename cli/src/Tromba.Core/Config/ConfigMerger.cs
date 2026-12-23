@@ -98,6 +98,7 @@ public static class ConfigMerger
         if (!Set("--cache-dir", "--no-cache") && !o.NoCache && o.CacheDir is null && !string.IsNullOrWhiteSpace(cfg.CacheDir))
         {
             o.CacheDir = Rel(cfg.CacheDir.Trim());
+            o.CacheDirFromConfig = true;
         }
 
         if (!Set("--cache-ttl") && !string.IsNullOrWhiteSpace(cfg.CacheTtl))

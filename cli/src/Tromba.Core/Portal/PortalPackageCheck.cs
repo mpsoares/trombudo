@@ -127,8 +127,9 @@ public static partial class PortalClient
             item.PolicyExcluded = ignoreDev && item.IsDev == true;
             item.PortalAnswer = answer;
             var license = string.IsNullOrWhiteSpace(answer.EffectiveLicense) ? DetectedLicense(item, rules) : answer.EffectiveLicense.Trim();
-            var suppression = packageSuppressions[item.Name.Trim()].FirstOrDefault(s =>
-                (s.Target.Ecosystem is null || s.Target.Ecosystem.Equals(item.Ecosystem, StringComparison.OrdinalIgnoreCase))
+            var name = item.Name.Trim();
+            var suppression = packageSuppressions[name].FirstOrDefault(s => s.Target.Name.Equals(name, Ecosystems.NameComparison(item.Ecosystem))
+                && (s.Target.Ecosystem is null || s.Target.Ecosystem.Equals(item.Ecosystem, StringComparison.OrdinalIgnoreCase))
                 && (s.Target.Version is null || s.Target.Version.Equals(item.ResolvedVersion.Trim(), StringComparison.OrdinalIgnoreCase))).Rule;
             if (suppression is null && answer is { IsDenied: true, ByPackage: false }) suppression = rules.SuppressionFor(license);
             SetException(item, suppression);

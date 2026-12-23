@@ -105,6 +105,8 @@ public sealed class ScanOptions
     public int TimeoutSeconds { get; set; } = 30;
     /// <summary>Disk cache directory (null = caching off in CLI mode).</summary>
     public string? CacheDir { get; set; }
+    /// <summary><see cref="CacheDir"/> comes from the repository's config, so the repository may supply what is in it.</summary>
+    public bool CacheDirFromConfig { get; set; }
     /// <summary>--no-cache / TROMBA_NO_CACHE: disables caching unconditionally.</summary>
     public bool NoCache { get; set; }
     public TimeSpan CacheTtl { get; set; } = Cache.DiskCache.DefaultTtl;

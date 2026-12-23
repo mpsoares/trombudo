@@ -216,7 +216,7 @@ The CLI and the interactive UI use one per-user cache by default, shared by ever
 | `--cache-ttl <duration>` / config `cache_ttl` | entry lifetime (default `6h`) |
 | `tromba cache info` / `tromba cache clean [--expired-only]` | inspect / clear (`--cache-dir` or the per-user default) |
 
-Per-user default: `%LOCALAPPDATA%\tromba\cache` on Windows, `$XDG_CACHE_HOME/tromba/cache` or `~/.cache/tromba/cache` on Linux. A cache directory inside the scanned target is refused; when the per-user default lies inside the target, the scan runs uncached. A relative config `cache_dir` resolves against the config file, so it gives that repository its own cache; leave it unset to share. The portal policy is never read from a config `cache_dir`; it stays in the per-user cache. Concurrent scans can share the directory: writes are atomic and unreadable entries count as misses.
+Per-user default: `%LOCALAPPDATA%\tromba\cache` on Windows, `$XDG_CACHE_HOME/tromba/cache` or `~/.cache/tromba/cache` on Linux. A cache directory inside the scanned target is refused; when the per-user default lies inside the target, the scan runs uncached. A relative config `cache_dir` resolves against the config file, so it gives that repository its own cache; leave it unset to share. The portal policy is cached only outside the repository: with a config `cache_dir` it stays in the per-user cache, and a cache directory anywhere in the checkout does not hold it. Its lifetime is 6 hours unless `--cache-ttl` says otherwise. Concurrent scans can share the directory: writes are atomic and unreadable entries count as misses.
 
 Cached: advisory lookups and records per source, the KEV catalog, EPSS scores, registry metadata for health checks. Never cached: `local:` sources, credentials or request headers, failed or partial responses. The cache prunes itself (expired entries; oldest entries above 100 MiB or 10,000 files), at most once a day.
 
@@ -271,7 +271,7 @@ With a portal, the CLI asks it once per scan whether each package may be used, a
 * **Denied** fails the build, by license (`deny-license`) or by a decision on the package itself (`deny-package`).
 * **Approved**, unknown and new packages build. stderr shows how many wait for review: `portal: licenses checked for 120 packages: 1 denied, 7 waiting for review`.
 * The answer replaces the repository's license settings: `fail_on`, `deny_licenses`, `allow_licenses`, `allow`, `overrides` and the matching options do not change the result. The CLI warns when any are set. Overrides still show in local reports, but the portal gets the detected license.
-* An approved suppression in the portal still lifts a denial. `--ignore-dev-in-policy` still skips dev-only packages.
+* An approved suppression in the portal still lifts a denial. The flag `--ignore-dev-in-policy` (or `--prod-only` with `--filter-affects-policy`) still skips dev-only packages; the same settings in the config file do not, and the CLI warns.
 * Vulnerabilities are gated separately. Approving a package never hides one.
 
 If the portal cannot be reached, the CLI warns that package decisions were not checked and uses the synced or cached license policy together with the local settings. With `--portal-strict` it exits 2 instead. If the portal refuses the package list or fails on it, the assessment is incomplete (`PORTAL_CHECK_REJECTED`) even without `--portal-strict`. With a portal too old for this check, the license policy decides without a warning.
