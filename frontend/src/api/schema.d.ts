@@ -2494,6 +2494,7 @@ export interface components {
             lastDurationMs: null | number | string;
             lastError: null | string;
             isRunning: boolean;
+            canRunManually: boolean;
         };
         LicenseBreakdownItem: {
             spdxId: string;
@@ -8895,6 +8896,7 @@ export interface operations {
             query?: {
                 name?: string;
                 limit?: number | string;
+                hideEmpty?: boolean;
             };
             header?: never;
             path?: never;

@@ -15,7 +15,11 @@ using TrombaPortal.Modules.Scanning.Services.PackageHealth;
 
 namespace TrombaPortal.Api;
 
-internal sealed record PortalJob(string Name, bool Enabled, TimeSpan Interval, bool RunOnStartup);
+internal sealed record PortalJob(string Name, bool Enabled, TimeSpan Interval, bool RunOnStartup)
+{
+    public bool CanRunManually => Name is "FeedSync" or "ActiveScan" or "ReportsDigest" or "ReportGenerator" or "ReportCleanup"
+        or "PackageHealthSync" or "LicenseEvaluation";
+}
 
 internal sealed record QueuedPortalJob(PortalJob Job, string Trigger);
 
@@ -112,7 +116,7 @@ internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerati
                 var running = runs.FirstOrDefault(r => r.Status == "Running");
                 var latest = running ?? runs.FirstOrDefault();
                 return new JobSummary(j.Name, j.Enabled, j.Interval, latest?.StartedAt, latest?.Status,
-                    latest?.DurationMs, latest?.ErrorMessage, running is not null);
+                    latest?.DurationMs, latest?.ErrorMessage, running is not null, j.CanRunManually);
             }).ToArray();
             var counts = await db.Database.SqlQueryRaw<OutboxCounts>("""
                 SELECT count(*) FILTER (WHERE "Status" = 'Pending') AS "Pending",
@@ -120,16 +124,18 @@ internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerati
                 """).SingleAsync(ct);
             return new JobDashboard(schedules, counts);
         }).WithName("ListJobs");
-        group.MapGet("/runs", async (JobRunner runner, string? name, int? limit, CancellationToken ct) =>
+        group.MapGet("/runs", async (JobRunner runner, string? name, int? limit, bool? hideEmpty, CancellationToken ct) =>
         {
             var query = runner.JobRuns;
             if (name is not null) query = query.Where(r => r.JobName == name);
+            // Pollers run every few seconds and mostly find nothing. Those runs would push real failures off the list.
+            if (hideEmpty == true) query = query.Where(r => r.Status != "Succeeded" || r.ItemsProcessed > 0);
             return await query.OrderByDescending(r => r.StartedAt).Take(Math.Clamp(limit ?? 50, 1, 200)).ToListAsync(ct);
         }).WithName("ListJobRuns");
         group.MapPost("/{jobName}/run", async (string jobName, PortalJobs jobs, ClaimsPrincipal user, TrombaDbContext db, CancellationToken ct) =>
         {
             var job = jobs.Schedules.SingleOrDefault(j => j.Name.Equals(jobName, StringComparison.OrdinalIgnoreCase));
-            if (job?.Name is not ("FeedSync" or "ActiveScan" or "ReportsDigest" or "ReportGenerator" or "ReportCleanup" or "PackageHealthSync" or "LicenseEvaluation"))
+            if (job is not { CanRunManually: true })
                 return Results.Problem(statusCode: 404, title: "Unknown manual job");
             if (!jobs.Manual.Writer.TryWrite(new QueuedPortalJob(job, "Manual")))
                 return Results.Problem(statusCode: 429, title: "Manual job queue is full");
@@ -151,7 +157,7 @@ internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerati
     }
 
     private sealed record JobSummary(string JobName, bool Enabled, TimeSpan Interval, DateTimeOffset? LastRunAt,
-        string? LastStatus, long? LastDurationMs, string? LastError, bool IsRunning);
+        string? LastStatus, long? LastDurationMs, string? LastError, bool IsRunning, bool CanRunManually);
     private sealed record OutboxCounts(long Pending, long DeadLetter);
     private sealed record JobDashboard(JobSummary[] Jobs, OutboxCounts Outbox);
 }

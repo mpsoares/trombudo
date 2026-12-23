@@ -24,7 +24,7 @@ All schedules except `ReportsDigest` start enabled. Disabling a schedule leaves 
 
 1. Inspect `GET /api/v1/admin/jobs` for the latest status, duration, error and outbox totals.
 2. Select **Run now** or call `POST /api/v1/admin/jobs/{jobName}/run`. A `202` queues the request. An unsupported job returns `404`. If the queue is full (`429`), wait for it to drain.
-3. Check `GET /api/v1/admin/jobs/runs?name=ActiveScan&limit=20`. History is newest first (default 50, range 1–200). Check the trigger (`Manual`, `Scheduled`, `PostFeedSync`, `SbomImport`, or `PolicyChange`), items processed and status. PostgreSQL locks prevent overlapping executions across replicas. A busy lock can produce `Skipped`. Check the other run before triggering again. After a run finishes the portal keeps the latest 100 finished runs per job.
+3. Check `GET /api/v1/admin/jobs/runs?name=ActiveScan&limit=20`. History is newest first (default 50, range 1–200). `hideEmpty=true`, the default in Operations, leaves out successful runs that had nothing to process. Check the trigger (`Manual`, `Scheduled`, `PostFeedSync`, `SbomImport`, or `PolicyChange`), items processed and status. PostgreSQL locks prevent overlapping executions across replicas. A busy lock can produce `Skipped`. Check the other run before triggering again. After a run finishes the portal keeps the latest 100 finished runs per job.
 
 ### Check feed freshness
 

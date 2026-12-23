@@ -87,6 +87,37 @@ public sealed partial class AdvisoryFeedsTests
     }
 
     [Fact]
+    public async Task Jobs_SayWhichOfThemAcceptAManualRun()
+    {
+        await using var app = Start(_ => Json(new { }));
+        using var admin = Client(app, AuthRoles.Admin);
+        var jobs = (await admin.GetFromJsonAsync<JsonElement>(Jobs)).GetProperty("jobs").EnumerateArray().ToList();
+        Assert.Equal(["OutboxDispatcher", "SlaAlerts"],
+            jobs.Where(j => !j.GetProperty("canRunManually").GetBoolean()).Select(j => j.GetProperty("jobName").GetString()));
+        foreach (var job in new[] { "OutboxDispatcher", "SlaAlerts" })
+            Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsync($"{Jobs}/{job}/run", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task JobRuns_CanLeaveOutRunsThatHadNothingToDo()
+    {
+        await using var app = Start(_ => Json(new { }));
+        using var admin = Client(app, AuthRoles.Admin);
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        foreach (var (status, items) in new[] { ("Succeeded", 0), ("Succeeded", 3), ("Failed", 0), ("Skipped", 0) })
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO job_runs ("Id","JobName","Trigger","StartedAt","FinishedAt","DurationMs","Status","ItemsProcessed")
+                VALUES ({Guid.NewGuid()},'ReportGenerator','Scheduled',now(),now(),0,{status},{items})
+                """);
+
+        async Task<string[]> Runs(string query) => (await admin.GetFromJsonAsync<JsonElement>(Jobs + "/runs" + query)).EnumerateArray()
+            .Select(r => $"{r.GetProperty("status").GetString()} {r.GetProperty("itemsProcessed").GetInt32()}").Order().ToArray();
+        Assert.Equal(4, (await Runs("")).Length);
+        Assert.Equal(["Failed 0", "Skipped 0", "Succeeded 3"], await Runs("?hideEmpty=true"));
+    }
+
+    [Fact]
     public async Task Jobs_ProtectedAsyncTrigger_WithReplicaGuardAndHistory()
     {
         var requests = 0;
