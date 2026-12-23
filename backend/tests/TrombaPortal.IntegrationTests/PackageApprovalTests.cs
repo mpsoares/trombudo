@@ -383,6 +383,24 @@ public sealed class PackageApprovalTests(WebApplicationFactory<Program> root)
         Assert.Equal(1, (await Queue()).Denied);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ApprovingAllVersions_FromAnOldList_DoesNotOverturnADenialHiddenByAnotherOne(bool byFilter)
+    {
+        await Scan("hidden", null, ("nuget", "Acme.Grid", "1.0.0", "MIT"));
+        await Decide("Acme.Grid", PackageDecisionKind.Denied, version: "1.0.0");
+        var list = await Queue();
+        // The list keeps showing the denial for 1.0.0, so nothing visible changes.
+        await Decide("Acme.Grid", PackageDecisionKind.Denied);
+
+        var request = new ReviewPackagesRequest(PackageDecisionKind.Approved, Scope: PackageReviewScope.AllVersions);
+        request = byFilter ? request with { Filter = new PackageReviewFilter(), ReviewToken = list.ReviewToken }
+            : request with { Packages = [new(list.Items.Single().PackageId, list.Items.Single().ReviewToken)] };
+        Assert.Equal(HttpStatusCode.Conflict, (await Send(HttpMethod.Post, "package-approvals/review", request)).StatusCode);
+        Assert.Equal(PackagePermissionDecision.Denied, (await Ask("Acme.Grid", "2.0.0", "MIT")).Decision);
+    }
+
     [Fact]
     public async Task ApprovingAllVersions_CoversOnlyTheLicensesOfTheChosenOnes()
     {

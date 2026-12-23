@@ -134,12 +134,12 @@ internal static class PackageApprovalEndpoints
 
     private static async Task<IResult> PreviewAsync(PackageDecisionRequest request, TrombaDbContext db, CancellationToken ct)
     {
-        var (selector, matched, known, error) = await ReadAsync(request, db, ct);
+        var (_, matched, _, error) = await ReadAsync(request, db, ct);
         if (error is not null) return error;
         var packages = matched.Select(r => r.Package).ToList();
         return Results.Ok(new PackageDecisionPreview(matched.Count, PackageInventory.CountProjects(packages),
             matched.Count(r => r is { Permission: PackagePermissionDecision.Denied, DecidedBy: PackagePermissionSource.License }),
-            Licenses(packages.SelectMany(p => p.Licenses)), packages.Take(50).Select(p => p.ToSample()).ToList(), Token(matched, InForce(known, selector, request.ProjectId))));
+            Licenses(packages.SelectMany(p => p.Licenses)), packages.Take(50).Select(p => p.ToSample()).ToList(), Token(matched)));
     }
 
     private static async Task<IResult> CreateAsync(PackageDecisionRequest request, ClaimsPrincipal user, TrombaDbContext db,
@@ -151,7 +151,7 @@ internal static class PackageApprovalEndpoints
             return Invalid("namePattern", "No package in use matches. An approval covers the licenses it was given for, so there must be one to review.");
 
         if (string.IsNullOrWhiteSpace(request.ReviewToken)) return Invalid("reviewToken", "Send the reviewToken of the preview.");
-        if (Token(matched, InForce(known, selector, request.ProjectId)) != request.ReviewToken) return Changed("The matching packages, their licenses or decisions changed since the preview.");
+        if (Token(matched) != request.ReviewToken) return Changed("The matching packages, their licenses or decisions changed since the preview.");
 
         (var saved, error) = await SaveAsync(db, user, [(selector, matched.SelectMany(r => r.Package.Licenses))], request.Decision!.Value,
             request.ProjectId, request.Notes, request.EvidenceRef, known, ct);
@@ -176,8 +176,9 @@ internal static class PackageApprovalEndpoints
         return Results.NoContent();
     }
 
+    /// <param name="Applicable">Every decision that covers the package, also the ones a stronger decision hides.</param>
     private sealed record Reviewed(InventoryPackage Package, PackagePermissionDecision Permission, PackagePermissionSource DecidedBy,
-        PackageAuditStatus AuditStatus, PackageDecision? Decision);
+        PackageAuditStatus AuditStatus, PackageDecision? Decision, Guid[] Applicable);
 
     private static async Task<(List<Reviewed> Rows, List<PackageDecision> Decisions)> LoadAsync(TrombaDbContext db, Guid? projectId, CancellationToken ct)
     {
@@ -197,7 +198,9 @@ internal static class PackageApprovalEndpoints
                 .ToList();
             var pending = worst.Any(r => r.AuditStatus == PackageAuditStatus.Pending);
             return new Reviewed(p, worst[0].Decision, worst[0].DecidedBy,
-                pending ? PackageAuditStatus.Pending : worst[0].AuditStatus, pending ? null : worst[0].PackageDecision);
+                pending ? PackageAuditStatus.Pending : worst[0].AuditStatus, pending ? null : worst[0].PackageDecision,
+                decisions.For(p.Ecosystem, p.Name).Where(d => PackagePermission.Selector(d).Matches(p.Ecosystem, p.Name, p.Version))
+                    .Select(d => d.Id).Order().ToArray());
         }).ToList();
         return (rows, inForce);
     }
@@ -294,13 +297,9 @@ internal static class PackageApprovalEndpoints
     private static PackageDecisionResponse ToResponse(PackageDecision d, string? slug) => new(d.Id, d.ProjectId, slug, d.Ecosystem,
         d.NamePattern, d.VersionPattern, d.Decision, d.LicensesAtReview, d.Notes, d.EvidenceRef, d.ReviewedBy, d.ReviewedAt, d.RevokedAt, d.RevokedBy);
 
-    /// <summary>The decision a new one with this selector would replace, also when a more specific one hides it in the list.</summary>
-    private static Guid? InForce(IEnumerable<PackageDecision> known, PackageSelector selector, Guid? projectId) =>
-        known.FirstOrDefault(d => d.ProjectId == projectId && PackagePermission.Selector(d).Key == selector.Key)?.Id;
-
-    /// <summary>What a reviewer saw. Changes when a package joins or leaves, or its licenses, permission or decision change.</summary>
-    private static string Token(IEnumerable<Reviewed> rows, Guid? replaces = null) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
-        $"{replaces}\n" + string.Join('\n', rows.OrderBy(r => r.Package.Id).Select(r => $"{r.Package.Id:N}|{r.Permission}|{r.DecidedBy}|{r.AuditStatus}|{r.Decision?.Id}|{string.Join('|', r.Package.Licenses)}")))));
+    /// <summary>What a reviewer saw. Changes when a package joins or leaves, or its licenses, permission or any decision on it change.</summary>
+    private static string Token(IEnumerable<Reviewed> rows) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
+        string.Join('\n', rows.OrderBy(r => r.Package.Id).Select(r => $"{r.Package.Id:N}|{r.Permission}|{r.DecidedBy}|{r.AuditStatus}|{string.Join(',', r.Applicable)}|{string.Join('|', r.Package.Licenses)}")))));
 
     private static IResult Changed(string detail) =>
         Results.Problem(title: "The list changed", statusCode: 409, detail: detail + " Refresh and review it again.");
