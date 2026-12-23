@@ -17,7 +17,7 @@ If several rules match, the finding shows an approval in effect first, then a wa
 
 ## Review and verify
 
-An Auditor or Admin opens **Pending Approvals Queue** in `/suppressions`. Check the project or global scope, requester, evidence, expiry and any **Would override policy gate** warning.
+An Auditor or Admin opens **Pending Approvals Queue** in `/suppressions`. Waiting requests also appear in their [notifications](dashboard.md#follow-notifications). Check the project or global scope, requester, evidence, expiry and any **Would override policy gate** warning.
 
 | Decision | Required input | Result |
 | --- | --- | --- |

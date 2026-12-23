@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarClock, Send } from 'lucide-react'
+import { CalendarClock, Camera } from 'lucide-react'
 import type { components } from '@/api/schema'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -90,6 +90,7 @@ export function ExecutiveDigestCard() {
     },
     onSuccess: (res) => {
       setFeedback({ kind: 'ok', text: res.message })
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] })
       void queryClient.invalidateQueries({ queryKey: ['executive-digest-settings'] })
     },
     onError: (err) => {
@@ -110,12 +111,13 @@ export function ExecutiveDigestCard() {
           </CardTitle>
           <CardDescription>
             Schedule the weekly organization posture snapshot (Health Grade, Open Critical/High/KEV,
-            Overdue SLAs, Top Quick Win, and Stale Repos) or trigger an on-demand snapshot now.
+            Overdue SLAs, Top Quick Win, and Stale Repos) or record one now. Snapshots
+            appear in everyone's Notifications. They are not e-mailed.
           </CardDescription>
         </div>
         {digestQuery.data?.lastSentAt && (
           <Badge variant="secondary" className="w-fit text-[11px]">
-            Last sent: {formatDateTime(digestQuery.data.lastSentAt)}
+            Last recorded: {formatDateTime(digestQuery.data.lastSentAt)}
           </Badge>
         )}
       </CardHeader>
@@ -221,8 +223,8 @@ export function ExecutiveDigestCard() {
                 disabled={sendMutation.isPending}
                 onClick={() => sendMutation.mutate()}
               >
-                <Send className="mr-1.5 h-3.5 w-3.5" />
-                {sendMutation.isPending ? 'Sending…' : 'Send Digest Now'}
+                <Camera className="mr-1.5 h-3.5 w-3.5" />
+                {sendMutation.isPending ? 'Recording…' : 'Record snapshot'}
               </Button>
             </div>
 

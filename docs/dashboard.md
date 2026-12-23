@@ -29,11 +29,28 @@ Open the finding to check [advisory details](advisory-feeds.md), the affected ve
 
 **Ticket**, **Create work item** and the bulk **Create work items** button first show how many Azure DevOps work items would be created, in which organization and project, and which findings are skipped because their project has no enabled integration. Nothing is created until you confirm. Changing a filter or the page clears the selection. Ticket numbers link to the work item in Azure DevOps. The API equivalent of this check is `POST /api/v1/findings/work-items/preview` with up to 100 `findingIds`.
 
+## Follow notifications
+
+The bell in the header shows how many notifications are unread. It opens `/notifications`, which lists the last 30 days, at most 100 entries, newest first:
+
+| Notification | When | Opens |
+| --- | --- | --- |
+| Close to or past the SLA date | First day a finding is [at risk or breached](sla-engine.md) | The finding, or the project's findings |
+| New critical or known exploited finding | An active scan finds it first | The finding, or the project's findings |
+| High chance of being exploited (EPSS) | An active scan sees a high first score or a sharp rise | The finding, or the project's findings |
+| Suppression request to review | Until it is decided or lapses. Auditors and Admins only | [Suppressions](suppression-review.md) |
+| Suppression expires soon | First day of the expiry warning, until the approval is extended or ends | Suppressions |
+| Executive digest | Each recorded snapshot, with its figures | The dashboard |
+
+Events of the same kind, project and UTC day are one entry with a count. Archived projects are left out. If the portal was down for a whole UTC day, overdue findings are listed again. Opening the page marks everything listed as read. That is remembered per user in the browser, so another browser starts unread.
+
+Notifications exist only in the portal: no email or chat message is sent. A critical finding that a CI scan reports first creates no notification, and neither does the decision on a suppression request. The API is `GET /api/v1/notifications`.
+
 ## Record an executive digest
 
-As an Admin, open **Integrations & System → Weekly Executive Digest** (`/admin/integrations`). **Send Digest Now** records an organization-wide snapshot even when scheduling is disabled. It includes health, open and overdue counts, recent resolutions, suppressions, stale projects and a suggested quick win. Dashboard filters do not carry over.
+As an Admin, open **Integrations & System → Weekly Executive Digest** (`/admin/integrations`). **Record snapshot** stores an organization-wide snapshot even when scheduling is disabled. It includes health, open and overdue counts, recent resolutions, suppressions, stale projects and a suggested quick win. Dashboard filters do not carry over.
 
-`POST /api/v1/integrations/executive-digest/send-now` returns the snapshot, an outbox message ID and `dispatched: false`. This is a portal record. **Last sent** reflects snapshot creation and provides no confirmation of email or Teams delivery. Look for `ExecutiveDigest.Triggered` in the [audit log](suppression-review.md).
+`POST /api/v1/integrations/executive-digest/send-now` returns the snapshot, an outbox message ID and `dispatched: false`. This is a portal record. **Last recorded** is when the latest snapshot was stored. Its figures appear in everyone's [notifications](#follow-notifications). Nothing is sent by email or Teams. Look for `ExecutiveDigest.Triggered` in the [audit log](suppression-review.md).
 
 There are two separate settings to check.
 

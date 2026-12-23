@@ -48,7 +48,7 @@ See [background jobs and Azure DevOps](background-jobs.md) for schedule defaults
 
 - **System Health & Observability:** Displays live `/healthz` and `/readyz` probe status, service name and portal version, OTLP exporter status and trace sampling ratio, outbox pending/dead-letter counts, and optional deep links to external Logs, Traces, and Dashboards (`GET /api/v1/admin/diagnostics`). See [monitoring.md](monitoring.md).
 - **Azure DevOps:** Configure global defaults or per-project overrides for work item creation (organization URL, Azure project, work item type, area/iteration paths, and auto-creation thresholds for severity, EPSS, and CISA KEV). Organization URLs must use HTTPS. Personal Access Tokens are write-only, encrypted at rest, and never returned on `GET`.
-- **Weekly Executive Digest:** Save digest preferences and trigger a snapshot via **Send Digest Now**. The host job runs on its own interval. See [executive digest scheduling](dashboard.md).
+- **Weekly Executive Digest:** Save digest preferences and trigger a snapshot via **Record snapshot**. The host job runs on its own interval. See [executive digest scheduling](dashboard.md).
 - **Audit Logs:** Direct link to `/audit` to inspect the append-only audit trail.
 
 ## Audit trail and secret handling

@@ -1002,6 +1002,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recent alerts, suppression reviews and digests, newest first. */
+        get: operations["GetNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/scanning/data-status": {
         parameters: {
             query?: never;
@@ -2682,6 +2699,23 @@ export interface components {
             email: null | string;
             password: null | string;
         };
+        NotificationItem: {
+            id: string;
+            kind: components["schemas"]["NotificationKind"];
+            /** Format: date-time */
+            occurredAt: string;
+            /** Format: uuid */
+            projectId: null | string;
+            projectName: null | string;
+            /** Format: int32 */
+            count: number | string;
+            /** Format: uuid */
+            findingId: null | string;
+            subject: null | string;
+            digest: null | components["schemas"]["ExecutiveDigestSnapshot"];
+        };
+        /** @enum {unknown} */
+        NotificationKind: "SlaAtRisk" | "SlaBreached" | "NewCriticalFinding" | "EpssSpike" | "SuppressionRequested" | "SuppressionExpiringSoon" | "WeeklyExecutiveDigest";
         OrgLicenseSummaryItem: {
             spdxId: string;
             /** Format: int32 */
@@ -7367,6 +7401,26 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationItem"][];
                 };
             };
         };

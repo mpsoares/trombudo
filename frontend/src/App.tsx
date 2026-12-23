@@ -15,6 +15,7 @@ import { LicensesPage } from '@/features/licenses/LicensesPage'
 import { PackageSearchPage } from '@/features/packages/PackageSearchPage'
 import { ProjectDetailPage } from '@/features/projects/ProjectDetailPage'
 import { ProjectsDashboardPage } from '@/features/projects/ProjectsDashboardPage'
+import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 import { ReportsCenterPage } from '@/features/reports/ReportsCenterPage'
 import { SuppressionsPage } from '@/features/suppressions/SuppressionsPage'
 import { AuthProvider, useAuth } from '@/lib/auth-context'
@@ -70,6 +71,8 @@ function ActivePage() {
       return <SuppressionsPage />
     case 'audit':
       return <AuditLogsPage />
+    case 'notifications':
+      return <NotificationsPage />
     case 'not-found':
       return <NotFoundPage />
   }

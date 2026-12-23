@@ -1,0 +1,82 @@
+using System.Security.Claims;
+using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Persistence;
+using TrombaPortal.Infrastructure.Security;
+using TrombaPortal.Modules.Integrations.Contracts;
+
+namespace TrombaPortal.Modules.Integrations.Endpoints;
+
+/// <summary>The events in the outbox, as people read them. Rules: <c>plan/specs/notifications.md</c>.</summary>
+internal static class NotificationEndpoints
+{
+    private const int Days = 30;
+    private const int Limit = 100;
+
+    internal static void MapNotifications(this IEndpointRouteBuilder endpoints) =>
+        endpoints.MapGet("/api/v1/notifications", GetAsync).RequireAuthorization(AuthPolicies.RequireDev)
+            .WithName("GetNotifications").WithTags("Notifications")
+            .WithSummary("Recent alerts, suppression reviews and digests, newest first.")
+            .Produces<NotificationItem[]>();
+
+    private sealed record Entry(string EventType, Guid? ProjectId, string? ProjectName, DateTime Day,
+        DateTimeOffset OccurredAt, int Count, Guid? FindingId, string? Subject);
+
+    private static async Task<IResult> GetAsync(ClaimsPrincipal user, TrombaDbContext db, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var since = now.AddDays(-Days);
+        var reviews = user.IsInRole(AuthRoles.Auditor) || user.IsInRole(AuthRoles.Admin);
+
+        // SlaAlerts and the expiry check repeat an event every day, with the day in its key. An event whose key also
+        // exists for the day before is such a repeat.
+        var entries = await db.Database.SqlQuery<Entry>($"""
+            SELECT e."EventType", e."ProjectId", p."Name" AS "ProjectName", e."Day",
+                   max(e."CreatedAt") AS "OccurredAt",
+                   count(DISTINCT coalesce(f."Id", s."Id"))::int AS "Count",
+                   min(f."Id"::text)::uuid AS "FindingId",
+                   min(coalesce(f."ExternalId", s."TargetValue")) AS "Subject"
+            FROM (
+                SELECT o.*, date_trunc('day', o."CreatedAt" AT TIME ZONE 'UTC') AS "Day"
+                FROM outbox_messages o WHERE o."CreatedAt" >= {since}
+            ) e
+            LEFT JOIN projects p ON p."Id" = e."ProjectId"
+            LEFT JOIN findings f ON f."Id" = (e."PayloadJson"->>'findingId')::uuid
+                AND e."EventType" IN ('SlaAtRisk', 'SlaBreached', 'NewCriticalFinding', 'EpssSpike')
+            LEFT JOIN suppressions s ON s."Id" = (e."PayloadJson"->>'suppressionId')::uuid AND s."ExpiresAt" > {now}
+                AND (e."EventType" = 'SuppressionRequested' AND s."Status" = 'Pending' AND {reviews}
+                     OR e."EventType" = 'SuppressionExpiringSoon' AND s."Status" = 'Approved'
+                        AND s."ExpiresAt" <= (e."PayloadJson"->>'expiresAt')::timestamptz)
+            WHERE p."IsArchived" IS NOT TRUE AND coalesce(f."Id", s."Id") IS NOT NULL
+                AND NOT EXISTS (
+                    SELECT 1 FROM outbox_messages y WHERE y."DeduplicationKey" = CASE
+                        WHEN e."EventType" IN ('SlaAtRisk', 'SlaBreached')
+                            THEN 'sla:' || to_char(e."Day" - interval '1 day', 'YYYYMMDD') || substr(e."DeduplicationKey", 13)
+                        WHEN e."EventType" = 'SuppressionExpiringSoon'
+                            THEN left(e."DeduplicationKey", -10) || to_char(e."Day" - interval '1 day', 'YYYY-MM-DD')
+                        END)
+            GROUP BY e."EventType", e."ProjectId", p."Name", e."Day"
+            ORDER BY "OccurredAt" DESC LIMIT {Limit}
+            """).ToListAsync(ct);
+
+        var digests = await db.OutboxMessages.AsNoTracking()
+            .Where(m => m.EventType == DomainEventTypes.WeeklyExecutiveDigest && m.CreatedAt >= since)
+            .OrderByDescending(m => m.CreatedAt).Take(Limit)
+            .Select(m => new { m.Id, m.CreatedAt, m.PayloadJson }).ToListAsync(ct);
+
+        var items = entries
+            .Select(e => new NotificationItem(
+                $"{e.EventType}:{e.ProjectId?.ToString() ?? "global"}:{e.Day:yyyyMMdd}", Enum.Parse<NotificationKind>(e.EventType),
+                e.OccurredAt, e.ProjectId, e.ProjectName, e.Count,
+                e.Count == 1 ? e.FindingId : null, e.Count == 1 ? e.Subject : null, Digest: null))
+            .Concat(digests.Select(d => new NotificationItem(
+                d.Id.ToString(), NotificationKind.WeeklyExecutiveDigest, d.CreatedAt, null, null, 1, null, null,
+                JsonSerializer.Deserialize<ExecutiveDigestSnapshot>(d.PayloadJson, JsonSerializerOptions.Web))))
+            .OrderByDescending(i => i.OccurredAt).Take(Limit).ToArray();
+        return Results.Ok(items);
+    }
+}
