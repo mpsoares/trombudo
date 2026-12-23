@@ -1,6 +1,6 @@
 # Package Approvals & License Identification (`B3-APP`)
 
-Status: planned
+Status: partial
 Scope: `[backend]` `[frontend]`. The CLI half (asking the portal and gating on the answer) is the separate task `CLI-05`.
 Depends on: decision `PKG-GATE` (replaces `B3`).
 Locks: `migrations`, `openapi-client`, `portal-contract`.
@@ -103,4 +103,11 @@ None new. Every write requests a `LicenseEvaluation` run.
 
 ## 12. As Built
 
-Not built yet.
+Built on `feat/b3-app-package-approvals`: identification rules, package decisions, the approval list and `POST /api/v1/policy/packages`, with both screens.
+
+* Shared logic is in `backend/src/TrombaPortal.Infrastructure/Governance` (`EffectiveLicense`, `PackageIdentification`, `PackagePermission`, `PackageSelector`). SQL readers use the function `effective_license`, created by the migration `AddPackageApprovals`.
+* A bulk approval says how many of its packages are denied now, because approving overrides a denied license.
+* Identification rules cannot be edited, only deleted and added again.
+* Import-fed projects get license findings from package denials and identified licenses. CLI-fed projects get neither until `CLI-05`.
+
+Left out: `CLI-05` (so denials do not gate pipelines yet) and the export of the audit register.

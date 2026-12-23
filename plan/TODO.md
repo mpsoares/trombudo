@@ -6,10 +6,10 @@
 
 | Lock | Owner | Task / Branch |
 | :--- | :--- | :--- |
-| `migrations` (`TrombaDbContextModelSnapshot.cs`) | `claude` | `B3-APP` / `feat/b3-app-package-approvals` |
-| `openapi-client` (`frontend/src/api/schema.d.ts`) | `claude` | `B3-APP` / `feat/b3-app-package-approvals` |
+| `migrations` (`TrombaDbContextModelSnapshot.cs`) | — | — |
+| `openapi-client` (`frontend/src/api/schema.d.ts`) | — | — |
 | `cli-flags` (`cli/`: `ArgParser`, `CliApp`, options, env vars) | — | — |
-| `portal-contract` (`cli/` `PortalClient` + backend scan/policy/reachability DTOs) | `claude` | `B3-APP` / `feat/b3-app-package-approvals` |
+| `portal-contract` (`cli/` `PortalClient` + backend scan/policy/reachability DTOs) | — | — |
 | `report-schema` (`cli/`: JSON/SARIF schema and models) | — | — |
 
 Ad hoc `route:<path>` locks (for example `route:/admin`) are added as rows here when claimed and removed when released (`plan/WORKFLOW.md`, section 2).
@@ -48,7 +48,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **BG-02** | `[x]` | `[backend]` | `feat/bg-02-advisory-lock-keys` | `gemini` | `background-jobs.md` §3 | `ReportGenerator` and `AzureDevOpsConnector` no longer share advisory lock key `728391049`; every key comes from the registry |
 | **P4-10** | `[ ]` | `[backend]` `[frontend]` | — | — | — | Schema/matcher already in `main`; needs a spec (`WORKFLOW` §3) and decision `B4` before feed sync, endpoints, Outbox hook & `/watchlist` UI |
 | **OBS-02** | `[x]` | `[infra]` | `feat/obs-02-aspire-dashboard` | `gemini` | `monitoring.md`, `DECISIONS.md` `OBS-DEMO` | Compose service `aspire-dashboard` (`mcr.microsoft.com/dotnet/aspire-dashboard`, pinned tag) under profile `observability`, so `docker compose up` without the profile is unchanged; UI on `127.0.0.1:${ASPIRE_DASHBOARD_PORT:-18888}`, OTLP gRPC `18889` on the compose network only; unsecured auth (loopback only); in-memory telemetry, lost on restart; backend exports directly via `OTEL_EXPORTER_OTLP_ENDPOINT=http://aspire-dashboard:18889` (no Collector); `docs/monitoring.md` shows how to start it and see traces, logs and metrics |
-| **B3-APP** | `[~]` | `[backend]` `[frontend]` | `feat/b3-app-package-approvals` | `claude` | `package-license-approvals-spec.md` | Auditors identify licenses by package pattern and approve or deny packages; new packages wait for approval whatever their license; the portal answers per package whether it may be used |
+| **B3-APP** | `[x]` | `[backend]` `[frontend]` | `feat/b3-app-package-approvals` | `claude` | `package-license-approvals-spec.md` | Auditors identify licenses by package pattern and approve or deny packages; new packages wait for approval whatever their license; the portal answers per package whether it may be used |
 | **CLI-05** | `[ ]` | `[cli]` | — | — | `package-license-approvals-spec.md` §11 | After `B3-APP`: in portal mode the CLI asks the portal per scan and gates only on denied packages |
 | **PH-01** | `[x]` | `[backend]` | `feat/ph-01-package-health` | `gemini` | `package-health.md` | Replaces `P4-09` (`B5`, `PKG-HEALTH`): `package_health` + `package_health_settings` migration; `PackageHealthSync` job (own advisory lock key from the registry) fetches nuget.org registration and npm registry metadata for in-use packages with per-name TTL, bounded concurrency, `429` back-off, private feeds skipped as `NotFound`; offline typosquat list; signals `Deprecated`/`Unlisted`/`Abandoned` (read-time threshold)/`Typosquat`, information only (no findings/SLA/score); `health` filter + `Health` field on project dependencies and package search, project health summary, settings `GET` (Dev)/`PUT` (Admin, audited); `docs/package-health.md` |
 | **PH-02** | `[x]` | `[frontend]` | `feat/ph-02-package-health-ui` | `gemini` | `package-health.md` | After `PH-01` (and not in parallel with `COMP-03`, shared `route:/projects`): `schema.d.ts` regenerated; Dependencies tab health chips, Health filter and column; `/packages` Health column and org-wide health filter without a name; `/admin/feeds` Package Health card (enabled, abandoned threshold, run now); everything hidden when disabled |
