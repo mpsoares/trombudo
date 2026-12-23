@@ -1,18 +1,20 @@
+using System.Text.RegularExpressions;
+
 namespace TrombaPortal.Modules.Ingestion.Services;
 
-internal static class CsvText
+internal static partial class CsvText
 {
     /// <summary>
-    /// Escapes one cell. Text that a spreadsheet would run as a formula gets a leading apostrophe: package names, project names
-    /// and justifications come from outside the portal.
+    /// Escapes one cell. Text that a spreadsheet would run as a formula gets an apostrophe: package names, project names and
+    /// justifications come from outside the portal. That includes text after a semicolon, tab or line break, because a
+    /// spreadsheet that splits on another separator than the comma starts a new cell there, quoted or not.
     /// </summary>
     public static string Cell(string? value)
     {
-        var s = value ?? string.Empty;
-        if (s.Length > 0 && s[0] is ('=' or '+' or '-' or '@' or '\t' or '\r'))
-        {
-            s = "'" + s;
-        }
+        var s = FormulaStart().Replace(value ?? string.Empty, "'");
         return s.AsSpan().IndexOfAny(",\"\n\r") >= 0 ? $"\"{s.Replace("\"", "\"\"")}\"" : s;
     }
+
+    [GeneratedRegex(@"\A(?=[=+\-@\t\r])|(?<=[;\t\r\n])(?=[=+\-@])", RegexOptions.CultureInvariant)]
+    private static partial Regex FormulaStart();
 }

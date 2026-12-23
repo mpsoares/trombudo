@@ -23,4 +23,17 @@ public sealed class CsvExportTests
 
         Assert.Contains(",'-cmd|' /C calc'!A0,'+dev@test.example,", csv, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("x;=1+1;y", "x;'=1+1;y")]
+    [InlineData("a\t@SUM(A1)", "a\t'@SUM(A1)")]
+    [InlineData("line\n-cmd", "\"line\n'-cmd\"")]
+    [InlineData("a;b-c", "a;b-c")]
+    public void FormulasAfterAnotherSeparator_AreNeutralized(string version, string expected)
+    {
+        // Excel splits on ';' in many regions, and then ignores quotes that do not start a field.
+        var csv = ComplianceReportBuilder.BuildSbomCsv([new SbomExportRow("nuget", "Pkg", version, "MIT", false)]);
+
+        Assert.Contains($"nuget,Pkg,{expected},Direct,", csv, StringComparison.Ordinal);
+    }
 }
