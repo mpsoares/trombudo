@@ -1,3 +1,4 @@
+using System.Text;
 using TrombaPortal.Infrastructure.Governance;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -28,6 +29,12 @@ public static class DashboardAndTriageEndpoints
         group.MapGet("/findings", GetGlobalFindingsAsync)
             .WithName("GetGlobalFindings")
             .WithSummary("Query the cross-project findings triage inbox with SLA, KEV, EPSS, ticket, and ownership filters.");
+
+        group.MapGet("/findings/export", ExportGlobalFindingsAsync)
+            .WithName("ExportGlobalFindings")
+            .WithSummary("Download every finding that matches the triage inbox filters as CSV, in inbox order.")
+            .Produces<string>(StatusCodes.Status200OK, "text/csv")
+            .ProducesValidationProblem();
 
         return endpoints;
     }
@@ -468,76 +475,109 @@ public static class DashboardAndTriageEndpoints
     }
 
     private static async Task<Results<Ok<PagedResponse<GlobalFindingListItem>>, ValidationProblem>> GetGlobalFindingsAsync(
-        [FromQuery] FindingStatus? status,
-        [FromQuery] FindingSeverity? severity,
-        [FromQuery] FindingType? type,
-        [FromQuery] bool? isKev,
-        [FromQuery] decimal? minEpss,
-        [FromQuery] bool? fixableOnly,
-        [FromQuery] bool? hasWorkItem,
-        [FromQuery] bool? overdueSlaOnly,
-        [FromQuery] Guid? groupId,
-        [FromQuery] string? team,
-        [FromQuery] ProjectCriticalityTier? tier,
-        [FromQuery] Guid? projectId,
-        [FromQuery] string? search,
-        [FromQuery] string? reachability,
-        [FromQuery] string? scope,
-        [FromQuery] bool? unconfirmed,
-        [FromQuery] string? componentId,
-        [FromQuery] string? solution,
-        [FromQuery] string? nonProduction,
+        [AsParameters] TriageFilter filter,
         [FromQuery] int? page,
         [FromQuery] int? pageSize,
         TrombaDbContext db,
         CancellationToken ct)
     {
-        if (!ReachabilityFilter.TryParse(reachability, out var reachabilityFilter, out var reachabilityError))
-        {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["reachability"] = [reachabilityError!] });
-        }
-
-        if (!DependencyScopeFilter.TryParse(scope, out var scopeFilter, out var scopeError))
-        {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["scope"] = [scopeError!] });
-        }
-
-        if (!ProjectComponentEndpoints.TryParseComponentIds(componentId, out var componentIds, out var compError))
-        {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["componentId"] = [compError!] });
-        }
-
-        if (!ProjectComponentEndpoints.TryParseNonProduction(nonProduction, out var nonProdMode, out var nonProdError))
-        {
-            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["nonProduction"] = [nonProdError!] });
-        }
-
         var now = DateTimeOffset.UtcNow;
         var currentPage = (page ?? 1) <= 0 ? 1 : (page ?? 1);
         var currentPageSize = (pageSize ?? 25) <= 0 ? 25 : Math.Min(pageSize ?? 25, 100);
+
+        var (query, policies, errors) = await FilterFindingsAsync(filter, db, now, ct);
+        if (query is null)
+        {
+            return TypedResults.ValidationProblem(errors!);
+        }
+
+        var totalCount = await query.CountAsync(ct);
+        var items = await LoadFindingsAsync(
+            db, InRiskOrder(query).Skip((currentPage - 1) * currentPageSize).Take(currentPageSize), policies, now, ct);
+
+        return TypedResults.Ok(new PagedResponse<GlobalFindingListItem>(items, totalCount, currentPage, currentPageSize));
+    }
+
+    private static async Task<IResult> ExportGlobalFindingsAsync(
+        [AsParameters] TriageFilter filter,
+        TrombaDbContext db,
+        CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var (query, policies, errors) = await FilterFindingsAsync(filter, db, now, ct);
+        if (query is null)
+        {
+            return TypedResults.ValidationProblem(errors!);
+        }
+
+        // Fix the rows first, then load their details in batches: rows carry reachability evidence, too much to hold at once.
+        var ids = await InRiskOrder(query).Select(f => f.Id).ToListAsync(ct);
+        var csv = new StringBuilder(TriageCsv.Header);
+        foreach (var batch in ids.Chunk(1000))
+        {
+            var rows = (await LoadFindingsAsync(db, db.Findings.AsNoTracking().Where(f => batch.Contains(f.Id)), policies, now, ct))
+                .ToDictionary(f => f.Id);
+            foreach (var id in batch)
+            {
+                if (rows.TryGetValue(id, out var row))
+                {
+                    TriageCsv.AppendRow(csv, row);
+                }
+            }
+        }
+
+        return Results.File(
+            Encoding.UTF8.GetBytes(csv.ToString()),
+            contentType: "text/csv; charset=utf-8",
+            fileDownloadName: $"tromba-findings-triage-{now:yyyy-MM-dd}.csv");
+    }
+
+    /// <summary>Applies the triage inbox filters. The query is null when a filter value is not valid.</summary>
+    private static async Task<(IQueryable<Finding>? Query, SlaHistory? Policies, Dictionary<string, string[]>? Errors)> FilterFindingsAsync(
+        TriageFilter filter, TrombaDbContext db, DateTimeOffset now, CancellationToken ct)
+    {
+        if (!ReachabilityFilter.TryParse(filter.Reachability, out var reachabilityFilter, out var reachabilityError))
+        {
+            return (null, null, new Dictionary<string, string[]> { ["reachability"] = [reachabilityError!] });
+        }
+
+        if (!DependencyScopeFilter.TryParse(filter.Scope, out var scopeFilter, out var scopeError))
+        {
+            return (null, null, new Dictionary<string, string[]> { ["scope"] = [scopeError!] });
+        }
+
+        if (!ProjectComponentEndpoints.TryParseComponentIds(filter.ComponentId, out var componentIds, out var compError))
+        {
+            return (null, null, new Dictionary<string, string[]> { ["componentId"] = [compError!] });
+        }
+
+        if (!ProjectComponentEndpoints.TryParseNonProduction(filter.NonProduction, out var nonProdMode, out var nonProdError))
+        {
+            return (null, null, new Dictionary<string, string[]> { ["nonProduction"] = [nonProdError!] });
+        }
 
         var query = db.Findings
             .AsNoTracking()
             .Where(f => !f.Project.IsArchived);
 
-        if (status.HasValue)
+        if (filter.Status.HasValue)
         {
-            query = query.Where(f => f.Status == status.Value);
+            query = query.Where(f => f.Status == filter.Status.Value);
         }
 
-        if (severity.HasValue)
+        if (filter.Severity.HasValue)
         {
-            query = query.Where(f => f.Severity == severity.Value);
+            query = query.Where(f => f.Severity == filter.Severity.Value);
         }
 
-        if (type.HasValue)
+        if (filter.Type.HasValue)
         {
-            query = query.Where(f => f.Type == type.Value);
+            query = query.Where(f => f.Type == filter.Type.Value);
         }
 
-        if (isKev.HasValue)
+        if (filter.IsKev.HasValue)
         {
-            query = query.Where(f => f.IsKev == isKev.Value);
+            query = query.Where(f => f.IsKev == filter.IsKev.Value);
         }
 
         if (reachabilityFilter is not null)
@@ -550,9 +590,9 @@ public static class DashboardAndTriageEndpoints
             query = scopeFilter.Apply(query, db);
         }
 
-        if (unconfirmed.HasValue)
+        if (filter.Unconfirmed.HasValue)
         {
-            query = query.Where(f => f.IsUnconfirmed == unconfirmed.Value);
+            query = query.Where(f => f.IsUnconfirmed == filter.Unconfirmed.Value);
         }
 
         if (componentIds is { Length: > 0 })
@@ -560,9 +600,9 @@ public static class DashboardAndTriageEndpoints
             query = query.Where(f => f.Components.Any(fc => componentIds.Contains(fc.ComponentId)));
         }
 
-        if (!string.IsNullOrWhiteSpace(solution))
+        if (!string.IsNullOrWhiteSpace(filter.Solution))
         {
-            var sol = solution.Trim();
+            var sol = filter.Solution.Trim();
             query = query.Where(f => f.Components.Any(fc => fc.Component.SolutionPaths.Contains(sol)));
         }
 
@@ -575,49 +615,49 @@ public static class DashboardAndTriageEndpoints
             query = query.Where(f => f.IsNonProduction);
         }
 
-        if (minEpss.HasValue)
+        if (filter.MinEpss.HasValue)
         {
-            query = query.Where(f => f.EpssScore != null && f.EpssScore >= minEpss.Value);
+            query = query.Where(f => f.EpssScore != null && f.EpssScore >= filter.MinEpss.Value);
         }
 
-        if (fixableOnly == true)
+        if (filter.FixableOnly == true)
         {
             query = query.Where(f => f.FixedVersion != null && f.FixedVersion != "");
         }
 
-        if (hasWorkItem == true)
+        if (filter.HasWorkItem == true)
         {
             query = query.Where(f => f.WorkItemId != null && f.WorkItemId != "");
         }
-        else if (hasWorkItem == false)
+        else if (filter.HasWorkItem == false)
         {
             query = query.Where(f => f.WorkItemId == null || f.WorkItemId == "");
         }
 
-        if (groupId.HasValue)
+        if (filter.GroupId.HasValue)
         {
-            query = query.Where(f => f.Project.GroupId == groupId.Value);
+            query = query.Where(f => f.Project.GroupId == filter.GroupId.Value);
         }
 
-        if (!string.IsNullOrWhiteSpace(team))
+        if (!string.IsNullOrWhiteSpace(filter.Team))
         {
-            var teamPattern = $"%{team.Trim()}%";
+            var teamPattern = $"%{filter.Team.Trim()}%";
             query = query.Where(f => f.Project.OwnerTeam != null && EF.Functions.ILike(f.Project.OwnerTeam, teamPattern));
         }
 
-        if (tier.HasValue)
+        if (filter.Tier.HasValue)
         {
-            query = query.Where(f => f.Project.CriticalityTier == tier.Value);
+            query = query.Where(f => f.Project.CriticalityTier == filter.Tier.Value);
         }
 
-        if (projectId.HasValue)
+        if (filter.ProjectId.HasValue)
         {
-            query = query.Where(f => f.ProjectId == projectId.Value);
+            query = query.Where(f => f.ProjectId == filter.ProjectId.Value);
         }
 
-        if (!string.IsNullOrWhiteSpace(search))
+        if (!string.IsNullOrWhiteSpace(filter.Search))
         {
-            var pattern = $"%{search.Trim()}%";
+            var pattern = $"%{filter.Search.Trim()}%";
             query = query.Where(f =>
                 EF.Functions.ILike(f.ExternalId, pattern) ||
                 EF.Functions.ILike(f.Package.Name, pattern) ||
@@ -626,7 +666,7 @@ public static class DashboardAndTriageEndpoints
         }
 
         SlaHistory? policies = null;
-        if (overdueSlaOnly == true)
+        if (filter.OverdueSlaOnly == true)
         {
             // CLI suppression alone does not suspend an obligation.
             var candidates = await query.Where(f => f.Status != FindingStatus.Resolved)
@@ -643,19 +683,25 @@ public static class DashboardAndTriageEndpoints
             query = query.Where(f => overdue.Contains(f.Id));
         }
 
-        var totalCount = await query.CountAsync(ct);
+        return (query, policies, null);
+    }
 
+    /// <summary>KEV, severity, EPSS, then age. One scan gives many findings the same age, so the id keeps pages from overlapping.</summary>
+    private static IQueryable<Finding> InRiskOrder(IQueryable<Finding> query) => query
+        .OrderByDescending(f => f.IsKev)
+        .ThenByDescending(f =>
+            f.Severity == FindingSeverity.Critical ? 5 :
+            f.Severity == FindingSeverity.High ? 4 :
+            f.Severity == FindingSeverity.Medium ? 3 :
+            f.Severity == FindingSeverity.Low ? 2 : 1)
+        .ThenByDescending(f => f.EpssScore ?? -1m)
+        .ThenBy(f => f.FirstSeenAt)
+        .ThenBy(f => f.Id);
+
+    private static async Task<List<GlobalFindingListItem>> LoadFindingsAsync(
+        TrombaDbContext db, IQueryable<Finding> query, SlaHistory? policies, DateTimeOffset now, CancellationToken ct)
+    {
         var rows = await query
-            .OrderByDescending(f => f.IsKev)
-            .ThenByDescending(f =>
-                f.Severity == FindingSeverity.Critical ? 5 :
-                f.Severity == FindingSeverity.High ? 4 :
-                f.Severity == FindingSeverity.Medium ? 3 :
-                f.Severity == FindingSeverity.Low ? 2 : 1)
-            .ThenByDescending(f => f.EpssScore ?? -1m)
-            .ThenBy(f => f.FirstSeenAt)
-            .Skip((currentPage - 1) * currentPageSize)
-            .Take(currentPageSize)
             .Select(f => new
             {
                 f.Id,
@@ -698,7 +744,7 @@ public static class DashboardAndTriageEndpoints
             db, rows.Select(r => r.ProjectId).ToArray(), rows.Select(r => r.PackageId).ToArray(), ct);
         var findingComponents = await ProjectComponentEndpoints.LoadFindingComponentsAsync(db, pageFindingIds, ct);
 
-        var items = rows.Select(r =>
+        return rows.Select(r =>
         {
             var scopeEntry = DependencyScopeLookup.Get(scopes, r.ProjectId, r.PackageId);
             var sla = policies.Evaluate(r.Id, r.ProjectId, r.ProjectCriticalityTier, r.Severity, r.IsKev,
@@ -741,8 +787,6 @@ public static class DashboardAndTriageEndpoints
                 Components: comps,
                 ComponentCount: compCount);
         }).ToList();
-
-        return TypedResults.Ok(new PagedResponse<GlobalFindingListItem>(items, totalCount, currentPage, currentPageSize));
     }
 
     /// <summary>

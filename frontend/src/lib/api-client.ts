@@ -35,6 +35,15 @@ export const apiClient = createClient<paths>({ baseUrl: apiBaseUrl, credentials:
 apiClient.use(authMiddleware)
 apiClient.use(sessionMiddleware)
 
+export function saveBlob(blob: Blob, filename: string): void {
+  const objectUrl = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = objectUrl
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(objectUrl)
+}
+
 export async function downloadAuthenticatedReport(
   relativeUrl: string,
   fallbackFilename: string,
@@ -53,12 +62,7 @@ export async function downloadAuthenticatedReport(
   const match = /filename\*?=(?:UTF-8''|")?([^";\r\n"]+)/i.exec(cd)
   const filename = match?.[1] ? decodeURIComponent(match[1]) : fallbackFilename
 
-  const objectUrl = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = objectUrl
-  a.download = filename
-  a.click()
-  URL.revokeObjectURL(objectUrl)
+  saveBlob(blob, filename)
 }
 
 export async function downloadAuthenticatedPostReport(
@@ -89,12 +93,7 @@ export async function downloadAuthenticatedPostReport(
   const match = /filename\*?=(?:UTF-8''|")?([^";\r\n"]+)/i.exec(cd)
   const filename = match?.[1] ? decodeURIComponent(match[1]) : fallbackFilename
 
-  const objectUrl = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = objectUrl
-  a.download = filename
-  a.click()
-  URL.revokeObjectURL(objectUrl)
+  saveBlob(blob, filename)
 }
 
 export async function openAuthenticatedHtmlReport(relativeUrl: string): Promise<void> {

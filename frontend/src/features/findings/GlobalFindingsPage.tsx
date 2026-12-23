@@ -22,7 +22,7 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { RequestSuppressionModal } from '@/features/suppressions/RequestSuppressionModal'
-import { apiClient, extractErrorMessage } from '@/lib/api-client'
+import { apiClient, extractErrorMessage, saveBlob } from '@/lib/api-client'
 import {
   findingStatusBadgeClass,
   formatEpss,
@@ -43,14 +43,6 @@ type ProjectCriticalityTier = components['schemas']['ProjectCriticalityTier']
 type PresetId = 'all-open' | 'kev' | 'overdue' | 'no-ticket' | 'fixable' | 'high-epss' | 'custom'
 
 const PAGE_SIZE = 25
-
-function csvCell(value: string | number | boolean | null | undefined): string {
-  const s = value === null || value === undefined ? '' : String(value)
-  if (s.includes('"') || s.includes(',') || s.includes('\n')) {
-    return `"${s.replace(/"/g, '""')}"`
-  }
-  return s
-}
 
 function toModalFinding(item: GlobalFindingListItem): FindingListItem {
   return {
@@ -197,24 +189,29 @@ export function GlobalFindingsPage() {
   const hasWorkItemParam =
     workItemFilter === 'with' ? true : workItemFilter === 'without' ? false : undefined
 
+  // The list and the CSV export must select the same findings.
+  const filters = {
+    status: status || undefined,
+    severity: severity || undefined,
+    type: type || undefined,
+    isKev: isKev ? true : undefined,
+    reachability: reachability || undefined,
+    scope: scope || undefined,
+    overdueSlaOnly: overdueSlaOnly ? true : undefined,
+    fixableOnly: fixableOnly ? true : undefined,
+    hasWorkItem: hasWorkItemParam,
+    minEpss: validMinEpss,
+    groupId: groupId || undefined,
+    tier: tier || undefined,
+    team: submittedTeam || undefined,
+    search: submittedSearch || undefined,
+  }
+
   const findingsQuery = useQuery({
     queryKey: [
       'global-findings',
       {
-        status,
-        severity,
-        type,
-        isKev,
-        reachability,
-        scope,
-        overdueSlaOnly,
-        fixableOnly,
-        hasWorkItemParam,
-        validMinEpss,
-        groupId,
-        tier,
-        team: submittedTeam,
-        search: submittedSearch,
+        ...filters,
         page,
         pageSize: PAGE_SIZE,
       },
@@ -223,20 +220,7 @@ export function GlobalFindingsPage() {
       const { data, error } = await apiClient.GET('/api/v1/findings', {
         params: {
           query: {
-            status: status || undefined,
-            severity: severity || undefined,
-            type: type || undefined,
-            isKev: isKev ? true : undefined,
-            reachability: reachability || undefined,
-            scope: scope || undefined,
-            overdueSlaOnly: overdueSlaOnly ? true : undefined,
-            fixableOnly: fixableOnly ? true : undefined,
-            hasWorkItem: hasWorkItemParam,
-            minEpss: validMinEpss,
-            groupId: groupId || undefined,
-            tier: tier || undefined,
-            team: submittedTeam || undefined,
-            search: submittedSearch || undefined,
+            ...filters,
             page,
             pageSize: PAGE_SIZE,
           },
@@ -324,97 +308,15 @@ export function GlobalFindingsPage() {
     setIsExporting(true)
     setActionError(null)
     try {
-      const { data, error } = await apiClient.GET('/api/v1/findings', {
-        params: {
-          query: {
-            status: status || undefined,
-            severity: severity || undefined,
-            type: type || undefined,
-            isKev: isKev ? true : undefined,
-            reachability: reachability || undefined,
-            scope: scope || undefined,
-            overdueSlaOnly: overdueSlaOnly ? true : undefined,
-            fixableOnly: fixableOnly ? true : undefined,
-            hasWorkItem: hasWorkItemParam,
-            minEpss: validMinEpss,
-            groupId: groupId || undefined,
-            tier: tier || undefined,
-            team: submittedTeam || undefined,
-            search: submittedSearch || undefined,
-            page: 1,
-            pageSize: 100,
-          },
-        },
+      const { data, error } = await apiClient.GET('/api/v1/findings/export', {
+        params: { query: filters },
+        parseAs: 'blob',
       })
       if (error || !data) {
-        throw new Error(extractErrorMessage(error, 'Export failed'))
+        throw new Error(extractErrorMessage(error, 'Failed to export CSV'))
       }
-
-      const headers = [
-        'ProjectSlug',
-        'ProjectName',
-        'Tier',
-        'Group',
-        'OwnerTeam',
-        'ExternalId',
-        'Type',
-        'Severity',
-        'Status',
-        'IsKev',
-        'Reachability',
-        'Scope',
-        'Excluded',
-        'Unconfirmed',
-        'EpssScore',
-        'Ecosystem',
-        'Package',
-        'Version',
-        'FixedVersion',
-        'OverdueSLA',
-        'AgeDays',
-        'WorkItemId',
-        'FirstSeenAt',
-      ]
-      const lines = [
-        headers.join(','),
-        ...data.items.map((f) =>
-          [
-            f.projectSlug,
-            f.projectName,
-            f.projectCriticalityTier,
-            f.projectGroupName ?? '',
-            f.projectOwnerTeam ?? '',
-            f.externalId,
-            f.type,
-            f.severity,
-            f.status,
-            f.isKev,
-            f.reachability?.status ?? 'NotAnalysed',
-            f.scope ?? 'Production',
-            f.isExcluded,
-            f.isUnconfirmed,
-            f.epssScore ?? '',
-            f.ecosystem,
-            f.packageName,
-            f.packageVersion,
-            f.fixedVersion ?? '',
-            f.isOverdueSla,
-            toNumber(f.ageDays),
-            f.workItemId ?? '',
-            f.firstSeenAt,
-          ]
-            .map(csvCell)
-            .join(','),
-        ),
-      ]
-      const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8' })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `tromba-findings-triage-${new Date().toISOString().slice(0, 10)}.csv`
-      a.click()
-      URL.revokeObjectURL(url)
-      setNotice(`Exported ${data.items.length} findings to CSV.`)
+      saveBlob(data, `tromba-findings-triage-${new Date().toISOString().slice(0, 10)}.csv`)
+      setNotice('Exported every finding that matches the current filters to CSV.')
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Failed to export CSV')
     } finally {

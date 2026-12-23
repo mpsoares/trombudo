@@ -914,14 +914,7 @@ public static class ComplianceReportBuilder
 
     private static string H(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
 
-    private static string Csv(string value)
-    {
-        if (value.Contains('"') || value.Contains(',') || value.Contains('\n') || value.Contains('\r'))
-        {
-            return $"\"{value.Replace("\"", "\"\"")}\"";
-        }
-        return value;
-    }
+    private static string Csv(string value) => CsvText.Cell(value);
 
     private static string WrapPrintableHtml(string title, string innerBody) => $$"""
 <!DOCTYPE html>
