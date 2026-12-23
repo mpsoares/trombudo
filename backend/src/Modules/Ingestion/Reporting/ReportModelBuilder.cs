@@ -83,7 +83,7 @@ public static class ReportModelBuilder
         }
         if (scope.Status.HasValue) filters["status"] = scope.Status.Value.ToString();
         if (scope.Severity.HasValue) filters["severity"] = scope.Severity.Value.ToString();
-        if (scope.IsKev == true) filters["kevOnly"] = "true";
+        if (scope.IsKev is { } isKev) filters[isKev ? "kevOnly" : "excludeKev"] = "true";
         if (!scope.IncludeDev) filters["includeDev"] = "false";
         if (!scope.IncludeTest) filters["includeTest"] = "false";
         if (scope.IncludeExcluded) filters["includeExcluded"] = "true";
@@ -364,7 +364,7 @@ public static class ReportModelBuilder
         if (reportType == ReportTypes.Executive)
         {
             var overview = await DashboardAndTriageEndpoints.BuildOverviewAsync(
-                scope.Days, scope.StaleDays, scope.GroupId, scope.Team, scope.Tier, db, ct);
+                scope.Days, scope.StaleDays, scope.GroupId, scope.Team, scope.Tier, db, ct, scope.ProjectId);
             healthScore = overview.HealthScore;
             healthGrade = overview.HealthGrade;
             resolvedInWindow = overview.SlaMetrics.ResolvedInWindowCount;
@@ -388,19 +388,8 @@ public static class ReportModelBuilder
         }
         else
         {
-            var openList = technicalFindings.Where(f => f.Status == nameof(FindingStatus.Open)).ToList();
-            var kev = openList.Count(f => f.IsKev);
-            var crit = openList.Count(f => !f.IsKev && f.Severity == nameof(FindingSeverity.Critical));
-            var high = openList.Count(f => !f.IsKev && f.Severity == nameof(FindingSeverity.High));
-            var med = openList.Count(f => f.Severity == nameof(FindingSeverity.Medium));
-            var low = openList.Count(f => f.Severity == nameof(FindingSeverity.Low));
-            var penalty = Math.Min(60.0, kev * 20.0)
-                        + Math.Min(48.0, crit * 12.0)
-                        + Math.Min(32.0, high * 4.0)
-                        + Math.Min(15.0, med * 1.0)
-                        + Math.Min(5.0, low * 0.25);
-            // No package and no finding in scope means nothing is known, not that everything is fine.
-            healthScore = depRows.Count == 0 && openList.Count == 0 ? null : Math.Clamp((int)Math.Round(100.0 - penalty), 0, 100);
+            // Graded from the projects in scope, never from the listed findings: a filter must not improve the grade.
+            healthScore = await LoadHealthScoreAsync(projects, depRows.Select(d => d.ProjectId), db, ct);
             healthGrade = PostureCalculator.ScoreToGrade(healthScore);
             resolvedInWindow = 0;
             overallMttrHours = null;
@@ -452,5 +441,26 @@ public static class ReportModelBuilder
             LicenseInventory: licenseItems,
             Suppressions: suppressionItems,
             SbomComponents: sbomItems);
+    }
+
+    /// <summary>The dashboard's score: open findings that count toward the SLA, per project, then averaged by tier.</summary>
+    private static async Task<int?> LoadHealthScoreAsync(
+        IReadOnlyList<Project> projects, IEnumerable<Guid> projectsWithPackages, TrombaDbContext db, CancellationToken ct)
+    {
+        var ids = projects.Select(p => p.Id).ToList();
+        var unresolved = await db.Findings.AsNoTracking()
+            .Where(f => ids.Contains(f.ProjectId) && f.Status != FindingStatus.Resolved)
+            .Select(f => new
+            {
+                f.ProjectId, f.Severity, f.IsKev, f.Type,
+                Counts = f.Status == FindingStatus.Open && (!f.IsNonProduction || f.Project.SlaIncludesNonProduction)
+            })
+            .ToListAsync(ct);
+        var byProject = unresolved.ToLookup(f => f.ProjectId);
+        // No package and no unresolved finding means nothing is known about a project, not that everything is fine.
+        var known = projectsWithPackages.Concat(unresolved.Select(f => f.ProjectId)).ToHashSet();
+        return PostureCalculator.ComputeWeightedScore(projects.Where(p => known.Contains(p.Id)).Select(p => (
+            PostureCalculator.Summarize(byProject[p.Id].Where(f => f.Counts).Select(f => (f.Severity, f.IsKev, f.Type))).Score,
+            p.CriticalityTier)));
     }
 }

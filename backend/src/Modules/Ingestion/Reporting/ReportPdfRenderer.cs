@@ -32,11 +32,7 @@ public static class ReportPdfRenderer
         if (metaParts.Count > 0)
             doc.AddMutedLine(string.Join("   |   ", metaParts));
 
-        if (model.Metadata.AppliedFilters.Count > 0)
-        {
-            var filterStr = string.Join(", ", model.Metadata.AppliedFilters.Select(kv => $"{kv.Key}={kv.Value}"));
-            doc.AddMutedLine($"Filters: {filterStr}");
-        }
+        if (model.Metadata.FilterLine is { } filterLine) doc.AddMutedLine(filterLine);
 
         doc.AddGap(8);
 
@@ -50,6 +46,7 @@ public static class ReportPdfRenderer
             ("Overdue SLA", s.OverdueSlaCount.ToString(CultureInfo.InvariantCulture)),
             ("Packages", $"{s.TotalPackages} ({s.DirectPackages} dir)")
         ]);
+        doc.AddMutedLine(ReportMetadata.GradeNote);
         doc.AddGap(10);
 
         switch (model.Metadata.ReportType)

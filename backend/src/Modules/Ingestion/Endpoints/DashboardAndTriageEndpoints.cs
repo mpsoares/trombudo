@@ -65,7 +65,8 @@ public static class DashboardAndTriageEndpoints
         string? team,
         ProjectCriticalityTier? tier,
         TrombaDbContext db,
-        CancellationToken ct)
+        CancellationToken ct,
+        Guid? projectId = null)
     {
         var now = DateTimeOffset.UtcNow;
         var windowDays = days is 30 or 90 or 180 ? days.Value : 30;
@@ -76,6 +77,11 @@ public static class DashboardAndTriageEndpoints
             .AsNoTracking()
             .Include(p => p.Group)
             .Where(p => !p.IsArchived);
+
+        if (projectId.HasValue)
+        {
+            projectsQuery = projectsQuery.Where(p => p.Id == projectId.Value);
+        }
 
         if (groupId.HasValue)
         {

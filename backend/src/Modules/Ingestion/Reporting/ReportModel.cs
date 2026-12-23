@@ -130,7 +130,15 @@ public sealed record ReportMetadata(
     string? SourceRevision,
     string? AssessmentId,
     string? AssessmentStatus,
-    IReadOnlyDictionary<string, string> AppliedFilters);
+    IReadOnlyDictionary<string, string> AppliedFilters)
+{
+    /// <summary>Printed next to the figures, because a grade can look at odds with a filtered finding count.</summary>
+    internal const string GradeNote =
+        "The grade counts open findings as the dashboard does, for every project in scope. It is not changed by finding filters.";
+
+    internal string? FilterLine => AppliedFilters.Count == 0
+        ? null : "Filters: " + string.Join(", ", AppliedFilters.Select(kv => $"{kv.Key}={kv.Value}"));
+}
 
 public sealed record ReportSummaryMetrics(
     int? HealthScore,

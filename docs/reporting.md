@@ -14,6 +14,8 @@ All new exports and snapshots are generated from a single normalized `ReportMode
 | **SBOM & Interop** | `sbom` | `cyclonedx`, `spdx`, `csv`, `json`, `html`, `pdf` | CycloneDX 1.5 JSON, SPDX 2.3 JSON, CSV, or printable HTML/PDF snapshots with lockfile hashes and dependency scope. |
 | **History & Snapshots** | — | Download / Preview | Lists queued, completed, failed, and expired `ReportArtifacts` with `sourceRevision`, `assessmentId`, author, size, and expiration. |
 
+The health grade in every report is the [dashboard's](dashboard.md) grade for the projects in scope: open findings only, development and test findings only when the project's SLA settings include them, and several projects averaged by tier. Status, severity, KEV and dependency filters change which findings are listed and counted, not the grade. HTML and PDF reports print the filters and say this next to the figures. A saved snapshot keeps the grade it was generated with.
+
 PDF artifacts are rendered server-side in pure .NET directly from `ReportModel` without requiring a headless browser in the backend container.
 
 ## Synchronous vs. asynchronous generation

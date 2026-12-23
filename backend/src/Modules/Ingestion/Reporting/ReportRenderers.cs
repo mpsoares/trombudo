@@ -194,6 +194,7 @@ public static class ReportRenderers
         if (!string.IsNullOrWhiteSpace(m.Branch)) sb.AppendLine($"<span>Branch: <code>{H(m.Branch)}</code></span>");
         if (!string.IsNullOrWhiteSpace(m.SourceRevision)) sb.AppendLine($"<span>Revision: <code>{H(m.SourceRevision)}</code></span>");
         if (!string.IsNullOrWhiteSpace(m.AssessmentId)) sb.AppendLine($"<span>Assessment: <code>{H(m.AssessmentId)}</code></span>");
+        if (m.FilterLine is { } filterLine) sb.AppendLine($"<span>{H(filterLine)}</span>");
         sb.AppendLine("</div></div>");
 
         sb.AppendLine("<div class=\"kpis\">");
@@ -204,6 +205,7 @@ public static class ReportRenderers
         sb.AppendLine($"<div class=\"kpi\"><div class=\"label\">Overdue SLA</div><div class=\"val\">{s.OverdueSlaCount}</div></div>");
         sb.AppendLine($"<div class=\"kpi\"><div class=\"label\">Packages</div><div class=\"val\">{s.TotalPackages} ({s.DirectPackages} direct)</div></div>");
         sb.AppendLine("</div>");
+        sb.AppendLine($"<p style=\"color:var(--muted);font-size:11px\">{H(ReportMetadata.GradeNote)}</p>");
 
         if (m.ReportType == ReportTypes.Executive && model.Executive is { } exec)
         {
