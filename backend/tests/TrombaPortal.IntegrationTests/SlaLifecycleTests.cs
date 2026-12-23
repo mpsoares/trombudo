@@ -110,6 +110,60 @@ public sealed partial class FindingReachabilityTests
         Assert.True(resumed.DueAt > initial.DueAt);
     }
 
+    /// <summary>SLA-04: the clock pauses for the same package rules that mark the finding as suppressed.</summary>
+    [Theory]
+    [InlineData("lib", "lib", true)]
+    [InlineData("lib", "LIB@1.0.0", true)]
+    [InlineData("lib", "npm:lib", true)]
+    [InlineData("lib", "NPM:lib@1.0.0", true)]
+    [InlineData("@scope/lib", "npm:@scope/lib@1.0.0", true)]
+    [InlineData("lib", "npm:lib@2.0.0", false)]
+    [InlineData("lib", "nuget:lib", false)]
+    public async Task APackageApproval_PausesTheVersionsItCovers(string package, string target, bool covered)
+    {
+        var h = await StartAsync();
+        await using var app = h.App;
+        using var client = h.Client;
+        await UploadAsync(h, "prefix", "main", DateTimeOffset.UtcNow.AddDays(-1),
+            Finding("CVE-1", FindingSeverity.High, null) with { PackageName = package });
+        client.DefaultRequestHeaders.Remove(AuthHeaders.DevRole);
+        client.DefaultRequestHeaders.Add(AuthHeaders.DevRole, AuthRoles.Admin);
+        (await client.PostAsJsonAsync("/api/v1/suppressions", new CreateSuppressionRequest(null, SuppressionTargetType.Package, target,
+            SuppressionReasonType.Mitigated, "Behind the gateway", DateTimeOffset.UtcNow.AddDays(5)), Json)).EnsureSuccessStatusCode();
+
+        var finding = (await GlobalFindings(h)).Items.Single();
+        Assert.Equal(covered, finding.Suppression is { Status: SuppressionStatus.Approved });
+        Assert.Equal(covered ? SlaStatus.Paused : SlaStatus.OnTrack, finding.Sla!.Status);
+    }
+
+    [Fact]
+    public async Task AnApprovalTheClockMissedBefore_PausesFromTheNextScan_NotBackdated()
+    {
+        var h = await StartAsync();
+        await using var app = h.App;
+        using var client = h.Client;
+        var high = Finding("CVE-1", FindingSeverity.High, null);
+        await UploadAsync(h, "missed", "main", DateTimeOffset.UtcNow.AddDays(-3), high);
+        var before = (await GlobalFindings(h)).Items.Single().Sla!;
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        // Approved two days ago, when the clock did not recognise the prefix.
+        db.Add(new Suppression
+        {
+            Id = Guid.NewGuid(), TargetType = SuppressionTargetType.Package, TargetValue = "npm:lib-cve-1", ReasonType = SuppressionReasonType.Mitigated,
+            Justification = "Behind the gateway", Status = SuppressionStatus.Approved, ExpiresAt = DateTimeOffset.UtcNow.AddDays(5),
+            RequestedBy = "dev", ReviewedBy = "auditor", ReviewedAt = DateTimeOffset.UtcNow.AddDays(-2)
+        });
+        await db.SaveChangesAsync();
+
+        var scan = DateTimeOffset.UtcNow.AddMinutes(-1);
+        await UploadAsync(h, "missed", "main", scan, high);
+        Assert.Equal(SlaStatus.Paused, (await GlobalFindings(h)).Items.Single().Sla!.Status);
+        var clock = (await db.Set<SlaCheckpoint>().AsNoTracking().OrderByDescending(c => c.Id).FirstAsync()).Clock;
+        Assert.Equal(before.DueAt, clock.DueAt);
+        Assert.Equal(scan, clock.PausedAt!.Value, TimeSpan.FromSeconds(1));
+    }
+
     [Fact]
     public async Task DailyAlerts_DeduplicateByUtcDayAndState_AndNeverCallExternalConnectors()
     {
