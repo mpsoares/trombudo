@@ -20,7 +20,7 @@ In portal mode the portal decides whether each package may be used. A denied pac
 
 ## 3. Rules
 
-1. After the license inventory is built, the CLI sends every distinct package once, with its **detected** license (the strictest by the portal's rules when projects declare different ones), in requests of at most 20,000. A package without a name or version is not sent.
+1. After the license inventory is built, the CLI sends every distinct package once, with its **detected** license (the strictest by the portal's rules when projects declare different ones), in requests of at most 20,000. A package without a name or version is not sent; the portal's license rules still apply to it, and the CLI warns.
 2. When the portal has no such project, the question is asked without a project, so global rules apply, as for the license policy.
 3. A complete answer **replaces** the local license verdict. `licenses.fail_on`, `deny_licenses`, `allow_licenses`, `allow`, `overrides` and the matching options neither add nor remove a violation. If any gating setting is present the CLI warns that it is not used.
 4. Only `Denied` is a violation. A denial by package decision has the rule `deny-package`; one by license keeps `deny-license`.

@@ -289,6 +289,27 @@ public sealed class PortalPackageCheckTests
     }
 
     [Fact]
+    public async Task Package_that_cannot_be_asked_about_keeps_its_license_verdict()
+    {
+        var portal = new FakePortal
+        {
+            LicenseRules = """[{"spdxId":"GPL-3.0-only","decision":"Denied"}]""",
+            Extra = """, "node_modules/blank-version": {"version":" ","license":"GPL-3.0-only"}""",
+        };
+        var result = await portal.ScanAsync(config: """
+            licenses:
+              allow:
+                - package: npm:blank-version
+                  reason: local
+            """);
+
+        Assert.DoesNotContain(portal.Asked(), p => p.Name == "blank-version");
+        Assert.Contains("1 package(s) without a name or version could not be checked", result.Stderr);
+        Assert.Equal(ExitCodes.PolicyFailure, result.ExitCode);
+        Assert.Equal("blank-version", Assert.Single(Violations(result)).GetProperty("package").GetString());
+    }
+
+    [Fact]
     public async Task Missing_project_is_asked_with_the_global_rules()
     {
         var portal = new FakePortal { ProjectMissing = true, Decide = p => p.Name == "mit-lib" ? Answer.DeniedPackage : Answer.Approved };

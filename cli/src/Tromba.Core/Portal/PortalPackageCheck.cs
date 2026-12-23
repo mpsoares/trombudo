@@ -184,6 +184,25 @@ public static partial class PortalClient
             });
         }
 
+        // Packages the portal could not be asked about: its license rules still apply, local exceptions still do not.
+        foreach (var item in licenses.Packages.Except(items).Where(i => !i.PolicyExcluded))
+        {
+            var license = DetectedLicense(item, portalPolicy);
+            if (portalPolicy.Evaluate(license) is not { Violates: true } verdict || LicenseSuppressionFor(license) is not null) continue;
+            violations.Add(new LicenseViolation
+            {
+                Ecosystem = item.Ecosystem,
+                Package = item.Name,
+                ResolvedVersion = item.ResolvedVersion,
+                License = license,
+                Tier = LicenseTiers.Classify(license, tiers),
+                Projects = item.Projects,
+                Rule = LicensePolicy.RuleDenyLicense,
+                MatchedLicense = verdict.Matched ?? license,
+                Reason = $"License {verdict.Matched ?? license} is denied.",
+            });
+        }
+
         licenses.PolicyViolations = violations.Count > 0 ? violations : null;
         licenses.SuppressedViolations = lifted;
         return new(answers.Count, violations.Count, answers.Count(a => a.NeedsReview));

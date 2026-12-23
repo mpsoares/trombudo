@@ -421,8 +421,9 @@ public static class ScanPipeline
             }
 
             // Only the portal knows its package decisions. Its answer replaces the verdict above, which stays as the fallback.
-            if (checkPackages && PortalClient.PackagesToCheck(report.Licenses) is { Count: > 0 } toCheck)
+            if (checkPackages && report.Licenses.Packages.Count > 0)
             {
+                var toCheck = PortalClient.PackagesToCheck(report.Licenses);
                 var portalLicenses = PortalClient.PortalLicensePolicy(portalPolicy);
                 var check = await PortalClient.CheckPackagesAsync(portalContext!, toCheck.Select(p => PortalClient.ToQuestion(p, portalLicenses)).ToList(), portalProjectMissing,
                     http, TimeSpan.FromSeconds(opts.TimeoutSeconds), verbose, ct, deps.Delay).ConfigureAwait(false);
@@ -440,6 +441,10 @@ public static class ScanPipeline
                 }
                 if (check.Answers is not null)
                 {
+                    if (report.Licenses.Packages.Count - toCheck.Count is > 0 and var notAsked)
+                    {
+                        warnings.Add($"{notAsked} package(s) without a name or version could not be checked with the portal; only its license rules were applied to them");
+                    }
                     portalPackages = PortalClient.ApplyAnswers(report.Licenses, toCheck, check.Answers, portalPolicy!,
                         LicenseInventory.TierOverrides(opts.LicenseConfig), ignoreDevLic, deps.Clock());
                     if (localLicenseSettings.Count > 0)
