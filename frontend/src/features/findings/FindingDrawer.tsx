@@ -11,6 +11,7 @@ import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { formatDateShort, formatEpss, severityBadgeClass, tierLabel } from '@/lib/format'
 import { referenceLinks } from '@/lib/reference-links'
 import { ReachabilitySection } from './Reachability'
+import { TicketLink } from './TicketLink'
 import { ScopeBadges, UnconfirmedBadge, scopeLabel } from '@/features/assessment/Assessment'
 import { useProject } from '@/features/projects/useProject'
 import { ComponentClassificationBadge } from '@/features/projects/ComponentPrimitives'
@@ -116,6 +117,8 @@ export function FindingDrawer({ finding, slaIncludesNonProduction, onClose, onTi
               </dd>
             </div>
             <SlaDetails sla={finding.sla} />
+            {finding.workItemId && <div><dt className="text-muted-foreground">Ticket</dt>
+              <dd><TicketLink projectId={finding.projectId} workItemId={finding.workItemId} /></dd></div>}
             {!license && <>
               <div><dt className="text-muted-foreground">EPSS</dt><dd>{formatEpss(finding.epssScore)}</dd></div>
               <div><dt className="text-muted-foreground">CVSS score</dt><dd>{info?.cvssScore ?? '—'}</dd></div>
@@ -226,8 +229,7 @@ export function FindingDrawer({ finding, slaIncludesNonProduction, onClose, onTi
           </>}
         </div>
         {open && <footer className="flex flex-wrap items-center gap-2 border-t p-4">
-          {finding.workItemId ? <span>Ticket #{finding.workItemId}</span> :
-            <Button onClick={onTicket}><Ticket /> Create work item</Button>}
+          {!finding.workItemId && <Button onClick={onTicket}><Ticket /> Create work item</Button>}
           <Button variant="outline" onClick={onSuppress}><ShieldOff /> Request suppression</Button>
         </footer>}
       </div>

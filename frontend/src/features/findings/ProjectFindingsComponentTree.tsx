@@ -1,3 +1,4 @@
+import { TicketLink } from './TicketLink'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight, Flame, FolderTree, ShieldOff, Ticket } from 'lucide-react'
@@ -189,11 +190,7 @@ function ComponentFindingsPanel({
                   <Badge variant="outline" className={findingStatusBadgeClass(f.status)}>
                     {f.status}
                   </Badge>
-                  {f.workItemId && (
-                    <Badge variant="outline" className="gap-1 border-blue-200 bg-blue-50 font-mono text-blue-700">
-                      <Ticket className="h-3 w-3" />#{f.workItemId}
-                    </Badge>
-                  )}
+                  {f.workItemId && <TicketLink projectId={f.projectId} workItemId={f.workItemId} />}
                 </div>
               </TableCell>
               <TableCell className="text-xs text-muted-foreground">

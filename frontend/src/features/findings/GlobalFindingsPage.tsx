@@ -1,6 +1,7 @@
 import { SlaIndicator } from '@/features/sla/SlaIndicator'
 import { CreateWorkItemsDialog } from './CreateWorkItemsDialog'
 import { FindingDrawer } from './FindingDrawer'
+import { TicketLink } from './TicketLink'
 import { ReachabilityBadge, ReachabilityFilterSelect } from './Reachability'
 import { ScopeBadges, ScopeFilterSelect, UnconfirmedBadge } from '@/features/assessment/Assessment'
 import { ReferenceLinks } from '@/components/ReferenceLinks'
@@ -717,9 +718,7 @@ export function GlobalFindingsPage() {
                         <TableCell className="text-right">
                           <div className="flex flex-wrap justify-end gap-1">
                             {finding.workItemId ? (
-                              <Badge variant="secondary" className="font-mono text-[11px]">
-                                #{finding.workItemId}
-                              </Badge>
+                              <TicketLink projectId={finding.projectId} workItemId={finding.workItemId} />
                             ) : (
                               finding.status === 'Open' && (
                                 <Button

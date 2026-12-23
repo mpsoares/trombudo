@@ -24,7 +24,7 @@ For example, `GET /api/v1/findings?status=Open&isKev=true&hasWorkItem=false` lis
 
 Open the finding to check [advisory details](advisory-feeds.md), the affected version, any proposed fix and [reachability](reachability.md). Check for an existing work item before [creating one](background-jobs.md). For an exception, [request a suppression](suppression-review.md). For a cross-project incident, [preview the impact](war-room.md).
 
-**Ticket**, **Create work item** and the bulk **Create work items** button first show how many Azure DevOps work items would be created, in which organization and project, and which findings are skipped because their project has no enabled integration. Nothing is created until you confirm. Changing a filter or the page clears the selection. The API equivalent of this check is `POST /api/v1/findings/work-items/preview` with up to 100 `findingIds`.
+**Ticket**, **Create work item** and the bulk **Create work items** button first show how many Azure DevOps work items would be created, in which organization and project, and which findings are skipped because their project has no enabled integration. Nothing is created until you confirm. Changing a filter or the page clears the selection. Ticket numbers link to the work item in Azure DevOps. The API equivalent of this check is `POST /api/v1/findings/work-items/preview` with up to 100 `findingIds`.
 
 ## Record an executive digest
 

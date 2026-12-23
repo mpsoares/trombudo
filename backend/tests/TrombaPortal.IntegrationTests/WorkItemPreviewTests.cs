@@ -169,6 +169,34 @@ public sealed class WorkItemPreviewTests(WebApplicationFactory<Program> root)
     }
 
     [Fact]
+    public async Task LinkBases_LetTheUiLinkATicketNumber()
+    {
+        await using var app = Start();
+        var key = await CreateGlobalApiKeyAsync(app);
+        using var ci = Client(app, null);
+        using var dev = Client(app, AuthRoles.Dev);
+
+        var empty = await dev.GetFromJsonAsync<JsonElement>("/api/v1/work-items/link-bases");
+        Assert.Equal(JsonValueKind.Null, empty.GetProperty("default").ValueKind);
+
+        var own = await PostScanAsync(ci, key, Scan("own", "Own", [("b", "CVE-3", FindingSeverity.High)]));
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            // Tickets that exist keep their link after the destination is switched off.
+            db.ProjectAzureDevOpsIntegrations.AddRange(Destination(null, "Global"), Destination(own.ProjectId, "Own Board", enabled: false));
+            await db.SaveChangesAsync();
+        }
+
+        var bases = await dev.GetFromJsonAsync<JsonElement>("/api/v1/work-items/link-bases");
+        Assert.Equal("https://dev.azure.test/org/Global/_workitems/edit/", bases.GetProperty("default").GetString());
+        Assert.Equal("https://dev.azure.test/org/Own%20Board/_workitems/edit/",
+            bases.GetProperty("projects").GetProperty(own.ProjectId.ToString()).GetString());
+        using var anonymous = Client(app, null);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/v1/work-items/link-bases")).StatusCode);
+    }
+
+    [Fact]
     public async Task Preview_RejectsBadRequests()
     {
         await using var app = Start();

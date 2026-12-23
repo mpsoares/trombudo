@@ -922,6 +922,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/work-items/link-bases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetWorkItemLinkBases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/outbox/dispatch": {
         parameters: {
             query?: never;
@@ -3817,6 +3833,12 @@ export interface components {
             iterationPath: null | string;
             projectNames: string[];
             findingIds: string[];
+        };
+        WorkItemLinkBases: {
+            default: null | string;
+            projects: {
+                [key: string]: string;
+            };
         };
         WorkItemPreviewRequest: {
             findingIds: string[];
@@ -7127,6 +7149,26 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    GetWorkItemLinkBases: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkItemLinkBases"];
                 };
             };
         };

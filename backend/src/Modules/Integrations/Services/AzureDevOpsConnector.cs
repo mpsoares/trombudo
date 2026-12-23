@@ -135,6 +135,19 @@ public sealed class AzureDevOpsConnector(
         return WorkItemTriggerResult.Succeeded(response);
     }
 
+    /// <summary>Includes disabled entries: a ticket that already exists should still open.</summary>
+    public async Task<WorkItemLinkBases> GetWorkItemLinkBasesAsync(CancellationToken ct)
+    {
+        var configs = await db.ProjectAzureDevOpsIntegrations.AsNoTracking()
+            .Select(c => new { c.ProjectId, c.OrganizationUrl, c.AzureProject })
+            .ToListAsync(ct);
+        var shared = configs.FirstOrDefault(c => c.ProjectId == null);
+        return new WorkItemLinkBases(
+            shared is null ? null : BuildWorkItemWebBase(shared.OrganizationUrl, shared.AzureProject),
+            configs.Where(c => c.ProjectId != null)
+                .ToDictionary(c => c.ProjectId!.Value, c => BuildWorkItemWebBase(c.OrganizationUrl, c.AzureProject)));
+    }
+
     /// <summary>Says where work items for these findings would go, without contacting Azure DevOps or creating anything.</summary>
     public async Task<WorkItemPreviewResponse> PreviewWorkItemsAsync(IReadOnlyCollection<Guid> findingIds, CancellationToken ct)
     {
@@ -319,7 +332,10 @@ public sealed class AzureDevOpsConnector(
             ?? configs.FirstOrDefault(c => c.ProjectId == null);
 
     private static string BuildWorkItemWebUrl(ProjectAzureDevOpsIntegration config, string workItemId) =>
-        $"{config.OrganizationUrl.TrimEnd('/')}/{Uri.EscapeDataString(config.AzureProject.Trim())}/_workitems/edit/{workItemId}";
+        BuildWorkItemWebBase(config.OrganizationUrl, config.AzureProject) + workItemId;
+
+    private static string BuildWorkItemWebBase(string organizationUrl, string azureProject) =>
+        $"{organizationUrl.TrimEnd('/')}/{Uri.EscapeDataString(azureProject.Trim())}/_workitems/edit/";
 }
 
 public sealed class WorkItemTriggerResult

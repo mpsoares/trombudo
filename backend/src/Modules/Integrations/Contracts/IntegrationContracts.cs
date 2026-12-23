@@ -92,6 +92,12 @@ public sealed record WorkItemPreviewResponse(
     int WithoutDestinationCount,
     int AlreadyLinkedCount);
 
+/// <summary>
+/// Azure DevOps addresses that a work item number is appended to. <c>Projects</c> holds only projects with an entry of
+/// their own; the others use <c>Default</c>, which is null when there is no global entry.
+/// </summary>
+public sealed record WorkItemLinkBases(string? Default, IReadOnlyDictionary<Guid, string> Projects);
+
 public sealed record DeadLetterPage(DeadLetter[] Items, int Page, int PageSize, int Total);
 
 public sealed record DeadLetter(Guid Id, string EventType, Guid? ProjectId, string Destination,
