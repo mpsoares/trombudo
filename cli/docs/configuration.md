@@ -181,7 +181,7 @@ For an allow-list-only policy use `fail_on: [permissive, weak-copyleft, strong-c
 
 Use `licenses.overrides` or `licenses.overrides_file` to supply missing metadata. Glob patterns are supported for these rules. `licenses.allow` requires exact package names. See [curating missing licenses](licenses.md#curating-missing-licenses) for matching, conflict handling and review dates.
 
-Violations show the rule (`deny-license` or `fail-on-tier`), the matched license and the reason in every human format, as SARIF rules `tromba/license/*`, and as CycloneDX properties `tromba:license-tier` / `tromba:license-policy`.
+Violations show the rule (`deny-license`, `fail-on-tier`, or `deny-package` for a package denied in the portal), the matched license and the reason in every human format, as SARIF rules `tromba/license/*`, and as CycloneDX properties `tromba:license-tier` / `tromba:license-policy`.
 
 ## Auditing recorded decisions
 
@@ -251,7 +251,7 @@ tromba scan . --portal-project shop-api --portal-strict
 | `--portal-project <slug>` | `TROMBA_PORTAL_PROJECT` | Select the project. Set this explicitly for a subdirectory scan. |
 | `--portal-branch <name>` | `TROMBA_PORTAL_BRANCH` | Override the branch inferred from CI or Git. |
 | `--portal-default-branch <name>` | `TROMBA_PORTAL_DEFAULT_BRANCH` | Override the default branch inferred from CI or Git, which otherwise falls back to `main`. |
-| `--portal-strict` | `TROMBA_PORTAL_STRICT` | Exit 2 if policy sync or upload fails. |
+| `--portal-strict` | `TROMBA_PORTAL_STRICT` | Exit 2 if policy sync, the package check or upload fails. |
 | `--portal-create-project` | `TROMBA_PORTAL_CREATE_PROJECT` | Allow a global API key to create a missing project during upload. |
 
 The slug comes from the first non-empty value in this order.
@@ -263,6 +263,18 @@ The slug comes from the first non-empty value in this order.
 The CLI lowercases the slug and converts spaces and path separators to hyphens. Check the source in the warning if the selected slug is unexpected. When uploading to Tromba Portal, the CLI sends `scanRoot` (the scan target relative to the Git root, `""` at the root), `components[]` (one entry per manifest with `.sln`/`.slnx` membership, npm `workspaceRoot`, and suggested classification: `test` for MSBuild `IsTestProject`, test framework references, or test/e2e path patterns; `dev-only` for benchmark/sample/example/tools/eng paths or `devDependencies`-only `package.json`; otherwise `production`), and per-component occurrences on each package (`packages[].components[]`). Subdirectory scans update only components under `scanRoot` on component-aware portals.
 
 When the project lookup returns `404`, the CLI fetches global policy for local evaluation, warns and skips upload. The scan keeps its local exit code. With `--portal-strict`, the CLI stops before scanning with exit code `2` and `PORTAL_PROJECT_NOT_FOUND`. The same warning or strict error applies if the project disappears before upload and the portal returns `404 project_not_found`.
+
+### The portal decides which packages are allowed
+
+With a portal, the CLI asks it once per scan whether each package may be used, and sends the license it detected.
+
+* **Denied** fails the build, by license (`deny-license`) or by a decision on the package itself (`deny-package`).
+* **Approved**, unknown and new packages build. stderr shows how many wait for review: `portal: licenses checked for 120 packages: 1 denied, 7 waiting for review`.
+* The answer replaces the repository's license settings: `fail_on`, `deny_licenses`, `allow_licenses`, `allow`, `overrides` and the matching options do not change the result. The CLI warns when any are set. Overrides still show in local reports, but the portal gets the detected license.
+* An approved suppression in the portal still lifts a denial. `--ignore-dev-in-policy` still skips dev-only packages.
+* Vulnerabilities are gated separately. Approving a package never hides one.
+
+If the check fails, the CLI warns that package decisions were not checked and uses the synced or cached license policy together with the local settings. With `--portal-strict` it exits 2 instead. A portal without this check also uses the license policy, without a warning.
 
 For a first upload with a **global key**, run `tromba scan . --portal-project shop-api --portal-create-project`. The CLI prints the project link on stderr when the portal confirms creation. An existing project accepts an authorized scan as usual. Remove the flag or unset the variable after onboarding. Both boolean environment variables accept `1`, `true`, `yes` or `on` (case-insensitive). Repository config cannot enable creation.
 

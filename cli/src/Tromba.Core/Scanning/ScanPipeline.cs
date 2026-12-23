@@ -52,6 +52,8 @@ public sealed class ScanOutcome
     public List<Inventory.ContextGraph> Graphs { get; init; } = [];
     /// <summary>Portal upload summary when Tromba Portal sync succeeded.</summary>
     public PortalUploadSummary? PortalUpload { get; init; }
+    /// <summary>Set when the portal decided which packages are allowed.</summary>
+    public PortalPackageSummary? PortalPackages { get; init; }
     /// <summary>Fatal pre-scan error (target/config/baseline): caller fails fast with exit 2 and never writes --output.</summary>
     public string? FatalError { get; init; }
 }
@@ -271,6 +273,10 @@ public static class ScanPipeline
         using var http = CreateHttpClient(deps);
         var portalContext = PortalContext.Resolve(opts, displayTarget, SourceRevision(displayTarget, deps.GetEnvironmentVariable), deps.GetEnvironmentVariable, warnings);
         PortalEffectivePolicy? portalPolicy = null;
+        PortalPackageSummary? portalPackages = null;
+        var checkPackages = false;
+        var portalProjectMissing = false;
+        var localLicenseSettings = LocalLicenseSettings(opts);
         var skipPortalUpload = false;
 
         ScanOutcome MissingPortalProject(PortalContext context, string? warning)
@@ -304,6 +310,9 @@ public static class ScanPipeline
                 }
                 warnings.Add(sync.Warning);
             }
+            checkPackages = !sync.Degraded;
+            portalProjectMissing = sync.ProjectMissing;
+            if (sync.Degraded) warnings.Add(PortalClient.NotChecked);
             if (sync.Policy is not null)
             {
                 portalPolicy = sync.Policy;
@@ -409,6 +418,30 @@ public static class ScanPipeline
             if (report.Licenses.ExpiredExceptions is { } expiredLic)
             {
                 warnings.AddRange(expiredLic.Select(e => e.Message));
+            }
+
+            // Only the portal knows its package decisions. Its answer replaces the verdict above, which stays as the fallback.
+            if (checkPackages && PortalClient.PackagesToCheck(report.Licenses) is { Count: > 0 } toCheck)
+            {
+                var check = await PortalClient.CheckPackagesAsync(portalContext!, toCheck.Select(PortalClient.ToQuestion).ToList(), portalProjectMissing,
+                    http, TimeSpan.FromSeconds(opts.TimeoutSeconds), verbose, ct, deps.Delay).ConfigureAwait(false);
+                if (check.Warning is not null)
+                {
+                    if (portalContext!.Strict)
+                    {
+                        return Fatal("PORTAL_SYNC_ERROR", portalContext.BaseUri.ToString(), $"--portal-strict enabled: {check.Warning}");
+                    }
+                    warnings.Add(check.Warning);
+                }
+                if (check.Answers is not null)
+                {
+                    portalPackages = PortalClient.ApplyAnswers(report.Licenses, toCheck, check.Answers, portalPolicy!,
+                        LicenseInventory.TierOverrides(opts.LicenseConfig), ignoreDevLic, deps.Clock());
+                    if (localLicenseSettings.Count > 0)
+                    {
+                        warnings.Add($"local license settings are not used, because the portal decides which packages are allowed: {string.Join(", ", localLicenseSettings)}");
+                    }
+                }
             }
         }
 
@@ -712,8 +745,21 @@ public static class ScanPipeline
             Occurrences = disc.Occurrences,
             Graphs = disc.Graphs,
             PortalUpload = portalUpload,
+            PortalPackages = portalPackages,
             Warnings = warnings,
         };
+    }
+
+    /// <summary>The repository's license settings that decide the gate, read before the portal's policy is merged into them.</summary>
+    private static List<string> LocalLicenseSettings(ScanOptions opts)
+    {
+        var names = new List<string>();
+        if (opts.FailOnLicense.Count > 0) names.Add("fail_on");
+        if (opts.DenyLicenses.Count > 0) names.Add("deny_licenses");
+        if (opts.AllowLicenses.Count > 0) names.Add("allow_licenses");
+        if (opts.LicenseConfig?.Allow is { Count: > 0 }) names.Add("allow");
+        if (opts.LicenseConfig?.Overrides is { Count: > 0 }) names.Add("overrides");
+        return names;
     }
 
     /// <summary>One HttpClient per scan; HttpClient.Timeout is disabled because --timeout is enforced per request.</summary>

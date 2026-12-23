@@ -1,6 +1,6 @@
 # CLI Package Permission (`CLI-05`)
 
-Status: planned
+Status: built
 Scope: `[cli]`, plus the docs and contract note.
 Depends on: `B3-APP` (merged), decision `PKG-GATE`.
 Locks: `portal-contract`, `report-schema`, `cli-flags`.
@@ -53,3 +53,7 @@ In portal mode the portal decides whether each package may be used. A denied pac
 ## 7. Out of Scope / Follow-ups
 
 * Pipelines get this only with a CLI release from upstream `mpsoares/tromba` (`CLI-REL`).
+
+## 8. As Built
+
+Built on `feat/cli-05-portal-package-check`. The question, the answer checks and the verdict are in `cli/src/Tromba.Core/Portal/PortalPackageCheck.cs`; `ScanPipeline` calls them after the license inventory. Not released: see section 7.

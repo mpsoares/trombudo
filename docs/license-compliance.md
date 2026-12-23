@@ -14,7 +14,7 @@ The Tromba CLI works out more about a package's license than the license name: w
 
 A new package with an approved license, such as MIT, is therefore allowed and still waits under **Package approvals**. Vulnerabilities are a fourth question: approving a package never hides or accepts one.
 
-**Not enforced in pipelines yet.** The CLI does not ask the portal about packages until a later release (`CLI-05`). Until then package decisions and identified licenses are recorded and shown in the portal, but pipelines still gate only on denied licenses that packages declare. A denied package still builds, and approving a package does not unblock a build that fails on a denied license. To unblock it today, approve a [suppression](suppression-review.md) with target type `License` for that project; it has an expiry date. For projects fed by SBOM imports the portal evaluates everything itself, so there both already create license findings.
+**Pipelines need a CLI release that asks the portal** (`CLI-05`: built here, not released yet). With it, a denied package fails the build and every other package builds; `cli/docs/configuration.md` has the details. With an older CLI, package decisions and identified licenses are recorded and shown in the portal, but pipelines still gate only on denied licenses that packages declare. A denied package still builds, and approving a package does not unblock a build that fails on a denied license. To unblock it with an older CLI, approve a [suppression](suppression-review.md) with target type `License` for that project; it has an expiry date. For projects fed by SBOM imports the portal evaluates everything itself, so there both already create license findings.
 
 ## Identify licenses by package name
 
@@ -49,7 +49,7 @@ Rules:
 - An approval remembers the licenses it was given for. When a package turns up with another license, the approval does not apply and the package waits again. Adding or deleting an identification rule can cause this too, so add identification rules before approving. A scan that finds no license keeps the known one and changes nothing. A denial applies whatever the license is.
 - A new decision for the same packages and scope replaces the old one. Replaced and revoked decisions stay visible with **Show replaced and revoked**, and every change is in the audit log.
 
-**Who evaluates license policies:** For repositories scanned with the Tromba CLI (`Source == CI`), the CLI evaluates the synced license policy on the runner and uploads license findings with the scan. For projects fed by [SBOM imports](sbom-import.md) (`Source == SbomImport`), the portal's `LicenseEvaluation` background job evaluates the effective global and project rules with CLI-equivalent SPDX expression semantics and reconciles `License` findings automatically after imports and policy or suppression changes.
+**Who evaluates license policies:** For repositories scanned with the Tromba CLI (`Source == CI`), the CLI evaluates the synced license policy on the runner and uploads license findings with the scan. A CLI with the package check asks the portal per package instead and uploads its denials. For projects fed by [SBOM imports](sbom-import.md) (`Source == SbomImport`), the portal's `LicenseEvaluation` background job evaluates the effective global and project rules with CLI-equivalent SPDX expression semantics and reconciles `License` findings automatically after imports and policy or suppression changes.
 
 ## What you see
 

@@ -109,6 +109,8 @@ Built on `feat/b3-app-package-approvals`: identification rules, package decision
 
 * Shared logic is in `backend/src/TrombaPortal.Infrastructure/Governance` (`EffectiveLicense`, `PackageIdentification`, `PackagePermission`, `PackageSelector`). SQL readers use the function `effective_license`, created by the migration `AddPackageApprovals` and reordered by `RankIdentifiedLicenseAboveOtherProjects`.
 * Identification rules cannot be edited, only deleted and added again.
-* Import-fed projects get license findings from package denials and identified licenses. CLI-fed projects get neither until `CLI-05`.
+* Import-fed projects get license findings from package denials and identified licenses. CLI-fed projects get them from a CLI that has `CLI-05`.
 
-Left out: `CLI-05` (so denials do not gate pipelines yet) and the export of the audit register.
+The CLI half is `CLI-05`, see `cli-package-permission-spec.md`.
+
+Left out: the export of the audit register.

@@ -108,7 +108,7 @@ public sealed class PortalIntegrationTests
 
         // Portal suppressed GHSA-35jh-r3h4-6jhm (lodash high/critical vuln), so the gate passes!
         Assert.Equal(ExitCodes.Ok, exit);
-        Assert.Equal(["GET /api/v1/policy?project=demo-web", "POST /api/v1/scans"], callOrder);
+        Assert.Equal(["GET /api/v1/policy?project=demo-web", "POST /api/v1/policy/packages?project=demo-web", "POST /api/v1/scans"], callOrder);
 
         // API key must never leak into stdout or stderr
         Assert.DoesNotContain(apiKey, stdout.ToString(), StringComparison.Ordinal);
@@ -227,7 +227,7 @@ public sealed class PortalIntegrationTests
                     response.Headers.ETag = new System.Net.Http.Headers.EntityTagHeaderValue("\"global\"");
                     return response;
                 }
-                return MockHttpHandler.Status(HttpStatusCode.InternalServerError);
+                return MockHttpHandler.Status(HttpStatusCode.NotFound); // An older portal has no package check.
             });
 
             var onlineDeps = new ScanDependencies
@@ -258,7 +258,7 @@ public sealed class PortalIntegrationTests
 
             Assert.Equal(ExitCodes.Ok, exit1);
             Assert.Equal(
-                ["GET /api/v1/policy?project=brand-new", "GET /api/v1/policy"],
+                ["GET /api/v1/policy?project=brand-new", "GET /api/v1/policy", "POST /api/v1/policy/packages"],
                 requestedPaths);
             Assert.Contains("portal project \"brand-new\" not found (slug from --portal-project); the scan will not be uploaded. " +
                 "Create the project in the portal, pass the right slug with --portal-project, or rerun with --portal-create-project", err1.ToString());
@@ -268,7 +268,7 @@ public sealed class PortalIntegrationTests
             requestedPaths.Clear();
             var revalidated = new StringWriter();
             Assert.Equal(ExitCodes.Ok, await CliApp.RunAsync(cliArgs, TextWriter.Null, revalidated, false, onlineDeps, TestContext.Current.CancellationToken));
-            Assert.Equal(["GET /api/v1/policy?project=brand-new", "GET /api/v1/policy"], requestedPaths);
+            Assert.Equal(["GET /api/v1/policy?project=brand-new", "GET /api/v1/policy", "POST /api/v1/policy/packages"], requestedPaths);
             Assert.Contains("the scan will not be uploaded", revalidated.ToString());
             Assert.Contains(onlineHandler.Requests, r => r.PathAndQuery == "/api/v1/policy" && r.Headers.ContainsKey("If-None-Match"));
 
@@ -356,6 +356,7 @@ public sealed class PortalIntegrationTests
         {
             "/api/v1/policy?project=demo-web" => MockHttpHandler.Status(HttpStatusCode.NotFound),
             "/api/v1/policy" => MockHttpHandler.Json(EmptyPolicy),
+            "/api/v1/policy/packages" => MockHttpHandler.Status(HttpStatusCode.NotFound),
             "/api/v1/scans" => MockHttpHandler.Json("""
                 {"projectId":"11111111-1111-1111-1111-111111111111","projectSlug":"demo-web","projectCreated":true}
                 """, HttpStatusCode.Created),
@@ -364,7 +365,7 @@ public sealed class PortalIntegrationTests
         var result = await ScanPortalAsync(handler, viaEnv ? [] : ["--portal-create-project"], viaEnv ? "true" : null);
 
         Assert.Equal(ExitCodes.Ok, result.ExitCode);
-        var post = Assert.Single(handler.Requests, r => r.Method == HttpMethod.Post);
+        var post = Assert.Single(handler.Requests, r => r.Path == "/api/v1/scans");
         using var body = JsonDocument.Parse(post.Body);
         Assert.True(body.RootElement.GetProperty("createProject").GetBoolean());
         Assert.Contains("created portal project \"demo-web\" (https://portal.test/projects/11111111-1111-1111-1111-111111111111)", result.Stderr);
@@ -386,7 +387,7 @@ public sealed class PortalIntegrationTests
         var result = await ScanPortalAsync(handler, strict ? ["--portal-strict"] : []);
 
         Assert.Equal(strict ? ExitCodes.OperationalError : ExitCodes.Ok, result.ExitCode);
-        Assert.Single(handler.Requests, r => r.Method == HttpMethod.Post);
+        Assert.Single(handler.Requests, r => r.Path == "/api/v1/scans");
         Assert.Contains(strict ? "PORTAL_PROJECT_NOT_FOUND" : "warning:", result.Stderr);
         Assert.Contains("portal project \"demo-web\" not found (slug from --portal-project)", result.Stderr);
         Assert.Contains("Project removed. See https://portal.test/help", result.Stderr);
@@ -407,7 +408,7 @@ public sealed class PortalIntegrationTests
         Assert.Equal(ExitCodes.OperationalError, result.ExitCode);
         Assert.Contains("HTTP 404", result.Stderr);
         Assert.DoesNotContain("PORTAL_PROJECT_NOT_FOUND", result.Stderr);
-        Assert.Single(handler.Requests, r => r.Method == HttpMethod.Post);
+        Assert.Single(handler.Requests, r => r.Path == "/api/v1/scans");
     }
 
     [Theory]
