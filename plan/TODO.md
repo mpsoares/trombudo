@@ -78,6 +78,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **SBOM-03** | `[x]` | `[backend]` | `feat/sbom-03-license-evaluation` | `gemini` | `sbom-import.md` | After `SBOM-01`: `LicenseEvaluation` job (lock key `728391052`, reserved) evaluates import-fed projects only against the effective license policy with CLI-equivalent SPDX expression rules: `Denied` → `High`, `ReviewRequired` → `Medium`, suppressions applied, resolves what no longer violates; queued after imports and license policy/suppression changes; CLI-fed projects untouched |
 | **SBOM-04** | `[x]` | `[backend]` `[frontend]` | `feat/sbom-04-registry-license-fill` | `gemini` | `sbom-import.md` | After `SBOM-03` and `PH-01`: `PackageHealthSync` fills null `Packages.License` from nuget.org `licenseExpression` / npm `license` (`LicenseSource = registry`, migration); ingest clears the source when it writes a license; dependencies DTO `EffectiveLicense`/`EffectiveLicenseSource`, Dependencies tab marker |
 | **REP-02** | `[x]` | `[backend]` | `feat/rep-02-report-grade` | `claude` | `docs/reporting.md` | The health grade in a report is the dashboard's grade for the projects in scope and no longer changes with finding filters; an executive report for one project covers only that project |
+| **ADO-01** | `[x]` | `[backend]` `[infra]` | `feat/ado-01-ticket-context` | `claude` | `docs/background-jobs.md` | Azure DevOps work items for a finding name its components and SLA date and link back to it when `PORTAL_PUBLIC_URL` is set |
 
 ## Completed Milestones (Summary)
 

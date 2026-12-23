@@ -51,6 +51,10 @@ Under **Integrations & System** (`/admin/integrations`), choose a global default
 
 Admins can `GET` or `PUT` settings at `/api/v1/integrations/azure-devops` and `DELETE /api/v1/integrations/azure-devops/{id}`. For a single finding, Dev, Auditor and Admin users can call `POST /api/v1/findings/{findingId}/work-item` directly. A new work item returns `201` and an existing link returns `200`. For `400` check whether the integration is enabled. For `502` check the destination, credentials and work item permissions. Bulk [incident response](war-room.md) requires Admin approval and uses the outbox.
 
+A work item for a finding holds the package, severity, EPSS score, fixed version, up to ten affected [components](monorepo-components.md) (direct ones first), the [SLA](sla-engine.md) date and a link to the finding. The SLA date is the one that applied when the work item was created. The portal does not update the work item afterwards, so follow the link for the current state.
+
+Set `PORTAL_PUBLIC_URL` (`Portal:PublicUrl`) to the address people open the portal at to get the link. Without it, or if it is not an `http` or `https` address, work items are created without a link. An unusable address is logged as a warning.
+
 ## Diagnose and retry delivery
 
 Each destination has its own message. The dispatcher claims due rows (`Pending` → `Processing`), releases the database transaction before HTTP, then records `Sent` on success. Portal events stay internal. Azure DevOps delivery looks up a stable marker tag before creating a work item so a retry can recover a ticket after a lost response. Keep that tag on the work item.
