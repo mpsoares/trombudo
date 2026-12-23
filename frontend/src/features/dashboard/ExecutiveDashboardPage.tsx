@@ -63,7 +63,7 @@ export function ExecutiveDashboardPage() {
   /** The inbox with this dashboard's scope, so the number clicked and the list agree. */
   const inboxUrl = (filters: Partial<TriageView> = {}) => triageUrl({ ...filters, groupId, tier, team })
   /** For links next to a count of open findings. Those counts leave out development and test dependencies. */
-  const countedUrl = (filters: Partial<TriageView>) => inboxUrl({ ...filters, scope: 'production' })
+  const countedUrl = (filters: Partial<TriageView> = {}) => inboxUrl({ ...filters, scope: 'production' })
 
   const [breakdownTab, setBreakdownTab] = useState<'groups' | 'teams'>('groups')
   const [radarTab, setRadarTab] = useState<'at-risk' | 'stale'>('at-risk')
@@ -408,7 +408,7 @@ export function ExecutiveDashboardPage() {
                   </CardDescription>
                 </div>
                 <Link
-                  to={inboxUrl()}
+                  to={countedUrl()}
                   className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary hover:underline"
                 >
                   Triage Inbox
