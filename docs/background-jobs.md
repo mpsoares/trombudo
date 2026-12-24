@@ -14,7 +14,7 @@ The API host runs the jobs. Each job has an `Enabled` setting under `BackgroundJ
 | `ActiveScan` | `IntervalHours=6`, `RunOnStartup=false`, `ProjectBatchSize=20` | Yes | Check stored inventory of active projects against current feeds |
 | `OutboxDispatcher` | `PollSeconds=30`, `BatchSize=20`, `MaxAttempts=5` | No | Process due messages |
 | `ReportsDigest` | Disabled, `IntervalHours=168` | Yes | Record an [executive digest](dashboard.md) |
-| `SlaAlerts` | `IntervalMinutes=5` | No | Record [SLA events](sla-engine.md) |
+| `SlaAlerts` | `IntervalMinutes=5` | No | Open findings whose [approved suppression expired](suppression-review.md), then record [SLA events](sla-engine.md) |
 | `ReportGenerator` | `PollSeconds=15`, also wakes on queueing | Yes | Render [report artifacts](reporting.md) |
 | `ReportCleanup` | `IntervalHours=24` | Yes | Remove expired report files and mark artifacts expired |
 | `PackageHealthSync` | `IntervalHours=6`, `RunOnStartup=false`, `RefreshHours=24`, `ErrorRetryHours=6`, `MaxNamesPerRun=2000`, `MaxConcurrency=4` | Yes | Refresh public NuGet/npm [package health](package-health.md) metadata and offline typosquat checks |

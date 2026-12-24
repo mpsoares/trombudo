@@ -223,8 +223,13 @@ internal sealed class PortalWorker(PortalJobs jobs, IServiceScopeFactory scopes,
                     break;
                 case "SlaAlerts":
                     await runner.RunAsync(job.Name, AdvisoryLockKeys.SlaAlerts, cadence, async token =>
-                        new { Count = await SlaAlerts.EnqueueAsync(sp.GetRequiredService<TrombaDbContext>(),
-                            DateTimeOffset.UtcNow, token) }, r => r.Count, ct);
+                    {
+                        var db = sp.GetRequiredService<TrombaDbContext>();
+                        var now = DateTimeOffset.UtcNow;
+                        // An approval expires without anyone saving a change, so its findings are opened here.
+                        var opened = await ApprovedSuppressions.ReopenEndedAsync(db, null, now, token);
+                        return new { Count = opened + await SlaAlerts.EnqueueAsync(db, now, token) };
+                    }, r => r.Count, ct);
                     break;
                 case "ReportGenerator":
                     await runner.RunAsync(job.Name, AdvisoryLockKeys.ReportGenerator, cadence, async token =>

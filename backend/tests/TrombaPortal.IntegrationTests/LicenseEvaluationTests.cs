@@ -331,6 +331,44 @@ public sealed class LicenseEvaluationTests(WebApplicationFactory<Program> root)
     }
 
     [Fact]
+    public async Task ApprovingOneOfTwoDeniedLicenses_LiftsNothing_AndTheTimedCheckAgrees()
+    {
+        using var app = Start();
+        var (project, _) = await SeedProjectWithInventoryAsync(app, "combined-license", ScanSource.SbomImport,
+            ("npm", "combined", "1.0.0", "GPL-3.0-only AND AGPL-3.0-only"), ("npm", "single", "1.0.0", "GPL-3.0-only"));
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            foreach (var id in new[] { "GPL-3.0-only", "AGPL-3.0-only" })
+                db.LicensePolicies.Add(new LicensePolicy { Id = Guid.NewGuid(), SpdxId = id, Decision = LicenseDecision.Denied });
+            db.Suppressions.Add(new Suppression
+            {
+                Id = Guid.NewGuid(), TargetType = SuppressionTargetType.License, TargetValue = "GPL-3.0-only",
+                ReasonType = SuppressionReasonType.Temporary, Justification = "Accepted temporarily", Status = SuppressionStatus.Approved,
+                ExpiresAt = DateTimeOffset.UtcNow.AddDays(30), RequestedBy = "test"
+            });
+            await db.SaveChangesAsync();
+        }
+
+        async Task<string> Statuses()
+        {
+            using var scope = app.Services.CreateScope();
+            var findings = await scope.ServiceProvider.GetRequiredService<TrombaDbContext>().Findings.AsNoTracking()
+                .Where(f => f.ProjectId == project.Id).OrderBy(f => f.Package.Name).Select(f => new { f.Package.Name, f.Status }).ToListAsync();
+            return string.Join(" ", findings.Select(f => $"{f.Name}={f.Status}"));
+        }
+
+        for (var run = 0; run < 2; run++)
+        {
+            await RunEvaluatorAsync(app, "Scheduled");
+            Assert.Equal("combined=Open single=Suppressed", await Statuses());
+            using var scope = app.Services.CreateScope();
+            await ApprovedSuppressions.ReopenEndedAsync(scope.ServiceProvider.GetRequiredService<TrombaDbContext>(), null, DateTimeOffset.UtcNow, CancellationToken.None);
+            Assert.Equal("combined=Open single=Suppressed", await Statuses());
+        }
+    }
+
+    [Fact]
     public async Task ProjectSwitchedFromCliToImport_ResolvesUnconfirmedCliLicenseFindings_AndKeepsConfirmedIdentity()
     {
         using var app = Start();

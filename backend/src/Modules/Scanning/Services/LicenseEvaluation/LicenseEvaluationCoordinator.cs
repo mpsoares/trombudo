@@ -53,20 +53,12 @@ public sealed class LicenseEvaluationCoordinator(
         // Catches a package that arrived while an identification rule was being added.
         await PackageIdentification.ApplyAsync(db, null, ct);
 
-        // Load global rules and global active suppressions once per run.
+        // Load global rules once per run.
         var packageDecisions = new PackageDecisionIndex(
             await db.PackageDecisions.AsNoTracking().Where(d => d.RevokedAt == null).ToListAsync(ct));
         var globalPolicies = await db.LicensePolicies
             .AsNoTracking()
             .Where(p => p.ProjectId == null)
-            .ToListAsync(ct);
-
-        var globalSuppressions = await db.Suppressions
-            .AsNoTracking()
-            .Where(s => s.ProjectId == null
-                && s.Status == SuppressionStatus.Approved
-                && s.ExpiresAt > now
-                && (s.TargetType == SuppressionTargetType.License || s.TargetType == SuppressionTargetType.Package))
             .ToListAsync(ct);
 
         var projectsEvaluated = 0;
@@ -108,7 +100,7 @@ public sealed class LicenseEvaluationCoordinator(
                 ct.ThrowIfCancellationRequested();
                 try
                 {
-                    var counts = await EvaluateProjectAsync(projectId, globalPolicies, globalSuppressions, packageDecisions, now, ct);
+                    var counts = await EvaluateProjectAsync(projectId, globalPolicies, packageDecisions, now, ct);
                     projectsEvaluated++;
                     createdTotal += counts.Created;
                     reopenedTotal += counts.Reopened;
@@ -154,7 +146,6 @@ public sealed class LicenseEvaluationCoordinator(
     private async Task<(int Created, int Reopened, int Resolved, int Suppressed)> EvaluateProjectAsync(
         Guid projectId,
         List<LicensePolicy> globalPolicies,
-        List<Suppression> globalSuppressions,
         PackageDecisionIndex packageDecisions,
         DateTimeOffset now,
         CancellationToken ct)
@@ -182,30 +173,7 @@ public sealed class LicenseEvaluationCoordinator(
 
         var licenseRules = LicenseRuleSet.Build(globalPolicies.Concat(projectPolicies), projectId);
 
-        var projectSuppressions = await db.Suppressions
-            .AsNoTracking()
-            .Where(s => s.ProjectId == projectId
-                && s.Status == SuppressionStatus.Approved
-                && s.ExpiresAt > now
-                && (s.TargetType == SuppressionTargetType.License || s.TargetType == SuppressionTargetType.Package))
-            .ToListAsync(ct);
-
-        var licenseSuppressions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var packageSuppressions = new List<(string? Ecosystem, string Name, string? Version)>();
-
-        foreach (var sup in globalSuppressions.Concat(projectSuppressions))
-        {
-            if (sup.TargetType == SuppressionTargetType.License)
-            {
-                var target = sup.TargetValue.Trim();
-                if (target.Length > 0) licenseSuppressions.Add(target);
-            }
-            else if (sup.TargetType == SuppressionTargetType.Package)
-            {
-                var parsed = SuppressionRuleEvaluator.ParsePackageTarget(sup.TargetValue);
-                if (parsed.Name.Length > 0) packageSuppressions.Add(parsed);
-            }
-        }
+        var approved = await ApprovedSuppressions.LoadAsync(db, projectId, now, ct);
 
         var dependencies = await db.ProjectDependencies
             .AsNoTracking()
@@ -246,8 +214,7 @@ public sealed class LicenseEvaluationCoordinator(
             var externalId = outcome.ExternalId.Trim();
             if (externalId.Length > 200) externalId = externalId[..200];
 
-            var suppressed = licenseSuppressions.Contains(externalId)
-                || MatchesAnyPackageSuppression(packageSuppressions, dep.Package);
+            var suppressed = approved.Covers(projectId, FindingType.License, externalId, [], dep.Package, dep.License);
 
             var key = (dep.PackageId, externalId);
             if (!activeViolations.TryGetValue(key, out var existing) || outcome.Severity > existing.Severity)
@@ -322,21 +289,6 @@ public sealed class LicenseEvaluationCoordinator(
         await tx.CommitAsync(ct);
 
         return (created, reopened, resolved, suppressedCount);
-    }
-
-    private static bool MatchesAnyPackageSuppression(
-        List<(string? Ecosystem, string Name, string? Version)> rules,
-        Package pkg)
-    {
-        foreach (var (eco, name, ver) in rules)
-        {
-            if (eco is not null && !eco.Equals(pkg.Ecosystem, StringComparison.OrdinalIgnoreCase)) continue;
-            if (!name.Equals(pkg.Name, StringComparison.OrdinalIgnoreCase)) continue;
-            if (ver is not null && !ver.Equals(pkg.Version, StringComparison.OrdinalIgnoreCase)) continue;
-            return true;
-        }
-
-        return false;
     }
 
     private sealed class FindingKeyComparer : IEqualityComparer<(Guid PackageId, string ExternalId)>

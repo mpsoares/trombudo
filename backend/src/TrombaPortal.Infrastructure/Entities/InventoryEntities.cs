@@ -216,6 +216,8 @@ public sealed class Finding
     public DateTimeOffset FirstSeenAt { get; set; }
     public DateTimeOffset LastSeenAt { get; set; }
     public string? WorkItemId { get; set; }
+    /// <summary>The advisory's other IDs, from the latest scan that listed this finding. An approved suppression may name any of them.</summary>
+    public string[] Aliases { get; set; } = [];
 
     // Only an explicit non-KEV SLA rule may use the static reachability verdict.
     public ReachabilityStatus? Reachability { get; set; }

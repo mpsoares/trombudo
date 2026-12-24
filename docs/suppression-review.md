@@ -32,7 +32,7 @@ To give several requests the same decision, select them in the queue and choose 
 
 `POST /api/v1/suppressions/review` does the same with `ids` (1 to 100), `decision` and `comment`.
 
-Auditors and Admins can also create an approved rule directly with `POST /api/v1/suppressions` or update or delete it with `PUT` or `DELETE` on `/api/v1/suppressions/{id}`. Check the effective policy for the project's slug after a decision. A rule stops applying at expiry even if its stored status still says `Approved`. When an approval expires, or is deleted, the next scan opens the finding again, also when that scan left its package or folder out. A finding that was left out is matched only by the ID it shows, its license or its package, so one approved under another ID of the same advisory opens until a scan lists it again. Use **Rule state → Expired rules** to find it.
+Auditors and Admins can also create an approved rule directly with `POST /api/v1/suppressions` or update or delete it with `PUT` or `DELETE` on `/api/v1/suppressions/{id}`. Check the effective policy for the project's slug after a decision. A rule stops applying at expiry even if its stored status still says `Approved`. When an approval ends, its findings open again unless another approval covers them: at once when it is deleted or changed, and within minutes when it expires (the [`SlaAlerts` job](background-jobs.md), or the project's next protected-branch scan if that job is off). Use **Rule state → Expired rules** to find it.
 
 ## Trace a decision
 

@@ -637,6 +637,7 @@ public sealed class ScanIngestionService(
                         existing.Type = incoming.Type;
                         existing.Severity = incoming.Severity;
                         existing.FixedVersion = incoming.FixedVersion;
+                        existing.Aliases = incoming.Aliases;
                         ApplyThreatIntel(existing, incoming);
                         ApplyReachability(existing, incoming.Reachability, commitSha, scannedAt);
                         existing.LastSeenAt = scannedAt;
@@ -655,6 +656,7 @@ public sealed class ScanIngestionService(
                             ExternalId = incoming.ExternalId,
                             Severity = incoming.Severity,
                             FixedVersion = incoming.FixedVersion,
+                            Aliases = incoming.Aliases,
                             EpssScore = incoming.EpssScore,
                             IsKev = incoming.IsKev,
                             Status = incoming.IsSuppressed ? FindingStatus.Suppressed : FindingStatus.Open,
@@ -753,7 +755,6 @@ public sealed class ScanIngestionService(
 
                 // Resolve or hold unlisted findings per rule 3.4.5.
                 var isFullCoverage = payload.ScanRoot.Length == 0;
-                var held = new List<Finding>();
                 var stillDenied = await FindStillDeniedAsync(project.Id, existingFindings, incomingKeys, dedupedPackages, packageIdMap, now, ct);
                 foreach (var existing in existingFindings)
                 {
@@ -780,7 +781,6 @@ public sealed class ScanIngestionService(
                         if (linksNow.Any(l => uncheckedIds.Contains(l.ComponentId)))
                         {
                             existing.IsUnconfirmed = true;
-                            held.Add(existing);
                             unconfirmedFindingsCount++;
                         }
 
@@ -796,7 +796,6 @@ public sealed class ScanIngestionService(
                     else if (holdUnlisted || NotLookedUp(existing))
                     {
                         existing.IsUnconfirmed = true;
-                        held.Add(existing);
                         unconfirmedFindingsCount++;
                     }
                     else
@@ -806,8 +805,6 @@ public sealed class ScanIngestionService(
                         resolvedFindingsCount++;
                     }
                 }
-
-                await ReopenUnapprovedAsync(project.Id, held, now, ct);
 
                 // Recompute IsNonProduction and SlaCountedSince for every finding (§3.3.3, §3.3.4, §3.5.3).
                 foreach (var finding in existingFindings)
@@ -987,6 +984,7 @@ public sealed class ScanIngestionService(
                             existing.Type = incoming.Type;
                             existing.Severity = incoming.Severity;
                             existing.FixedVersion = incoming.FixedVersion;
+                            existing.Aliases = incoming.Aliases;
                             ApplyThreatIntel(existing, incoming);
                             ApplyReachability(existing, incoming.Reachability, commitSha, scannedAt);
                             existing.LastSeenAt = scannedAt;
@@ -1006,6 +1004,7 @@ public sealed class ScanIngestionService(
                                 ExternalId = incoming.ExternalId,
                                 Severity = incoming.Severity,
                                 FixedVersion = incoming.FixedVersion,
+                                Aliases = incoming.Aliases,
                                 EpssScore = incoming.EpssScore,
                                 IsKev = incoming.IsKev,
                                 Status = incoming.IsSuppressed ? FindingStatus.Suppressed : FindingStatus.Open,
@@ -1021,7 +1020,6 @@ public sealed class ScanIngestionService(
                         }
                     }
 
-                    var held = new List<Finding>();
                     var stillDenied = await FindStillDeniedAsync(project.Id, existingFindings, incomingKeys, dedupedPackages, packageIdMap, now, ct);
                     foreach (var existing in existingFindings)
                     {
@@ -1045,7 +1043,6 @@ public sealed class ScanIngestionService(
                             // The assessment could not look at everything (or left findings out of this view or out of the upload), so a
                             // finding missing from it has not been shown to be fixed. Keep it open and say so.
                             existing.IsUnconfirmed = true;
-                            held.Add(existing);
                             unconfirmedFindingsCount++;
                         }
                         else
@@ -1055,8 +1052,6 @@ public sealed class ScanIngestionService(
                             resolvedFindingsCount++;
                         }
                     }
-
-                    await ReopenUnapprovedAsync(project.Id, held, now, ct);
                 }
 
                 if (unattributed is not null && !inventoryKept)
@@ -1141,6 +1136,8 @@ public sealed class ScanIngestionService(
         }
 
         await SlaRecorder.SaveAsync(db, scannedAt, ct);
+        // Also covers findings this scan did not list, whichever folder they are in.
+        if (shouldUpdateBaseline) await ApprovedSuppressions.ReopenEndedAsync(db, project.Id, now, ct);
         await tx.CommitAsync(ct);
 
         if (isNewProject)
@@ -1486,105 +1483,35 @@ public sealed class ScanIngestionService(
     }
 
     /// <summary>
-    /// License findings this scan left out although the portal still denies the package and the scan still has it. A CLI that
-    /// could not ask the portal knows neither package decisions nor licenses the package does not declare, so their absence
-    /// proves nothing. Declared licenses are left to the CLI, which checks them itself. A finding for an earlier reason stays
-    /// until a scan reports the new one. Each comes with its status under the suppressions now in force.
-    /// </summary>
-    /// <summary>
     /// Replaces what the client says about suppressed findings with the portal's own approved, unexpired suppressions. A rule in
-    /// the repository is only a request. An approval that ended stops hiding its finding with the next scan.
+    /// the repository is only a request.
     /// </summary>
     private async Task DecideSuppressionsAsync(
         Guid projectId, Dictionary<(PackageKey PackageKey, string ExternalId), NormalizedFinding> findings,
         Dictionary<PackageKey, NormalizedPackageInfo> scanned, Dictionary<PackageKey, Guid> packageIdMap,
         DateTimeOffset now, CancellationToken ct)
     {
-        var suppressed = await FindApprovedAsync(projectId, findings.Values.Select(f => new SuppressionCandidate(
-            packageIdMap[f.PackageKey], f.Type, f.ExternalId, f.Aliases,
-            scanned.TryGetValue(f.PackageKey, out var info) ? info.License : null)).ToList(), now, ct);
-        foreach (var (key, finding) in findings.ToList())
-            findings[key] = finding with { IsSuppressed = suppressed.Contains((packageIdMap[key.PackageKey], key.ExternalId)) };
-    }
+        if (findings.Count == 0) return;
 
-    /// <summary>
-    /// Opens findings this scan could not check when their approval has ended, so that leaving a package out of the scan does not
-    /// keep its finding hidden. Stored findings have no aliases: only an approval for the stored ID, the license or the package counts.
-    /// </summary>
-    private async Task ReopenUnapprovedAsync(Guid projectId, List<Finding> held, DateTimeOffset now, CancellationToken ct)
-    {
-        var hidden = held.Where(f => f.Status == FindingStatus.Suppressed).ToList();
-        var approved = await FindApprovedAsync(projectId,
-            hidden.Select(f => new SuppressionCandidate(f.PackageId, f.Type, f.ExternalId, [], null)).ToList(), now, ct);
-        foreach (var finding in hidden.Where(f => !approved.Contains((f.PackageId, f.ExternalId)))) finding.Status = FindingStatus.Open;
-    }
-
-    /// <summary>
-    /// The candidates that an approved, unexpired suppression covers. A license passes only as a whole: accepting one of two
-    /// denied licenses that both apply lifts nothing.
-    /// </summary>
-    private async Task<HashSet<(Guid PackageId, string ExternalId)>> FindApprovedAsync(
-        Guid projectId, List<SuppressionCandidate> candidates, DateTimeOffset now, CancellationToken ct)
-    {
-        if (candidates.Count == 0) return [];
-
-        var approvals = await db.Suppressions.AsNoTracking()
-            .Where(r => (r.ProjectId == null || r.ProjectId == projectId) && r.Status == SuppressionStatus.Approved && r.ExpiresAt > now)
-            .Select(r => new { r.TargetType, r.TargetValue }).ToListAsync(ct);
-        if (approvals.Count == 0) return [];
-
-        HashSet<string> Ids(SuppressionTargetType type) => approvals.Where(r => r.TargetType == type)
-            .Select(r => r.TargetValue.Trim()).Where(id => id.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var advisories = Ids(SuppressionTargetType.Cve);
-        var licenses = Ids(SuppressionTargetType.License);
-        var packageTargets = approvals.Where(r => r.TargetType == SuppressionTargetType.Package)
-            .Select(r => SuppressionRuleEvaluator.ParsePackageTarget(r.TargetValue)).Where(t => t.Name.Length > 0)
-            .ToLookup(t => t.Name, StringComparer.OrdinalIgnoreCase);
-
-        var packageIds = candidates.Select(c => c.PackageId).Distinct().ToArray();
+        var approved = await ApprovedSuppressions.LoadAsync(db, projectId, now, ct);
+        var packageIds = findings.Keys.Select(k => packageIdMap[k.PackageKey]).Distinct().ToArray();
         var packages = await db.Packages.AsNoTracking().Where(p => packageIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
-        var policies = licenses.Count == 0
-            ? []
-            : await db.LicensePolicies.AsNoTracking().Where(p => p.ProjectId == null || p.ProjectId == projectId).ToListAsync(ct);
-        var rules = LicenseRuleSet.Build(policies, projectId);
-        var withoutSuppressed = LicenseRuleSet.Build(policies, projectId);
-        foreach (var id in licenses)
+        foreach (var (key, finding) in findings.ToList())
         {
-            withoutSuppressed.Denied.Remove(LicenseExpressionEvaluator.Canonicalize(id));
-            withoutSuppressed.Approved.Add(LicenseExpressionEvaluator.Canonicalize(id));
-            withoutSuppressed.ReviewRequired.Remove(id);
+            var license = scanned.TryGetValue(key.PackageKey, out var info) ? info.License : null;
+            findings[key] = finding with
+            {
+                IsSuppressed = approved.Covers(projectId, finding.Type, finding.ExternalId, finding.Aliases, packages[packageIdMap[key.PackageKey]], license)
+            };
         }
-
-        var result = new HashSet<(Guid PackageId, string ExternalId)>();
-        foreach (var candidate in candidates)
-        {
-            var package = packages[candidate.PackageId];
-            bool approved;
-            if (packageTargets[package.Name].Any(t => SuppressionRuleEvaluator.MatchesPackage(t, package.Ecosystem, package.Name, package.Version)))
-            {
-                approved = true;
-            }
-            else if (candidate.Type != FindingType.License)
-            {
-                approved = advisories.Contains(candidate.ExternalId) || candidate.Aliases.Any(advisories.Contains);
-            }
-            else if (licenses.Count == 0 || candidate.ExternalId == PackagePermission.DeniedPackageExternalId)
-            {
-                approved = false;
-            }
-            else
-            {
-                var license = EffectiveLicense.Resolve(candidate.License, package.License, package.IdentifiedLicense);
-                approved = !withoutSuppressed.Evaluate(license).Violates
-                    && (licenses.Contains(candidate.ExternalId) || rules.Evaluate(license).Violates);
-            }
-
-            if (approved) result.Add((candidate.PackageId, candidate.ExternalId));
-        }
-
-        return result;
     }
 
+    /// <summary>
+    /// License findings this scan left out although the portal still denies the package and the scan still has it. A CLI that
+    /// could not ask the portal knows neither package decisions nor licenses the package does not declare, so their absence
+    /// proves nothing. Declared licenses are left to the CLI, which checks them itself. A finding for an earlier reason stays
+    /// until a scan reports the new one. Each comes with its status under the suppressions now in force.
+    /// </summary>
     private async Task<Dictionary<Guid, FindingStatus>> FindStillDeniedAsync(
         Guid projectId, List<Finding> existingFindings, HashSet<(Guid PackageId, string ExternalId)> incomingKeys,
         Dictionary<PackageKey, NormalizedPackageInfo> scanned, Dictionary<PackageKey, Guid> packageIdMap,
@@ -1604,10 +1531,7 @@ public sealed class ScanIngestionService(
         var rules = LicenseRuleSet.Build(await db.LicensePolicies.AsNoTracking()
             .Where(p => p.ProjectId == null || p.ProjectId == projectId).ToListAsync(ct), projectId);
 
-        var suppressions = await db.Suppressions.AsNoTracking()
-            .Where(r => (r.ProjectId == null || r.ProjectId == projectId) && r.Status == SuppressionStatus.Approved && r.ExpiresAt > now
-                && (r.TargetType == SuppressionTargetType.License || r.TargetType == SuppressionTargetType.Package))
-            .Select(r => new { r.TargetType, r.TargetValue }).ToListAsync(ct);
+        var approved = await ApprovedSuppressions.LoadAsync(db, projectId, now, ct);
         var reported = incomingKeys.Select(k => (k.PackageId, k.ExternalId.ToUpperInvariant())).ToHashSet();
 
         var result = new Dictionary<Guid, FindingStatus>();
@@ -1624,9 +1548,7 @@ public sealed class ScanIngestionService(
             var reason = byPackage ? PackagePermission.DeniedPackageExternalId : answer.LicenseId ?? finding.ExternalId;
             if (reported.Contains((finding.PackageId, reason.ToUpperInvariant()))) continue;
 
-            var suppressed = suppressions.Any(r => r.TargetType == SuppressionTargetType.License
-                ? r.TargetValue.Trim().Equals(reason, StringComparison.OrdinalIgnoreCase)
-                : SuppressionRuleEvaluator.MatchesPackage(SuppressionRuleEvaluator.ParsePackageTarget(r.TargetValue), package.Ecosystem, package.Name, package.Version));
+            var suppressed = approved.Covers(projectId, FindingType.License, reason, [], package, declared);
             result[finding.Id] = suppressed ? FindingStatus.Suppressed : FindingStatus.Open;
         }
 
@@ -2065,9 +1987,6 @@ public sealed class ScanIngestionService(
         bool IsSuppressed,
         NormalizedReachability? Reachability,
         string[] Aliases);
-
-    /// <param name="License">The license this scan read for the package, when it saw one.</param>
-    private sealed record SuppressionCandidate(Guid PackageId, FindingType Type, string ExternalId, string[] Aliases, string? License);
 }
 
 public sealed class ScanIngestionResult

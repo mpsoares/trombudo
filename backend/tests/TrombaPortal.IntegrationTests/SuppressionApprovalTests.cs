@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Governance.Contracts;
@@ -141,7 +142,7 @@ public sealed class SuppressionApprovalTests(WebApplicationFactory<Program> root
     {
         await Approve(SuppressionTargetType.Cve, Cve);
         await Scan(components, [Vulnerability()]);
-        Task ScanWithout() => folder ? ScanUncheckedFolder() : Scan(components, [], excluded: true);
+        Task ScanWithout() => folder ? ScanOtherFolder("", ["package.json"]) : Scan(components, [], excluded: true);
 
         await ScanWithout();
         Assert.Equal((FindingStatus.Suppressed, true), await StatusAndUnconfirmed());
@@ -149,6 +150,87 @@ public sealed class SuppressionApprovalTests(WebApplicationFactory<Program> root
         await DbAsync(db => db.Suppressions.ExecuteDeleteAsync());
         await ScanWithout();
         Assert.Equal((FindingStatus.Open, true), await StatusAndUnconfirmed());
+    }
+
+    [Theory]
+    [InlineData("delete")]
+    [InlineData("edit")]
+    [InlineData("expiry")]
+    public async Task WhenAnApprovalEnds_ItsFindingOpensWithoutAScan(string how)
+    {
+        await Approve(SuppressionTargetType.Cve, Ghsa);
+        await Scan(true, [Vulnerability(aliases: [Ghsa])]);
+        await ReopenEnded();
+        Assert.Equal(FindingStatus.Suppressed, await Status());
+
+        var id = await DbAsync(db => db.Suppressions.Select(s => s.Id).SingleAsync());
+        if (how == "delete") await Call(HttpMethod.Delete, $"suppressions/{id}");
+        else if (how == "edit") await Call(HttpMethod.Put, $"suppressions/{id}", new { reasonType = "Temporary", justification = "No longer accepted", expiresAt = expiry, status = "Rejected" });
+        else
+        {
+            await Expire();
+            await ReopenEnded();
+        }
+
+        Assert.Equal(FindingStatus.Open, await Status());
+    }
+
+    [Fact]
+    public async Task AScanOfAnotherFolder_OpensAFindingWhoseApprovalExpired_AndLeavesAnApprovedOne()
+    {
+        await Approve(SuppressionTargetType.Cve, Ghsa);
+        await Scan(true, [Vulnerability(aliases: [Ghsa])]);
+
+        await ScanOtherFolder("web");
+        Assert.Equal((FindingStatus.Suppressed, false), await StatusAndUnconfirmed());
+
+        await Expire();
+        await ScanOtherFolder("web");
+        Assert.Equal((FindingStatus.Open, false), await StatusAndUnconfirmed());
+    }
+
+    [Fact]
+    public async Task AFindingStaysHidden_WhileAnotherApprovalCoversIt()
+    {
+        await Approve(SuppressionTargetType.Cve, Cve);
+        await Approve(SuppressionTargetType.Package, "npm:lib", await ProjectId("shop"));
+        await Scan(true, [Vulnerability()]);
+
+        foreach (var expected in new[] { FindingStatus.Suppressed, FindingStatus.Open })
+        {
+            var id = await DbAsync(db => db.Suppressions.OrderBy(s => s.ProjectId != null).Select(s => s.Id).FirstAsync());
+            await Call(HttpMethod.Delete, $"suppressions/{id}");
+            Assert.Equal(expected, await Status());
+        }
+    }
+
+    [Fact]
+    public async Task AResolvedFinding_StaysResolved_WhenItsApprovalEnds()
+    {
+        await Approve(SuppressionTargetType.Cve, Cve);
+        await Scan(true, [Vulnerability()]);
+        await Scan(true, []);
+        Assert.Equal(FindingStatus.Resolved, await Status());
+
+        await Call(HttpMethod.Delete, $"suppressions/{await DbAsync(db => db.Suppressions.Select(s => s.Id).SingleAsync())}");
+        await ReopenEnded();
+        Assert.Equal(FindingStatus.Resolved, await Status());
+    }
+
+    [Fact]
+    public async Task ADenialTheScanLeftOut_IsNotLiftedByApprovingOneOfTwoLicenses()
+    {
+        foreach (var id in new[] { "GPL-3.0-only", "AGPL-3.0-only" })
+            await Call(HttpMethod.Post, "license-policies", new { spdxId = id, projectId = (Guid?)null, decision = "Denied" }, HttpStatusCode.Created);
+        await Approve(SuppressionTargetType.License, "GPL-3.0-only");
+        await Approve(SuppressionTargetType.License, "AGPL-3.0-only");
+        await Scan(true, [new("npm", "lib", "1.0.0", FindingType.License, "GPL-3.0-only", FindingSeverity.High)], license: "GPL-3.0-only AND AGPL-3.0-only");
+        Assert.Equal(FindingStatus.Suppressed, await Status());
+
+        // The scan reads no license this time, so the portal decides from the one it knows.
+        await DbAsync(db => db.Suppressions.Where(s => s.TargetValue == "AGPL-3.0-only").ExecuteDeleteAsync());
+        await Scan(true, [], license: null);
+        Assert.Equal(FindingStatus.Open, await Status());
     }
 
     [Fact]
@@ -228,6 +310,18 @@ public sealed class SuppressionApprovalTests(WebApplicationFactory<Program> root
     private Task Approve(SuppressionTargetType type, string target, Guid? project = null) =>
         Call(HttpMethod.Post, "suppressions", new CreateSuppressionRequest(project, type, target, SuppressionReasonType.Temporary, "Accepted for now", expiry), HttpStatusCode.Created);
 
+    private Task<int> ReopenEnded() => DbAsync(db => ApprovedSuppressions.ReopenEndedAsync(db, null, DateTimeOffset.UtcNow, CancellationToken.None));
+
+    private Task<int> Expire() => DbAsync(db => db.Suppressions.ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1))));
+
+    private Task<Guid> ProjectId(string slug) => DbAsync(async db =>
+    {
+        var project = new Project { Id = Guid.NewGuid(), Slug = slug, Name = slug, DefaultBranch = "main", CreatedAt = DateTimeOffset.UtcNow };
+        db.Projects.Add(project);
+        await db.SaveChangesAsync();
+        return project.Id;
+    });
+
     private Task<(FindingStatus, bool)> StatusAndUnconfirmed() => DbAsync(async db =>
     {
         var finding = await db.Findings.AsNoTracking().SingleAsync();
@@ -236,24 +330,24 @@ public sealed class SuppressionApprovalTests(WebApplicationFactory<Program> root
 
     private Task<FindingStatus> Status() => DbAsync(db => db.Findings.Select(f => f.Status).SingleAsync());
 
-    private async Task Scan(bool components, ScanFindingInput[] findings, ScanLocalSuppressionInput? rule = null, string license = "MIT", bool excluded = false)
+    private async Task Scan(bool components, ScanFindingInput[] findings, ScanLocalSuppressionInput? rule = null, string? license = "MIT", bool excluded = false)
     {
         var response = await Post(components, findings, rule, license, excluded);
         Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
     }
 
-    private Task<HttpResponseMessage> Post(bool components, ScanFindingInput[] findings, ScanLocalSuppressionInput? rule = null, string license = "MIT", bool excluded = false) =>
+    private Task<HttpResponseMessage> Post(bool components, ScanFindingInput[] findings, ScanLocalSuppressionInput? rule = null, string? license = "MIT", bool excluded = false) =>
         Send(HttpMethod.Post, "scans", new CreateScanRequest("shop", "shop", "main", null, "main", Guid.NewGuid().ToString("N").PadRight(40, '0'),
             ScanSource.CI, DateTimeOffset.UtcNow,
             [new ScanPackageInput("npm", "lib", "1.0.0", License: license, Excluded: excluded, Components: components ? [new ScanPackageComponentInput("package.json")] : null)],
             findings, LocalSuppressions: rule is null ? null : [rule], CreateProject: true, ScanRoot: components ? "" : null,
             Components: components ? [new ScanComponentInput("package.json", "npm-package", "npm", "shop")] : null), apiKey);
 
-    private async Task ScanUncheckedFolder()
+    private async Task ScanOtherFolder(string root, string[]? uncheckedComponents = null)
     {
         var response = await Send(HttpMethod.Post, "scans", new CreateScanRequest("shop", "shop", "main", null, "main", Guid.NewGuid().ToString("N").PadRight(40, '0'),
             ScanSource.CI, DateTimeOffset.UtcNow, [new ScanPackageInput("npm", "other", "1.0.0", Components: [new ScanPackageComponentInput("web/package.json")])],
-            [], ScanRoot: "", Components: [new ScanComponentInput("web/package.json", "npm-package", "npm", "web")], UncheckedComponents: ["package.json"]), apiKey);
+            [], ScanRoot: root, Components: [new ScanComponentInput("web/package.json", "npm-package", "npm", "web")], UncheckedComponents: uncheckedComponents), apiKey);
         Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
     }
 

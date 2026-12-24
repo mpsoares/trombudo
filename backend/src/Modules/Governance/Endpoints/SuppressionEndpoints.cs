@@ -475,7 +475,10 @@ internal static class SuppressionEndpoints
             },
             timestamp: now);
 
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
         await SlaRecorder.SaveAsync(db, now, ct, refresh: true, projectId: entity.ProjectId);
+        await ApprovedSuppressions.ReopenEndedAsync(db, entity.ProjectId, now, ct);
+        await tx.CommitAsync(ct);
         policyCache.Invalidate();
         licenseEvaluationNotifier?.Requested("PolicyChange");
 
@@ -849,7 +852,10 @@ internal static class SuppressionEndpoints
             },
             timestamp: now);
 
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
         await SlaRecorder.SaveAsync(db, now, ct, refresh: true, projectId: entity.ProjectId);
+        await ApprovedSuppressions.ReopenEndedAsync(db, entity.ProjectId, now, ct);
+        await tx.CommitAsync(ct);
         policyCache.Invalidate();
         licenseEvaluationNotifier?.Requested("PolicyChange");
 

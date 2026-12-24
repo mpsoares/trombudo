@@ -90,6 +90,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **ADO-02** | `[x]` | `[backend]` `[frontend]` | `feat/ado-02-grouped-tickets` | `claude` | `docs/background-jobs.md` | Selected findings become one Azure DevOps work item per project, grouped by package; work items for findings link to NVD, GitHub and OSV |
 | **GOV-04** | `[x]` | `[backend]` | `fix/b3-keep-package-denials` | `claude` | `package-license-approvals-spec.md` | A scan that could not ask the portal no longer resolves the finding of a package the portal still denies |
 | **GOV-05** | `[x]` | `[backend]` `[cli]` | `fix/gov-05-suppressions-need-approval` | `claude` | `docs/suppression-review.md` | A suppression rule in a repository no longer hides a portal finding before it is approved, and a finding opens again when its approval ends |
+| **GOV-06** | `[x]` | `[backend]` | `fix/gov-06-reopen-when-approval-ends` | `claude` | `docs/suppression-review.md` | A finding opens as soon as its approval ends, without waiting for a scan of its folder; approving one of two denied licenses no longer lifts the finding in SBOM projects |
 
 ## Completed Milestones (Summary)
 
