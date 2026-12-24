@@ -26,7 +26,7 @@ The taxonomy is closed. On upload, an unknown `kind`, an unknown `reasonType` (i
 
 If a rule arrives with **neither** a reason nor a kind, it is imported as `Temporary` (`risk-accepted`), the weakest claim. Before this change a missing reason silently became `FalsePositive`, the strongest. A reason value the portal does not know maps to `risk-accepted` for the same reason.
 
-Imported rules still arrive as **Pending** and need an Auditor or Admin to approve them.
+Imported rules still arrive as **Pending** and need an Auditor or Admin to approve them. Until then they [do not hide the finding](suppression-review.md#submit-a-request).
 
 ## Rule status in the Suppression Register
 

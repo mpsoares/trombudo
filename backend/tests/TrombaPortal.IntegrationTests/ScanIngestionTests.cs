@@ -82,7 +82,7 @@ public sealed class ScanIngestionTests(WebApplicationFactory<Program> factory)
             Assert.Equal(3, body1.Summary.NewFindings);
             Assert.Equal(0, body1.Summary.ResolvedFindings);
 
-            // Simulate an auditor suppressing the GPL finding before scan 2
+            // An auditor accepted the GPL finding before scan 2
             Guid cve1Id;
             using (var scope = factory.Services.CreateScope())
             {
@@ -100,6 +100,12 @@ public sealed class ScanIngestionTests(WebApplicationFactory<Program> factory)
 
                 var gpl = findings.Single(f => f.ExternalId == "GPL-3.0-only");
                 gpl.Status = FindingStatus.Suppressed;
+                db.Suppressions.Add(new Suppression
+                {
+                    Id = Guid.NewGuid(), ProjectId = createdProjectId.Value, TargetType = SuppressionTargetType.License, TargetValue = "GPL-3.0-only",
+                    ReasonType = SuppressionReasonType.Temporary, Justification = "Accepted for now", Status = SuppressionStatus.Approved,
+                    ExpiresAt = DateTimeOffset.UtcNow.AddDays(1), RequestedBy = "auditor@local"
+                });
                 await db.SaveChangesAsync();
             }
 

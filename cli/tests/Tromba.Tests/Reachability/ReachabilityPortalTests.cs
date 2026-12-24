@@ -112,14 +112,14 @@ public sealed class ReachabilityPortalTests
     }
 
     [Fact]
-    public void A_suppressed_finding_is_not_analysed_and_does_not_disturb_the_active_verdict()
+    public void A_suppressed_finding_never_hides_that_it_is_reachable()
     {
-        var suppressed = new SuppressedFinding { Finding = F("GHSA-two", null), RuleId = "GHSA-two", Reason = "accepted", Expires = "2099-01-01" };
+        var suppressed = new SuppressedFinding { Finding = F("GHSA-two", Info(ReachabilityStatuses.Reachable)), RuleId = "GHSA-two", Reason = "accepted", Expires = "2099-01-01" };
         var request = Build([F("GHSA-one", Info(ReachabilityStatuses.Unreachable))], [suppressed]);
 
         var only = Assert.Single(request.Findings);
         Assert.False(only.IsSuppressed);
-        Assert.Equal("unreachable", only.Reachability!.Status);
+        Assert.Equal("reachable", only.Reachability!.Status);
     }
 
     private static async Task<List<JsonElement>> UploadedFindingsAsync(string repo, string source, params string[] extra)

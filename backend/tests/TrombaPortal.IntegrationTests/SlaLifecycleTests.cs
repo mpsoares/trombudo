@@ -70,7 +70,7 @@ public sealed partial class FindingReachabilityTests
     }
 
     [Fact]
-    public async Task CliSuppression_DoesNotPause_OverlappingPortalApprovalsPauseUntilLastRevocation()
+    public async Task ClientSuppression_NeitherHidesNorPauses_OverlappingPortalApprovalsPauseUntilLastRevocation()
     {
         var h = await StartAsync();
         await using var app = h.App;
@@ -80,7 +80,7 @@ public sealed partial class FindingReachabilityTests
         async Task<FindingSla> Read() => (await GlobalFindings(h)).Items.Single().Sla!;
         var initial = await Read();
         Assert.Equal(SlaStatus.Breached, initial.Status);
-        Assert.Equal(FindingStatus.Suppressed, (await GlobalFindings(h)).Items.Single().Status);
+        Assert.Equal(FindingStatus.Open, (await GlobalFindings(h)).Items.Single().Status);
         Assert.Single((await GlobalFindings(h, extra: "&overdueSlaOnly=true")).Items);
         client.DefaultRequestHeaders.Remove(AuthHeaders.DevRole);
         client.DefaultRequestHeaders.Add(AuthHeaders.DevRole, AuthRoles.Admin);

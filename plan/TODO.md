@@ -89,6 +89,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **GOV-03** | `[x]` | `[backend]` `[frontend]` | `feat/gov-03-review-decision` | `claude` | `docs/suppression-review.md` | Reviewing a suppression request without a valid `decision` is refused with a 400 instead of approving it |
 | **ADO-02** | `[x]` | `[backend]` `[frontend]` | `feat/ado-02-grouped-tickets` | `claude` | `docs/background-jobs.md` | Selected findings become one Azure DevOps work item per project, grouped by package; work items for findings link to NVD, GitHub and OSV |
 | **GOV-04** | `[x]` | `[backend]` | `fix/b3-keep-package-denials` | `claude` | `package-license-approvals-spec.md` | A scan that could not ask the portal no longer resolves the finding of a package the portal still denies |
+| **GOV-05** | `[x]` | `[backend]` `[cli]` | `fix/gov-05-suppressions-need-approval` | `claude` | `docs/suppression-review.md` | A suppression rule in a repository no longer hides a portal finding before it is approved, and a finding opens again when its approval ends |
 
 ## Completed Milestones (Summary)
 

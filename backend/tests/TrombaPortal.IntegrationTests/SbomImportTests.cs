@@ -312,6 +312,18 @@ public sealed class SbomImportTests(WebApplicationFactory<Program> root)
                     IsSuppressed: true, Reachability: new ReachabilityInput("reachable", "symbol")),
                 new ScanFindingInput("npm", "pkg-b", "1.0.0", FindingType.Vulnerability, "CVE-2024-2222", FindingSeverity.Critical)
             ]);
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            db.Suppressions.Add(new Suppression
+            {
+                Id = Guid.NewGuid(), ProjectId = project.Id, TargetType = SuppressionTargetType.Cve, TargetValue = "CVE-2024-1111",
+                ReasonType = SuppressionReasonType.Temporary, Justification = "Accepted for now", Status = SuppressionStatus.Approved,
+                ExpiresAt = DateTimeOffset.UtcNow.AddDays(1), RequestedBy = "auditor@local"
+            });
+            await db.SaveChangesAsync();
+        }
+
         var cliResp = await cliClient.PostAsJsonAsync("/api/v1/scans", initialScan, JsonOptions);
         Assert.Equal(HttpStatusCode.Created, cliResp.StatusCode);
 

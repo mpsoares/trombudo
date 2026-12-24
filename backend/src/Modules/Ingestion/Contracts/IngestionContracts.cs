@@ -118,6 +118,10 @@ public sealed record LicenseCurationInput(
     string? ReviewBy = null,
     string? Expires = null);
 
+/// <summary>
+/// One finding. <see cref="Aliases"/> are the other IDs of the same advisory, so that an approved suppression written for any of
+/// them applies. <see cref="IsSuppressed"/> says what the client did; the portal decides the status from its own approved rules.
+/// </summary>
 public sealed record ScanFindingInput(
     string Ecosystem,
     string PackageName,
@@ -129,7 +133,8 @@ public sealed record ScanFindingInput(
     decimal? EpssScore = null,
     bool IsKev = false,
     bool IsSuppressed = false,
-    ReachabilityInput? Reachability = null);
+    ReachabilityInput? Reachability = null,
+    IReadOnlyList<string>? Aliases = null);
 
 /// <summary>
 /// The CLI's static reachability verdict for a finding (report schema 1.4.0, <c>reachability</c>). The status is
