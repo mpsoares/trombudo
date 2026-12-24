@@ -681,6 +681,47 @@ public sealed class MonorepoComponentIngestionTests(WebApplicationFactory<Progra
     }
 
     [Fact]
+    public async Task UncheckedComponent_HoldsAFindingThePortalCreatedWithoutAComponentLink()
+    {
+        await using var app = Start();
+        var apiKey = await CreateGlobalApiKeyAsync(app);
+        using var client = app.CreateClient();
+        ScanComponentInput web = new("web/package.json", "npm-package", "npm", "web");
+        ScanComponentInput api = new("api/package.json", "npm-package", "npm", "api");
+        CreateScanRequest Request(int minute, ScanComponentInput[] components, string[]? unchecked_) => new(
+            ProjectSlug: "unlinked-proj", ProjectName: null, CreateProject: true, DefaultBranch: "main", RepositoryUrl: null,
+            Branch: "main", CommitSha: "dddddddddddddddddddddddddddddddddddddddd", ScannedAt: DateTimeOffset.UtcNow.AddMinutes(minute - 30),
+            Packages: components.Select(c => new ScanPackageInput("npm", c.Name + "-lib", "1.0.0", Components: [new ScanPackageComponentInput(c.Path)])).ToList(),
+            Findings: [], ScanRoot: "", Components: components, UncheckedComponents: unchecked_);
+
+        var first = await PostScanAsync(client, apiKey, Request(0, [web, api], null));
+        using (var scope = app.Services.CreateScope())
+        {
+            // As a license denial in the portal writes it.
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            foreach (var name in new[] { "web-lib", "api-lib" })
+            {
+                db.Findings.Add(new Finding
+                {
+                    Id = Guid.NewGuid(), ProjectId = first.ProjectId, PackageId = (await db.Packages.SingleAsync(p => p.Name == name)).Id,
+                    Type = FindingType.License, ExternalId = "denied:" + name, Severity = FindingSeverity.High, Status = FindingStatus.Open,
+                    FirstSeenAt = DateTimeOffset.UtcNow, LastSeenAt = DateTimeOffset.UtcNow
+                });
+            }
+            await db.SaveChangesAsync();
+        }
+
+        var second = await PostScanAsync(client, apiKey, Request(1, [web], ["api/package.json"]));
+
+        Assert.Equal(1, second.Summary.ResolvedFindings);
+        Assert.Equal(1, second.Summary.UnconfirmedFindings);
+        using var check = app.Services.CreateScope();
+        var state = await check.ServiceProvider.GetRequiredService<TrombaDbContext>().Findings.ToDictionaryAsync(f => f.ExternalId, f => (f.Status, f.IsUnconfirmed));
+        Assert.Equal((FindingStatus.Open, true), state["denied:api-lib"]);
+        Assert.Equal((FindingStatus.Resolved, false), state["denied:web-lib"]);
+    }
+
+    [Fact]
     public async Task ComponentThatIsBothReportedAndUnchecked_CountsAsReported()
     {
         await using var app = Start();

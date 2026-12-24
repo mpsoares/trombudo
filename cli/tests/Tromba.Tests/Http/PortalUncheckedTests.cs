@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using Tromba.Cli;
+using Tromba.Enrichment;
 using Tromba.Model;
 using Tromba.Scanning;
 using Xunit;
@@ -58,6 +59,45 @@ public sealed class PortalUncheckedTests
         Assert.Equal(["Svc.csproj"], Unchecked(upload));
     }
 
+    [Theory]
+    [InlineData("package-lock.json", "")]
+    [InlineData("package-lock.json", "{ broken")]
+    [InlineData("yarn.lock", "")]
+    [InlineData("pnpm-lock.yaml", "")]
+    [InlineData("pnpm-lock.yaml", "\tbroken: [")]
+    public async Task Every_member_of_an_unchecked_workspace_is_named(string lockFile, string content)
+    {
+        var (upload, _) = await ScanAsync(arrange: repo =>
+        {
+            var shop = Path.Combine(repo, "shop");
+            foreach (var member in new[] { "a", "b" })
+            {
+                Directory.CreateDirectory(Path.Combine(shop, "packages", member));
+                File.WriteAllText(Path.Combine(shop, "packages", member, "package.json"), new JsonObject { ["name"] = member, ["dependencies"] = new JsonObject { ["ms"] = "2.0.0" } }.ToJsonString());
+            }
+            File.WriteAllText(Path.Combine(shop, "package.json"), """{"name":"shop","workspaces":["packages/*"]}""");
+            if (content.Length > 0) File.WriteAllText(Path.Combine(shop, lockFile), content);
+        });
+
+        Assert.Equal(["shop/package.json", "shop/packages/a/package.json", "shop/packages/b/package.json"], Unchecked(upload));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("{ broken")]
+    public async Task DotNet_project_without_a_usable_restore_result_is_named(string? lockContent)
+    {
+        var (upload, _) = await ScanAsync(arrange: repo =>
+        {
+            var dir = Directory.CreateDirectory(Path.Combine(repo, "svc")).FullName;
+            File.WriteAllText(Path.Combine(dir, "Svc.csproj"),
+                "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>");
+            if (lockContent is not null) File.WriteAllText(Path.Combine(dir, "packages.lock.json"), lockContent);
+        });
+
+        Assert.Equal(["svc/Svc.csproj"], Unchecked(upload));
+    }
+
     [Fact]
     public async Task Deleted_folder_is_not_named()
     {
@@ -88,8 +128,11 @@ public sealed class PortalUncheckedTests
         Assert.Equal(ExitCodes.PolicyFailure, plainExit);
         Assert.Equal(ExitCodes.Ok, exit);
         Assert.Contains((Lodash, false), Findings(plain));
-        Assert.Equal(Findings(plain), Findings(upload));
-        Assert.Equal((int)plain["assessment"]!["reportView"]!["total"]!, (int)upload["assessment"]!["reportView"]!["total"]!);
+        // Everything the portal acts on is the same, exploited status included.
+        Assert.True((bool)Assert.Single(plain["findings"]!.AsArray())!["isKev"]!);
+        Assert.Equal(plain["findings"]!.ToJsonString(), upload["findings"]!.ToJsonString());
+        plain["assessment"]!["id"] = upload["assessment"]!["id"] = null;
+        Assert.Equal(plain["assessment"]!.ToJsonString(), upload["assessment"]!.ToJsonString());
     }
 
     [Fact]
@@ -131,7 +174,7 @@ public sealed class PortalUncheckedTests
                 ["scan", Path.Combine(repo, target), "--source", $"local:{TestSupport.Advisories}", "--portal-url", "https://portal", "--api-key", "trmb_test_secret",
                  "--portal-project", "demo", "--no-tui", "--no-cache", "--no-config", "--format", "json", .. flags ?? []],
                 new StringWriter(), stderr, false,
-                new ScanDependencies { Clock = () => TestSupport.FixedNow, HttpHandler = handler, Delay = (_, _) => Task.CompletedTask, GetEnvironmentVariable = _ => null },
+                new ScanDependencies { Clock = () => TestSupport.FixedNow, HttpHandler = handler, Delay = (_, _) => Task.CompletedTask, GetEnvironmentVariable = _ => null, EnricherFactory = (_, _) => [new Exploited()] },
                 TestContext.Current.CancellationToken);
             Assert.True(upload is not null, stderr.ToString());
             return (upload!, exit);
@@ -139,6 +182,17 @@ public sealed class PortalUncheckedTests
         finally
         {
             Directory.Delete(repo, recursive: true);
+        }
+    }
+
+    private sealed class Exploited : IEnricher
+    {
+        public string Name => "kev";
+
+        public Task<IReadOnlyList<OperationalError>> EnrichAsync(IReadOnlyList<Finding> findings, CancellationToken cancellationToken)
+        {
+            foreach (var f in findings) f.ThreatIntel = new ThreatIntel { KnownExploited = true, EpssScore = 0.9 };
+            return Task.FromResult<IReadOnlyList<OperationalError>>([]);
         }
     }
 

@@ -472,6 +472,7 @@ public static class ScanPipeline
         var query = new QueryResult();
         var active = new List<Finding>();
         var excludedFindings = new List<Finding>();
+        var excludedForPortal = new SuppressionOutcome([], [], []);
         var nativeRan = report.Coverage.Assessed > 0 && !opts.LicensesOnly;
 
         if (nativeRan)
@@ -507,6 +508,12 @@ public static class ScanPipeline
                 warnings.AddRange(sup.Expired.Select(e => e.Message));
             }
 
+            // The portal decides what may be ignored. An advisory excluded here was still found, so it is uploaded like any other,
+            // with the same threat data. The local report and gate use only the active findings.
+            if (portalContext is not null && !skipPortalUpload)
+                excludedForPortal = Suppressions.Apply(excludedFindings, opts.Suppressions, deps.Clock());
+            List<Finding> toEnrich = [.. active, .. excludedForPortal.Active];
+
             // Threat intelligence runs on all active findings (before display filters) so KEV/EPSS gates see everything.
             var enrichers = deps.EnricherFactory?.Invoke(opts, verbose) ?? BuildEnrichers(opts, deps, http, verbose, cache, policy);
             var enriched = 0;
@@ -514,11 +521,11 @@ public static class ScanPipeline
             {
                 tracker?.Stage(ScanStage.Enrichment, enricher.Name, enriched, enrichers.Count, report.Metadata.Providers.Sum(p => p.CacheHits));
                 (report.Metadata.EnrichmentSources ??= []).Add(enricher.Name);
-                var errors = await enricher.EnrichAsync(active, ct).ConfigureAwait(false);
+                var errors = await enricher.EnrichAsync(toEnrich, ct).ConfigureAwait(false);
                 report.OperationalErrors.AddRange(errors);
                 var reads = enricher switch { CachedEnricher cached => cached.Reads, KevEnricher kev => kev.Reads, _ => null };
                 var status = errors.Count > 0 ? AssessmentStatuses.Partial
-                    : active.Any(f => EnrichmentKinds.Cves(f).Any()) ? AssessmentStatuses.Complete : "not-queried";
+                    : toEnrich.Any(f => EnrichmentKinds.Cves(f).Any()) ? AssessmentStatuses.Complete : "not-queried";
                 report.Metadata.Providers.Add(new ProviderEvidence(enricher.Name, "enrichment", status, scanTs, reads?.Hits ?? 0, reads?.Oldest));
                 enriched++;
                 tracker?.Stage(ScanStage.Enrichment, enricher.Name, enriched, enrichers.Count, report.Metadata.Providers.Sum(p => p.CacheHits));
@@ -528,7 +535,7 @@ public static class ScanPipeline
             tracker?.Stage(ScanStage.Analysis, "Evaluating findings and coverage", hits: report.Metadata.Providers.Sum(p => p.CacheHits));
             if (opts.Reachability)
             {
-                Reachability.ReachabilityAnalyzer.Apply(active, new Reachability.ReachabilityInput
+                Reachability.ReachabilityAnalyzer.Apply(toEnrich, new Reachability.ReachabilityInput
                 {
                     RootDir = disc.RootDir,
                     Occurrences = disc.Occurrences,
@@ -698,14 +705,12 @@ public static class ScanPipeline
         PortalUploadSummary? portalUpload = null;
         if (portalContext is not null && !skipPortalUpload)
         {
-            // The portal decides what may be ignored. An advisory excluded here was still found, so it is uploaded like any other.
-            var excluded = Suppressions.Apply(excludedFindings, opts.Suppressions, deps.Clock());
-            var uploadActive = active.Concat(excluded.Active).ToList();
+            var uploadActive = active.Concat(excludedForPortal.Active).ToList();
             var uploadPayload = PortalClient.BuildUploadRequest(
                 portalContext,
                 disc.Occurrences,
                 uploadActive,
-                [.. report.SuppressedFindings ?? [], .. excluded.Suppressed],
+                [.. report.SuppressedFindings ?? [], .. excludedForPortal.Suppressed],
                 report.Licenses,
                 opts.Suppressions,
                 deps.Clock(),

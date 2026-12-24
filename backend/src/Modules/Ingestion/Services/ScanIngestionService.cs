@@ -778,7 +778,7 @@ public sealed class ScanIngestionService(
                     var shouldResolveOrHold =
                         (linksNow.Count == 0 && hadCoveredLinkBefore.Contains(existing.Id))
                         || (!hasOutsideActiveLink && hadCoveredLinkBefore.Contains(existing.Id))
-                        || (!hadAnyLinkBefore.Contains(existing.Id) && isFullCoverage);
+                        || (!hadAnyLinkBefore.Contains(existing.Id) && isFullCoverage && !hasOutsideActiveLink);
 
                     if (!shouldResolveOrHold)
                     {
