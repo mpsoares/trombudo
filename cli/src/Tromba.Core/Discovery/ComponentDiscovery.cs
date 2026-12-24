@@ -91,6 +91,19 @@ public static partial class ComponentDiscovery
         return rel;
     }
 
+    /// <summary>Repository-relative form of project paths that are relative to the scan target, as component paths are.</summary>
+    internal static List<string> RepositoryPaths(string? repoRoot, string? targetDirectory, IEnumerable<string> projectPaths)
+    {
+        var target = string.IsNullOrWhiteSpace(targetDirectory) ? null : Path.GetFullPath(targetDirectory);
+        var root = string.IsNullOrWhiteSpace(repoRoot) ? target : Path.GetFullPath(repoRoot);
+        return projectPaths
+            .Select(p => TryResolveRepoRelativePath(root, target, p, out var rel, out _) ? rel : null)
+            .OfType<string>()
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
     public static ComponentDiscoveryResult Build(
         string? repoRoot,
         string? targetDirectory,

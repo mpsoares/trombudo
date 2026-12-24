@@ -11,7 +11,7 @@ The portal stores both, shows them, and uses the first to stop a bad assessment 
 
 Everything below is optional on upload. A scan that sends none of it behaves exactly as it did before, and is never treated as incomplete.
 
-**What the Tromba CLI sends.** `isDev` and `isTestProject`, and, in the release after 0.36.0, `assessment` (CLI-06). It does not send `excluded`, `excludedBy` or `hashes` yet (CLI-02). CLI 0.36.0 and older send no `assessment`, so when their advisory source is unreachable the portal still resolves the findings the scan missed. Upgrade the CLI to prevent that.
+**What the Tromba CLI sends.** `assessment`, `isDev`, `isTestProject`, `excluded`, `excludedBy` and [what it left out](#what-a-scan-left-out). It does not send `hashes` yet (CLI-02).
 
 The CLI's `reportView` describes the upload, which always holds every active finding: a display filter such as `--min-severity` still sends `full`. A license-only scan sends `filtered`, and a scan that assessed no package inventory sends `failed`.
 
@@ -88,6 +88,18 @@ What happens to the dependency list depends on the status:
 
 An unprotected scan leaves the baseline unchanged, even on the first upload. A baseline update with no `assessment` resets the project’s assessment to "not reported".
 
+## What a scan left out
+
+A repository can tell the CLI to skip things. Skipping is not fixing, so a complete scan does not close what it left out. Everything else in the project still closes normally.
+
+| Left out by | What the CLI sends | What the portal does |
+| --- | --- | --- |
+| A missing, unsupported or unreadable lockfile, `exclude_paths`, or `--ecosystem` | The project file's path in `uncheckedComponents` | Keeps that component's packages. Findings the scan did not list stay open, **unconfirmed**. The scan response names the components in a warning. |
+| `exclude_packages` | The package with `excluded` and `excludedBy` | Vulnerabilities on it stay open, **unconfirmed**. License findings still close, because licenses are checked for excluded packages too. |
+| `exclude_advisories` | The finding, like any other | It is open and confirmed, because the scan did find it. The local build still ignores it. |
+
+These findings close when a scan checks the package or folder again and the problem is gone, when the package version is no longer used, or when the folder is deleted. To accept a risk, request a suppression in the portal.
+
 ## Dependency scope
 
 | Scope | When |
@@ -100,7 +112,7 @@ An unknown is production so that a missing flag can never hide a package from th
 
 If an upload lists the same package twice, the entries merge so that the result can only look **more** like production: dev needs every entry to say dev, test needs every entry to say test, and an entry that says nothing counts as unknown. A package is excluded only when every entry says so. Digests are unioned.
 
-`excluded` is a flag, not an exemption. The portal still checks an excluded package.
+`excluded` is a flag, not an exemption. The portal still checks an excluded package, and reports include it unless the person generating the report clears **Include excluded packages**.
 
 Scope, the exclusion pattern and the digests belong to the project's own dependency row, never to the shared package catalog, so one project's key cannot relabel another project's package (the same lesson as the license texts in P4-07).
 
@@ -151,7 +163,7 @@ Migration `20261217160753_AddAssessmentMetadataAndScope`. All additive, no new s
 
 ## Not done here
 
-- The CLI does not send `excluded`, `excludedBy` or `hashes` yet (CLI-02).
+- The CLI does not send `hashes` yet (CLI-02).
 - The third-party notices report still lists dev and test dependencies. Whether it should drop them is a policy call for the owner.
 - The server-side findings export (`/api/v1/reports/findings/export`) does not carry the new columns. The triage inbox CSV (`/api/v1/findings/export`) does.
 - A failed assessment on a project's very first upload stores an empty inventory (there is none to keep).

@@ -264,6 +264,8 @@ The CLI lowercases the slug and converts spaces and path separators to hyphens. 
 
 Each upload also says whether the scan was `complete`, `partial` or `failed`. After a partial or failed scan, for example when an advisory source is unreachable, the portal keeps the findings that the scan did not report open and marks them unconfirmed. The next complete scan confirms or resolves them. Display filters such as `--min-severity` do not affect this: the upload always holds every active finding.
 
+Exclusions do not close findings in the portal. `exclude_paths`, `exclude_packages`, `--ecosystem` and projects without a usable lockfile are reported as not checked, and the portal keeps their findings open. Findings of `exclude_advisories` are uploaded as usual. All of them still apply to the local report and the exit code. To accept a risk, request a suppression in the portal.
+
 When the project lookup returns `404`, the CLI fetches global policy for local evaluation, warns and skips upload. The scan keeps its local exit code. With `--portal-strict`, the CLI stops before scanning with exit code `2` and `PORTAL_PROJECT_NOT_FOUND`. The same warning or strict error applies if the project disappears before upload and the portal returns `404 project_not_found`.
 
 ### The portal decides which packages are allowed

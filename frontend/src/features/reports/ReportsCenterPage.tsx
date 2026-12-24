@@ -75,7 +75,7 @@ export function ReportsCenterPage() {
   const [techKevOnly, setTechKevOnly] = useState(false)
   const [techIncludeDev, setTechIncludeDev] = useState(true)
   const [techIncludeTest, setTechIncludeTest] = useState(true)
-  const [techIncludeExcluded, setTechIncludeExcluded] = useState(false)
+  const [techIncludeExcluded, setTechIncludeExcluded] = useState(true)
 
   // 3. License & Compliance filters
   const [licProjectId, setLicProjectId] = useState('')
@@ -314,7 +314,7 @@ export function ReportsCenterPage() {
                             team: execTeam.trim() || null,
                             includeDev: true,
                             includeTest: true,
-                            includeExcluded: false,
+                            includeExcluded: true,
                           })
                         }
                       >
@@ -651,7 +651,7 @@ export function ReportsCenterPage() {
                             groupId: licProjectId ? null : licGroupId || null,
                             includeDev: true,
                             includeTest: true,
-                            includeExcluded: false,
+                            includeExcluded: true,
                           })
                         }
                       >
@@ -868,7 +868,7 @@ export function ReportsCenterPage() {
                         projectId: sbomProjectId,
                         includeDev: true,
                         includeTest: true,
-                        includeExcluded: false,
+                        includeExcluded: true,
                       })
                     }
                   >

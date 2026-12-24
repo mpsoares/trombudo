@@ -3,6 +3,10 @@ using TrombaPortal.Infrastructure.Entities;
 
 namespace TrombaPortal.Modules.Ingestion.Contracts;
 
+/// <summary>
+/// One uploaded scan. <see cref="UncheckedComponents"/> are the repository-relative manifest paths the client found but did not
+/// check: no lockfile, unsupported, unreadable or excluded. The portal keeps what it knows about them.
+/// </summary>
 public sealed record CreateScanRequest(
     string ProjectSlug,
     string? ProjectName,
@@ -18,7 +22,8 @@ public sealed record CreateScanRequest(
     AssessmentInput? Assessment = null,
     bool? CreateProject = null,
     string? ScanRoot = null,
-    IReadOnlyList<ScanComponentInput>? Components = null);
+    IReadOnlyList<ScanComponentInput>? Components = null,
+    IReadOnlyList<string>? UncheckedComponents = null);
 
 public sealed record ScanComponentInput(
     string Path,

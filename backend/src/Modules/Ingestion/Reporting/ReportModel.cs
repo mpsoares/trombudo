@@ -103,7 +103,7 @@ public sealed record ReportScope(
     bool? IsKev = null,
     bool IncludeDev = true,
     bool IncludeTest = true,
-    bool IncludeExcluded = false);
+    bool IncludeExcluded = true);
 
 /// <summary>
 /// Single normalized report model shared across HTML, PDF, JSON, CSV, SARIF, CycloneDX/SPDX, and NOTICE.txt renderers.
@@ -297,7 +297,7 @@ public sealed record GenerateReportRequest(
     bool? IsKev = null,
     bool IncludeDev = true,
     bool IncludeTest = true,
-    bool IncludeExcluded = false);
+    bool IncludeExcluded = true);
 
 public sealed record ReportArtifactResponse(
     Guid Id,

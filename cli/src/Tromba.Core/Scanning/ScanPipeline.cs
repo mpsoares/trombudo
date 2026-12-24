@@ -698,17 +698,22 @@ public static class ScanPipeline
         PortalUploadSummary? portalUpload = null;
         if (portalContext is not null && !skipPortalUpload)
         {
+            // The portal decides what may be ignored. An advisory excluded here was still found, so it is uploaded like any other.
+            var excluded = Suppressions.Apply(excludedFindings, opts.Suppressions, deps.Clock());
+            var uploadActive = active.Concat(excluded.Active).ToList();
             var uploadPayload = PortalClient.BuildUploadRequest(
                 portalContext,
                 disc.Occurrences,
-                active,
-                report.SuppressedFindings,
+                uploadActive,
+                [.. report.SuppressedFindings ?? [], .. excluded.Suppressed],
                 report.Licenses,
                 opts.Suppressions,
                 deps.Clock(),
                 portalPolicy,
                 opts.LicenseConfig,
-                PortalClient.DescribeAssessment(report, active.Count, opts.LicensesOnly));
+                PortalClient.DescribeAssessment(report, uploadActive.Count, opts.LicensesOnly),
+                report.Coverage.ExcludedPackages,
+                report.Coverage.Items.Where(i => i.Status != CoverageStatuses.Assessed).Select(i => i.ProjectPath).Concat(disc.OtherEcosystemManifests));
             var upload = await PortalClient.PushScanAsync(
                 portalContext,
                 uploadPayload,

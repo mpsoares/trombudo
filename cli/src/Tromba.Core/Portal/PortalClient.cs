@@ -64,7 +64,9 @@ public sealed record PortalScanPackage(
     string? License = null,
     bool? IsDev = null,
     bool IsTestProject = false,
-    IReadOnlyList<PortalScanPackageComponent>? Components = null);
+    IReadOnlyList<PortalScanPackageComponent>? Components = null,
+    bool Excluded = false,
+    string? ExcludedBy = null);
 
 /// <summary>
 /// Static reachability verdict for one finding (report schema 1.4.0 <c>reachability</c>). Information only: the portal
@@ -106,6 +108,10 @@ public sealed record PortalScanAssessment(string? Id, string? SourceRevision, st
 
 public sealed record PortalReportView(string Kind, int Total, int Visible, IReadOnlyList<string>? Filters = null);
 
+/// <summary>
+/// <see cref="UncheckedComponents"/> are project files the scan found but did not check. The portal keeps their packages and
+/// findings instead of reading them as removed.
+/// </summary>
 public sealed record PortalScanUploadRequest(
     string ProjectSlug,
     string? ProjectName,
@@ -121,7 +127,8 @@ public sealed record PortalScanUploadRequest(
     bool CreateProject = false,
     string? ScanRoot = null,
     IReadOnlyList<PortalScanComponent>? Components = null,
-    PortalScanAssessment? Assessment = null);
+    PortalScanAssessment? Assessment = null,
+    IReadOnlyList<string>? UncheckedComponents = null);
 
 public sealed record PortalScanUploadResponse(
     Guid ScanId,
@@ -852,8 +859,13 @@ public static partial class PortalClient
         DateTimeOffset scannedAt,
         PortalEffectivePolicy? effectivePolicy = null,
         LicenseConfig? licenseConfig = null,
-        PortalScanAssessment? assessment = null)
+        PortalScanAssessment? assessment = null,
+        IReadOnlyList<ExcludedPackageItem>? excludedPackages = null,
+        IEnumerable<string>? uncheckedProjects = null)
     {
+        var excludedBy = (excludedPackages ?? [])
+            .GroupBy(e => (e.Ecosystem.Trim().ToLowerInvariant(), e.Name.Trim(), e.ResolvedVersion.Trim()))
+            .ToDictionary(g => g.Key, g => g.First().Pattern);
         var licenseLookup = new Dictionary<(string Eco, string Name, string Ver), string>();
         if (licenses?.Packages is { Count: > 0 } licPkgs)
         {
@@ -950,7 +962,9 @@ public static partial class PortalClient
                     kvp.Value.License,
                     IsDev: isDev,
                     IsTestProject: isTestProject,
-                    Components: compLinks.Count > 0 ? compLinks : null);
+                    Components: compLinks.Count > 0 ? compLinks : null,
+                    Excluded: excludedBy.ContainsKey(kvp.Key),
+                    ExcludedBy: excludedBy.GetValueOrDefault(kvp.Key));
             })
             .ToList();
 
@@ -1193,7 +1207,8 @@ public static partial class PortalClient
             CreateProject: context.CreateProject,
             ScanRoot: discovery.ScanRoot,
             Components: portalComponents,
-            Assessment: assessment);
+            Assessment: assessment,
+            UncheckedComponents: ComponentDiscovery.RepositoryPaths(context.RepoRoot, context.TargetDirectory, uncheckedProjects ?? []));
     }
 
     /// <summary>
