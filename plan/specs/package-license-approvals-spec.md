@@ -110,7 +110,7 @@ Built on `feat/b3-app-package-approvals`: identification rules, package decision
 * Shared logic is in `backend/src/TrombaPortal.Infrastructure/Governance` (`EffectiveLicense`, `PackageIdentification`, `PackagePermission`, `PackageSelector`). SQL readers use the function `effective_license`, created by the migration `AddPackageApprovals` and reordered by `RankIdentifiedLicenseAboveOtherProjects`.
 * Identification rules cannot be edited, only deleted and added again.
 * Import-fed projects get license findings from package denials and identified licenses. CLI-fed projects get them from a CLI that has `CLI-05`.
-* A scan that leaves out a denial still in force does not resolve its finding (`GOV-04`): the CLI may not have been able to ask. This covers package denials and denied licenses that came from an identification rule. Licenses a package declares are checked by the CLI itself, so leaving those out still resolves them.
+* A scan that leaves out a denial still in force does not resolve its finding (`GOV-04`): the CLI may not have been able to ask. This covers package denials and denied licenses the package does not declare (from an identification rule or the registry). When the reason for a denial changes, the old finding stays until a scan reports the new one, and an expired suppression no longer covers a kept finding. Licenses a package declares are checked by the CLI itself, so leaving those out still resolves them.
 
 The CLI half is `CLI-05`, see `cli-package-permission-spec.md`.
 

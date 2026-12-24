@@ -529,6 +529,8 @@ public sealed class PackageApprovalTests(WebApplicationFactory<Program> root)
             [Denial("Acme.Bad", PackagePermission.DeniedPackageExternalId), Denial("Acme.Lifted", PackagePermission.DeniedPackageExternalId, suppressed: true), Denial("DevExpress.Xpo", "LicenseRef-DevExpress"),
              Denial("Acme.Gpl", "GPL-3.0-only"), new("nuget", "Acme.Vulnerable", "1.0.0", FindingType.Vulnerability, "CVE-2026-0001", FindingSeverity.High)], packages);
 
+        await Suppress("Acme.Lifted");
+
         // The CLI could not ask the portal, so it reports only what its own license policy finds.
         await Upload("shop", components, [], packages);
 
@@ -566,6 +568,58 @@ public sealed class PackageApprovalTests(WebApplicationFactory<Program> root)
         await Upload("shop", components, [], packages.Where(p => p.Item1 != "Acme.Removed").ToArray());
 
         Assert.All(await Statuses(), f => Assert.Equal(FindingStatus.Resolved, f.Value));
+    }
+
+    private Task<SuppressionResponse> Suppress(string package) =>
+        Call<SuppressionResponse>(HttpMethod.Post, "suppressions", new CreateSuppressionRequest(null, SuppressionTargetType.Package, "nuget:" + package,
+            SuppressionReasonType.Temporary, "Accepted until the replacement ships", DateTimeOffset.UtcNow.AddDays(10)), HttpStatusCode.Created);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AScanWithoutTheDenials_KeepsALicenseOnlyTheRegistryKnows_AndReopensAfterASuppressionExpires(bool components)
+    {
+        (string, string?)[] packages = [("Acme.Registry", "UNKNOWN"), ("Acme.Lifted", "MIT")];
+        await Upload("shop", components, [], packages);
+        await DbAsync(db => db.Packages.Where(p => p.Name == "Acme.Registry").ExecuteUpdateAsync(p => p
+            .SetProperty(x => x.License, "GPL-3.0-only").SetProperty(x => x.LicenseSource, EffectiveLicense.RegistrySource)));
+        await Policy("GPL-3.0-only", LicenseDecision.Denied);
+        await Decide("Acme.Lifted", PackageDecisionKind.Denied);
+        await Suppress("Acme.Lifted");
+        await Upload("shop", components,
+            [Denial("Acme.Registry", "GPL-3.0-only"), Denial("Acme.Lifted", PackagePermission.DeniedPackageExternalId, suppressed: true)], packages);
+        await DbAsync(db => db.Suppressions.ExecuteUpdateAsync(r => r.SetProperty(x => x.ExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1))));
+
+        await Upload("shop", components, [], packages);
+
+        Assert.All(await Statuses(), f => Assert.Equal(FindingStatus.Open, f.Value));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ADenialWhoseReasonChanged_StaysOpenUntilAScanReportsTheNewReason(bool components)
+    {
+        (string, string?)[] packages = [("DevExpress.Xpo", "UNKNOWN"), ("DevExpress.Win", "UNKNOWN")];
+        await Upload("shop", components, [], packages);
+        await Policy("LicenseRef-DevExpress", LicenseDecision.Denied);
+        await Identify("DevExpress.*", "LicenseRef-DevExpress");
+        var revoked = await Decide("DevExpress.Win", PackageDecisionKind.Denied);
+        await Upload("shop", components, [Denial("DevExpress.Xpo", "LicenseRef-DevExpress"), Denial("DevExpress.Win", PackagePermission.DeniedPackageExternalId)], packages);
+        await Decide("DevExpress.Xpo", PackageDecisionKind.Denied);
+        await Send(HttpMethod.Delete, "package-decisions/" + revoked.Id);
+
+        await Upload("shop", components, [], packages);
+        Assert.All(await Statuses(), f => Assert.Equal(FindingStatus.Open, f.Value));
+
+        await Upload("shop", components, [Denial("DevExpress.Xpo", PackagePermission.DeniedPackageExternalId), Denial("DevExpress.Win", "LicenseRef-DevExpress")], packages);
+        Assert.Equal(new Dictionary<string, FindingStatus>
+        {
+            ["DevExpress.Xpo LicenseRef-DevExpress"] = FindingStatus.Resolved,
+            ["DevExpress.Win package-denied"] = FindingStatus.Resolved,
+            ["DevExpress.Xpo package-denied"] = FindingStatus.Open,
+            ["DevExpress.Win LicenseRef-DevExpress"] = FindingStatus.Open,
+        }, await Statuses());
     }
 
     private async Task<List<string>> EvaluateAsync(Guid project)
