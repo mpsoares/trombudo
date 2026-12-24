@@ -201,6 +201,10 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.PrimitiveCollection<string[]>("Aliases")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
                     b.Property<decimal?>("EpssScore")
                         .HasPrecision(6, 5)
                         .HasColumnType("numeric(6,5)");
