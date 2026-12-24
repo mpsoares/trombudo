@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Tromba.Tests;
 
-/// <summary>An upload says how good the scan was, so the portal never reads a finding a bad scan missed as fixed (CLI-06).</summary>
+/// <summary>An upload says how good the scan was, so the portal never reads a finding a bad scan missed as fixed.</summary>
 public sealed class PortalAssessmentTests
 {
     private const string Revision = "9fceb02d0ae598e95dc970b74767f19372d61af8";
