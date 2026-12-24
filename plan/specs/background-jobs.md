@@ -107,6 +107,13 @@ Ensure strict destination isolation and visible failures:
 * Never return the PAT in `GET` responses.
 * Enforce **HTTPS only** for configured Azure DevOps organization URLs (reject `http://` with `400 ValidationProblem`).
 
+### 5.4 Shared Work Items (`ADO-02`)
+
+* `POST /api/v1/findings/work-items` (`RequireDev`) creates one work item for 1 to 100 findings of one project. The UI sends one request per project, in sequence, because creation is serialized by the advisory lock in section 3.
+* Findings that already have a work item are left out. One remaining finding uses the single-finding text and marker.
+* The marker tag is a hash of the sorted finding ids, so repeating the same request after a lost response finds the existing work item.
+* Automatic (outbox) work items stay one per finding.
+
 ## 6. Batching & Memory Guardrails
 
 * **`ActiveScan`:** Process projects in batches (`ProjectBatchSize`, e.g., `20`) using `AsNoTracking()` for read-only inventory loading rather than loading all `ProjectDependencies` across all projects into memory at once.

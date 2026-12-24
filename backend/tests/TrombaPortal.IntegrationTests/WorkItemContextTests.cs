@@ -21,6 +21,8 @@ public sealed class WorkItemContextTests(WebApplicationFactory<Program> root)
     private readonly string schema = "ticket_" + Guid.NewGuid().ToString("N");
     private readonly DirectoryInfo keys = Directory.CreateTempSubdirectory("trombudo-test-");
     private readonly List<string> bodies = [];
+    private readonly List<string> lookups = [];
+    private string foundIds = "";
     private string connection = null!;
 
     public async Task InitializeAsync()
@@ -52,17 +54,20 @@ public sealed class WorkItemContextTests(WebApplicationFactory<Program> root)
         builder.UseSetting("BackgroundJobs:OutboxDispatcher:Enabled", "false");
         builder.UseSetting("Portal:PublicUrl", publicUrl);
         builder.ConfigureServices(services => services.AddHttpClient(AzureDevOpsConnector.HttpClientName)
-            .ConfigurePrimaryHttpMessageHandler(() => new Stub(bodies)));
+            .ConfigurePrimaryHttpMessageHandler(() => new Stub(this)));
     });
 
-    private sealed class Stub(List<string> bodies) : HttpMessageHandler
+    private sealed class Stub(WorkItemContextTests test) : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             if (request.RequestUri!.AbsolutePath.EndsWith("/wiql", StringComparison.Ordinal))
-                return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { workItems = Array.Empty<int>() }) };
-            bodies.Add(await request.Content!.ReadAsStringAsync(ct));
-            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = 100 + bodies.Count }) };
+            {
+                test.lookups.Add(await request.Content!.ReadAsStringAsync(ct));
+                return new(HttpStatusCode.OK) { Content = new StringContent($$"""{"workItems":[{{test.foundIds}}]}""", System.Text.Encoding.UTF8, "application/json") };
+            }
+            test.bodies.Add(await request.Content!.ReadAsStringAsync(ct));
+            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { id = 100 + test.bodies.Count }) };
         }
     }
 
@@ -119,8 +124,168 @@ public sealed class WorkItemContextTests(WebApplicationFactory<Program> root)
         return Description(bodies[^1]);
     }
 
-    internal static string Description(string patch) => JsonDocument.Parse(patch).RootElement.EnumerateArray()
-        .Single(op => op.GetProperty("path").GetString() == "/fields/System.Description").GetProperty("value").GetString()!;
+    internal static string Description(string patch) => Field(patch, "Description");
+
+    private static string Field(string patch, string name) => JsonDocument.Parse(patch).RootElement.EnumerateArray()
+        .Single(op => op.GetProperty("path").GetString() == "/fields/System." + name).GetProperty("value").GetString()!;
+
+    private static Task<HttpResponseMessage> GroupAsync(HttpClient client, params Guid[] ids) =>
+        client.PostAsJsonAsync("/api/v1/findings/work-items", new { findingIds = ids });
+
+    [Fact]
+    public async Task ASelection_BecomesOneTicket_GroupedByPackage()
+    {
+        await using var app = Start("https://portal.example.test");
+        using var client = Client(app);
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        var (project, _) = await SeedAsync(db);
+        var first = AddFinding(db, project, "CVE-2026-0001");
+        first.Severity = FindingSeverity.High;
+        first.FixedVersion = "1.9.0";
+        var second = AddFinding(db, project, "GHSA-AAAA-bbbb-cccc", daysOld: 400);
+        second.PackageId = first.PackageId;
+        second.Severity = FindingSeverity.High;
+        second.FixedVersion = "1.10.0";
+        var other = AddFinding(db, project, "CVE-2026-0003");
+        other.IsKev = true;
+        AddComponent(db, first, "apps/web/package.json", direct: true);
+        var linked = AddFinding(db, project, "CVE-2026-0004");
+        linked.WorkItemId = "77";
+        await db.SaveChangesAsync();
+        await SlaRecorder.SaveAsync(db, DateTimeOffset.UtcNow, CancellationToken.None);
+
+        var response = await GroupAsync(client, first.Id, second.Id, other.Id, linked.Id);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("101", body.GetProperty("workItemId").GetString());
+        Assert.Equal("https://azure.test/Example/_workitems/edit/101", body.GetProperty("workItemUrl").GetString());
+        Assert.Equal(new[] { first.Id, second.Id, other.Id }.Order(), body.GetProperty("findingIds").EnumerateArray().Select(i => i.GetGuid()).Order());
+        var patch = Assert.Single(bodies);
+        Assert.Equal("[Tromba] Critical: 3 findings in 2 packages (shop)", Field(patch, "Title"));
+
+        var text = Description(patch);
+        // The package with the KEV finding comes first, and the newest fix is chosen by version order.
+        Assert.True(text.IndexOf("lib-cve-2026-0003", StringComparison.Ordinal) < text.IndexOf("lib-cve-2026-0001", StringComparison.Ordinal));
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(text, "lib-cve-2026-0001"));
+        Assert.Contains("Upgrade to 1.10.0", text);
+        Assert.Contains("No fixed version reported", text);
+        Assert.Contains("already overdue", text);
+        Assert.Contains("apps/web/package.json (direct)", text);
+        Assert.Contains("(CISA KEV)", text);
+        foreach (var finding in new[] { first, second, other })
+            Assert.Contains($"https://portal.example.test/findings?finding={finding.Id}", text);
+        Assert.DoesNotContain("CVE-2026-0004", text);
+
+        db.ChangeTracker.Clear();
+        Assert.Equal(["101", "101", "101", "77"], await db.Findings.OrderBy(f => f.WorkItemId).Select(f => f.WorkItemId).ToListAsync());
+        Assert.Equal(3, await db.AuditLogs.CountAsync(a => a.Action == "WorkItem.Created"));
+
+        Assert.Equal(HttpStatusCode.Conflict, (await GroupAsync(client, first.Id, linked.Id)).StatusCode);
+        Assert.Single(bodies);
+    }
+
+    [Fact]
+    public async Task ASelection_IsRefused_WhenItSpansProjectsOrIsEmptyOrUnknown()
+    {
+        await using var app = Start(null);
+        using var client = Client(app);
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        var (project, _) = await SeedAsync(db);
+        var second = new Project { Id = Guid.NewGuid(), Slug = "other", Name = "Other", DefaultBranch = "main", CreatedAt = DateTimeOffset.UtcNow };
+        db.Add(second);
+        var a = AddFinding(db, project, "CVE-1");
+        var b = AddFinding(db, second, "CVE-2");
+        await db.SaveChangesAsync();
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await GroupAsync(client, a.Id, b.Id)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await GroupAsync(client)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await GroupAsync(client, [.. Enumerable.Range(0, 101).Select(_ => Guid.NewGuid())])).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await GroupAsync(client, Guid.NewGuid())).StatusCode);
+        using var anonymous = app.CreateClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await GroupAsync(anonymous, a.Id)).StatusCode);
+        Assert.Empty(bodies);
+    }
+
+    [Fact]
+    public async Task ASelection_FindsItsTicketAgain_AfterALostResponse()
+    {
+        await using var app = Start(null);
+        using var client = Client(app);
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        var (project, _) = await SeedAsync(db);
+        var a = AddFinding(db, project, "CVE-1");
+        var b = AddFinding(db, project, "CVE-2");
+        await db.SaveChangesAsync();
+
+        (await GroupAsync(client, a.Id, b.Id)).EnsureSuccessStatusCode();
+        var marker = Field(bodies[0], "Tags").Split(';')[^1];
+        Assert.Contains(marker, lookups[0]);
+        // As if the answer never arrived: Azure DevOps has the ticket and the portal does not know it.
+        await db.Findings.ExecuteUpdateAsync(s => s.SetProperty(f => f.WorkItemId, (string?)null));
+        foundIds = """{"id":101}""";
+
+        var retry = await (await GroupAsync(client, b.Id, a.Id)).Content.ReadFromJsonAsync<JsonElement>();
+
+        Assert.Equal(lookups[0], lookups[1]);
+        Assert.Equal("101", retry.GetProperty("workItemId").GetString());
+        Assert.Single(bodies);
+    }
+
+    [Theory]
+    [InlineData("1.2.0", "2.0.0-beta.1", "Upgrade to 2.0.0-beta.1</p>")]
+    [InlineData("1.2.0", null, "Upgrade to 1.2.0. 1 of 2 findings has no fixed version yet</p>")]
+    [InlineData("1.2.0", "see <vendor>", "Fixed versions reported: 1.2.0, see &lt;vendor&gt;</p>")]
+    public async Task ASelection_NamesOneUpgrade_OnlyWhenItFixesEveryFinding(string one, string? two, string expected)
+    {
+        await using var app = Start(null);
+        using var client = Client(app);
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        var (project, _) = await SeedAsync(db);
+        var a = AddFinding(db, project, "CVE-1");
+        var b = AddFinding(db, project, "CVE-2");
+        b.PackageId = a.PackageId;
+        (a.FixedVersion, b.FixedVersion) = (one, two);
+        await db.SaveChangesAsync();
+
+        (await GroupAsync(client, a.Id, b.Id)).EnsureSuccessStatusCode();
+
+        Assert.Contains(expected, Description(bodies[0]));
+    }
+
+    [Theory]
+    [InlineData("CVE-2026-12345", "https://nvd.nist.gov/vuln/detail/CVE-2026-12345", "https://github.com/advisories?query=CVE-2026-12345", "https://osv.dev/vulnerability/CVE-2026-12345")]
+    [InlineData("ghsa-ABCD-efgh-2345", "https://github.com/advisories/GHSA-abcd-efgh-2345", "https://osv.dev/vulnerability/GHSA-abcd-efgh-2345")]
+    [InlineData("CVE-2026-1\"><script>")]
+    public async Task ATicket_LinksToTheAdvisory_OnlyForAKnownIdentifier(string id, params string[] links)
+    {
+        await using var app = Start(null);
+        using var client = Client(app);
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        var (project, _) = await SeedAsync(db);
+        var single = AddFinding(db, project, id);
+        var a = AddFinding(db, project, id + "x");
+        var b = AddFinding(db, project, "other");
+        b.ExternalId = id;
+        await db.SaveChangesAsync();
+
+        // One finding keeps the single-finding text, whichever way it is created.
+        (await GroupAsync(client, single.Id)).EnsureSuccessStatusCode();
+        (await GroupAsync(client, a.Id, b.Id)).EnsureSuccessStatusCode();
+
+        Assert.StartsWith("[Tromba] Critical: " + id + " in ", Field(bodies[0], "Title"));
+        foreach (var text in bodies.Select(Description))
+        {
+            Assert.All(links, link => Assert.Contains($"<a href=\"{link}\">", text));
+            Assert.Equal(links.Length, System.Text.RegularExpressions.Regex.Matches(text, "<a ").Count);
+            Assert.DoesNotContain("<script>", text);
+        }
+    }
 
     [Fact]
     public async Task ATicket_ListsActiveComponents_DirectOnesFirst_AndNotAllOfThem()

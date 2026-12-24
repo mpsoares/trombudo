@@ -1066,6 +1066,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/findings/work-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create one work item for several findings of the same project. */
+        post: operations["CreateSharedWorkItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/findings/work-items/preview": {
         parameters: {
             query?: never;
@@ -2157,6 +2174,14 @@ export interface components {
             /** @default false */
             projectCreated: boolean;
             components?: null | components["schemas"]["ComponentOutcome"];
+        };
+        CreateSharedWorkItemRequest: {
+            findingIds: string[];
+        };
+        CreateSharedWorkItemResponse: {
+            workItemId: string;
+            workItemUrl: string;
+            findingIds: string[];
         };
         CreateSuppressionRequest: {
             /** Format: uuid */
@@ -4259,7 +4284,7 @@ export interface components {
             workItemType: string;
             areaPath: null | string;
             iterationPath: null | string;
-            projectNames: string[];
+            projectName: string;
             findingIds: string[];
         };
         WorkItemLinkBases: {
@@ -8185,6 +8210,66 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CreateSharedWorkItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSharedWorkItemRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateSharedWorkItemResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

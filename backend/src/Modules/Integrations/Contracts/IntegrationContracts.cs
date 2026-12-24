@@ -72,14 +72,20 @@ public sealed record CreateWorkItemResponse(
 
 public sealed record WorkItemPreviewRequest(IReadOnlyList<Guid> FindingIds);
 
-/// <summary>Where new work items would go. <c>FindingIds</c> would each get one.</summary>
+/// <summary>The findings of one project that share a new work item. Findings that already have one are left out.</summary>
+public sealed record CreateSharedWorkItemRequest(IReadOnlyList<Guid> FindingIds);
+
+/// <summary><c>FindingIds</c> are the findings that were linked to the new work item.</summary>
+public sealed record CreateSharedWorkItemResponse(string WorkItemId, string WorkItemUrl, IReadOnlyList<Guid> FindingIds);
+
+/// <summary>One new work item: all <c>FindingIds</c>, which belong to one project, would share it.</summary>
 public sealed record WorkItemDestination(
     string OrganizationUrl,
     string AzureProject,
     string WorkItemType,
     string? AreaPath,
     string? IterationPath,
-    IReadOnlyList<string> ProjectNames,
+    string ProjectName,
     IReadOnlyList<Guid> FindingIds);
 
 /// <summary>
