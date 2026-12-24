@@ -70,7 +70,7 @@ Reading:
 
 - A scan **without** `--reachability` sends no verdict. Run analysis for each new revision to keep the verdict current.
 - `--hide-unreachable` and `--ignore-unreachable-in-policy` are local only. The portal still receives unreachable findings and filters on its side.
-- Suppressed findings are never analysed, so they upload without a verdict.
+- Findings suppressed in the repository are analysed too, because they stay open in the portal until someone [approves the request](suppression-review.md).
 
 ## Operations
 

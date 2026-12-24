@@ -508,11 +508,15 @@ public static class ScanPipeline
                 warnings.AddRange(sup.Expired.Select(e => e.Message));
             }
 
-            // The portal decides what may be ignored. An advisory excluded here was still found, so it is uploaded like any other,
-            // with the same threat data. The local report and gate use only the active findings.
+            // The portal decides what may be ignored. An advisory excluded or suppressed here was still found, so it is uploaded
+            // with the same threat data as any other. The local gate uses only the active findings.
+            List<Finding> toEnrich = [.. active];
             if (portalContext is not null && !skipPortalUpload)
+            {
                 excludedForPortal = Suppressions.Apply(excludedFindings, opts.Suppressions, deps.Clock());
-            List<Finding> toEnrich = [.. active, .. excludedForPortal.Active];
+                toEnrich.AddRange(excludedForPortal.Active);
+                toEnrich.AddRange((report.SuppressedFindings ?? []).Concat(excludedForPortal.Suppressed).Select(s => s.Finding));
+            }
 
             // Threat intelligence runs on all active findings (before display filters) so KEV/EPSS gates see everything.
             var enrichers = deps.EnricherFactory?.Invoke(opts, verbose) ?? BuildEnrichers(opts, deps, http, verbose, cache, policy);

@@ -3754,6 +3754,7 @@ export interface components {
             /** @default false */
             isSuppressed: boolean;
             reachability?: null | components["schemas"]["ReachabilityInput"];
+            aliases?: null | string[];
         };
         ScanImportInfo: {
             format: string;

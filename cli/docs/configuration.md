@@ -122,6 +122,8 @@ suppressions:
 
 `kind` controls how the suppression is exported in CycloneDX VEX: `risk-accepted` (default) emits `in_triage` with `response: ["will_not_fix"]`; `mitigated` emits `not_affected` (`protected_by_mitigating_control`, `response: ["workaround_available"]`); `not-affected` emits `not_affected` (`code_not_reachable`); `false-positive` emits `false_positive`.
 
+With a portal, a rule here is a request: the local scan applies it, but the finding stays open in the portal until an auditor approves it.
+
 After `expires`, the finding reappears and the suppression is reported as expired with a warning. Suppressions can also be added from the interactive UI (detail view, `s`); the file is edited in place with comments preserved.
 
 ### Reviewing suppressions

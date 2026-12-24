@@ -79,6 +79,10 @@ public sealed record PortalReachability(
     IReadOnlyList<string>? Evidence = null,
     string? Reason = null);
 
+/// <summary>
+/// <see cref="Aliases"/> are the advisory's other IDs, so that a portal suppression written for any of them applies.
+/// <see cref="IsSuppressed"/> says what this scan did. The portal decides the status from its own approved suppressions.
+/// </summary>
 public sealed record PortalScanFinding(
     string Ecosystem,
     string PackageName,
@@ -90,7 +94,8 @@ public sealed record PortalScanFinding(
     decimal? EpssScore,
     bool IsKev,
     bool IsSuppressed = false,
-    PortalReachability? Reachability = null);
+    PortalReachability? Reachability = null,
+    IReadOnlyList<string>? Aliases = null);
 
 public sealed record PortalLocalSuppression(
     string TargetType,
@@ -980,8 +985,8 @@ public static partial class PortalClient
                 c.ClassificationReason))
             .ToList();
 
-        // Include active + suppressed vulnerability findings so the Portal keeps suppressed findings
-        // in Suppressed state instead of marking them Resolved.
+        // Include active + suppressed vulnerability findings: a suppressed one is still there, and the portal decides whether
+        // its suppression is approved.
         var findingMap = new Dictionary<(string Eco, string Name, string Ver, string ExternalId), PortalScanFinding>();
 
         void AddVulnFindings(IEnumerable<Finding> items, bool isSuppressed)
@@ -997,11 +1002,12 @@ public static partial class PortalClient
                 if (findingMap.TryGetValue(key, out var existing))
                 {
                     // Two advisories can share an external id. Keep the first finding but never let the dropped one hide a
-                    // more reachable verdict. Active-vs-suppressed duplicates stay as before: suppressed findings are not analysed.
-                    if (existing.IsSuppressed == isSuppressed)
+                    // more reachable verdict. Keep only the shared aliases, so a suppression of one does not hide the other.
+                    findingMap[key] = existing with
                     {
-                        findingMap[key] = existing with { Reachability = MergeReachability(existing.Reachability, reachability) };
-                    }
+                        Reachability = MergeReachability(existing.Reachability, reachability),
+                        Aliases = existing.Aliases?.Intersect(OtherIds(f.Advisory, externalId), StringComparer.OrdinalIgnoreCase).ToList(),
+                    };
 
                     continue;
                 }
@@ -1023,7 +1029,8 @@ public static partial class PortalClient
                     EpssScore: epss,
                     IsKev: f.ThreatIntel?.KnownExploited == true,
                     IsSuppressed: isSuppressed,
-                    Reachability: reachability);
+                    Reachability: reachability,
+                    Aliases: OtherIds(f.Advisory, externalId));
             }
         }
 
@@ -1108,6 +1115,22 @@ public static partial class PortalClient
         var localSuppressionList = new List<PortalLocalSuppression>();
         var localSuppressionSeen = new HashSet<(string Type, string Target)>();
 
+        // The ID a rule is requested under, or null when it matches no finding of this scan and so hides nothing. The portal shows
+        // a request on a finding by the one ID it stores, so a rule for another ID of it names that one. Not when a second
+        // advisory is stored under the same ID: the request would then cover more than the rule.
+        var allFindings = activeFindings.Concat((suppressedFindings ?? []).Select(s => s.Finding)).ToList();
+        string? RequestedId(SuppressionRule rule)
+        {
+            var id = rule.Id.Trim();
+            var stored = allFindings.Where(f => Suppressions.Matches(rule, f)).Select(f => SelectExternalId(f.Advisory))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (stored.Count == 0) return null;
+            return stored.Count == 1 && allFindings
+                .Where(f => string.Equals(SelectExternalId(f.Advisory), stored[0], StringComparison.OrdinalIgnoreCase))
+                .All(f => f.Advisory.Aliases.Append(f.Advisory.Id).Any(a => string.Equals(a.Trim(), id, StringComparison.OrdinalIgnoreCase)))
+                    ? stored[0] : id;
+        }
+
         if (configuredSuppressions is { Count: > 0 })
         {
             foreach (var r in configuredSuppressions)
@@ -1137,8 +1160,9 @@ public static partial class PortalClient
                 }
                 else if (rawId.Length > 0 && rawId != "*")
                 {
+                    if (RequestedId(r) is not { } requestedId) continue;
                     targetType = "Cve";
-                    targetValue = rawId;
+                    targetValue = requestedId;
                 }
                 else
                 {
@@ -1483,6 +1507,12 @@ public static partial class PortalClient
         HttpStatusCode.BadGateway or
         HttpStatusCode.ServiceUnavailable or
         HttpStatusCode.GatewayTimeout;
+
+    /// <summary>The advisory's IDs besides the one the finding is uploaded under, within the portal's limits.</summary>
+    private static List<string> OtherIds(FindingAdvisory advisory, string externalId) => advisory.Aliases.Prepend(advisory.Id)
+        .Select(a => a.Trim())
+        .Where(a => a.Length is > 0 and <= 200 && !a.Equals(externalId, StringComparison.OrdinalIgnoreCase))
+        .Distinct(StringComparer.OrdinalIgnoreCase).Take(50).ToList();
 
     private static string SelectExternalId(FindingAdvisory advisory)
     {

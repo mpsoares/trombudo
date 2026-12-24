@@ -144,6 +144,38 @@ public sealed class PortalUncheckedTests
         Assert.Equal([(Lodash, true)], Findings(upload));
     }
 
+    [Theory]
+    [InlineData("GHSA-35jh-r3h4-6jhm")]
+    [InlineData("cve-2021-23337")]
+    public async Task Repository_suppression_is_uploaded_as_a_request_with_everything_the_portal_needs_to_decide(string id)
+    {
+        var (plain, plainExit) = await ScanAsync();
+        var (upload, exit) = await ScanAsync(localRules: $"suppressions:\n  - id: {id}\n    reason: accepted locally\n    expires: 2026-06-01\n");
+
+        Assert.Equal(ExitCodes.PolicyFailure, plainExit);
+        Assert.Equal(ExitCodes.Ok, exit);
+        var finding = Assert.Single(upload["findings"]!.AsArray())!;
+        Assert.Equal(["GHSA-35jh-r3h4-6jhm"], finding["aliases"]!.AsArray().Select(a => (string)a!));
+        // The portal opens it until someone approves, so it needs the same threat data as any other finding.
+        Assert.True((bool)finding["isKev"]!);
+        finding["isSuppressed"] = false;
+        Assert.Equal(Assert.Single(plain["findings"]!.AsArray())!.ToJsonString(), finding.ToJsonString());
+        // The request names the ID the portal stores, so that the finding shows it.
+        Assert.Equal("CVE-2021-23337", (string?)Assert.Single(upload["localSuppressions"]!.AsArray())!["targetValue"], ignoreCase: true);
+    }
+
+    [Theory]
+    [InlineData("GHSA-35jh-r3h4-6jhm", null)]
+    [InlineData("GHSA-35jh-r3h4-6jhm", "npm:left-pad")]
+    public async Task Repository_suppression_that_hides_nothing_in_this_scan_is_not_requested(string id, string? package)
+    {
+        var (upload, _) = await ScanAsync(
+            arrange: repo => { if (package is null) Npm(Path.Combine(repo, "apps", "api"), "lodash", "4.17.21"); },
+            localRules: $"suppressions:\n  - id: {id}\n{(package is null ? "" : $"    package: {package}\n")}    reason: accepted locally\n    expires: 2026-06-01\n");
+
+        Assert.Null(upload["localSuppressions"]);
+    }
+
     private static string[] Unchecked(JsonNode upload) => upload["uncheckedComponents"]?.AsArray().Select(p => (string)p!).ToArray() ?? [];
 
     private static JsonNode Package(JsonNode upload, string name) => upload["packages"]!.AsArray().Single(p => (string)p!["name"]! == name)!;
@@ -151,7 +183,7 @@ public sealed class PortalUncheckedTests
     private static (string, bool)[] Findings(JsonNode upload) => upload["findings"]!.AsArray()
         .Select(f => ($"{f!["ecosystem"]}:{f["packageName"]}@{f["packageVersion"]}", (bool)f["isSuppressed"]!)).Order().ToArray();
 
-    private static async Task<(JsonNode Upload, int Exit)> ScanAsync(string[]? flags = null, Action<string>? arrange = null, string target = "", string suppressions = "[]")
+    private static async Task<(JsonNode Upload, int Exit)> ScanAsync(string[]? flags = null, Action<string>? arrange = null, string target = "", string suppressions = "[]", string? localRules = null)
     {
         JsonNode? upload = null;
         var handler = new MockHttpHandler(req =>
@@ -169,10 +201,16 @@ public sealed class PortalUncheckedTests
             Npm(Path.Combine(repo, "apps", "web"), "left-pad", "1.3.0");
             Npm(Path.Combine(repo, "apps", "api"), "lodash", "4.17.20");
             arrange?.Invoke(repo);
+            if (localRules is not null)
+            {
+                Directory.CreateDirectory(Path.Combine(repo, ".tromba"));
+                File.WriteAllText(Path.Combine(repo, ".tromba", "config.yaml"), "");
+                File.WriteAllText(Path.Combine(repo, ".tromba", "suppressions.yaml"), localRules);
+            }
             var stderr = new StringWriter();
             var exit = await CliApp.RunAsync(
                 ["scan", Path.Combine(repo, target), "--source", $"local:{TestSupport.Advisories}", "--portal-url", "https://portal", "--api-key", "trmb_test_secret",
-                 "--portal-project", "demo", "--no-tui", "--no-cache", "--no-config", "--format", "json", .. flags ?? []],
+                 "--portal-project", "demo", "--no-tui", "--no-cache", "--format", "json", .. localRules is null ? ["--no-config"] : Array.Empty<string>(), .. flags ?? []],
                 new StringWriter(), stderr, false,
                 new ScanDependencies { Clock = () => TestSupport.FixedNow, HttpHandler = handler, Delay = (_, _) => Task.CompletedTask, GetEnvironmentVariable = _ => null, EnricherFactory = (_, _) => [new Exploited()] },
                 TestContext.Current.CancellationToken);
