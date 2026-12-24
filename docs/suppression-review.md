@@ -15,7 +15,7 @@ If several rules match, the finding shows an approval in effect first, then a wa
 
 `GET /api/v1/suppressions/preview?projectId={id}&targetType=Cve&targetValue={cve}` returns the same count without saving anything. The API equivalent of the form is `POST /api/v1/suppressions/request`. Include `projectId` for a project exception. Omitting it requests a global exception. The target value is limited to 300 characters, justification to 2,000 and `expiresAt` must be a future UTC timestamp. A `409` means the same target already has a request waiting in that scope. A request past its expiry does not count. Eligible local rules imported during a baseline scan also enter review as pending requests.
 
-**Rules in a repository are only requests.** A rule in `.tromba/suppressions.yaml` lets the local scan pass, but its finding stays `Open` in the portal until the request is approved. After a rejection it stays open, and the same rule is not requested again. Changing its reason or expiry makes a new request.
+**Rules in a repository are only requests.** A rule in `.tromba/suppressions.yaml` lets the local scan pass, but its finding stays `Open` in the portal until the request is approved. After a rejection it stays open, and the same rule is not requested again. Changing its reason or expiry makes a new request. An advisory rule that matches nothing in the scan is not requested.
 
 ## Review and verify
 
@@ -32,7 +32,7 @@ To give several requests the same decision, select them in the queue and choose 
 
 `POST /api/v1/suppressions/review` does the same with `ids` (1 to 100), `decision` and `comment`.
 
-Auditors and Admins can also create an approved rule directly with `POST /api/v1/suppressions` or update or delete it with `PUT` or `DELETE` on `/api/v1/suppressions/{id}`. Check the effective policy for the project's slug after a decision. A rule stops applying at expiry even if its stored status still says `Approved`. When an approval expires, or is deleted, the next scan that finds the problem opens the finding again. Use **Rule state → Expired rules** to find it.
+Auditors and Admins can also create an approved rule directly with `POST /api/v1/suppressions` or update or delete it with `PUT` or `DELETE` on `/api/v1/suppressions/{id}`. Check the effective policy for the project's slug after a decision. A rule stops applying at expiry even if its stored status still says `Approved`. When an approval expires, or is deleted, the next scan opens the finding again, also when that scan left its package or folder out. A finding that was left out is matched only by the ID it shows, its license or its package, so one approved under another ID of the same advisory opens until a scan lists it again. Use **Rule state → Expired rules** to find it.
 
 ## Trace a decision
 

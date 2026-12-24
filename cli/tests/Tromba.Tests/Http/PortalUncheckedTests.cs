@@ -164,6 +164,18 @@ public sealed class PortalUncheckedTests
         Assert.Equal("CVE-2021-23337", (string?)Assert.Single(upload["localSuppressions"]!.AsArray())!["targetValue"], ignoreCase: true);
     }
 
+    [Theory]
+    [InlineData("GHSA-35jh-r3h4-6jhm", null)]
+    [InlineData("GHSA-35jh-r3h4-6jhm", "npm:left-pad")]
+    public async Task Repository_suppression_that_hides_nothing_in_this_scan_is_not_requested(string id, string? package)
+    {
+        var (upload, _) = await ScanAsync(
+            arrange: repo => { if (package is null) Npm(Path.Combine(repo, "apps", "api"), "lodash", "4.17.21"); },
+            localRules: $"suppressions:\n  - id: {id}\n{(package is null ? "" : $"    package: {package}\n")}    reason: accepted locally\n    expires: 2026-06-01\n");
+
+        Assert.Null(upload["localSuppressions"]);
+    }
+
     private static string[] Unchecked(JsonNode upload) => upload["uncheckedComponents"]?.AsArray().Select(p => (string)p!).ToArray() ?? [];
 
     private static JsonNode Package(JsonNode upload, string name) => upload["packages"]!.AsArray().Single(p => (string)p!["name"]! == name)!;

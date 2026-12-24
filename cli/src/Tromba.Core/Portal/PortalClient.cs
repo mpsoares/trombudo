@@ -1115,13 +1115,20 @@ public static partial class PortalClient
         var localSuppressionList = new List<PortalLocalSuppression>();
         var localSuppressionSeen = new HashSet<(string Type, string Target)>();
 
-        // The portal shows a request on a finding by the one ID it stores, so a rule for another ID of it names that one.
-        string StoredId(string id)
+        // The ID a rule is requested under, or null when it matches no finding of this scan and so hides nothing. The portal shows
+        // a request on a finding by the one ID it stores, so a rule for another ID of it names that one. Not when a second
+        // advisory is stored under the same ID: the request would then cover more than the rule.
+        var allFindings = activeFindings.Concat((suppressedFindings ?? []).Select(s => s.Finding)).ToList();
+        string? RequestedId(SuppressionRule rule)
         {
-            var stored = activeFindings.Concat((suppressedFindings ?? []).Select(s => s.Finding))
-                .Where(f => f.Advisory.Aliases.Append(f.Advisory.Id).Any(a => string.Equals(a.Trim(), id, StringComparison.OrdinalIgnoreCase)))
-                .Select(f => SelectExternalId(f.Advisory)).Distinct(StringComparer.OrdinalIgnoreCase).Take(2).ToList();
-            return stored.Count == 1 ? stored[0] : id;
+            var id = rule.Id.Trim();
+            var stored = allFindings.Where(f => Suppressions.Matches(rule, f)).Select(f => SelectExternalId(f.Advisory))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (stored.Count == 0) return null;
+            return stored.Count == 1 && allFindings
+                .Where(f => string.Equals(SelectExternalId(f.Advisory), stored[0], StringComparison.OrdinalIgnoreCase))
+                .All(f => f.Advisory.Aliases.Append(f.Advisory.Id).Any(a => string.Equals(a.Trim(), id, StringComparison.OrdinalIgnoreCase)))
+                    ? stored[0] : id;
         }
 
         if (configuredSuppressions is { Count: > 0 })
@@ -1153,8 +1160,9 @@ public static partial class PortalClient
                 }
                 else if (rawId.Length > 0 && rawId != "*")
                 {
+                    if (RequestedId(r) is not { } requestedId) continue;
                     targetType = "Cve";
-                    targetValue = StoredId(rawId);
+                    targetValue = requestedId;
                 }
                 else
                 {

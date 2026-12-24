@@ -133,6 +133,24 @@ public sealed class SuppressionApprovalTests(WebApplicationFactory<Program> root
             (await DbAsync(db => db.Suppressions.Select(s => s.Status).ToListAsync())).Order());
     }
 
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task AFindingTheScanDidNotCheck_IsHiddenOnlyWhileItsApprovalLasts(bool components, bool folder)
+    {
+        await Approve(SuppressionTargetType.Cve, Cve);
+        await Scan(components, [Vulnerability()]);
+        Task ScanWithout() => folder ? ScanUncheckedFolder() : Scan(components, [], excluded: true);
+
+        await ScanWithout();
+        Assert.Equal((FindingStatus.Suppressed, true), await StatusAndUnconfirmed());
+
+        await DbAsync(db => db.Suppressions.ExecuteDeleteAsync());
+        await ScanWithout();
+        Assert.Equal((FindingStatus.Open, true), await StatusAndUnconfirmed());
+    }
+
     [Fact]
     public async Task AnApprovalForAnAliasOrThePackage_Applies_ButNotOneForAnotherVersionOrProject()
     {
@@ -210,20 +228,34 @@ public sealed class SuppressionApprovalTests(WebApplicationFactory<Program> root
     private Task Approve(SuppressionTargetType type, string target, Guid? project = null) =>
         Call(HttpMethod.Post, "suppressions", new CreateSuppressionRequest(project, type, target, SuppressionReasonType.Temporary, "Accepted for now", expiry), HttpStatusCode.Created);
 
+    private Task<(FindingStatus, bool)> StatusAndUnconfirmed() => DbAsync(async db =>
+    {
+        var finding = await db.Findings.AsNoTracking().SingleAsync();
+        return (finding.Status, finding.IsUnconfirmed);
+    });
+
     private Task<FindingStatus> Status() => DbAsync(db => db.Findings.Select(f => f.Status).SingleAsync());
 
-    private async Task Scan(bool components, ScanFindingInput[] findings, ScanLocalSuppressionInput? rule = null, string license = "MIT")
+    private async Task Scan(bool components, ScanFindingInput[] findings, ScanLocalSuppressionInput? rule = null, string license = "MIT", bool excluded = false)
     {
-        var response = await Post(components, findings, rule, license);
+        var response = await Post(components, findings, rule, license, excluded);
         Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
     }
 
-    private Task<HttpResponseMessage> Post(bool components, ScanFindingInput[] findings, ScanLocalSuppressionInput? rule = null, string license = "MIT") =>
+    private Task<HttpResponseMessage> Post(bool components, ScanFindingInput[] findings, ScanLocalSuppressionInput? rule = null, string license = "MIT", bool excluded = false) =>
         Send(HttpMethod.Post, "scans", new CreateScanRequest("shop", "shop", "main", null, "main", Guid.NewGuid().ToString("N").PadRight(40, '0'),
             ScanSource.CI, DateTimeOffset.UtcNow,
-            [new ScanPackageInput("npm", "lib", "1.0.0", License: license, Components: components ? [new ScanPackageComponentInput("package.json")] : null)],
+            [new ScanPackageInput("npm", "lib", "1.0.0", License: license, Excluded: excluded, Components: components ? [new ScanPackageComponentInput("package.json")] : null)],
             findings, LocalSuppressions: rule is null ? null : [rule], CreateProject: true, ScanRoot: components ? "" : null,
             Components: components ? [new ScanComponentInput("package.json", "npm-package", "npm", "shop")] : null), apiKey);
+
+    private async Task ScanUncheckedFolder()
+    {
+        var response = await Send(HttpMethod.Post, "scans", new CreateScanRequest("shop", "shop", "main", null, "main", Guid.NewGuid().ToString("N").PadRight(40, '0'),
+            ScanSource.CI, DateTimeOffset.UtcNow, [new ScanPackageInput("npm", "other", "1.0.0", Components: [new ScanPackageComponentInput("web/package.json")])],
+            [], ScanRoot: "", Components: [new ScanComponentInput("web/package.json", "npm-package", "npm", "web")], UncheckedComponents: ["package.json"]), apiKey);
+        Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
+    }
 
     private async Task Call(HttpMethod method, string url, object? body = null, HttpStatusCode? expected = null)
     {
