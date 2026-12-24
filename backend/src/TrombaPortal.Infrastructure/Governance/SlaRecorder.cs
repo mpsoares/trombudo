@@ -41,7 +41,9 @@ public static class SlaRecorder
         var rows = await source.Select(f => new
         {
             f.Id, f.ProjectId, f.Project.CriticalityTier, f.Project.SlaIncludesNonProduction,
-            f.Type, f.ExternalId, f.Package.Ecosystem, f.Package.Name, f.Package.Version, f.Package.License,
+            f.Type, f.ExternalId, f.Aliases, f.Package,
+            License = db.ProjectDependencies.Where(d => d.ProjectId == f.ProjectId && d.PackageId == f.PackageId)
+                .Select(d => d.License).FirstOrDefault(),
             f.Severity, f.IsKev, f.Reachability, f.Status, f.FirstSeenAt,
             f.IsNonProduction, f.SlaCountedSince
         }).ToListAsync(ct);
@@ -51,13 +53,7 @@ public static class SlaRecorder
             var latest = await SlaHistory.Latest(db.Set<SlaCheckpoint>().AsNoTracking()
                 .Where(c => ids.Contains(c.FindingId))).ToDictionaryAsync(c => c.FindingId, ct);
             var policies = await SlaPolicyEntry.LoadAsync(db, ct);
-            var approvals = (await db.Suppressions.AsNoTracking()
-                .Where(s => s.Status == SuppressionStatus.Approved && s.ExpiresAt > at)
-                .Select(s => new { s.ProjectId, s.TargetType, s.TargetValue, s.ReviewedAt, s.ExpiresAt })
-                .ToListAsync(ct))
-                .Select(s => new { s.ProjectId, s.TargetType, Value = s.TargetValue.Trim(), s.ReviewedAt, s.ExpiresAt,
-                    Package = SuppressionRuleEvaluator.ParsePackageTarget(s.TargetValue) })
-                .ToList();
+            var approvals = await ApprovedSuppressions.LoadAsync(db, projectId, at, ct);
 
             foreach (var f in rows)
             {
@@ -99,12 +95,8 @@ public static class SlaRecorder
                     : (old == null ? (f.SlaCountedSince ?? f.FirstSeenAt) : when);
                 if (origin > when) when = origin;
                 var clock = fresh ? new SlaClock(origin, applied) : old!.AtTime(when);
-                var matching = approvals.Where(s => (s.ProjectId == null || s.ProjectId == f.ProjectId) &&
-                    s.ExpiresAt > when && (s.ReviewedAt == null || s.ReviewedAt <= when) &&
-                    (s.TargetType == SuppressionTargetType.Package
-                        ? SuppressionRuleEvaluator.MatchesPackage(s.Package, f.Ecosystem, f.Name, f.Version)
-                        : MatchesId(s.TargetType, s.Value, f.Type, f.ExternalId, f.License))).ToList();
-                var until = matching.Max(s => (DateTimeOffset?)s.ExpiresAt);
+                var covered = approvals.Period(f.ProjectId, f.Type, f.ExternalId, f.Aliases, f.Package, f.License, when);
+                var until = covered?.Until;
                 if (clock.PausedAt != null && until == null) clock = clock.Resume(when);
                 if (!fresh && ((f.IsKev && !old!.IsKev) || (!f.IsKev && !old!.IsKev && f.Severity > old.Severity)))
                     clock = clock.Escalate(when, applied);
@@ -112,7 +104,7 @@ public static class SlaRecorder
 
                 if (until.HasValue && !clock.PausedAt.HasValue)
                 {
-                    var start = fresh ? matching.Min(s => s.ReviewedAt) ?? when : when;
+                    var start = fresh ? covered!.Value.Since ?? when : when;
                     clock = clock.Pause(start < clock.FirstSeenAt ? clock.FirstSeenAt : start);
                 }
                 if (closed)
@@ -132,17 +124,5 @@ public static class SlaRecorder
             await db.SaveChangesAsync(ct);
         }
         if (tx != null) await tx.CommitAsync(ct);
-    }
-
-    private static bool MatchesId(SuppressionTargetType target, string value, FindingType type,
-        string externalId, string? license)
-    {
-        bool Same(string? item) => value.Equals(item, StringComparison.OrdinalIgnoreCase);
-        return target switch
-        {
-            SuppressionTargetType.Cve => type == FindingType.Vulnerability && Same(externalId),
-            SuppressionTargetType.License => type == FindingType.License && (Same(externalId) || Same(license)),
-            _ => false
-        };
     }
 }

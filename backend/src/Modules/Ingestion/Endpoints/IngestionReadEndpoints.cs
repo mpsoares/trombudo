@@ -873,7 +873,8 @@ internal static class IngestionReadEndpoints
                 f.ReachabilitySourceRevision,
                 f.ReachabilityAnalyzedAt,
                 f.IsUnconfirmed,
-                f.IsNonProduction
+                f.IsNonProduction,
+                f.Aliases
             })
             .ToListAsync(ct);
 
@@ -897,7 +898,7 @@ internal static class IngestionReadEndpoints
                 IsNonProduction: f.IsNonProduction,
                 Components: comps,
                 ComponentCount: compCount,
-                Suppression: suppressions.Get(f.ProjectId, f.Type, f.ExternalId, f.Ecosystem, f.PackageName, f.PackageVersion));
+                Suppression: suppressions.Get(f.ProjectId, f.Type, f.ExternalId, f.Aliases, f.Ecosystem, f.PackageName, f.PackageVersion));
         }).ToList();
 
         return Results.Ok(new PagedResponse<FindingListItem>(items, totalCount, currentPage, currentPageSize));

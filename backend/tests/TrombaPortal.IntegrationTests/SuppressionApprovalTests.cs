@@ -234,6 +234,55 @@ public sealed class SuppressionApprovalTests(WebApplicationFactory<Program> root
     }
 
     [Fact]
+    public async Task AnApprovalForAnotherIdOfTheAdvisory_PausesTheClock_AndIsShownOnTheFindingAndInTheRegister()
+    {
+        await Scan(true, [Vulnerability(aliases: [Ghsa])]);
+        Assert.Equal(("OnTrack", null), await ClockAndRule());
+        Assert.Equal(1, (await Get($"suppressions/preview?targetType=Cve&targetValue={Ghsa}")).GetProperty("matchedFindings").GetInt32());
+
+        await Approve(SuppressionTargetType.Cve, Ghsa);
+        Assert.Equal(("Paused", Ghsa), await ClockAndRule());
+        await Scan(true, [Vulnerability(aliases: [Ghsa])]);
+        Assert.Equal(("Paused", Ghsa), await ClockAndRule());
+
+        var rule = (await Get("suppressions")).GetProperty("items")[0];
+        Assert.Equal("Matched", rule.GetProperty("evaluation").GetProperty("match").GetString());
+        await Call(HttpMethod.Delete, $"suppressions/{rule.GetProperty("id").GetGuid()}");
+        Assert.Equal(("OnTrack", null), await ClockAndRule());
+    }
+
+    [Fact]
+    public async Task TheClock_PausesForALicenseOnlyWhileEveryLicenseItNeedsIsApproved()
+    {
+        await DenyBothLicenses();
+        await Scan(true, [LicenseFinding("GPL-3.0-only")], license: "GPL-3.0-only AND AGPL-3.0-only");
+
+        await Approve(SuppressionTargetType.License, "GPL-3.0-only");
+        Assert.Equal("OnTrack", (await ClockAndRule()).Clock);
+
+        var first = DateTimeOffset.UtcNow.AddDays(5);
+        await Approve(SuppressionTargetType.License, "AGPL-3.0-only", expires: first);
+        Assert.Equal("Paused", (await ClockAndRule()).Clock);
+        var until = await DbAsync(db => db.Set<SlaCheckpoint>().OrderByDescending(c => c.Id).Select(c => c.PauseUntil).FirstAsync());
+        Assert.InRange((until!.Value - first).Duration(), TimeSpan.Zero, TimeSpan.FromSeconds(1));
+
+        var id = await DbAsync(db => db.Suppressions.Where(s => s.TargetValue == "GPL-3.0-only").Select(s => s.Id).SingleAsync());
+        await Call(HttpMethod.Delete, $"suppressions/{id}");
+        Assert.Equal("OnTrack", (await ClockAndRule()).Clock);
+    }
+
+    [Fact]
+    public async Task TheClock_PausesForAnApprovedAlternativeLicense()
+    {
+        await DenyBothLicenses();
+        await Scan(true, [LicenseFinding("AGPL-3.0-only")], license: "AGPL-3.0-only OR GPL-3.0-only");
+
+        await Approve(SuppressionTargetType.License, "GPL-3.0-only");
+
+        Assert.Equal("Paused", (await ClockAndRule()).Clock);
+    }
+
+    [Fact]
     public async Task AnApprovalForAnAliasOrThePackage_Applies_ButNotOneForAnotherVersionOrProject()
     {
         await Scan(true, [Vulnerability()]);
@@ -307,8 +356,31 @@ public sealed class SuppressionApprovalTests(WebApplicationFactory<Program> root
     private ScanLocalSuppressionInput Rule() =>
         new(SuppressionTargetType.Cve, Cve, "Temporary", "Accepted by the repository", expiry);
 
-    private Task Approve(SuppressionTargetType type, string target, Guid? project = null) =>
-        Call(HttpMethod.Post, "suppressions", new CreateSuppressionRequest(project, type, target, SuppressionReasonType.Temporary, "Accepted for now", expiry), HttpStatusCode.Created);
+    private static ScanFindingInput LicenseFinding(string id) => new("npm", "lib", "1.0.0", FindingType.License, id, FindingSeverity.High);
+
+    private async Task DenyBothLicenses()
+    {
+        foreach (var id in new[] { "GPL-3.0-only", "AGPL-3.0-only" })
+            await Call(HttpMethod.Post, "license-policies", new { spdxId = id, projectId = (Guid?)null, decision = "Denied" }, HttpStatusCode.Created);
+    }
+
+    private async Task<JsonElement> Get(string url)
+    {
+        var response = await Send(HttpMethod.Get, url);
+        Assert.True(response.IsSuccessStatusCode, $"{url}: {(int)response.StatusCode}");
+        return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
+    private async Task<(string? Clock, string? Rule)> ClockAndRule()
+    {
+        var finding = (await Get("findings")).GetProperty("items")[0];
+        var rule = finding.GetProperty("suppression");
+        return (finding.GetProperty("sla").GetProperty("status").GetString(),
+            rule.ValueKind == JsonValueKind.Null ? null : rule.GetProperty("targetValue").GetString());
+    }
+
+    private Task Approve(SuppressionTargetType type, string target, Guid? project = null, DateTimeOffset? expires = null) =>
+        Call(HttpMethod.Post, "suppressions", new CreateSuppressionRequest(project, type, target, SuppressionReasonType.Temporary, "Accepted for now", expires ?? expiry), HttpStatusCode.Created);
 
     private Task<int> ReopenEnded() => DbAsync(db => ApprovedSuppressions.ReopenEndedAsync(db, null, DateTimeOffset.UtcNow, CancellationToken.None));
 

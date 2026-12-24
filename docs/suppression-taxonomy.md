@@ -40,10 +40,10 @@ The portal works out three facts about every rule from the findings it already h
 
 ### An unmatched rule is not proof that it is safe to remove
 
-The portal matches against its current findings and one ID per finding. Check these possibilities before removing an unmatched rule.
+The portal matches against its current findings. Check these possibilities before removing an unmatched rule.
 
 - The finding appears only on another branch outside the [current baseline](protected-branches.md) or in a different scan source.
-- The rule uses another ID for the same advisory, such as a GHSA alias where the portal stored the CVE ID.
+- The rule uses another ID for the same advisory, such as a GHSA alias, and the portal found the vulnerability itself. It learns the other IDs when a CLI scan lists the finding.
 - The finding was fixed, but the rule is still needed for the next release or an older supported branch.
 
 Treat *Unmatched* as "worth a look", not "delete me". The UI says so next to the filter and in the tooltip.
@@ -53,7 +53,7 @@ Treat *Unmatched* as "worth a look", not "delete me". The UI says so next to the
 - Only `Approved` and `Pending` rules are evaluated. A rejected rule gets no status.
 - Findings that are `Resolved` are ignored. `Open` and `Suppressed` findings count.
 - **Scope:** a project rule only sees findings of its own project. A global rule sees every project.
-- **CVE** rules match a vulnerability finding's id, **License** rules match a license finding's id (an SPDX id), both ignoring case.
+- **CVE** rules match a vulnerability finding's id or any other ID of the same advisory, **License** rules match a license finding's id (an SPDX id), both ignoring case.
 - **Package** rules accept `name`, `name@version`, `ecosystem:name` and `ecosystem:name@version`. The version is split at the last `@`, so scoped npm names such as `@angular/core@17.0.0` work. A rule with a version only matches that version.
 - **Expired** rules are still matched, so the register can say how many findings they *used to* cover. They never count as overriding the gate.
 

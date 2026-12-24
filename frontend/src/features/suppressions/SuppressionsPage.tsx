@@ -445,8 +445,8 @@ export function SuppressionsPage() {
           <p className="text-[11px] text-muted-foreground">
             Reasons show the Tromba CLI VEX kind they sync as. <strong>Unmatched</strong> and <strong>Overrides policy gate</strong>{' '}
             are worked out by the portal from its own findings (default-branch scans); they never change findings, SLAs or alerts.
-            An unmatched rule has no current finding behind it, but that is not proof it is safe to remove: the portal sees one id per
-            finding, so a rule written against another id for the same advisory (such as a GHSA alias) can look unmatched.
+            An unmatched rule has no current finding behind it, but that is not proof it is safe to remove: the portal sees only
+            the default-branch scan, and the rule may still be needed on another branch.
           </p>
 
           {actionError && (

@@ -52,17 +52,19 @@ public sealed class FindingSuppressionLookup
     /// longer covers the finding: a rejection, or an approval or request that ran out.
     /// </summary>
     public FindingSuppression? Get(
-        Guid projectId, FindingType type, string externalId, string ecosystem, string packageName, string packageVersion) =>
-        Find(projectId, type, externalId, ecosystem, packageName, packageVersion) is not { } rule ? null : new FindingSuppression(
+        Guid projectId, FindingType type, string externalId, IReadOnlyCollection<string> aliases,
+        string ecosystem, string packageName, string packageVersion) =>
+        Find(projectId, type, externalId, aliases, ecosystem, packageName, packageVersion) is not { } rule ? null : new FindingSuppression(
             rule.Id, rule.ProjectId, rule.TargetType, rule.TargetValue, rule.ReasonType, rule.Status, rule.ExpiresAt,
             rule.ExpiresAt <= now, rule.RequestedBy, rule.ReviewedBy, rule.ReviewedAt, rule.ReviewComment);
 
     /// <summary>The rule behind <see cref="Get"/>, for callers that need all of it.</summary>
     public Suppression? Find(
-        Guid projectId, FindingType type, string externalId, string ecosystem, string packageName, string packageVersion)
+        Guid projectId, FindingType type, string externalId, IReadOnlyCollection<string> aliases,
+        string ecosystem, string packageName, string packageVersion)
     {
         var byId = type == FindingType.License ? SuppressionTargetType.License : SuppressionTargetType.Cve;
-        return rules[(byId, externalId.ToUpperInvariant())]
+        return aliases.Prepend(externalId).SelectMany(id => rules[(byId, id.ToUpperInvariant())])
             .Concat(rules[(SuppressionTargetType.Package, packageName.ToUpperInvariant())]
                 .Where(r => SuppressionRuleEvaluator.MatchesPackage(
                     SuppressionRuleEvaluator.ParsePackageTarget(r.TargetValue), ecosystem, packageName, packageVersion)))
