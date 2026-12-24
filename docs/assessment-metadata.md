@@ -9,7 +9,11 @@ The portal stores both, shows them, and uses the first to stop a bad assessment 
 
 **The production versus dev/test split is information only.** It never changes a finding's severity, the SLA, the health score, an alert, a ticket rule or a policy. A KEV finding in a dev-only package still alerts. The assessment status is different on purpose: it does change one thing, whether a missing finding may be closed (see [Partial and failed assessments](#partial-and-failed-assessments-hold-findings-open)).
 
-Everything below is optional on upload. A scan that sends none of it behaves exactly as it did before, and is never treated as incomplete. **The Tromba CLI does not send any of this yet.** That is the remainder of CLI-02.
+Everything below is optional on upload. A scan that sends none of it behaves exactly as it did before, and is never treated as incomplete.
+
+**What the Tromba CLI sends.** `isDev` and `isTestProject`, and, in the release after 0.36.0, `assessment` (CLI-06). It does not send `excluded`, `excludedBy` or `hashes` yet (CLI-02). CLI 0.36.0 and older send no `assessment`, so when their advisory source is unreachable the portal still resolves the findings the scan missed. Upgrade the CLI to prevent that.
+
+The CLI's `reportView` describes the upload, which always holds every active finding: a display filter such as `--min-severity` still sends `full`. A license-only scan sends `filtered`, and a scan that assessed no package inventory sends `failed`.
 
 ## Upload contract
 
@@ -147,7 +151,7 @@ Migration `20261217160753_AddAssessmentMetadataAndScope`. All additive, no new s
 
 ## Not done here
 
-- The CLI does not send any of this yet (CLI-02).
+- The CLI does not send `excluded`, `excludedBy` or `hashes` yet (CLI-02).
 - The third-party notices report still lists dev and test dependencies. Whether it should drop them is a policy call for the owner.
 - The server-side findings export (`/api/v1/reports/findings/export`) does not carry the new columns. The triage inbox CSV (`/api/v1/findings/export`) does.
 - A failed assessment on a project's very first upload stores an empty inventory (there is none to keep).

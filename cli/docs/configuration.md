@@ -262,6 +262,8 @@ The slug comes from the first non-empty value in this order.
 
 The CLI lowercases the slug and converts spaces and path separators to hyphens. Check the source in the warning if the selected slug is unexpected. When uploading to Tromba Portal, the CLI sends `scanRoot` (the scan target relative to the Git root, `""` at the root), `components[]` (one entry per manifest with `.sln`/`.slnx` membership, npm `workspaceRoot`, and suggested classification: `test` for MSBuild `IsTestProject`, test framework references, or test/e2e path patterns; `dev-only` for benchmark/sample/example/tools/eng paths or `devDependencies`-only `package.json`; otherwise `production`), and per-component occurrences on each package (`packages[].components[]`). Subdirectory scans update only components under `scanRoot` on component-aware portals.
 
+Each upload also says whether the scan was `complete`, `partial` or `failed`. After a partial or failed scan, for example when an advisory source is unreachable, the portal keeps the findings that the scan did not report open and marks them unconfirmed. The next complete scan confirms or resolves them. Display filters such as `--min-severity` do not affect this: the upload always holds every active finding.
+
 When the project lookup returns `404`, the CLI fetches global policy for local evaluation, warns and skips upload. The scan keeps its local exit code. With `--portal-strict`, the CLI stops before scanning with exit code `2` and `PORTAL_PROJECT_NOT_FOUND`. The same warning or strict error applies if the project disappears before upload and the portal returns `404 project_not_found`.
 
 ### The portal decides which packages are allowed

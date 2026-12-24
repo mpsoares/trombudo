@@ -707,7 +707,8 @@ public static class ScanPipeline
                 opts.Suppressions,
                 deps.Clock(),
                 portalPolicy,
-                opts.LicenseConfig);
+                opts.LicenseConfig,
+                PortalClient.DescribeAssessment(report, active.Count, opts.LicensesOnly));
             var upload = await PortalClient.PushScanAsync(
                 portalContext,
                 uploadPayload,
