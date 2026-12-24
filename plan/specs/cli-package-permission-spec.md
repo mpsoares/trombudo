@@ -52,8 +52,8 @@ In portal mode the portal decides whether each package may be used. A denied pac
 
 ## 7. Out of Scope / Follow-ups
 
-* Pipelines get this only with a CLI release from upstream `mpsoares/tromba` (`CLI-REL`).
+* Pipelines need Tromba 0.36.0 or later from upstream `mpsoares/tromba` (`CLI-REL`).
 
 ## 8. As Built
 
-Built on `feat/cli-05-portal-package-check`. The question, the answer checks and the verdict are in `cli/src/Tromba.Core/Portal/PortalPackageCheck.cs`; `ScanPipeline` calls them after the license inventory. Not released: see section 7.
+Built on `feat/cli-05-portal-package-check`. The question, the answer checks and the verdict are in `cli/src/Tromba.Core/Portal/PortalPackageCheck.cs`; `ScanPipeline` calls them after the license inventory. Released in 0.36.0.

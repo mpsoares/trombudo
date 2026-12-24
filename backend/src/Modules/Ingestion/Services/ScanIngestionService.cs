@@ -739,6 +739,7 @@ public sealed class ScanIngestionService(
 
                 // Resolve or hold unlisted findings per rule 3.4.5.
                 var isFullCoverage = payload.ScanRoot.Length == 0;
+                var stillDenied = await FindStillDeniedAsync(project.Id, existingFindings, incomingKeys, dedupedPackages, packageIdMap, now, ct);
                 foreach (var existing in existingFindings)
                 {
                     if (incomingKeys.Contains((existing.PackageId, existing.ExternalId)))
@@ -764,7 +765,13 @@ public sealed class ScanIngestionService(
                         continue;
                     }
 
-                    if (holdUnlisted)
+                    if (stillDenied.TryGetValue(existing.Id, out var deniedStatus))
+                    {
+                        existing.Status = deniedStatus;
+                        existing.LastSeenAt = scannedAt;
+                        existing.IsUnconfirmed = false;
+                    }
+                    else if (holdUnlisted)
                     {
                         existing.IsUnconfirmed = true;
                         unconfirmedFindingsCount++;
@@ -996,6 +1003,7 @@ public sealed class ScanIngestionService(
                         }
                     }
 
+                    var stillDenied = await FindStillDeniedAsync(project.Id, existingFindings, incomingKeys, dedupedPackages, packageIdMap, now, ct);
                     foreach (var existing in existingFindings)
                     {
                         if (incomingKeys.Contains((existing.PackageId, existing.ExternalId)))
@@ -1005,6 +1013,12 @@ public sealed class ScanIngestionService(
 
                         if (existing.Status == FindingStatus.Resolved)
                         {
+                            existing.IsUnconfirmed = false;
+                        }
+                        else if (stillDenied.TryGetValue(existing.Id, out var deniedStatus))
+                        {
+                            existing.Status = deniedStatus;
+                            existing.LastSeenAt = scannedAt;
                             existing.IsUnconfirmed = false;
                         }
                         else if (holdUnlisted || heldFindingIds.Contains(existing.Id))
@@ -1434,6 +1448,60 @@ public sealed class ScanIngestionService(
         }
 
         return aligned;
+    }
+
+    /// <summary>
+    /// License findings this scan left out although the portal still denies the package and the scan still has it. A CLI that
+    /// could not ask the portal knows neither package decisions nor licenses the package does not declare, so their absence
+    /// proves nothing. Declared licenses are left to the CLI, which checks them itself. A finding for an earlier reason stays
+    /// until a scan reports the new one. Each comes with its status under the suppressions now in force.
+    /// </summary>
+    private async Task<Dictionary<Guid, FindingStatus>> FindStillDeniedAsync(
+        Guid projectId, List<Finding> existingFindings, HashSet<(Guid PackageId, string ExternalId)> incomingKeys,
+        Dictionary<PackageKey, NormalizedPackageInfo> scanned, Dictionary<PackageKey, Guid> packageIdMap,
+        DateTimeOffset now, CancellationToken ct)
+    {
+        var licenses = new Dictionary<Guid, string?>();
+        foreach (var (key, info) in scanned) licenses[packageIdMap[key]] = info.License;
+
+        var unlisted = existingFindings.Where(f => f.Type == FindingType.License && f.Status != FindingStatus.Resolved
+            && licenses.ContainsKey(f.PackageId) && !incomingKeys.Contains((f.PackageId, f.ExternalId))).ToList();
+        if (unlisted.Count == 0) return [];
+
+        var packageIds = unlisted.Select(f => f.PackageId).Distinct().ToArray();
+        var packages = await db.Packages.AsNoTracking().Where(p => packageIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
+        var decisions = new PackageDecisionIndex(await db.PackageDecisions.AsNoTracking()
+            .Where(d => d.RevokedAt == null && (d.ProjectId == null || d.ProjectId == projectId)).ToListAsync(ct));
+        var rules = LicenseRuleSet.Build(await db.LicensePolicies.AsNoTracking()
+            .Where(p => p.ProjectId == null || p.ProjectId == projectId).ToListAsync(ct), projectId);
+
+        var suppressions = await db.Suppressions.AsNoTracking()
+            .Where(r => (r.ProjectId == null || r.ProjectId == projectId) && r.Status == SuppressionStatus.Approved && r.ExpiresAt > now
+                && (r.TargetType == SuppressionTargetType.License || r.TargetType == SuppressionTargetType.Package))
+            .Select(r => new { r.TargetType, r.TargetValue }).ToListAsync(ct);
+        var reported = incomingKeys.Select(k => (k.PackageId, k.ExternalId.ToUpperInvariant())).ToHashSet();
+
+        var result = new Dictionary<Guid, FindingStatus>();
+        foreach (var finding in unlisted)
+        {
+            var package = packages[finding.PackageId];
+            var declared = licenses[finding.PackageId];
+            var answer = PackagePermission.Decide(package.Ecosystem, package.Name, package.Version,
+                EffectiveLicense.Resolve(declared, package.License, package.IdentifiedLicense), projectId,
+                decisions.For(package.Ecosystem, package.Name), rules);
+            var byPackage = answer.DecidedBy == PackagePermissionSource.Package;
+            if (answer.Decision != PackagePermissionDecision.Denied || !(byPackage || EffectiveLicense.IsMissing(declared))) continue;
+
+            var reason = byPackage ? PackagePermission.DeniedPackageExternalId : answer.LicenseId ?? finding.ExternalId;
+            if (reported.Contains((finding.PackageId, reason.ToUpperInvariant()))) continue;
+
+            var suppressed = suppressions.Any(r => r.TargetType == SuppressionTargetType.License
+                ? r.TargetValue.Trim().Equals(reason, StringComparison.OrdinalIgnoreCase)
+                : SuppressionRuleEvaluator.MatchesPackage(SuppressionRuleEvaluator.ParsePackageTarget(r.TargetValue), package.Ecosystem, package.Name, package.Version));
+            result[finding.Id] = suppressed ? FindingStatus.Suppressed : FindingStatus.Open;
+        }
+
+        return result;
     }
 
     private async Task<Dictionary<PackageKey, Guid>> UpsertPackagesAsync(

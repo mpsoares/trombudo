@@ -31,9 +31,6 @@ public sealed class LicenseEvaluationCoordinator(
 {
     public const long AdvisoryLockKey = AdvisoryLockKeys.LicenseEvaluation;
 
-    /// <summary>External ID of the license finding for a package an auditor denied.</summary>
-    public const string DeniedPackageExternalId = "package-denied";
-
     public async Task<LicenseEvaluationRunResult> RunOnceAsync(
         CancellationToken ct,
         TimeSpan? cadence = null,
@@ -236,7 +233,7 @@ public sealed class LicenseEvaluationCoordinator(
                 effectiveLicense, projectId, packageDecisions.For(dep.Package.Ecosystem, dep.Package.Name));
             var outcome = decision?.Decision switch
             {
-                PackageDecisionKind.Denied => new LicenseEvaluationOutcome(true, FindingSeverity.High, DeniedPackageExternalId),
+                PackageDecisionKind.Denied => new LicenseEvaluationOutcome(true, FindingSeverity.High, PackagePermission.DeniedPackageExternalId),
                 PackageDecisionKind.Approved => LicenseEvaluationOutcome.Compliant,
                 _ => licenseRules.Evaluate(effectiveLicense)
             };
