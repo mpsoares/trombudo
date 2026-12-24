@@ -2150,6 +2150,7 @@ export interface components {
             createProject?: null | boolean;
             scanRoot?: null | string;
             components?: null | components["schemas"]["ScanComponentInput"][];
+            uncheckedComponents?: null | string[];
         };
         CreateScanResponse: {
             /** Format: uuid */
@@ -2544,7 +2545,7 @@ export interface components {
             includeDev: boolean;
             /** @default true */
             includeTest: boolean;
-            /** @default false */
+            /** @default true */
             includeExcluded: boolean;
         };
         GlobalFindingListItem: {

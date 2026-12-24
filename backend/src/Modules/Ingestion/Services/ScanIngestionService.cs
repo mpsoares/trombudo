@@ -235,6 +235,7 @@ public sealed class ScanIngestionService(
 
         bool shouldUpdateBaseline;
         var coveredExistingIds = new HashSet<Guid>();
+        var uncheckedIds = new HashSet<Guid>();
         var outOfCoverageCount = 0;
 
         if (isComponentAware)
@@ -245,8 +246,18 @@ public sealed class ScanIngestionService(
             foreach (var existingComp in existingComponents)
             {
                 var key = ComponentIngestion.NormalizeKey(existingComp.Path);
-                if (ComponentIngestion.IsUnderScanRoot(existingComp.Path, componentPayload.ScanRoot)
-                    || componentPayload.ComponentsByKey.ContainsKey(key))
+                var reported = componentPayload.ComponentsByKey.ContainsKey(key);
+                var underRoot = ComponentIngestion.IsUnderScanRoot(existingComp.Path, componentPayload.ScanRoot);
+                if (!reported && underRoot && componentPayload.UncheckedKeys.Contains(key))
+                {
+                    // Found but not checked: out of coverage, so it keeps its packages, its links and its findings.
+                    if (existingComp.Status == ComponentStatus.Active)
+                    {
+                        uncheckedIds.Add(existingComp.Id);
+                        outOfCoverageCount++;
+                    }
+                }
+                else if (reported || underRoot)
                 {
                     coveredExistingIds.Add(existingComp.Id);
                 }
@@ -254,6 +265,12 @@ public sealed class ScanIngestionService(
                 {
                     outOfCoverageCount++;
                 }
+            }
+
+            if (uncheckedIds.Count > 0)
+            {
+                var paths = existingComponents.Where(c => uncheckedIds.Contains(c.Id)).Select(c => c.Path).Order(StringComparer.OrdinalIgnoreCase).ToList();
+                warnings.Add($"{paths.Count} component(s) were not checked by this scan, so their packages were kept and their findings held open: {string.Join(", ", paths.Take(5))}{(paths.Count > 5 ? ", ..." : "")}.");
             }
 
             if (!isProtectedBranch)
@@ -365,6 +382,9 @@ public sealed class ScanIngestionService(
         var incomplete = assessment?.Incomplete ?? false;
         // A finding left out of the upload is not a finding the scan showed to be fixed, so it cannot resolve anything either.
         var holdUnlisted = incomplete || skippedFindings > 0;
+        // The client did not look these packages up, so a missing vulnerability is not a fix. Licenses are checked all the same.
+        var excludedPackageIds = dedupedPackages.Where(p => p.Value.Scope?.Excluded == true).Select(p => packageIdMap[p.Key]).ToHashSet();
+        bool NotLookedUp(Finding finding) => finding.Type == FindingType.Vulnerability && excludedPackageIds.Contains(finding.PackageId);
 
         // A failed assessment cannot describe the inventory, so the previous dependency list (and everything on it) stays.
         var inventoryKept = shouldUpdateBaseline && (assessment?.KeepsInventory ?? false);
@@ -758,10 +778,16 @@ public sealed class ScanIngestionService(
                     var shouldResolveOrHold =
                         (linksNow.Count == 0 && hadCoveredLinkBefore.Contains(existing.Id))
                         || (!hasOutsideActiveLink && hadCoveredLinkBefore.Contains(existing.Id))
-                        || (!hadAnyLinkBefore.Contains(existing.Id) && isFullCoverage);
+                        || (!hadAnyLinkBefore.Contains(existing.Id) && isFullCoverage && !hasOutsideActiveLink);
 
                     if (!shouldResolveOrHold)
                     {
+                        if (linksNow.Any(l => uncheckedIds.Contains(l.ComponentId)))
+                        {
+                            existing.IsUnconfirmed = true;
+                            unconfirmedFindingsCount++;
+                        }
+
                         continue;
                     }
 
@@ -771,7 +797,7 @@ public sealed class ScanIngestionService(
                         existing.LastSeenAt = scannedAt;
                         existing.IsUnconfirmed = false;
                     }
-                    else if (holdUnlisted)
+                    else if (holdUnlisted || NotLookedUp(existing))
                     {
                         existing.IsUnconfirmed = true;
                         unconfirmedFindingsCount++;
@@ -1021,7 +1047,7 @@ public sealed class ScanIngestionService(
                             existing.LastSeenAt = scannedAt;
                             existing.IsUnconfirmed = false;
                         }
-                        else if (holdUnlisted || heldFindingIds.Contains(existing.Id))
+                        else if (holdUnlisted || heldFindingIds.Contains(existing.Id) || NotLookedUp(existing))
                         {
                             // The assessment could not look at everything (or left findings out of this view or out of the upload), so a
                             // finding missing from it has not been shown to be fixed. Keep it open and say so.

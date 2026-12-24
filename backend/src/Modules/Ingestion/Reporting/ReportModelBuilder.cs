@@ -86,7 +86,7 @@ public static class ReportModelBuilder
         if (scope.IsKev is { } isKev) filters[isKev ? "kevOnly" : "excludeKev"] = "true";
         if (!scope.IncludeDev) filters["includeDev"] = "false";
         if (!scope.IncludeTest) filters["includeTest"] = "false";
-        if (scope.IncludeExcluded) filters["includeExcluded"] = "true";
+        if (!scope.IncludeExcluded) filters["includeExcluded"] = "false";
         if (scope.Days.HasValue) filters["windowDays"] = scope.Days.Value.ToString();
 
         var scopeLabel = scopeParts.Count == 0 ? "Entire Organization" : string.Join(" · ", scopeParts);

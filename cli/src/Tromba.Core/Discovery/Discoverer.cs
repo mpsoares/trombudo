@@ -29,6 +29,8 @@ public sealed class DiscoveryResult
     public CoverageSummary Coverage { get; } = new();
     public List<OperationalError> OperationalErrors { get; } = [];
     internal List<string> WorkspaceManifests { get; } = [];
+    /// <summary>Project files that --ecosystem left out. They have no coverage item.</summary>
+    internal List<string> OtherEcosystemManifests { get; } = [];
     public List<ContextGraph> Graphs { get; } = [];
 }
 
@@ -100,11 +102,17 @@ public static class Discoverer
         void Classify(string path)
         {
             var lower = Path.GetFileName(path).ToLowerInvariant();
-            if (lower.EndsWith(".csproj", StringComparison.Ordinal)) { if (includeNuGet) found.Csproj.Add(path); }
-            else if (lower == "package.json") { if (includeNpm) found.PackageJson.Add(path); }
-            else if (lower == "packages.config") { if (includeNuGet) found.PackagesConfig.Add(path); }
-            else if (lower == "yarn.lock") { if (includeNpm) found.YarnLock.Add(path); }
-            else if (lower == "pnpm-lock.yaml") { if (includeNpm) found.PnpmLock.Add(path); }
+            if (lower.EndsWith(".csproj", StringComparison.Ordinal)) Add(includeNuGet, found.Csproj);
+            else if (lower == "package.json") Add(includeNpm, found.PackageJson);
+            else if (lower == "packages.config") Add(includeNuGet, found.PackagesConfig);
+            else if (lower == "yarn.lock") Add(includeNpm, found.YarnLock);
+            else if (lower == "pnpm-lock.yaml") Add(includeNpm, found.PnpmLock);
+
+            void Add(bool selected, List<string> list)
+            {
+                if (selected) list.Add(path);
+                else res.OtherEcosystemManifests.Add(FileUtil.DisplayPath(res.RootDir, path));
+            }
         }
 
         if (File.Exists(absTarget))

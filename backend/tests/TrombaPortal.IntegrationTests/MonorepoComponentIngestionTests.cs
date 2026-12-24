@@ -12,6 +12,7 @@ using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Ingestion.Contracts;
+using TrombaPortal.Modules.Ingestion.Reporting;
 using TrombaPortal.Modules.Scanning.Services;
 using Xunit;
 
@@ -606,6 +607,187 @@ public sealed class MonorepoComponentIngestionTests(WebApplicationFactory<Progra
         var empty = await Upload(4, [], []);
         Assert.Equal(0, empty.Summary.ResolvedFindings);
         Assert.Equal(2, empty.Summary.UnconfirmedFindings);
+    }
+
+    [Fact]
+    public async Task UncheckedComponent_KeepsItsPackagesAndHoldsItsFindings_UntilItIsCheckedOrRemoved()
+    {
+        await using var app = Start();
+        var apiKey = await CreateGlobalApiKeyAsync(app);
+        using var client = app.CreateClient();
+        var t0 = DateTimeOffset.UtcNow.AddMinutes(-30);
+        ScanComponentInput web = new("web/package.json", "npm-package", "npm", "web");
+        ScanComponentInput api = new("api/package.json", "npm-package", "npm", "api");
+        ScanFindingInput Finding(string package, string version, string id) =>
+            new("npm", package, version, FindingType.Vulnerability, id, FindingSeverity.High);
+        ScanPackageInput Package(string name, string version, params ScanComponentInput[] components) =>
+            new("npm", name, version, Components: components.Select(c => new ScanPackageComponentInput(c.Path)).ToList());
+
+        Task<CreateScanResponse> Upload(int minute, ScanComponentInput[] components, ScanPackageInput[] packages, ScanFindingInput[] findings, string[]? unchecked_ = null) =>
+            PostScanAsync(client, apiKey, new CreateScanRequest(
+                ProjectSlug: "unchecked-proj", ProjectName: null, CreateProject: true, DefaultBranch: "main", RepositoryUrl: null,
+                Branch: "main", CommitSha: "dddddddddddddddddddddddddddddddddddddddd", ScannedAt: t0.AddMinutes(minute),
+                Packages: packages, Findings: findings, ScanRoot: "", Components: components, UncheckedComponents: unchecked_));
+
+        async Task AssertStateAsync(string[] packages, Dictionary<string, (FindingStatus, bool)> findings)
+        {
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            Assert.Equal(packages, await db.ProjectDependencies.Select(d => d.Package.Name + "@" + d.Package.Version).OrderBy(n => n).ToArrayAsync());
+            var actual = await db.Findings.ToDictionaryAsync(f => f.ExternalId, f => (f.Status, f.IsUnconfirmed));
+            Assert.Equal(findings.OrderBy(f => f.Key), actual.OrderBy(f => f.Key));
+        }
+
+        await Upload(0, [web, api],
+            [Package("api-only", "1.0.0", api), Package("shared", "1.0.0", web, api), Package("web-only", "1.0.0", web)],
+            [Finding("api-only", "1.0.0", "CVE-2026-4001"), Finding("shared", "1.0.0", "CVE-2026-4002"), Finding("web-only", "1.0.0", "CVE-2026-4003")]);
+
+        // The api folder lost its lockfile. Web really fixed both of its packages, but api may still use the shared one.
+        // Twice, because the second scan must not read the first one's leftovers as a fix.
+        for (var minute = 1; minute <= 2; minute++)
+        {
+            var held = await Upload(minute, [web], [Package("shared", "2.0.0", web), Package("web-only", "2.0.0", web)], [], ["API/package.json"]);
+            Assert.Equal(2, held.Summary.UnconfirmedFindings);
+            Assert.Equal(0, held.Components!.Removed);
+            Assert.Contains(held.Warnings!, w => w.Contains("api/package.json", StringComparison.Ordinal) && w.Contains("kept", StringComparison.Ordinal));
+            await AssertStateAsync(["api-only@1.0.0", "shared@1.0.0", "shared@2.0.0", "web-only@2.0.0"], new()
+            {
+                ["CVE-2026-4001"] = (FindingStatus.Open, true),
+                ["CVE-2026-4002"] = (FindingStatus.Open, true),
+                ["CVE-2026-4003"] = (FindingStatus.Resolved, false)
+            });
+        }
+
+        // Checked again: what is still there is confirmed.
+        await Upload(3, [web, api],
+            [Package("api-only", "1.0.0", api), Package("shared", "2.0.0", web, api), Package("web-only", "2.0.0", web)],
+            [Finding("api-only", "1.0.0", "CVE-2026-4001")]);
+        await AssertStateAsync(["api-only@1.0.0", "shared@2.0.0", "web-only@2.0.0"], new()
+        {
+            ["CVE-2026-4001"] = (FindingStatus.Open, false),
+            ["CVE-2026-4002"] = (FindingStatus.Resolved, false),
+            ["CVE-2026-4003"] = (FindingStatus.Resolved, false)
+        });
+
+        // A deleted folder is not reported as unchecked, so its findings close.
+        var removed = await Upload(4, [web], [Package("shared", "2.0.0", web), Package("web-only", "2.0.0", web)], []);
+        Assert.Equal(1, removed.Components!.Removed);
+        await AssertStateAsync(["shared@2.0.0", "web-only@2.0.0"], new()
+        {
+            ["CVE-2026-4001"] = (FindingStatus.Resolved, false),
+            ["CVE-2026-4002"] = (FindingStatus.Resolved, false),
+            ["CVE-2026-4003"] = (FindingStatus.Resolved, false)
+        });
+    }
+
+    [Fact]
+    public async Task UncheckedComponent_HoldsAFindingThePortalCreatedWithoutAComponentLink()
+    {
+        await using var app = Start();
+        var apiKey = await CreateGlobalApiKeyAsync(app);
+        using var client = app.CreateClient();
+        ScanComponentInput web = new("web/package.json", "npm-package", "npm", "web");
+        ScanComponentInput api = new("api/package.json", "npm-package", "npm", "api");
+        CreateScanRequest Request(int minute, ScanComponentInput[] components, string[]? unchecked_) => new(
+            ProjectSlug: "unlinked-proj", ProjectName: null, CreateProject: true, DefaultBranch: "main", RepositoryUrl: null,
+            Branch: "main", CommitSha: "dddddddddddddddddddddddddddddddddddddddd", ScannedAt: DateTimeOffset.UtcNow.AddMinutes(minute - 30),
+            Packages: components.Select(c => new ScanPackageInput("npm", c.Name + "-lib", "1.0.0", Components: [new ScanPackageComponentInput(c.Path)])).ToList(),
+            Findings: [], ScanRoot: "", Components: components, UncheckedComponents: unchecked_);
+
+        var first = await PostScanAsync(client, apiKey, Request(0, [web, api], null));
+        using (var scope = app.Services.CreateScope())
+        {
+            // As a license denial in the portal writes it.
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            foreach (var name in new[] { "web-lib", "api-lib" })
+            {
+                db.Findings.Add(new Finding
+                {
+                    Id = Guid.NewGuid(), ProjectId = first.ProjectId, PackageId = (await db.Packages.SingleAsync(p => p.Name == name)).Id,
+                    Type = FindingType.License, ExternalId = "denied:" + name, Severity = FindingSeverity.High, Status = FindingStatus.Open,
+                    FirstSeenAt = DateTimeOffset.UtcNow, LastSeenAt = DateTimeOffset.UtcNow
+                });
+            }
+            await db.SaveChangesAsync();
+        }
+
+        var second = await PostScanAsync(client, apiKey, Request(1, [web], ["api/package.json"]));
+
+        Assert.Equal(1, second.Summary.ResolvedFindings);
+        Assert.Equal(1, second.Summary.UnconfirmedFindings);
+        using var check = app.Services.CreateScope();
+        var state = await check.ServiceProvider.GetRequiredService<TrombaDbContext>().Findings.ToDictionaryAsync(f => f.ExternalId, f => (f.Status, f.IsUnconfirmed));
+        Assert.Equal((FindingStatus.Open, true), state["denied:api-lib"]);
+        Assert.Equal((FindingStatus.Resolved, false), state["denied:web-lib"]);
+    }
+
+    [Fact]
+    public async Task ComponentThatIsBothReportedAndUnchecked_CountsAsReported()
+    {
+        await using var app = Start();
+        var apiKey = await CreateGlobalApiKeyAsync(app);
+        using var client = app.CreateClient();
+        ScanComponentInput web = new("web/package.json", "npm-package", "npm", "web");
+
+        CreateScanRequest Request(int minute, params ScanFindingInput[] findings) => new(
+            ProjectSlug: "both-proj", ProjectName: null, CreateProject: true, DefaultBranch: "main", RepositoryUrl: null,
+            Branch: "main", CommitSha: "dddddddddddddddddddddddddddddddddddddddd", ScannedAt: DateTimeOffset.UtcNow.AddMinutes(minute - 30),
+            Packages: [new ScanPackageInput("npm", "lib", "1.0.0", Components: [new ScanPackageComponentInput(web.Path)])],
+            Findings: findings, ScanRoot: "", Components: [web], UncheckedComponents: [web.Path, "../outside", "never/seen/package.json"]);
+
+        await PostScanAsync(client, apiKey, Request(0, new ScanFindingInput("npm", "lib", "1.0.0", FindingType.Vulnerability, "CVE-2026-4010", FindingSeverity.High)));
+        var second = await PostScanAsync(client, apiKey, Request(1));
+
+        Assert.Equal(1, second.Summary.ResolvedFindings);
+        Assert.Equal(0, second.Summary.UnconfirmedFindings);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExcludedPackage_HoldsItsVulnerabilitiesOnly_AndStaysInReports(bool sendsComponents)
+    {
+        await using var app = Start();
+        var apiKey = await CreateGlobalApiKeyAsync(app);
+        using var client = app.CreateClient();
+        ScanComponentInput web = new("web/package.json", "npm-package", "npm", "web");
+        ScanPackageInput Package(string name, string version, bool excluded) => new("npm", name, version,
+            Excluded: excluded, ExcludedBy: excluded ? "npm:" + name : null,
+            Components: sendsComponents ? [new ScanPackageComponentInput(web.Path)] : null);
+        ScanFindingInput Finding(string package, FindingType type, string id) => new("npm", package, "1.0.0", type, id, FindingSeverity.High);
+
+        Task<CreateScanResponse> Upload(int minute, ScanPackageInput[] packages, params ScanFindingInput[] findings) =>
+            PostScanAsync(client, apiKey, new CreateScanRequest(
+                ProjectSlug: "excluded-proj", ProjectName: null, CreateProject: true, DefaultBranch: "main", RepositoryUrl: null,
+                Branch: "main", CommitSha: "dddddddddddddddddddddddddddddddddddddddd", ScannedAt: DateTimeOffset.UtcNow.AddMinutes(minute - 30),
+                Packages: packages, Findings: findings, ScanRoot: sendsComponents ? "" : null, Components: sendsComponents ? [web] : null));
+
+        var first = await Upload(0, [Package("hidden", "1.0.0", false), Package("fixed", "1.0.0", false)],
+            Finding("hidden", FindingType.Vulnerability, "CVE-2026-4021"), Finding("hidden", FindingType.License, "AGPL-3.0-only"),
+            Finding("fixed", FindingType.Vulnerability, "CVE-2026-4022"));
+
+        var excluded = await Upload(1, [Package("hidden", "1.0.0", true), Package("fixed", "2.0.0", false)]);
+        Assert.Equal(1, excluded.Summary.UnconfirmedFindings);
+        Assert.Equal(2, excluded.Summary.ResolvedFindings);
+
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            var state = await db.Findings.ToDictionaryAsync(f => f.ExternalId, f => (f.Status, f.IsUnconfirmed));
+            Assert.Equal((FindingStatus.Open, true), state["CVE-2026-4021"]);
+            // Licenses are checked for excluded packages too, so a missing license finding is gone.
+            Assert.Equal((FindingStatus.Resolved, false), state["AGPL-3.0-only"]);
+            Assert.Equal((FindingStatus.Resolved, false), state["CVE-2026-4022"]);
+
+            // A pipeline's exclusion must not hide the open finding, or the package, from a default report.
+            var report = await ReportModelBuilder.BuildAsync(ReportTypes.Technical, new ReportScope(ProjectId: first.ProjectId), "tester", db, CancellationToken.None);
+            Assert.Contains(report.TechnicalFindings, f => f.ExternalId == "CVE-2026-4021");
+            Assert.True(new GenerateReportRequest(ReportTypes.Technical, ReportFormats.Json).IncludeExcluded);
+        }
+
+        var upgraded = await Upload(2, [Package("hidden", "2.0.0", true), Package("fixed", "2.0.0", false)]);
+        Assert.Equal(1, upgraded.Summary.ResolvedFindings);
+        Assert.Equal(0, upgraded.Summary.UnconfirmedFindings);
     }
 
     [Fact]

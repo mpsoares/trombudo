@@ -11,6 +11,7 @@ internal static class ComponentIngestion
 {
     public const int MaxComponents = 5000;
     public const int MaxPackageComponents = 5000;
+    public const int MaxUncheckedComponents = 50_000;
     public const int MaxPathLength = 1024;
     public const string UnattributedName = "Unattributed (before components)";
 
@@ -34,6 +35,7 @@ internal static class ComponentIngestion
         string ScanRoot,
         Dictionary<string, NormalizedComponent> ComponentsByKey,
         Dictionary<PackageKey, List<NormalizedPackageComponentLink>> PackageLinks,
+        HashSet<string> UncheckedKeys,
         List<string> Warnings);
 
     public static IEnumerable<(string Field, string Message)> Validate(CreateScanRequest request)
@@ -41,6 +43,11 @@ internal static class ComponentIngestion
         if (request.ScanRoot is not null && request.ScanRoot.Trim().Length > MaxPathLength)
         {
             yield return (nameof(request.ScanRoot), $"ScanRoot must be {MaxPathLength} characters or fewer.");
+        }
+
+        if (request.UncheckedComponents?.Count > MaxUncheckedComponents)
+        {
+            yield return (nameof(request.UncheckedComponents), $"UncheckedComponents cannot exceed {MaxUncheckedComponents} entries.");
         }
 
         if (request.Components is not null)
@@ -296,7 +303,13 @@ internal static class ComponentIngestion
             kvp => kvp.Key,
             kvp => kvp.Value.Values.ToList());
 
-        return new NormalizedComponentPayload(scanRoot, componentsByKey, flattenedLinks, warnings);
+        var uncheckedKeys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var raw in request.UncheckedComponents ?? [])
+        {
+            if (TryNormalizePath(raw, allowEmpty: false, out var path)) uncheckedKeys.Add(NormalizeKey(path));
+        }
+
+        return new NormalizedComponentPayload(scanRoot, componentsByKey, flattenedLinks, uncheckedKeys, warnings);
     }
 
     public static bool ComputeIsNonProduction(IEnumerable<ComponentClassification> linkedClassifications)
