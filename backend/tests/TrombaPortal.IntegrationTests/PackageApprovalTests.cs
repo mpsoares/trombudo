@@ -570,6 +570,26 @@ public sealed class PackageApprovalTests(WebApplicationFactory<Program> root)
         Assert.All(await Statuses(), f => Assert.Equal(FindingStatus.Resolved, f.Value));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task APackageDenial_IsNotHiddenByALicenseSuppression_OrAnotherLicenseFinding(bool components)
+    {
+        (string, string?)[] packages = [("DevExpress.Xpo", "UNKNOWN"), ("DevExpress.Win", "UNKNOWN")];
+        await Upload("shop", components, [], packages);
+        await Policy("LicenseRef-DevExpress", LicenseDecision.Denied);
+        await Identify("DevExpress.*", "LicenseRef-DevExpress");
+        await Call<SuppressionResponse>(HttpMethod.Post, "suppressions", new CreateSuppressionRequest(null, SuppressionTargetType.License, "LicenseRef-DevExpress",
+            SuppressionReasonType.Temporary, "Contract is being renewed", DateTimeOffset.UtcNow.AddDays(10)), HttpStatusCode.Created);
+        await Upload("shop", components, [Denial("DevExpress.Xpo", "LicenseRef-DevExpress", suppressed: true), Denial("DevExpress.Win", "LicenseRef-DevExpress", suppressed: true)], packages);
+        await Decide("DevExpress.*", PackageDecisionKind.Denied);
+
+        await Upload("shop", components, [Denial("DevExpress.Win", "LicenseRef-Other", suppressed: true)], packages);
+
+        var statuses = await Statuses();
+        Assert.Equal((FindingStatus.Open, FindingStatus.Open), (statuses["DevExpress.Xpo LicenseRef-DevExpress"], statuses["DevExpress.Win LicenseRef-DevExpress"]));
+    }
+
     private Task<SuppressionResponse> Suppress(string package) =>
         Call<SuppressionResponse>(HttpMethod.Post, "suppressions", new CreateSuppressionRequest(null, SuppressionTargetType.Package, "nuget:" + package,
             SuppressionReasonType.Temporary, "Accepted until the replacement ships", DateTimeOffset.UtcNow.AddDays(10)), HttpStatusCode.Created);

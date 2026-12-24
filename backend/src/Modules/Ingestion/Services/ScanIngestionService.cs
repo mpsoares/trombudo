@@ -1479,8 +1479,7 @@ public sealed class ScanIngestionService(
             .Where(r => (r.ProjectId == null || r.ProjectId == projectId) && r.Status == SuppressionStatus.Approved && r.ExpiresAt > now
                 && (r.TargetType == SuppressionTargetType.License || r.TargetType == SuppressionTargetType.Package))
             .Select(r => new { r.TargetType, r.TargetValue }).ToListAsync(ct);
-        var reported = existingFindings.Where(f => f.Type == FindingType.License && incomingKeys.Contains((f.PackageId, f.ExternalId)))
-            .Select(f => f.PackageId).ToHashSet();
+        var reported = incomingKeys.Select(k => (k.PackageId, k.ExternalId.ToUpperInvariant())).ToHashSet();
 
         var result = new Dictionary<Guid, FindingStatus>();
         foreach (var finding in unlisted)
@@ -1493,11 +1492,11 @@ public sealed class ScanIngestionService(
             var byPackage = answer.DecidedBy == PackagePermissionSource.Package;
             if (answer.Decision != PackagePermissionDecision.Denied || !(byPackage || EffectiveLicense.IsMissing(declared))) continue;
 
-            var reason = byPackage ? PackagePermission.DeniedPackageExternalId : answer.LicenseId;
-            if (reported.Contains(finding.PackageId) && !string.Equals(finding.ExternalId, reason, StringComparison.OrdinalIgnoreCase)) continue;
+            var reason = byPackage ? PackagePermission.DeniedPackageExternalId : answer.LicenseId ?? finding.ExternalId;
+            if (reported.Contains((finding.PackageId, reason.ToUpperInvariant()))) continue;
 
             var suppressed = suppressions.Any(r => r.TargetType == SuppressionTargetType.License
-                ? r.TargetValue.Trim().Equals(finding.ExternalId, StringComparison.OrdinalIgnoreCase)
+                ? r.TargetValue.Trim().Equals(reason, StringComparison.OrdinalIgnoreCase)
                 : SuppressionRuleEvaluator.MatchesPackage(SuppressionRuleEvaluator.ParsePackageTarget(r.TargetValue), package.Ecosystem, package.Name, package.Version));
             result[finding.Id] = suppressed ? FindingStatus.Suppressed : FindingStatus.Open;
         }
