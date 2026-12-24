@@ -85,6 +85,17 @@ internal static class IntegrationsEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status502BadGateway);
 
+        endpoints.MapPost("/api/v1/findings/work-items", CreateSharedWorkItemAsync)
+            .RequireAuthorization(AuthPolicies.RequireDev)
+            .WithName("CreateSharedWorkItem")
+            .WithSummary("Create one work item for several findings of the same project.")
+            .WithTags("Integrations")
+            .Produces<CreateSharedWorkItemResponse>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status502BadGateway);
+
         endpoints.MapPost("/api/v1/findings/work-items/preview", PreviewWorkItemsAsync)
             .RequireAuthorization(AuthPolicies.RequireDev)
             .WithName("PreviewFindingWorkItems")
@@ -603,6 +614,32 @@ internal static class IntegrationsEndpoints
             ? Results.Ok(await connector.PreviewWorkItemsAsync(request.FindingIds, ct))
             : Results.ValidationProblem(new Dictionary<string, string[]> { ["findingIds"] = ["Send between 1 and 100 finding ids."] });
 
+    private static async Task<IResult> CreateSharedWorkItemAsync(
+        CreateSharedWorkItemRequest request,
+        ClaimsPrincipal user,
+        AzureDevOpsConnector connector,
+        CancellationToken ct = default)
+    {
+        if (request.FindingIds is not { Count: >= 1 and <= 100 })
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["findingIds"] = ["Send between 1 and 100 finding ids."] });
+        try
+        {
+            var result = await connector.CreateSharedWorkItemAsync(request.FindingIds, GetActor(user), ct);
+            return result.Response is { } created
+                ? Results.Json(created, statusCode: StatusCodes.Status201Created)
+                : Results.Problem(title: "Work item not created", detail: result.Detail, statusCode: result.StatusCode);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return CreationFailed();
+        }
+    }
+
+    private static IResult CreationFailed() => Results.Problem(
+        title: "Azure DevOps work item creation failed",
+        detail: "Check the destination, credentials and work item permissions.",
+        statusCode: StatusCodes.Status502BadGateway);
+
     private static async Task<IResult> CreateWorkItemAsync(
         Guid findingId,
         ClaimsPrincipal user,
@@ -629,10 +666,7 @@ internal static class IntegrationsEndpoints
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return Results.Problem(
-                title: "Azure DevOps work item creation failed",
-                detail: "Check the destination, credentials and work item permissions.",
-                statusCode: StatusCodes.Status502BadGateway);
+            return CreationFailed();
         }
     }
 

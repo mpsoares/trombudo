@@ -129,6 +129,7 @@ public sealed class WorkItemPreviewTests(WebApplicationFactory<Program> root)
         using var ci = Client(app, null);
         using var dev = Client(app, AuthRoles.Dev);
         var shared = await PostScanAsync(ci, key, Scan("shared", "Shared", [("a", "CVE-1", FindingSeverity.High), ("a", "CVE-2", FindingSeverity.High)]));
+        await PostScanAsync(ci, key, Scan("twin", "Twin", [("d", "CVE-5", FindingSeverity.High), ("e", "CVE-6", FindingSeverity.High)]));
         var own = await PostScanAsync(ci, key, Scan("own", "Own", [("b", "CVE-3", FindingSeverity.High)]));
         // A disabled project entry wins over the global default, as it does when the ticket is created.
         var off = await PostScanAsync(ci, key, Scan("off", "Off", [("c", "CVE-4", FindingSeverity.High)]));
@@ -151,13 +152,15 @@ public sealed class WorkItemPreviewTests(WebApplicationFactory<Program> root)
         var body = JsonSerializer.Deserialize<JsonElement>(text);
 
         var destinations = body.GetProperty("destinations").EnumerateArray().ToList();
-        Assert.Equal(["Global", "Own Board"], destinations.Select(d => d.GetProperty("azureProject").GetString()));
+        // Projects that share a destination still get a work item each.
+        Assert.Equal(["Own", "Shared", "Twin"], destinations.Select(d => d.GetProperty("projectName").GetString()));
+        Assert.Equal(["Own Board", "Global", "Global"], destinations.Select(d => d.GetProperty("azureProject").GetString()));
+        Assert.Equal([ids["CVE-3"]], destinations[0].GetProperty("findingIds").EnumerateArray().Select(i => i.GetGuid()));
         Assert.Equal("https://dev.azure.test/org", destinations[0].GetProperty("organizationUrl").GetString());
         Assert.Equal("Bug", destinations[0].GetProperty("workItemType").GetString());
         Assert.Equal("Security", destinations[0].GetProperty("areaPath").GetString());
-        Assert.Equal([ids["CVE-1"]], destinations[0].GetProperty("findingIds").EnumerateArray().Select(i => i.GetGuid()));
-        Assert.Equal(["Shared"], destinations[0].GetProperty("projectNames").EnumerateArray().Select(n => n.GetString()));
-        Assert.Equal([ids["CVE-3"]], destinations[1].GetProperty("findingIds").EnumerateArray().Select(i => i.GetGuid()));
+        Assert.Equal([ids["CVE-1"]], destinations[1].GetProperty("findingIds").EnumerateArray().Select(i => i.GetGuid()));
+        Assert.Equal(2, destinations[2].GetProperty("findingIds").GetArrayLength());
         Assert.Equal(["Off"], body.GetProperty("projectsWithoutDestination").EnumerateArray().Select(n => n.GetString()));
         Assert.Equal(1, body.GetProperty("withoutDestinationCount").GetInt32());
         Assert.Equal(1, body.GetProperty("alreadyLinkedCount").GetInt32());

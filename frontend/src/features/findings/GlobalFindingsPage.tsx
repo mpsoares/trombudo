@@ -240,7 +240,7 @@ export function GlobalFindingsPage() {
               {selectedIds.length > 0 && (
                 <Button type="button" size="sm" onClick={() => setTicketIds(selectedIds)}>
                   <Ticket className="mr-1.5 h-4 w-4" />
-                  Create {selectedIds.length} Work Item{selectedIds.length === 1 ? '' : 's'}…
+                  Create ticket for {selectedIds.length} finding{selectedIds.length === 1 ? '' : 's'}…
                 </Button>
               )}
               <Button

@@ -25,11 +25,10 @@ function Destination({ destination }: { destination: WorkItemDestination }) {
   return (
     <li className="space-y-1 rounded-md border p-3 text-sm [overflow-wrap:anywhere]">
       <p className="font-medium">
-        {destination.findingIds.length} × {destination.workItemType} in {destination.azureProject}
+        {destination.projectName}: 1 {destination.workItemType} for {plural(destination.findingIds.length, 'finding')}
       </p>
-      <p className="text-xs text-muted-foreground">{destination.organizationUrl}</p>
+      <p className="text-xs text-muted-foreground">{destination.azureProject} · {destination.organizationUrl}</p>
       {paths.length > 0 && <p className="text-xs text-muted-foreground">{paths.join(' · ')}</p>}
-      <p className="text-xs text-muted-foreground">For: {destination.projectNames.join(', ')}</p>
     </li>
   )
 }
@@ -58,33 +57,25 @@ export function CreateWorkItemsDialog({ findingIds, onClose, onDone }: {
   })
 
   const create = useMutation({
-    mutationFn: async (ids: string[]): Promise<CreateWorkItemsResult> => {
+    mutationFn: async (destinations: WorkItemDestination[]): Promise<CreateWorkItemsResult> => {
       const created: string[] = []
-      const linked: string[] = []
-      let failed = 0
-      let lastError = ''
-      for (const [index, findingId] of ids.entries()) {
+      const failed: string[] = []
+      // One at a time: the portal refuses a second Azure DevOps request while one is running.
+      for (const [index, { projectName, findingIds: ids }] of destinations.entries()) {
         setProgress(index + 1)
         try {
-          const { data, error } = await apiClient.POST('/api/v1/findings/{findingId}/work-item', {
-            params: { path: { findingId } },
-          })
+          const { data, error } = await apiClient.POST('/api/v1/findings/work-items', { body: { findingIds: ids } })
           if (error || !data) {
             throw new Error(extractErrorMessage(error, 'Failed to create work item'))
           }
-          ;(data.alreadyExisted ? linked : created).push(`#${data.workItemId}`)
+          created.push(`#${data.workItemId} for ${plural(data.findingIds.length, 'finding')} in ${projectName}`)
         } catch (err) {
-          failed++
-          lastError = err instanceof Error ? err.message : 'Failed to create work item'
+          failed.push(`${projectName}: ${err instanceof Error ? err.message : 'Failed to create work item'}`)
         }
       }
-      const parts = [
-        created.length > 0 && `Created ${plural(created.length, 'work item')}: ${created.join(', ')}.`,
-        linked.length > 0 && `Already linked: ${linked.join(', ')}.`,
-      ].filter(Boolean)
       return {
-        notice: parts.join(' ') || null,
-        error: failed > 0 ? `${plural(failed, 'work item')} could not be created: ${lastError}` : null,
+        notice: created.length > 0 ? `Created ${plural(created.length, 'work item')}: ${created.join(', ')}.` : null,
+        error: failed.length > 0 ? `${plural(failed.length, 'work item')} could not be created. ${failed.join(' ')}` : null,
       }
     },
     onSuccess: onDone,
@@ -96,10 +87,11 @@ export function CreateWorkItemsDialog({ findingIds, onClose, onDone }: {
   }, [isCreating, onClose])
 
   const data = preview.data
-  const readyIds = data?.destinations.flatMap((d) => d.findingIds) ?? []
+  const destinations = data?.destinations ?? []
+  const readyCount = destinations.reduce((sum, d) => sum + d.findingIds.length, 0)
   const withoutDestination = toNumber(data?.withoutDestinationCount)
   const alreadyLinked = toNumber(data?.alreadyLinkedCount)
-  const missing = data ? findingIds.length - readyIds.length - withoutDestination - alreadyLinked : 0
+  const missing = data ? findingIds.length - readyCount - withoutDestination - alreadyLinked : 0
 
   return (
     <Dialog open title="Create Azure DevOps work items?" onClose={close}>
@@ -113,13 +105,13 @@ export function CreateWorkItemsDialog({ findingIds, onClose, onDone }: {
         {data && (
           <>
             <p className="text-sm">
-              {readyIds.length > 0
-                ? `This creates ${plural(readyIds.length, 'work item')}${readyIds.length > 1 ? ', one per finding' : ''}. You cannot undo this from the portal.`
+              {destinations.length > 0
+                ? `This creates ${plural(destinations.length, 'work item')} for ${plural(readyCount, 'finding')}${destinations.length > 1 ? ', one per project' : ''}. You cannot undo this from the portal.`
                 : 'There is nothing to create.'}
             </p>
-            {data.destinations.length > 0 && (
+            {destinations.length > 0 && (
               <ul className="max-h-64 space-y-2 overflow-y-auto">
-                {data.destinations.map((d) => (
+                {destinations.map((d) => (
                   <Destination key={d.findingIds[0]} destination={d} />
                 ))}
               </ul>
@@ -142,10 +134,10 @@ export function CreateWorkItemsDialog({ findingIds, onClose, onDone }: {
           <Button type="button" variant="outline" disabled={isCreating} onClick={close}>
             Cancel
           </Button>
-          <Button type="button" disabled={readyIds.length === 0 || isCreating} onClick={() => create.mutate(readyIds)}>
+          <Button type="button" disabled={destinations.length === 0 || isCreating} onClick={() => create.mutate(destinations)}>
             {isCreating
-              ? `Creating ${progress} of ${readyIds.length}…`
-              : `Create ${plural(readyIds.length, 'work item')}`}
+              ? `Creating ${progress} of ${destinations.length}…`
+              : `Create ${plural(destinations.length, 'work item')}`}
           </Button>
         </div>
       </div>

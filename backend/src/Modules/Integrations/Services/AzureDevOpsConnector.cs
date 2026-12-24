@@ -3,9 +3,11 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using NuGet.Versioning;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Infrastructure.Observability;
@@ -170,13 +172,13 @@ public sealed class AzureDevOpsConnector(
 
         var routed = open.Select(f => (Finding: f, Config: SelectConfig(configs, f.ProjectId))).ToList();
         var destinations = routed.Where(r => r.Config is { Enabled: true })
-            .GroupBy(r => r.Config!.Id)
+            .GroupBy(r => r.Finding.ProjectId)
             .Select(g => new WorkItemDestination(
                 g.First().Config!.OrganizationUrl, g.First().Config!.AzureProject, g.First().Config!.WorkItemType,
                 g.First().Config!.AreaPath, g.First().Config!.IterationPath,
-                g.Select(r => r.Finding.ProjectName).Distinct().ToList(),
+                g.First().Finding.ProjectName,
                 g.Select(r => r.Finding.Id).ToList()))
-            .OrderBy(d => d.AzureProject, StringComparer.Ordinal)
+            .OrderBy(d => d.ProjectName, StringComparer.Ordinal)
             .ToList();
         var unrouted = routed.Where(r => r.Config is not { Enabled: true }).Select(r => r.Finding.ProjectName).ToList();
 
@@ -193,21 +195,25 @@ public sealed class AzureDevOpsConnector(
         var description = new StringBuilder()
             .AppendLine($"<p><strong>Project:</strong> {System.Net.WebUtility.HtmlEncode(finding.Project.Name)} ({System.Net.WebUtility.HtmlEncode(finding.Project.Slug)})</p>")
             .AppendLine($"<p><strong>Package:</strong> {System.Net.WebUtility.HtmlEncode(finding.Package.Ecosystem)}: {System.Net.WebUtility.HtmlEncode(finding.Package.Name)}@{System.Net.WebUtility.HtmlEncode(finding.Package.Version)}</p>")
-            .AppendLine($"<p><strong>Finding:</strong> {System.Net.WebUtility.HtmlEncode(finding.ExternalId)} ({finding.Type})</p>")
+            .AppendLine($"<p><strong>Finding:</strong> {System.Net.WebUtility.HtmlEncode(finding.ExternalId)} ({finding.Type}){AdvisoryLinks(finding.ExternalId)}</p>")
             .AppendLine($"<p><strong>Severity:</strong> {finding.Severity}{(finding.IsKev ? " (CISA KEV)" : "")}</p>")
             .AppendLine($"<p><strong>EPSS:</strong> {(finding.EpssScore is not null ? $"{finding.EpssScore.Value * 100m:F2}%" : "N/A")}</p>")
             .AppendLine($"<p><strong>Fixed Version:</strong> {System.Net.WebUtility.HtmlEncode(finding.FixedVersion ?? "None reported")}</p>")
-            .Append(await DescribeSlaAsync(finding, ct))
-            .Append(await DescribeComponentsAsync(finding.Id, ct))
-            .Append(PortalLink(finding.Id))
+            .Append(DescribeSla(await LoadSlasAsync([finding], ct)))
+            .Append(DescribeComponents(await LoadComponentsAsync([finding.Id], ct)))
+            .Append(PortalUrl(finding.Id) is { } url ? $"<p><a href=\"{Html(url)}\">Open this finding in Tromba Portal</a></p>\n" : "")
             .ToString();
 
         var (workItemId, webUrl) = await PostWorkItemAsync(config, title, description,
             finding.Severity.ToString().ToLowerInvariant(), $"tromba-finding-{finding.Id:N}", ct);
 
-        var now = DateTimeOffset.UtcNow;
-        finding.WorkItemId = workItemId;
+        Attach(finding, config, workItemId, webUrl, actor);
+        return new CreateWorkItemResponse(finding.Id, workItemId, webUrl, AlreadyExisted: false);
+    }
 
+    private void Attach(Finding finding, ProjectAzureDevOpsIntegration config, string workItemId, string webUrl, string actor)
+    {
+        finding.WorkItemId = workItemId;
         db.AuditLogs.Add(new AuditLog
         {
             Id = Guid.NewGuid(),
@@ -224,58 +230,171 @@ public sealed class AzureDevOpsConnector(
                 config.AzureProject,
                 config.WorkItemType
             }),
-            Timestamp = now
+            Timestamp = DateTimeOffset.UtcNow
         });
-
-        return new CreateWorkItemResponse(finding.Id, workItemId, webUrl, AlreadyExisted: false);
     }
 
-    /// <summary>The deadline as the portal shows it now. It can move later, so the text says when it was read.</summary>
-    private async Task<string> DescribeSlaAsync(Finding finding, CancellationToken ct)
+    /// <summary>One work item for several findings of one project. Findings that already have one keep it.</summary>
+    public async Task<SharedWorkItemResult> CreateSharedWorkItemAsync(IReadOnlyCollection<Guid> findingIds, string actor, CancellationToken ct)
     {
-        var history = await SlaHistory.LoadAsync(db, ct, [finding.Id]);
-        var sla = history.Evaluate(finding.Id, finding.ProjectId, finding.Project.CriticalityTier, finding.Severity, finding.IsKev,
-            finding.Reachability, finding.Status, finding.FirstSeenAt, DateTimeOffset.UtcNow);
-        var due = sla?.DueAt?.ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'", System.Globalization.CultureInfo.InvariantCulture);
-        var text = sla?.Status switch
+        await using var gate = await AcquireAsync(ct);
+        var findings = await db.Findings.Include(f => f.Project).Include(f => f.Package)
+            .Where(f => findingIds.Contains(f.Id)).ToListAsync(ct);
+        if (findings.Count == 0) return new(null, 404, "None of these findings exist.");
+        if (findings.Select(f => f.ProjectId).Distinct().Count() > 1)
+            return new(null, 400, "A work item covers one project. Send the findings of each project separately.");
+
+        findings.RemoveAll(f => !string.IsNullOrWhiteSpace(f.WorkItemId));
+        if (findings.Count == 0) return new(null, 409, "All of these findings already have a work item.");
+        var config = await ResolveConfigAsync(findings[0].ProjectId, ct);
+        if (config is not { Enabled: true })
+            return new(null, 400, "Azure DevOps integration is not configured or enabled for this project.");
+
+        string id, url;
+        if (findings.Count == 1)
         {
-            SlaStatus.Paused => "SLA paused by a suppression when this ticket was created",
-            SlaStatus.OnTrack or SlaStatus.AtRisk when due is not null => $"{due} (SLA when this ticket was created)",
-            SlaStatus.Breached when due is not null => $"{due}, already overdue (SLA when this ticket was created)",
-            _ => null
-        };
+            // Same text and marker as a ticket created from the finding itself.
+            var single = await CreateAndAttachWorkItemAsync(findings[0], config, actor, ct);
+            (id, url) = (single.WorkItemId, single.WorkItemUrl!);
+        }
+        else
+        {
+            var (title, description) = await DescribeSharedAsync(findings, ct);
+            // The same set of findings gives the same marker, so repeating a request whose response was lost finds its ticket.
+            var set = string.Join('\n', findings.Select(f => f.Id.ToString("N")).Order(StringComparer.Ordinal));
+            var marker = "tromba-group-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(set)))[..32];
+            (id, url) = await PostWorkItemAsync(config, title[..Math.Min(title.Length, 255)], description,
+                findings.Max(f => f.Severity).ToString().ToLowerInvariant(), marker, ct);
+            foreach (var finding in findings) Attach(finding, config, id, url, actor);
+        }
+        await db.SaveChangesAsync(ct);
+        return new(new CreateSharedWorkItemResponse(id, url, [.. findings.Select(f => f.Id)]), 201, null);
+    }
+
+    private async Task<(string Title, string Description)> DescribeSharedAsync(List<Finding> findings, CancellationToken ct)
+    {
+        var project = findings[0].Project;
+        var slas = findings.Zip(await LoadSlasAsync(findings, ct)).ToDictionary(p => p.First.Id, p => p.Second);
+        var components = (await LoadComponentsAsync([.. findings.Select(f => f.Id)], ct)).ToLookup(c => c.FindingId);
+        var packages = findings.GroupBy(f => f.PackageId)
+            .Select(g => g.OrderByDescending(f => f.IsKev).ThenByDescending(f => f.Severity).ThenByDescending(f => f.EpssScore ?? 0)
+                .ThenBy(f => f.ExternalId, StringComparer.Ordinal).ToList())
+            .OrderByDescending(g => g[0].IsKev).ThenByDescending(g => g.Max(f => f.Severity)).ThenBy(g => g[0].Package.Name, StringComparer.Ordinal)
+            .ToList();
+
+        var scope = $"{findings.Count} findings in {packages.Count} package{(packages.Count == 1 ? "" : "s")}";
+        var text = new StringBuilder()
+            .AppendLine($"<p><strong>Project:</strong> {Html(project.Name)} ({Html(project.Slug)})</p>")
+            .AppendLine($"<p>{scope}. Close this ticket when all of them are fixed.</p>");
+        foreach (var group in packages)
+        {
+            var package = group[0].Package;
+            text.AppendLine($"<h3>{Html(package.Ecosystem)}: {Html(package.Name)}@{Html(package.Version)}</h3>")
+                .Append(DescribeFix(group))
+                .Append(DescribeSla(group.Select(f => slas[f.Id])))
+                .Append(DescribeComponents(group.SelectMany(f => components[f.Id])))
+                .AppendLine("<ul>");
+            foreach (var f in group)
+            {
+                var portal = PortalUrl(f.Id) is { } url ? $" · <a href=\"{Html(url)}\">Open in Tromba Portal</a>" : "";
+                var epss = f.EpssScore is { } score ? $", EPSS {score * 100m:F2}%" : "";
+                text.AppendLine($"<li><strong>{Html(f.ExternalId)}</strong> ({f.Type}): {f.Severity}{(f.IsKev ? " (CISA KEV)" : "")}{epss}{AdvisoryLinks(f.ExternalId)}{portal}</li>");
+            }
+            text.AppendLine("</ul>");
+        }
+        return ($"[Tromba] {findings.Max(f => f.Severity)}: {scope} ({project.Slug})", text.ToString());
+    }
+
+    private async Task<List<FindingSla?>> LoadSlasAsync(IReadOnlyCollection<Finding> findings, CancellationToken ct)
+    {
+        var history = await SlaHistory.LoadAsync(db, ct, [.. findings.Select(f => f.Id)]);
+        var now = DateTimeOffset.UtcNow;
+        return [.. findings.Select(f => history.Evaluate(f.Id, f.ProjectId, f.Project.CriticalityTier, f.Severity, f.IsKev,
+            f.Reachability, f.Status, f.FirstSeenAt, now))];
+    }
+
+    /// <summary>The earliest deadline as the portal shows it now. It can move later, so the text says when it was read.</summary>
+    private static string DescribeSla(IEnumerable<FindingSla?> slas)
+    {
+        var all = slas.ToList();
+        var next = all.Where(s => s is { DueAt: not null, Status: SlaStatus.OnTrack or SlaStatus.AtRisk or SlaStatus.Breached })
+            .MinBy(s => s!.DueAt);
+        var due = next?.DueAt?.ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'", System.Globalization.CultureInfo.InvariantCulture);
+        var text = next is not null
+            ? $"{due}{(next.Status == SlaStatus.Breached ? ", already overdue" : "")} (SLA when this ticket was created)"
+            : all.Any(s => s?.Status == SlaStatus.Paused) ? "SLA paused by a suppression when this ticket was created" : null;
         return text is null ? "" : $"<p><strong>Fix by:</strong> {text}</p>\n";
     }
 
-    private async Task<string> DescribeComponentsAsync(Guid findingId, CancellationToken ct)
+    private sealed record AffectedComponent(Guid FindingId, Guid ComponentId, string Path, string Name, bool IsDirect);
+
+    private Task<List<AffectedComponent>> LoadComponentsAsync(Guid[] findingIds, CancellationToken ct) =>
+        db.FindingComponents.AsNoTracking()
+            .Where(c => findingIds.Contains(c.FindingId) && c.Component.Status == ComponentStatus.Active)
+            .Select(c => new AffectedComponent(c.FindingId, c.ComponentId, c.Component.Path, c.Component.Name, c.IsDirect))
+            .ToListAsync(ct);
+
+    private static string DescribeComponents(IEnumerable<AffectedComponent> affected)
     {
         const int shown = 10;
-        var components = await db.FindingComponents.AsNoTracking()
-            .Where(c => c.FindingId == findingId && c.Component.Status == ComponentStatus.Active)
-            .Select(c => new { c.Component.Path, c.Component.Name, c.IsDirect })
-            .ToListAsync(ct);
+        var components = affected.GroupBy(c => c.ComponentId)
+            .Select(g => g.OrderByDescending(c => c.IsDirect).First())
+            .OrderByDescending(c => c.IsDirect).ThenBy(c => c.Path, StringComparer.OrdinalIgnoreCase)
+            .ToList();
         if (components.Count == 0) return "";
 
-        var names = components
-            .OrderByDescending(c => c.IsDirect).ThenBy(c => c.Path, StringComparer.OrdinalIgnoreCase)
-            .Take(shown)
-            .Select(c => System.Net.WebUtility.HtmlEncode(c.Path.Length > 0 ? c.Path : c.Name) + (c.IsDirect ? " (direct)" : ""));
+        var names = components.Take(shown).Select(c => Html(c.Path.Length > 0 ? c.Path : c.Name) + (c.IsDirect ? " (direct)" : ""));
         var more = components.Count > shown ? $" and {components.Count - shown} more" : "";
         return $"<p><strong>Components:</strong> {string.Join(", ", names)}{more}</p>\n";
     }
 
+    /// <summary>Names one version only when it is known to cover every finding that has a fix.</summary>
+    private static string DescribeFix(IReadOnlyCollection<Finding> findings)
+    {
+        var fixes = findings.Select(f => f.FixedVersion?.Trim()).OfType<string>().Where(v => v.Length > 0).ToList();
+        if (fixes.Count == 0) return "<p><strong>Fix:</strong> No fixed version reported</p>\n";
+
+        var parsed = fixes.Select(v => (Text: v, Version: NuGetVersion.TryParse(v, out var version) ? version : null)).ToList();
+        var text = parsed.All(v => v.Version is not null)
+            ? "Upgrade to " + parsed.MaxBy(v => v.Version!, VersionComparer.VersionRelease).Text
+            : "Fixed versions reported: " + string.Join(", ", fixes.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
+        var open = findings.Count - fixes.Count;
+        var rest = open > 0 ? $". {open} of {findings.Count} findings {(open == 1 ? "has" : "have")} no fixed version yet" : "";
+        return $"<p><strong>Fix:</strong> {Html(text)}{rest}</p>\n";
+    }
+
+    // Identifiers come from uploaded scans, so only a complete, known shape becomes part of a link.
+    private static string AdvisoryLinks(string id)
+    {
+        const RegexOptions options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
+        (string Label, string Url)[] links = [];
+        if (Regex.IsMatch(id, @"\ACVE-[0-9]{4}-[0-9]{4,}\z", options))
+        {
+            var cve = id.ToUpperInvariant();
+            links = [("NVD", $"https://nvd.nist.gov/vuln/detail/{cve}"), ("GitHub", $"https://github.com/advisories?query={cve}"),
+                ("OSV", $"https://osv.dev/vulnerability/{cve}")];
+        }
+        else if (Regex.IsMatch(id, @"\AGHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}\z", options))
+        {
+            var ghsa = "GHSA-" + id[5..].ToLowerInvariant();
+            links = [("GitHub", $"https://github.com/advisories/{ghsa}"), ("OSV", $"https://osv.dev/vulnerability/{ghsa}")];
+        }
+        return string.Concat(links.Select(l => $" · <a href=\"{Html(l.Url)}\">{l.Label}</a>"));
+    }
+
+    private static string Html(string text) => System.Net.WebUtility.HtmlEncode(text);
+
     // Tickets are also created by background jobs, which have no request to take the portal's address from.
-    private string PortalLink(Guid findingId)
+    private string? PortalUrl(Guid findingId)
     {
         var configured = configuration["Portal:PublicUrl"];
-        if (string.IsNullOrWhiteSpace(configured)) return "";
+        if (string.IsNullOrWhiteSpace(configured)) return null;
         if (ObservabilityLinksOptions.SanitizeHttpUrl(configured) is not { } url)
         {
             logger.LogWarning("Portal:PublicUrl is not an http or https address without credentials, so work items carry no portal link.");
-            return "";
+            return null;
         }
-        var href = $"{new Uri(url).GetLeftPart(UriPartial.Path).TrimEnd('/')}/findings?finding={findingId}";
-        return $"<p><a href=\"{System.Net.WebUtility.HtmlEncode(href)}\">Open this finding in Tromba Portal</a></p>\n";
+        return $"{new Uri(url).GetLeftPart(UriPartial.Path).TrimEnd('/')}/findings?finding={findingId}";
     }
 
     private async Task CreateIncidentTicketAsync(OutboxMessage message, CancellationToken ct)
@@ -394,6 +513,9 @@ public sealed class AzureDevOpsConnector(
     private static string BuildWorkItemWebBase(string organizationUrl, string azureProject) =>
         $"{organizationUrl.TrimEnd('/')}/{Uri.EscapeDataString(azureProject.Trim())}/_workitems/edit/";
 }
+
+/// <summary><c>Detail</c> says why when there is no <c>Response</c>.</summary>
+public sealed record SharedWorkItemResult(CreateSharedWorkItemResponse? Response, int StatusCode, string? Detail);
 
 public sealed class WorkItemTriggerResult
 {
