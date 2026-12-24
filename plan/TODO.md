@@ -86,6 +86,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **SLA-04** | `[x]` | `[backend]` | `feat/sla-04-prefix-rules` | `claude` | `docs/sla-engine.md` | An approved package rule with an ecosystem prefix (`npm:name`) pauses the SLA clock, as it already suppressed the finding |
 | **GOV-03** | `[x]` | `[backend]` `[frontend]` | `feat/gov-03-review-decision` | `claude` | `docs/suppression-review.md` | Reviewing a suppression request without a valid `decision` is refused with a 400 instead of approving it |
 | **ADO-02** | `[x]` | `[backend]` `[frontend]` | `feat/ado-02-grouped-tickets` | `claude` | `docs/background-jobs.md` | Selected findings become one Azure DevOps work item per project, grouped by package; work items for findings link to NVD, GitHub and OSV |
+| **GOV-04** | `[x]` | `[backend]` | `fix/b3-keep-package-denials` | `claude` | `package-license-approvals-spec.md` | A scan that could not ask the portal no longer resolves the finding of a package the portal still denies |
 
 ## Completed Milestones (Summary)
 

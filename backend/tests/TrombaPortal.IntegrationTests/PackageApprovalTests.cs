@@ -490,9 +490,82 @@ public sealed class PackageApprovalTests(WebApplicationFactory<Program> root)
         await Decide("Acme.Bad", PackageDecisionKind.Denied);
         var approval = await Decide("Acme.Gpl", PackageDecisionKind.Approved);
 
-        Assert.Equal(["LicenseRef-DevExpress", LicenseEvaluationCoordinator.DeniedPackageExternalId], await EvaluateAsync(project));
+        Assert.Equal(["LicenseRef-DevExpress", PackagePermission.DeniedPackageExternalId], await EvaluateAsync(project));
         await Send(HttpMethod.Delete, "package-decisions/" + approval.Id);
-        Assert.Equal(["GPL-3.0-only", "LicenseRef-DevExpress", LicenseEvaluationCoordinator.DeniedPackageExternalId], await EvaluateAsync(project));
+        Assert.Equal(["GPL-3.0-only", "LicenseRef-DevExpress", PackagePermission.DeniedPackageExternalId], await EvaluateAsync(project));
+    }
+
+    /// <summary>A scan as the CLI sends it (with components), or as a client that cannot say what it scanned.</summary>
+    private async Task Upload(string slug, bool components, ScanFindingInput[] findings, params (string Name, string? License)[] packages)
+    {
+        var body = new CreateScanRequest(slug, slug, "main", "https://example.test/" + slug, "main",
+            Guid.NewGuid().ToString("N").PadRight(40, '0'), ScanSource.CI, DateTimeOffset.UtcNow,
+            packages.Select(p => new ScanPackageInput("nuget", p.Name, "1.0.0", License: p.License,
+                Components: components ? [new ScanPackageComponentInput("src/app.csproj")] : null)).ToList(),
+            findings, CreateProject: true, ScanRoot: components ? "" : null,
+            Components: components ? [new ScanComponentInput("src/app.csproj", "project", "nuget", "app")] : null);
+        await Call<CreateScanResponse>(HttpMethod.Post, "scans", body, HttpStatusCode.Created, apiKey);
+    }
+
+    private static ScanFindingInput Denial(string package, string externalId, bool suppressed = false) =>
+        new("nuget", package, "1.0.0", FindingType.License, externalId, FindingSeverity.High, IsSuppressed: suppressed);
+
+    private Task<Dictionary<string, FindingStatus>> Statuses() =>
+        DbAsync(db => db.Findings.Select(f => new { Key = f.Package.Name + " " + f.ExternalId, f.Status }).ToDictionaryAsync(f => f.Key, f => f.Status));
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AScanWithoutTheDenials_KeepsThoseInForce_AndResolvesTheRest(bool components)
+    {
+        (string, string?)[] packages = [("Acme.Bad", "MIT"), ("Acme.Lifted", "MIT"), ("DevExpress.Xpo", "UNKNOWN"), ("Acme.Gpl", "GPL-3.0-only"), ("Acme.Vulnerable", "MIT")];
+        await Upload("shop", components, [], packages);
+        await Policy("LicenseRef-DevExpress", LicenseDecision.Denied);
+        await Policy("GPL-3.0-only", LicenseDecision.Denied);
+        await Identify("DevExpress.*", "LicenseRef-DevExpress");
+        await Decide("Acme.Bad", PackageDecisionKind.Denied);
+        await Decide("Acme.Lifted", PackageDecisionKind.Denied);
+        await Upload("shop", components,
+            [Denial("Acme.Bad", PackagePermission.DeniedPackageExternalId), Denial("Acme.Lifted", PackagePermission.DeniedPackageExternalId, suppressed: true), Denial("DevExpress.Xpo", "LicenseRef-DevExpress"),
+             Denial("Acme.Gpl", "GPL-3.0-only"), new("nuget", "Acme.Vulnerable", "1.0.0", FindingType.Vulnerability, "CVE-2026-0001", FindingSeverity.High)], packages);
+
+        // The CLI could not ask the portal, so it reports only what its own license policy finds.
+        await Upload("shop", components, [], packages);
+
+        Assert.Equal(new Dictionary<string, FindingStatus>
+        {
+            ["Acme.Bad package-denied"] = FindingStatus.Open,
+            ["Acme.Lifted package-denied"] = FindingStatus.Suppressed,
+            ["DevExpress.Xpo LicenseRef-DevExpress"] = FindingStatus.Open,
+            // The CLI sees this license itself, so leaving it out means something.
+            ["Acme.Gpl GPL-3.0-only"] = FindingStatus.Resolved,
+            ["Acme.Vulnerable CVE-2026-0001"] = FindingStatus.Resolved,
+        }, await Statuses());
+        Assert.False(await DbAsync(db => db.Findings.AnyAsync(f => f.IsUnconfirmed)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ADenialNoLongerInForce_IsResolvedByTheNextScan(bool components)
+    {
+        (string, string?)[] packages = [("Acme.Revoked", "MIT"), ("Acme.Removed", "MIT"), ("Acme.Allowed", "MIT"), ("DevExpress.Xpo", "UNKNOWN")];
+        await Upload("shop", components, [], packages);
+        var policy = await Policy("LicenseRef-DevExpress", LicenseDecision.Denied);
+        await Identify("DevExpress.*", "LicenseRef-DevExpress");
+        var revoked = await Decide("Acme.Revoked", PackageDecisionKind.Denied);
+        await Decide("Acme.Removed", PackageDecisionKind.Denied);
+        await Decide("Acme.Allowed", PackageDecisionKind.Denied);
+        await Upload("shop", components,
+            [Denial("Acme.Revoked", PackagePermission.DeniedPackageExternalId), Denial("Acme.Removed", PackagePermission.DeniedPackageExternalId), Denial("Acme.Allowed", PackagePermission.DeniedPackageExternalId), Denial("DevExpress.Xpo", "LicenseRef-DevExpress")], packages);
+        Assert.All(await Statuses(), f => Assert.Equal(FindingStatus.Open, f.Value));
+
+        await Send(HttpMethod.Delete, "package-decisions/" + revoked.Id);
+        await Decide("Acme.Allowed", PackageDecisionKind.Approved, await DbAsync(db => db.Projects.Select(p => p.Id).SingleAsync()));
+        await Call<LicensePolicyResponse>(HttpMethod.Put, "license-policies/" + policy.Id, new UpdateLicensePolicyRequest(LicenseDecision.Approved));
+        await Upload("shop", components, [], packages.Where(p => p.Item1 != "Acme.Removed").ToArray());
+
+        Assert.All(await Statuses(), f => Assert.Equal(FindingStatus.Resolved, f.Value));
     }
 
     private async Task<List<string>> EvaluateAsync(Guid project)

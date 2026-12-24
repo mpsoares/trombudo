@@ -70,6 +70,9 @@ public sealed class LicenseRuleSet
 /// </summary>
 public static class PackagePermission
 {
+    /// <summary>External ID of the license finding for a package an auditor denied.</summary>
+    public const string DeniedPackageExternalId = "package-denied";
+
     public static PackagePermissionResult Decide(
         string ecosystem, string name, string version, string? license, Guid? projectId,
         IEnumerable<PackageDecision> decisions, LicenseRuleSet licenseRules)
