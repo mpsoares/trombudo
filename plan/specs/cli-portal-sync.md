@@ -63,4 +63,4 @@ None.
 
 ## 12. As Built
 
-As above. A scan also recognises a waiting or approved request under another ID of the same advisory, so a request made before the first scan is not repeated by it.
+As above. A scan also recognises a waiting, approved or rejected request under another ID of the same advisory, so a request made before the first scan is not repeated by it.

@@ -121,16 +121,17 @@ public static class SuppressionRequests
             if (target.Length > 300) target = target[..300];
             if (justification.Length > 2000) justification = justification[..2000];
 
+            var ids = rule.TargetType == SuppressionTargetType.Cve ? advisories.Find(target).Ids : [target];
+
             // A rejected rule that has not changed is not a new request.
-            if (rejected.Any(s => s.TargetType == rule.TargetType && s.TargetValue.Trim().Equals(target, StringComparison.OrdinalIgnoreCase)
+            if (rejected.Any(s => s.TargetType == rule.TargetType && ids.Contains(s.TargetValue.Trim(), StringComparer.OrdinalIgnoreCase)
                 && IsSame(s.Justification, s.ExpiresAt, justification, rule.ExpiresAt)))
             {
                 continue;
             }
 
             var dedupKey = (rule.TargetType, target.ToUpperInvariant());
-            var waiting = (rule.TargetType == SuppressionTargetType.Cve ? advisories.Find(target).Ids : [target])
-                .SelectMany(id => existingByKey[(rule.TargetType, id.ToUpperInvariant())]).ToList();
+            var waiting = ids.SelectMany(id => existingByKey[(rule.TargetType, id.ToUpperInvariant())]).ToList();
             if (!handledKeys.Add(dedupKey) || !waiting.All(CanReplace))
             {
                 continue;

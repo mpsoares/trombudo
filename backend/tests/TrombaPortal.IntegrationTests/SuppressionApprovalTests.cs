@@ -517,6 +517,18 @@ public sealed class SuppressionApprovalTests(WebApplicationFactory<Program> root
         Assert.Equal("GHSA-aaaa-bbbb-cccc", (await Request()).TargetValue);
     }
 
+    [Fact]
+    public async Task Sync_RejectedBeforeTheFindingIsKnown_IsNotRequestedAgainByTheScan()
+    {
+        await ProjectId("shop");
+        await Sync(true, SyncRule("GHSA-aaaa-bbbb-cccc"));
+        await Call(HttpMethod.Post, $"suppressions/{(await Request()).Id}/review", new ReviewSuppressionRequest(SuppressionReviewDecision.Reject, "no"), HttpStatusCode.OK);
+
+        await Scan(false, [Vulnerability(aliases: ["GHSA-aaaa-bbbb-cccc"])], Rule(), branch: "feature/a");
+
+        Assert.Equal(SuppressionStatus.Rejected, (await Request()).Status);
+    }
+
     [Theory]
     [InlineData("lib", "npm:lib@1.0.0", "Approved")]
     [InlineData("npm:lib", "lib", "NotRequested")] // The rule is wider than the approval.

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using Tromba.Cache;
 using Tromba.Cli;
 using Tromba.Config;
 using Tromba.Model;
@@ -38,6 +39,9 @@ public sealed class PortalSyncTests : IDisposable
     private string? _policy = Policy;
     private Func<JsonNode, HttpResponseMessage> _sync = Answer("Approved", "Pending");
     private JsonNode? _asked;
+    private DateTimeOffset _now = TestSupport.FixedNow;
+    private string? _etag;
+    private int _unchanged;
 
     private string PolicyFile => Path.Combine(_repo.Root, ".tromba", "portal-policy.yaml");
 
@@ -157,6 +161,22 @@ public sealed class PortalSyncTests : IDisposable
         Assert.Contains("using cached portal policy", run.Error);
     }
 
+    [Fact]
+    public async Task A_sync_that_finds_no_change_makes_the_saved_copy_last_longer()
+    {
+        _etag = "\"v1\"";
+        await SyncAsync();
+        _now += DiskCache.DefaultTtl - TimeSpan.FromHours(1);
+        await SyncAsync();
+        Assert.Equal(1, _unchanged);
+        _now += TimeSpan.FromHours(2);
+        _policy = null;
+
+        var run = await RunAsync(["scan", _repo.Root, "--source", $"local:{TestSupport.Advisories}", "--no-tui", "--cache-dir", _cache]);
+
+        Assert.Contains("using cached portal policy", run.Error);
+    }
+
     [Theory]
     [InlineData("outage", "portal unreachable")]
     [InlineData("missing", "project \"demo\" does not exist")]
@@ -234,14 +254,24 @@ public sealed class PortalSyncTests : IDisposable
     {
         var deps = new ScanDependencies
         {
-            Clock = () => TestSupport.FixedNow,
+            Clock = () => _now,
             Delay = (_, _) => Task.CompletedTask,
             GetEnvironmentVariable = env ?? (name => name switch { "TROMBA_PORTAL_URL" => "https://portal", "TROMBA_API_KEY" => "trmb_test_secret", "TROMBA_PORTAL_PROJECT" => "demo", _ => null }),
             HttpHandler = new MockHttpHandler(req =>
             {
                 if (_policy is null) throw new HttpRequestException("DNS failure");
                 Assert.Equal("trmb_test_secret", req.Headers["X-Api-Key"]);
-                if (req.Path == "/api/v1/policy") return _policy == "404" ? MockHttpHandler.Status(HttpStatusCode.NotFound) : MockHttpHandler.Json(_policy);
+                if (req.Path == "/api/v1/policy")
+                {
+                    if (_etag is not null && req.Headers.GetValueOrDefault("If-None-Match") == _etag)
+                    {
+                        _unchanged++;
+                        return MockHttpHandler.Status(HttpStatusCode.NotModified);
+                    }
+                    var response = _policy == "404" ? MockHttpHandler.Status(HttpStatusCode.NotFound) : MockHttpHandler.Json(_policy);
+                    if (_etag is not null) response.Headers.TryAddWithoutValidation("ETag", _etag);
+                    return response;
+                }
                 Assert.Equal("/api/v1/policy/sync?project=demo", req.PathAndQuery);
                 _asked = JsonNode.Parse(req.Body);
                 return _sync(_asked!);
