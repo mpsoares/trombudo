@@ -47,7 +47,7 @@ export function IdentificationRules() {
   })
 
   return (
-    <Card>
+    <Card data-tour="licenses.rules">
       <CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <CardTitle>Identification rules</CardTitle>

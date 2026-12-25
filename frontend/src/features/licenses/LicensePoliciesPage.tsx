@@ -80,7 +80,7 @@ export function LicensePoliciesPage() {
   return (
     <div className="space-y-6">
       <Card>
-        <CardHeader className="space-y-4">
+        <CardHeader data-tour="licenses.policy-filters" className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <CardTitle>License Policies</CardTitle>
@@ -154,7 +154,7 @@ export function LicensePoliciesPage() {
           </div>
         </CardHeader>
 
-        <CardContent>
+        <CardContent data-tour="licenses.policy-table">
           {policiesQuery.isPending ? (
             <p className="py-10 text-center text-sm text-muted-foreground">
               Loading license policies…

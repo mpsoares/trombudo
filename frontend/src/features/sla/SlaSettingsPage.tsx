@@ -75,7 +75,7 @@ export function SlaSettingsPage() {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
-        <div className="flex flex-wrap gap-3">
+        <div data-tour="sla-settings.scope" className="flex flex-wrap gap-3">
           <Select aria-label="Policy scope" className="max-w-xs" disabled={!!draft} value={scope}
             onChange={e => { save.reset(); setScope(e.target.value) }}>
             <option value="org">Organization defaults</option>
@@ -91,7 +91,7 @@ export function SlaSettingsPage() {
         {project && projects.error && <p role="alert">{projects.error.message}</p>}
         {policy.isLoading && <p>Loading rules…</p>}
         {policy.error && <p role="alert">{policy.error.message}</p>}
-        {view && <form className="space-y-4" onSubmit={e => { e.preventDefault(); if (draft) save.mutate(draft) }}>
+        {view && <form data-tour="sla-settings.rules" className="space-y-4" onSubmit={e => { e.preventDefault(); if (draft) save.mutate(draft) }}>
           <p className="text-sm text-muted-foreground">
             Enter total hours (24 hours = 1 day). A warning at 80% means one fifth of the window remains.
             Unreachable findings follow the same deadline unless you choose an exception.

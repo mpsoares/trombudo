@@ -179,7 +179,7 @@ export function ReportsCenterPage() {
   return (
     <div className="space-y-6">
       {/* Workspace Tabs */}
-      <nav aria-label="Reporting workspace tabs" className="flex flex-wrap gap-1.5 border-b pb-3">
+      <nav data-tour="reports.tabs" aria-label="Reporting workspace tabs" className="flex flex-wrap gap-1.5 border-b pb-3">
         {TABS.map((tab) => {
           const Icon = tab.icon
           const active = activeTab === tab.id
@@ -220,7 +220,7 @@ export function ReportsCenterPage() {
       {/* 1. Executive Summary Tab */}
       {activeTab === 'executive' && (
         <div className="space-y-6">
-          <Card>
+          <Card data-tour="reports.executive">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <ShieldCheck className="h-4 w-4 text-primary" />
@@ -419,7 +419,7 @@ export function ReportsCenterPage() {
 
       {/* 2. Technical & Vulnerabilities Tab (CLI Parity) */}
       {activeTab === 'technical' && (
-        <Card>
+        <Card data-tour="reports.technical">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <Bug className="h-4 w-4 text-primary" />
@@ -585,7 +585,7 @@ export function ReportsCenterPage() {
       {/* 3. License & Compliance Tab */}
       {activeTab === 'license' && (
         <div className="space-y-6">
-          <Card>
+          <Card data-tour="reports.license">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Scale className="h-4 w-4 text-primary" />
@@ -750,7 +750,7 @@ export function ReportsCenterPage() {
 
       {/* 4. SBOM & Interop Tab */}
       {activeTab === 'sbom' && (
-        <Card>
+        <Card data-tour="reports.sbom">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <Archive className="h-4 w-4 text-primary" />

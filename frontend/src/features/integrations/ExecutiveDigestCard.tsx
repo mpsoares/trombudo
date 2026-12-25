@@ -102,7 +102,7 @@ export function ExecutiveDigestCard() {
   })
 
   return (
-    <Card>
+    <Card data-tour="digest">
       <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <CardTitle className="flex items-center gap-2 text-base">

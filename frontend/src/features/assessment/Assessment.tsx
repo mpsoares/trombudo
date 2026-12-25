@@ -81,7 +81,7 @@ export function ScopeBadges({
         </Badge>
       )}
       {scope === 'Test' && (
-        <Badge variant="outline" className="border-slate-300 bg-slate-100 text-slate-700" title="Used only by test projects. It does not ship. Findings in it still count toward the health score and SLA.">
+        <Badge variant="outline" className="border-slate-300 bg-slate-100 text-slate-700" title="Used only by test projects. It does not ship. Findings in it count toward the health score and SLA only if the project includes test components.">
           Test
         </Badge>
       )}
@@ -153,7 +153,7 @@ export function ProjectAssessmentCard({ assessment }: { assessment?: ProjectAsse
   const excluded = toNumber(assessment.dependencies.excluded)
 
   return (
-    <section
+    <section data-tour="project.assessment"
       aria-label="Assessment"
       className={`rounded-lg border p-4 ${assessment.incomplete ? 'border-amber-300 bg-amber-50/60' : 'bg-card'}`}
     >
@@ -216,7 +216,7 @@ export function ProjectAssessmentCard({ assessment }: { assessment?: ProjectAsse
         )}
         <div>
           <dt className="text-xs text-muted-foreground">Dependencies by scope</dt>
-          <dd title="Information only: findings in dev and test dependencies still count toward the health score and SLA.">
+          <dd title="Information only: a scope does not change what counts. Findings used only by test or dev-only components leave the health score and SLA, unless the project includes them.">
             {total === 0 ? 'None' : scopeSummary(assessment.dependencies)}
             {excluded > 0 && ` · ${excluded} excluded`}
           </dd>
@@ -326,7 +326,7 @@ export function ScopeBreakdownCard({ scope }: { scope?: ScopeBreakdown | null })
   return (
     <div className="space-y-3" aria-label="Production versus dev and test">
       <p className="text-sm text-muted-foreground">
-        Information only. Findings in dev and test dependencies still count toward the health score, SLA and alerts.
+        Information only. Like the rest of the dashboard, open findings leave out those used only by test or dev-only components, unless the project includes them.
       </p>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">

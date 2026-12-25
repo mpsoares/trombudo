@@ -40,7 +40,7 @@ export function AdminProjectsSection() {
 
   return (
     <div className="space-y-6">
-      <Card>
+      <Card data-tour="admin.projects">
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-1">
             <CardTitle className="flex items-center gap-2 text-base">
@@ -174,7 +174,7 @@ export function AdminProjectsSection() {
       </Card>
 
       {/* README Badges — reuses existing ProjectBadgesCard */}
-      <Card>
+      <Card data-tour="admin.badges">
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle className="text-base">Project README Badges</CardTitle>

@@ -148,7 +148,7 @@ export function ReportsHistoryTab() {
 
   return (
     <div className="space-y-6">
-      <Card>
+      <Card data-tour="reports.history">
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle className="flex items-center gap-2 text-base">
@@ -347,7 +347,7 @@ export function ReportsHistoryTab() {
       </Card>
 
       {auth.isAdmin && (
-        <Card>
+        <Card data-tour="reports.retention">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <Settings className="h-4 w-4 text-primary" />

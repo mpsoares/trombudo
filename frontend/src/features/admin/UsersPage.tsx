@@ -97,7 +97,7 @@ export function UsersPage() {
 
   return (
     <div className="space-y-4">
-      <Card>
+      <Card data-tour="admin.users">
         <CardHeader className="flex-row items-start justify-between gap-4 space-y-0">
           <div className="space-y-1.5">
             <CardTitle>User accounts</CardTitle>

@@ -236,7 +236,7 @@ export function GlobalFindingsPage() {
                 Age).
               </CardDescription>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div data-tour="findings.actions" className="flex flex-wrap items-center gap-2">
               {selectedIds.length > 0 && (
                 <Button type="button" size="sm" onClick={() => setTicketIds(selectedIds)}>
                   <Ticket className="mr-1.5 h-4 w-4" />
@@ -257,7 +257,7 @@ export function GlobalFindingsPage() {
           </div>
 
           {/* Saved Triage Presets */}
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div data-tour="findings.presets" className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Presets
             </span>
@@ -279,7 +279,7 @@ export function GlobalFindingsPage() {
           </div>
 
           {/* Filter Form */}
-          <form
+          <form data-tour="findings.filters"
             className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6"
             onSubmit={(e) => {
               e.preventDefault()
@@ -445,7 +445,7 @@ export function GlobalFindingsPage() {
           </form>
         </CardHeader>
 
-        <CardContent className="space-y-4">
+        <CardContent data-tour="findings.table" className="space-y-4">
           {notice && (
             <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
               {notice}

@@ -41,6 +41,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `plan/specs/sbom-import.md` — Create a project and import a CycloneDX/SPDX JSON SBOM (portal UI or pipeline API key) as its baseline inventory; vulnerability findings from `ActiveScan`, license findings from a portal evaluation job, registry license fill-in (`SBOM-01`..`SBOM-04`).
 * `plan/specs/scan-comparison.md` — Stored finding lists per scan, and naming what a pull request scan adds or resolves (`ING-06`).
 * `plan/specs/notifications.md` — In-app list of the events the portal records (`NTF-01`).
+* `plan/specs/page-tours.md` — A tour that explains every section of the open page (`UX-01`).
 * `plan/specs/_TEMPLATE.md` — Template for new specs.
 
 ## Active & Next Tasks
@@ -99,6 +100,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **GOV-05** | `[x]` | `[backend]` `[cli]` | `fix/gov-05-suppressions-need-approval` | `claude` | `docs/suppression-review.md` | A suppression rule in a repository no longer hides a portal finding before it is approved, and a finding opens again when its approval ends |
 | **GOV-06** | `[x]` | `[backend]` | `fix/gov-06-reopen-when-approval-ends` | `claude` | `docs/suppression-review.md` | A finding opens as soon as its approval ends, without waiting for a scan of its folder; approving one of two denied licenses no longer lifts the finding in SBOM projects |
 | **SLA-05** | `[x]` | `[backend]` `[frontend]` | `fix/sla-05-pause-for-any-advisory-id` | `claude` | `docs/sla-engine.md` | An approval for any ID of an advisory pauses the SLA clock and shows on the finding, in reports and in the register; a license clock pauses only when the whole license is approved |
+| **UX-01** | `[x]` | `[frontend]` `[infra]` `[docs]` | `feat/ux-tour-page-tours` | `claude` | `page-tours.md` | **Tour this page** explains every section of the open page to the current role; CI fails when a step and its section no longer match |
 
 ## Completed Milestones (Summary)
 

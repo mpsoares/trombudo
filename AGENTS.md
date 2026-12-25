@@ -44,7 +44,7 @@ Two statuses, two meanings: a spec's `Status:` header says how much of the *spec
 
 ## Verification Required
 - **Backend:** run `dotnet build` and the affected test class (CI runs the full test suite). Integration tests need a PostgreSQL connection: from `backend/`, `$env:ASPNETCORE_ENVIRONMENT='Testing'; $env:ConnectionStrings__DefaultConnection='Host=127.0.0.1;Port=5433;Database=tromba_portal;Username=tromba;Password=<POSTGRES_PASSWORD from .env>'; dotnet test tests/TrombaPortal.IntegrationTests --filter "FullyQualifiedName~<TestClass>"` (migrations run automatically; the UAT database is acceptable, see `ENV` in `plan/DECISIONS.md`).
-- **Frontend:** run `npm run typecheck` and `npm run build` (regenerate API client only if OpenAPI changed).
+- **Frontend:** run `npm run typecheck`, `npm test` and `npm run build` (regenerate API client only if OpenAPI changed).
 - **CLI (`cli/`):** from `cli/` run `dotnet build -c Release` and the affected tests, for example `dotnet test -c Release --no-build --filter "FullyQualifiedName~DoctorTests"`. CI runs the full suite (`.github/workflows/cli-ci.yml`).
 - **Infra/compose:** run `docker compose config -q`.
 - **UAT:** after validated portal changes, run `docker compose up -d --build --wait backend frontend` from the **main checkout** only (container names are fixed, so a second worktree would replace the running stack). Preserve data volumes; never `down -v`. From a worktree, verify with build and tests and leave UAT to the main checkout.

@@ -101,7 +101,7 @@ export function ProjectComponentsSettingsCard({ project }: { project: ProjectDet
       )}
 
       {/* SLA for test and dev-only components */}
-      <Card>
+      <Card data-tour="project.sla-setting">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
             <ShieldCheck className="h-4 w-4 text-primary" />

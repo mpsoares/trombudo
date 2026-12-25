@@ -119,7 +119,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+      <div data-tour="project.header" className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1.5">
           <Link
             to="/projects"
@@ -267,7 +267,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
       )}
 
       {/* Workspace Tabs */}
-      <div className="flex flex-wrap gap-1 border-b">
+      <div data-tour="project.tabs" className="flex flex-wrap gap-1 border-b">
         {tabs.map((tab) => {
           const Icon = tab.icon
           const active = activeTab === tab.id
@@ -304,7 +304,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
           <ProjectComponentsSummary projectId={projectId} />
           <ProjectAssessmentCard assessment={project.assessment} />
           <div className="grid gap-4 lg:grid-cols-2">
-            <Card>
+            <Card data-tour="project.latest-scan">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
                   <Package className="h-4 w-4 text-muted-foreground" />
@@ -388,7 +388,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
               </CardContent>
             </Card>
 
-            <Card>
+            <Card data-tour="project.licenses">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
                   <Scale className="h-4 w-4 text-muted-foreground" />

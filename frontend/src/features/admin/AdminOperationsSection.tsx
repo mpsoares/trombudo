@@ -143,7 +143,7 @@ export function AdminOperationsSection() {
   return (
     <div className="space-y-6">
       {/* Summary Strip */}
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div data-tour="admin.counters" className="grid gap-4 sm:grid-cols-3">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardDescription>Scheduled Jobs Enabled</CardDescription>
@@ -181,7 +181,7 @@ export function AdminOperationsSection() {
       </div>
 
       {/* Scheduled Jobs Table */}
-      <Card>
+      <Card data-tour="admin.jobs">
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle className="text-base">Background Jobs</CardTitle>
@@ -295,7 +295,7 @@ export function AdminOperationsSection() {
       </Card>
 
       {/* Job Run History */}
-      <Card>
+      <Card data-tour="admin.runs">
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle className="text-base">Job Run History</CardTitle>
@@ -401,7 +401,7 @@ export function AdminOperationsSection() {
       </Card>
 
       {/* Outbox Dead Letters */}
-      <Card>
+      <Card data-tour="admin.dead-letters">
         <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle className="text-base">Outbox Dead Letters</CardTitle>

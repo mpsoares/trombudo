@@ -1,0 +1,59 @@
+import type { Tour } from '@/features/tour/tour-types'
+
+import { digestStep } from '../integrations/digest.tour.ts'
+
+export const reportsTour: Tour = {
+  about: 'Turns the portal\'s data into files for managers, auditors and other tools. This tour explains the tab that is open. Open another tab and start it again to see that one.',
+  steps: [
+    {
+      id: 'reports.tabs',
+      title: 'Report types',
+      shows: 'Four kinds of reports, and the history of saved ones.',
+      read: 'A direct export downloads at once and is not kept. A saved snapshot is made in the background and stays in History for everyone who may see it.',
+      act: 'Choose the report you need. A report always holds every row that matches its filters.',
+    },
+    {
+      id: 'reports.executive',
+      title: 'Executive summary',
+      shows: 'The state of the organization or of one product group: grade, trend, deadlines and the best upgrades.',
+      read: 'It counts findings the way the dashboard does. Preview opens a page that you can print.',
+      act: 'Choose the period and scope, then preview or download. Auditors and Admins can also save a snapshot, for example as PDF.',
+    },
+    digestStep,
+    {
+      id: 'reports.technical',
+      title: 'Technical report',
+      shows: 'Every finding with its severity, fix, reachability and suppression, for one project or for many.',
+      read: 'SARIF is a format that code scanning tools read. The boxes decide whether dev, test and excluded packages are in the report.',
+      act: 'Set the filters. Download one project at once, or generate a snapshot for PDF. Only Auditors and Admins can report on all projects together.',
+    },
+    {
+      id: 'reports.license',
+      title: 'License and compliance report',
+      shows: 'Licenses in use, policy violations and accepted risks, and the NOTICE file that names the authors of the packages.',
+      read: 'The risk-acceptance register lists the suppressions with their reasons and end dates.',
+      act: 'Choose a project or group and generate a file. The snapshots need the Auditor or Admin role.',
+    },
+    {
+      id: 'reports.sbom',
+      title: 'SBOM export',
+      shows: 'The full package list of one project, as a software bill of materials (SBOM).',
+      read: 'CycloneDX and SPDX are the standard formats that customers and tools ask for. CSV opens in a spreadsheet.',
+      act: 'Choose a project and download, or save a snapshot to keep the list as it is today.',
+    },
+    {
+      id: 'reports.history',
+      title: 'Saved snapshots',
+      shows: 'The saved reports, with their format, state, size and end date.',
+      read: 'A report shows the data of the moment it was made. Pending and Running are still being made. Expired files are gone. Developers see only reports on a single project.',
+      act: 'Filter the list, refresh it, and download what is ready.',
+    },
+    {
+      id: 'reports.retention',
+      title: 'Retention',
+      shows: 'How many days saved reports are kept.',
+      read: 'After that a background job removes the files. The default is 30 days.',
+      act: 'Admins can set 1 to 365 days. Download what you must keep for longer.',
+    },
+  ],
+}

@@ -69,7 +69,7 @@ function IncidentSearch({ query }: { query: string }) {
 
   return (
     <div className="space-y-5 [overflow-wrap:anywhere]">
-      <Card>
+      <Card data-tour="war-room.search">
         <CardHeader>
           <CardTitle>Check exposure across active projects</CardTitle>
         </CardHeader>
@@ -109,12 +109,12 @@ function IncidentSearch({ query }: { query: string }) {
       </p>}
       {impact && !preview.isError && (
         <>
-          <div className="space-y-2">
+          <div data-tour="war-room.advisory" className="space-y-2">
             <h2 className="font-mono text-lg font-semibold"><ReferenceLinks id={impact.query} /></h2>
             {impact.aliases.map(alias => <div key={alias} className="font-mono text-xs"><ReferenceLinks id={alias} /></div>)}
             {impact.warnings.map(text => <p role="status" key={text} className="rounded border border-amber-400/60 bg-amber-50 p-3 text-sm text-amber-950">{text}</p>)}
           </div>
-          <Card>
+          <Card data-tour="war-room.totals">
             <CardContent className="grid grid-cols-2 gap-4 pt-5 md:grid-cols-4">
               {[
                 ['Projects', impact.projects.length],
@@ -132,7 +132,7 @@ function IncidentSearch({ query }: { query: string }) {
           {!packages.length ? (
             <p className="py-6 text-center text-sm text-muted-foreground">No matches in the current inventory. Check scan freshness and the version range.</p>
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
+            <div data-tour="war-room.response" className="flex flex-wrap items-center justify-between gap-3 text-sm">
               <div className="max-w-2xl space-y-1">
                 <p className="font-semibold">{tickets} work items · {alerts} Teams alerts ready</p>
                 <p className="text-xs text-muted-foreground">
@@ -150,7 +150,7 @@ function IncidentSearch({ query }: { query: string }) {
             </div>
           )}
           {[...groups].map(([key, projects]) => (
-            <section key={key} className="space-y-2">
+            <section data-tour="war-room.projects" key={key} className="space-y-2">
               <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold">
                 <Badge variant="outline" className={tierBadgeClass(projects[0]!.tier)}>{tierLabel(projects[0]!.tier)}</Badge>
                 {projects[0]!.ownerTeam || 'Unassigned'}

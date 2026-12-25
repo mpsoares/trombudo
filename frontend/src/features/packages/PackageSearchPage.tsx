@@ -75,7 +75,7 @@ export function PackageSearchPage() {
 
   return (
     <div className="space-y-6">
-      <Card>
+      <Card data-tour="packages.search">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <PackageSearch className="h-5 w-5 text-primary" />
@@ -210,7 +210,7 @@ export function PackageSearchPage() {
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-4">
+        <div data-tour="packages.results" className="space-y-4">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
             <span>
               Found <strong className="text-foreground">{totalCount}</strong> matching package
