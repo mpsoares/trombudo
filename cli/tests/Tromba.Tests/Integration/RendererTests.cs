@@ -520,7 +520,7 @@ public sealed class RendererTests
         Assert.Contains("Inherited through a project reference (no edit needed): src/Api/Api.csproj.", md, StringComparison.Ordinal);
         // Transitive under CPM: central pin with transitive pinning, plus the "why" query.
         Assert.Contains("dotnet nuget why \"src/Api/Api.csproj\" System.Text.Encodings.Web", md, StringComparison.Ordinal);
-        Assert.Contains("# src/Directory.Packages.props (Central Package Management): pin the transitive version", md, StringComparison.Ordinal);
+        Assert.Contains("# \"src/Directory.Packages.props\" (Central Package Management): pin the transitive version", md, StringComparison.Ordinal);
         Assert.Contains("<CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>", md, StringComparison.Ordinal);
     }
 
