@@ -541,6 +541,27 @@ public sealed class ManagedScanTests
         Assert.Equal("TRIVY_OUTPUT_MALFORMED", TrivyDecoder.DecodeSecrets(Utf8("""{"SchemaVersion":2,"ArtifactType":"filesystem","Results":[{"Target":"a.txt","Secrets":[{"Category":"AWS"}]}]}"""), "trivy:secrets").ProblemCode);
     }
 
+    [Theory]
+    [InlineData("filesystem", true)]
+    [InlineData("repository", true)] // What `trivy fs` reports for the root of a git repository.
+    [InlineData("container_image", false)]
+    public void Folder_scans_keep_their_findings_when_the_folder_is_a_git_repository(string artifactType, bool accepted)
+    {
+        var secrets = TrivyDecoder.DecodeSecrets(Utf8($$"""{"SchemaVersion":2,"ArtifactType":"{{artifactType}}","Results":[{"Target":"a.txt","Secrets":[{"RuleID":"aws-access-key-id","Severity":"CRITICAL","StartLine":1,"EndLine":1}]}]}"""), "trivy:secrets");
+        var iac = TrivyDecoder.DecodeIac(Utf8($$"""{"SchemaVersion":2,"ArtifactType":"{{artifactType}}","Results":[{"Target":"Dockerfile","Type":"dockerfile","MisconfSummary":{"Successes":1,"Failures":1},"Misconfigurations":[{"ID":"DS-0002","Severity":"HIGH","Status":"FAIL"}]}]}"""), "trivy:iac", hasCandidateFiles: true);
+
+        Assert.Equal((accepted, accepted), (secrets.Ok, iac.Ok));
+        Assert.Equal(accepted ? (1, 1) : (0, 0), (secrets.Findings.Count, iac.Findings.Count));
+        Assert.Equal(accepted ? null : "TRIVY_UNEXPECTED_ARTIFACT", secrets.ProblemCode);
+    }
+
+    [Fact]
+    public void Image_scans_refuse_the_result_of_a_folder()
+    {
+        var image = TrivyDecoder.DecodeImage(Utf8("""{"SchemaVersion":2,"ArtifactType":"repository"}"""), "trivy:containers:1", "reg/app:1");
+        Assert.Equal("TRIVY_UNEXPECTED_ARTIFACT", image.ProblemCode);
+    }
+
     // ------------------------------------------------------------------ M04: CLI secrets scan, policy, JSON & table
 
     private static ScanDependencies ManagedDeps(IManagedScanner scanner) => new()

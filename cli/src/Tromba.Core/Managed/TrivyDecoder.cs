@@ -47,7 +47,7 @@ public static class TrivyDecoder
                 return Fail("TRIVY_OUTPUT_MALFORMED", "trivy JSON root must be an object");
             }
 
-            if (!ValidateSchemaAndArtifact(root, expectedArtifactType: "filesystem", out var errCode, out var errMsg))
+            if (!ValidateSchemaAndArtifact(root, FolderArtifactTypes, out var errCode, out var errMsg))
             {
                 return Fail(errCode!, errMsg!);
             }
@@ -167,7 +167,7 @@ public static class TrivyDecoder
                 return Fail("TRIVY_OUTPUT_MALFORMED", "trivy JSON root must be an object");
             }
 
-            if (!ValidateSchemaAndArtifact(root, expectedArtifactType: "filesystem", out var errCode, out var errMsg))
+            if (!ValidateSchemaAndArtifact(root, FolderArtifactTypes, out var errCode, out var errMsg))
             {
                 return Fail(errCode!, errMsg!);
             }
@@ -360,7 +360,7 @@ public static class TrivyDecoder
                 return Fail("TRIVY_OUTPUT_MALFORMED", "trivy JSON root must be an object");
             }
 
-            if (!ValidateSchemaAndArtifact(root, expectedArtifactType: "container_image", out var errCode, out var errMsg))
+            if (!ValidateSchemaAndArtifact(root, ["container_image"], out var errCode, out var errMsg))
             {
                 return Fail(errCode!, errMsg!);
             }
@@ -548,7 +548,10 @@ public static class TrivyDecoder
     internal static string BuildImageId(string imageRef, string pkgType, string pkgName, string installedVersion, string ruleId) =>
         $"trivy:containers:{imageRef}:{pkgType}:{pkgName}@{installedVersion}:{ruleId}";
 
-    internal static bool ValidateSchemaAndArtifact(JsonElement root, string expectedArtifactType, out string? code, out string? message)
+    // `trivy fs` reports "repository" when the folder is the root of a git repository.
+    private static readonly string[] FolderArtifactTypes = ["filesystem", "repository"];
+
+    internal static bool ValidateSchemaAndArtifact(JsonElement root, string[] expectedArtifactTypes, out string? code, out string? message)
     {
         if (!root.TryGetProperty("SchemaVersion", out var sv) || sv.ValueKind != JsonValueKind.Number || !sv.TryGetInt32(out var schemaVersion))
         {
@@ -565,10 +568,10 @@ public static class TrivyDecoder
         }
 
         var artifactType = JsonUtil.Str(root, "ArtifactType").Trim();
-        if (!string.Equals(artifactType, expectedArtifactType, StringComparison.OrdinalIgnoreCase))
+        if (!expectedArtifactTypes.Contains(artifactType, StringComparer.OrdinalIgnoreCase))
         {
             code = "TRIVY_UNEXPECTED_ARTIFACT";
-            message = $"trivy JSON ArtifactType \"{(artifactType.Length == 0 ? "(missing)" : SanitizeToken(artifactType, 48))}\" did not match expected \"{expectedArtifactType}\"";
+            message = $"trivy JSON ArtifactType \"{(artifactType.Length == 0 ? "(missing)" : SanitizeToken(artifactType, 48))}\" did not match expected \"{string.Join("\" or \"", expectedArtifactTypes)}\"";
             return false;
         }
 
