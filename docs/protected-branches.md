@@ -27,7 +27,7 @@ Check `defaultBranchUpdated` in the [upload response](scan-upload.md). Despite t
 | --- | --- |
 | First protected scan or one at least as recent as the latest scan on any currently protected branch | `true`. The portal processes the new baseline. |
 | Older protected scan | `false`. The scan is recorded in history. |
-| Unprotected scan | `false`. History and last scan time can advance. If no protected scan exists, the response warns that the project has no baseline. |
+| Unprotected scan | `false`. History and last scan time can advance. Its local suppressions still become pending requests. If no protected scan exists, the response warns that the project has no baseline. |
 
 The portal uses `scannedAt`, capped at the server's current time, or the current time if omitted. If `release/1.x` ran at 10:00 UTC and a delayed `main` upload reports 09:55 UTC, the release inventory remains current.
 
