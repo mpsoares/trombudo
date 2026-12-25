@@ -89,6 +89,25 @@ public static class Suppressions
         return new SuppressionOutcome(kept, suppressed, expired) { Decisions = decisions };
     }
 
+    /// <summary>
+    /// With a portal, only the suppressions approved there hide findings. The repository's own rules are requests: they are listed
+    /// with the findings they would hide, which stay active. A rule whose findings an approval already hides is left out.
+    /// </summary>
+    public static SuppressionOutcome ApplyApproved(
+        IReadOnlyList<Finding> findings, IReadOnlyList<SuppressionRule> approved, IReadOnlyList<SuppressionRule> requested, DateTimeOffset now)
+    {
+        var outcome = Apply(findings, approved, now);
+        var waiting = Apply(outcome.Active, requested, now);
+        var covered = Apply(outcome.Suppressed.Select(s => s.Finding).ToList(), requested, now);
+        return outcome with
+        {
+            Expired = waiting.Expired,
+            Decisions = [.. outcome.Decisions, .. waiting.Decisions.Zip(covered.Decisions)
+                .Where(d => d.First.Matches.Count > 0 || d.Second.Matches.Count == 0)
+                .Select(d => d.First with { NotApproved = true })],
+        };
+    }
+
     /// <summary>id matches advisory id or any alias (case-insensitive); optional package is "name" or "ecosystem:name".</summary>
     internal static bool Matches(SuppressionRule r, Finding f)
     {
@@ -112,6 +131,14 @@ public static class Suppressions
             return !wildcardAdvisory;
         }
 
+        // The ecosystem goes first: the "@" of "npm:@scope/lib" starts the name, not a version.
+        var colon = pkg.IndexOf(':', StringComparison.Ordinal);
+        if (colon > 0)
+        {
+            if (!string.Equals(f.Package.Ecosystem, pkg[..colon].Trim(), StringComparison.OrdinalIgnoreCase)) return false;
+            pkg = pkg[(colon + 1)..].Trim();
+        }
+
         string? requiredVersion = null;
         var atIdx = pkg.LastIndexOf('@');
         if (atIdx > 0)
@@ -124,13 +151,6 @@ public static class Suppressions
             && !string.Equals(f.Package.ResolvedVersion, requiredVersion, StringComparison.OrdinalIgnoreCase))
         {
             return false;
-        }
-
-        var colon = pkg.IndexOf(':', StringComparison.Ordinal);
-        if (colon > 0)
-        {
-            return string.Equals(f.Package.Ecosystem, pkg[..colon].Trim(), StringComparison.OrdinalIgnoreCase)
-                   && string.Equals(f.Package.Name, pkg[(colon + 1)..].Trim(), StringComparison.OrdinalIgnoreCase);
         }
 
         return string.Equals(f.Package.Name, pkg, StringComparison.OrdinalIgnoreCase);

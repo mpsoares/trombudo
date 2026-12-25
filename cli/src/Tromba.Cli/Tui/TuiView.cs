@@ -1049,7 +1049,7 @@ public sealed partial class TuiApp
 
     private void RenderSuppress(List<string> body, int width, int bodyHeight)
     {
-        if (bodyHeight >= 9) body.Add(_theme.Bold("  Suppress a finding until expiry"));
+        if (bodyHeight >= 9) body.Add(_theme.Bold(Outcome?.PortalDecidesSuppressions == true ? "  Request a suppression from the portal" : "  Suppress a finding until expiry"));
         body.Add("  Config: " + PathTail(SuppressionPath(), width - 10));
         var matched = Engine.Suppressions.Apply(_active, [PendingRule()], _clock()).Suppressed;
         var projects = matched.SelectMany(s => s.Finding.Locations).Select(l => l.ProjectPath).Distinct(StringComparer.Ordinal).Count();

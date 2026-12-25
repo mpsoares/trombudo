@@ -1173,12 +1173,18 @@ public sealed partial class TuiApp
             return;
         }
 
+        SuppressError = null;
+        Screen = TuiScreen.Results;
+        if (Outcome!.PortalDecidesSuppressions)
+        {
+            SetToast($"Saved {rule.Id} ({rule.Package ?? "any package"}) to {dest}. Its {result.Suppressed.Count} finding(s) stay until it is approved in the portal, which gets it as a request from the next scan", error: false);
+            return;
+        }
+
         _active = result.Active;
         Outcome!.ApplySuppressions(result.Active, result.Suppressed, result.Decisions);
         _diagnostics = Diagnostics(Outcome);
         Recompute();
-        SuppressError = null;
-        Screen = TuiScreen.Results;
         SetToast($"Suppressed {rule.Id} ({rule.Package ?? "any package"}) until {rule.Expires}: {result.Suppressed.Count} finding(s) hidden; saved to {dest}", error: false);
     }
 

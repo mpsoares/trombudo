@@ -824,11 +824,6 @@ public sealed class ScanIngestionService(
                     }
                 }
 
-                if (localSuppressionInputs.Count > 0)
-                {
-                    await ImportLocalSuppressionsAsPendingAsync(project, localSuppressionInputs, now, ct);
-                }
-
                 logger.LogInformation(
                     "Scan {ScanId} of {Slug} root '{ScanRoot}': {Reported} reported, {Removed} removed, {OutOfCoverage} out of coverage",
                     scan.Id, slug, payload.ScanRoot, payload.ComponentsByKey.Count, removedComponents, outOfCoverageCount);
@@ -1077,14 +1072,14 @@ public sealed class ScanIngestionService(
                         });
                     }
                 }
-
-                // Surface local .tromba/suppressions.yaml rules as Pending suppression requests for Auditor review
-                // (deduplicated against existing Pending/Approved suppressions; never auto-approved).
-                if (localSuppressionInputs.Count > 0)
-                {
-                    await ImportLocalSuppressionsAsPendingAsync(project, localSuppressionInputs, now, ct);
-                }
             }
+        }
+
+        // Repository rules become pending requests from any branch, because they fail the build until someone approves them. An old
+        // scan of a protected branch may carry rules that are gone.
+        if (localSuppressionInputs.Count > 0 && (shouldUpdateBaseline || !isProtectedBranch))
+        {
+            await ImportLocalSuppressionsAsPendingAsync(project, localSuppressionInputs, branch, now, ct);
         }
 
         var summary = BuildSummary(dedupedPackages, dedupedFindings.Values, newFindingsCount, resolvedFindingsCount, unconfirmedFindingsCount);
@@ -1315,6 +1310,7 @@ public sealed class ScanIngestionService(
     private async Task ImportLocalSuppressionsAsPendingAsync(
         Project project,
         IReadOnlyList<ScanLocalSuppressionInput> localSuppressions,
+        string branch,
         DateTimeOffset now,
         CancellationToken ct)
     {
@@ -1395,6 +1391,7 @@ public sealed class ScanIngestionService(
                 {
                     sup.ProjectId,
                     ProjectSlug = project.Slug,
+                    Branch = branch,
                     sup.TargetType,
                     sup.TargetValue,
                     sup.ReasonType,

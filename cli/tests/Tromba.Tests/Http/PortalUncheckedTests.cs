@@ -120,13 +120,13 @@ public sealed class PortalUncheckedTests
     [Theory]
     [InlineData("GHSA-35jh-r3h4-6jhm")]
     [InlineData("CVE-2021-23337")]
-    public async Task Excluded_advisory_is_still_uploaded_but_does_not_fail_the_build(string id)
+    public async Task Excluded_advisory_is_uploaded_and_gated_like_any_other(string id)
     {
         var (plain, plainExit) = await ScanAsync();
         var (upload, exit) = await ScanAsync(flags: ["--exclude-advisory", id]);
 
         Assert.Equal(ExitCodes.PolicyFailure, plainExit);
-        Assert.Equal(ExitCodes.Ok, exit);
+        Assert.Equal(ExitCodes.PolicyFailure, exit);
         Assert.Contains((Lodash, false), Findings(plain));
         // Everything the portal acts on is the same, exploited status included.
         Assert.True((bool)Assert.Single(plain["findings"]!.AsArray())!["isKev"]!);
@@ -153,12 +153,11 @@ public sealed class PortalUncheckedTests
         var (upload, exit) = await ScanAsync(localRules: $"suppressions:\n  - id: {id}\n    reason: accepted locally\n    expires: 2026-06-01\n");
 
         Assert.Equal(ExitCodes.PolicyFailure, plainExit);
-        Assert.Equal(ExitCodes.Ok, exit);
+        Assert.Equal(ExitCodes.PolicyFailure, exit);
         var finding = Assert.Single(upload["findings"]!.AsArray())!;
         Assert.Equal(["GHSA-35jh-r3h4-6jhm"], finding["aliases"]!.AsArray().Select(a => (string)a!));
         // The portal opens it until someone approves, so it needs the same threat data as any other finding.
         Assert.True((bool)finding["isKev"]!);
-        finding["isSuppressed"] = false;
         Assert.Equal(Assert.Single(plain["findings"]!.AsArray())!.ToJsonString(), finding.ToJsonString());
         // The request names the ID the portal stores, so that the finding shows it.
         Assert.Equal("CVE-2021-23337", (string?)Assert.Single(upload["localSuppressions"]!.AsArray())!["targetValue"], ignoreCase: true);

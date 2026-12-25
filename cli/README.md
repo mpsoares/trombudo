@@ -229,7 +229,7 @@ SARIF results point at the line to edit (`PackageReference` in the `.csproj`, `P
 | `action-md` | remediation plan: one risk-ordered queue (P0 = KEV or critical) with fix commands per project |
 | `pr-comment` | compact PR comment: verdict, severity counts, new / resolved vs baseline, top actions |
 | `html` | Self-contained remediation plan with collapsible details. Use `--html-interactive` for offline search, filters and sorting. |
-| `suppressions-html` | Whole-scan suppression register with applied, expired and unmatched rules, affected locations, reasons, authors and expiry. |
+| `suppressions-html` | Whole-scan suppression register with applied, expired, unmatched and (with a portal) not approved rules, affected locations, reasons, authors and expiry. |
 | `sarif` | SARIF 2.1.0 for code scanning |
 | `csv` | spreadsheet export |
 | `cyclonedx-json` (`cyclonedx`) | CycloneDX 1.5 SBOM + embedded VEX of every resolved component (hashes, dependency edges, vulnerabilities, reachability/suppression analysis) |

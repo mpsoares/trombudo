@@ -770,8 +770,11 @@ public static partial class PortalClient
         }
     }
 
-    public static void ApplyPolicy(ScanOptions opts, PortalEffectivePolicy policy)
+    /// <summary>Merges the portal's license rules into the options.</summary>
+    /// <returns>The suppressions approved in the portal. They are kept apart from the repository's own rules, which are only requests.</returns>
+    public static List<SuppressionRule> ApplyPolicy(ScanOptions opts, PortalEffectivePolicy policy, DateTimeOffset now)
     {
+        var approved = new List<SuppressionRule>();
         foreach (var rule in policy.LicenseRules)
         {
             var spdx = rule.SpdxId?.Trim();
@@ -802,14 +805,14 @@ public static partial class PortalClient
         foreach (var sup in policy.Suppressions)
         {
             var target = sup.TargetValue?.Trim();
-            if (string.IsNullOrWhiteSpace(target)) continue;
+            if (string.IsNullOrWhiteSpace(target) || sup.ExpiresAt <= now) continue;
 
             var expiresDate = sup.ExpiresAt.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             var kind = MapReasonToKind(sup.ReasonType);
 
             if (string.Equals(sup.TargetType, "Cve", StringComparison.OrdinalIgnoreCase))
             {
-                opts.Suppressions.Add(new SuppressionRule
+                approved.Add(new SuppressionRule
                 {
                     Id = target,
                     Kind = kind,
@@ -829,7 +832,7 @@ public static partial class PortalClient
             }
             else if (string.Equals(sup.TargetType, "Package", StringComparison.OrdinalIgnoreCase))
             {
-                opts.Suppressions.Add(new SuppressionRule
+                approved.Add(new SuppressionRule
                 {
                     Id = "*",
                     Package = target,
@@ -841,17 +844,19 @@ public static partial class PortalClient
 
                 opts.LicenseConfig ??= new LicenseConfig();
                 opts.LicenseConfig.Allow ??= [];
-                var at = target.IndexOf('@', StringComparison.Ordinal);
-                var pkgNameOnly = at > 0 ? target[..at] : target;
+                var (ecosystem, name, version) = ParsePackageTarget(target);
                 opts.LicenseConfig.Allow.Add(new LicenseAllowRule
                 {
-                    Package = pkgNameOnly,
+                    Package = ecosystem is null ? name : $"{ecosystem}:{name}",
+                    Version = version,
                     Reason = sup.Justification,
                     Author = "tromba-portal",
                     Expires = expiresDate,
                 });
             }
         }
+
+        return approved;
     }
 
     public static PortalScanUploadRequest BuildUploadRequest(
@@ -863,7 +868,7 @@ public static partial class PortalClient
         IReadOnlyList<SuppressionRule>? configuredSuppressions,
         DateTimeOffset scannedAt,
         PortalEffectivePolicy? effectivePolicy = null,
-        LicenseConfig? licenseConfig = null,
+        IReadOnlyList<LicenseAllowRule>? configuredLicenseExceptions = null,
         PortalScanAssessment? assessment = null,
         IReadOnlyList<ExcludedPackageItem>? excludedPackages = null,
         IEnumerable<string>? uncheckedProjects = null)
@@ -1135,12 +1140,6 @@ public static partial class PortalClient
         {
             foreach (var r in configuredSuppressions)
             {
-                // Never echo portal-fetched suppressions back to the portal.
-                if (string.Equals(r.Author?.Trim(), "tromba-portal", StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
                 var rawId = r.Id.Trim();
                 var rawPkg = r.Package?.Trim();
                 var reason = r.Reason.Trim();
@@ -1182,15 +1181,10 @@ public static partial class PortalClient
             }
         }
 
-        if (licenseConfig?.Allow is { Count: > 0 } licAllows)
+        if (configuredLicenseExceptions is { Count: > 0 } licAllows)
         {
             foreach (var allow in licAllows)
             {
-                if (string.Equals(allow.Author?.Trim(), "tromba-portal", StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
                 var pkg = allow.Package?.Trim();
                 if (string.IsNullOrWhiteSpace(pkg)) continue;
 

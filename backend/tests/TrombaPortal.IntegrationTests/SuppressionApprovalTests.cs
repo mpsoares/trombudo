@@ -116,6 +116,35 @@ public sealed class SuppressionApprovalTests(WebApplicationFactory<Program> root
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARuleOnAnyBranch_IsRequestedOnce_AndChangesNoFinding(bool components)
+    {
+        await Scan(components, [Vulnerability()]);
+        await Scan(components, [Vulnerability()], Rule(), branch: "feature/a");
+        await Scan(components, [Vulnerability()], Rule(), branch: "feature/b");
+        await Scan(components, [Vulnerability()], Rule());
+
+        var request = await DbAsync(db => db.Suppressions.AsNoTracking().SingleAsync());
+        Assert.Equal((Cve, SuppressionStatus.Pending), (request.TargetValue, request.Status));
+        Assert.Equal(FindingStatus.Open, await Status());
+        var audit = await DbAsync(db => db.AuditLogs.AsNoTracking().SingleAsync(a => a.Action == "Suppression.ImportedFromCli"));
+        Assert.Contains("feature/a", audit.DetailsJson);
+        Assert.Equal(1, await DbAsync(db => db.OutboxMessages.CountAsync(m => m.EventType == DomainEventTypes.SuppressionRequested)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARuleOfAnOldScanOfAProtectedBranch_IsNotRequested(bool components)
+    {
+        await Scan(components, [Vulnerability()]);
+        await Scan(components, [Vulnerability()], Rule(), scannedAt: DateTimeOffset.UtcNow.AddDays(-1));
+
+        Assert.False(await DbAsync(db => db.Suppressions.AnyAsync()));
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task ARejectedRequest_StaysRejected_UntilTheRuleChanges(bool components)
@@ -402,15 +431,17 @@ public sealed class SuppressionApprovalTests(WebApplicationFactory<Program> root
 
     private Task<FindingStatus> Status() => DbAsync(db => db.Findings.Select(f => f.Status).SingleAsync());
 
-    private async Task Scan(bool components, ScanFindingInput[] findings, ScanLocalSuppressionInput? rule = null, string? license = "MIT", bool excluded = false)
+    private async Task Scan(bool components, ScanFindingInput[] findings, ScanLocalSuppressionInput? rule = null, string? license = "MIT", bool excluded = false,
+        string branch = "main", DateTimeOffset? scannedAt = null)
     {
-        var response = await Post(components, findings, rule, license, excluded);
+        var response = await Post(components, findings, rule, license, excluded, branch, scannedAt);
         Assert.True(response.StatusCode == HttpStatusCode.Created, await response.Content.ReadAsStringAsync());
     }
 
-    private Task<HttpResponseMessage> Post(bool components, ScanFindingInput[] findings, ScanLocalSuppressionInput? rule = null, string? license = "MIT", bool excluded = false) =>
-        Send(HttpMethod.Post, "scans", new CreateScanRequest("shop", "shop", "main", null, "main", Guid.NewGuid().ToString("N").PadRight(40, '0'),
-            ScanSource.CI, DateTimeOffset.UtcNow,
+    private Task<HttpResponseMessage> Post(bool components, ScanFindingInput[] findings, ScanLocalSuppressionInput? rule = null, string? license = "MIT", bool excluded = false,
+        string branch = "main", DateTimeOffset? scannedAt = null) =>
+        Send(HttpMethod.Post, "scans", new CreateScanRequest("shop", "shop", "main", null, branch, Guid.NewGuid().ToString("N").PadRight(40, '0'),
+            ScanSource.CI, scannedAt ?? DateTimeOffset.UtcNow,
             [new ScanPackageInput("npm", "lib", "1.0.0", License: license, Excluded: excluded, Components: components ? [new ScanPackageComponentInput("package.json")] : null)],
             findings, LocalSuppressions: rule is null ? null : [rule], CreateProject: true, ScanRoot: components ? "" : null,
             Components: components ? [new ScanComponentInput("package.json", "npm-package", "npm", "shop")] : null), apiKey);

@@ -452,9 +452,11 @@ public sealed record SuppressionDecision(string Id, string? Package, string Kind
     string? Author, string Expires, int? DaysRemaining)
 {
     public List<Finding> Matches { get; } = [];
+    /// <summary>The portal has not approved the rule, so its matches still count.</summary>
+    public bool NotApproved { get; init; }
     public bool Expired => DaysRemaining < 0;
     public bool ExpiringSoon => DaysRemaining is >= 0 and <= 30;
-    public string Status => Expired ? "Expired" : Matches.Count == 0 ? "Unmatched" : "Applied";
+    public string Status => Expired ? "Expired" : Matches.Count == 0 ? "Unmatched" : NotApproved ? "Not approved" : "Applied";
 }
 
 public sealed class SuppressedFinding

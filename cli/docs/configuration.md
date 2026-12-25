@@ -37,7 +37,7 @@ Tromba validates the file strictly and reports errors with line numbers. Support
 | `enrich` | list: `none`, `kev`, `epss`, `all` | `--enrich` |
 | `exclude_paths` | list of globs | `--exclude-path` |
 | `exclude_packages` | list of `nuget:<glob>` / `npm:<glob>` | `--exclude-package` |
-| `exclude_advisories` | list of advisory ids / aliases (permanent; prefer suppressions) | `--exclude-advisory` |
+| `exclude_advisories` | list of advisory ids / aliases (permanent; prefer suppressions; not used with a portal) | `--exclude-advisory` |
 | `allow_restore` | bool | `--allow-restore` |
 | `timeout` | seconds (default 30); portal requests wait at least 30 unless the flag says less | `--timeout` |
 | `cache_dir` | path | `--cache-dir` |
@@ -122,7 +122,7 @@ suppressions:
 
 `kind` controls how the suppression is exported in CycloneDX VEX: `risk-accepted` (default) emits `in_triage` with `response: ["will_not_fix"]`; `mitigated` emits `not_affected` (`protected_by_mitigating_control`, `response: ["workaround_available"]`); `not-affected` emits `not_affected` (`code_not_reachable`); `false-positive` emits `false_positive`.
 
-With a portal, a rule here is a request: the local scan applies it, but the finding stays open in the portal until an auditor approves it.
+With a portal, a rule here is only a request. The finding still fails the build and stays open in the portal until an auditor approves the rule there. See [the portal decides which findings may be ignored](#the-portal-decides-which-findings-may-be-ignored).
 
 After `expires`, the finding reappears and the suppression is reported as expired with a warning. Suppressions can also be added from the interactive UI (detail view, `s`); the file is edited in place with comments preserved.
 
@@ -266,7 +266,7 @@ The CLI lowercases the slug and converts spaces and path separators to hyphens. 
 
 Each upload also says whether the scan was `complete`, `partial` or `failed`. After a partial or failed scan, for example when an advisory source is unreachable, the portal keeps the findings that the scan did not report open and marks them unconfirmed. The next complete scan confirms or resolves them. Display filters such as `--min-severity` do not affect this: the upload always holds every active finding.
 
-Exclusions do not close findings in the portal. `exclude_paths`, `exclude_packages`, `--ecosystem` and projects without a usable lockfile are reported as not checked, and the portal keeps their findings open. Findings of `exclude_advisories` are uploaded as usual. All of them still apply to the local report and the exit code. To accept a risk, request a suppression in the portal.
+Exclusions do not close findings in the portal. `exclude_paths`, `exclude_packages`, `--ecosystem` and projects without a usable lockfile are reported as not checked, and the portal keeps their findings open. They still limit the local report and the exit code. To accept a risk, request a suppression in the portal.
 
 When the project lookup returns `404`, the CLI fetches global policy for local evaluation, warns and skips upload. The scan keeps its local exit code. With `--portal-strict`, the CLI stops before scanning with exit code `2` and `PORTAL_PROJECT_NOT_FOUND`. The same warning or strict error applies if the project disappears before upload and the portal returns `404 project_not_found`.
 
@@ -281,6 +281,16 @@ With a portal, the CLI asks it once per scan whether each package may be used, a
 * Vulnerabilities are gated separately. Approving a package never hides one.
 
 If the portal cannot be reached, the CLI warns that package decisions were not checked and uses the synced or cached license policy together with the local settings. With `--portal-strict` it exits 2 instead. If the portal refuses the package list or fails on it, the assessment is incomplete (`PORTAL_CHECK_REJECTED`) even without `--portal-strict`. With a portal too old for this check, the license policy decides without a warning.
+
+### The portal decides which findings may be ignored
+
+With a portal, only suppressions approved there hide a vulnerability from the build gate.
+
+* A rule in `.tromba/suppressions.yaml` hides nothing until it is approved. Each scan that uploads, on any branch, sends it to the portal as a request. stderr names the rules that are not approved, and the suppression register lists them as **Not approved**. The next scan after the approval passes.
+* `exclude_advisories` and `--exclude-advisory` are not used, and the CLI warns. Request a suppression instead.
+* Scan scope (`exclude_paths`, `exclude_packages`, `--ecosystem`), gate thresholds such as `fail_on`, baselines and Trivy suppressions stay local, because the portal has no setting for them.
+
+If the portal cannot be reached, the cached policy decides. Without a cached policy the repository's own rules apply, and the CLI warns when they hid a finding. With `--portal-strict` it exits 2 instead.
 
 For a first upload with a **global key**, run `tromba scan . --portal-project shop-api --portal-create-project`. The CLI prints the project link on stderr when the portal confirms creation. An existing project accepts an authorized scan as usual. Remove the flag or unset the variable after onboarding. Both boolean environment variables accept `1`, `true`, `yes` or `on` (case-insensitive). Repository config cannot enable creation.
 

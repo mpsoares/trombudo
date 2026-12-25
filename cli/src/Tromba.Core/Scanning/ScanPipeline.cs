@@ -54,6 +54,8 @@ public sealed class ScanOutcome
     public PortalUploadSummary? PortalUpload { get; init; }
     /// <summary>Set when the portal decided which packages are allowed.</summary>
     public PortalPackageSummary? PortalPackages { get; init; }
+    /// <summary>The portal decides which findings may be ignored, so a rule of the repository is only a request.</summary>
+    public bool PortalDecidesSuppressions { get; init; }
     /// <summary>Fatal pre-scan error (target/config/baseline): caller fails fast with exit 2 and never writes --output.</summary>
     public string? FatalError { get; init; }
 }
@@ -274,6 +276,8 @@ public static class ScanPipeline
         var portalContext = PortalContext.Resolve(opts, displayTarget, SourceRevision(displayTarget, deps.GetEnvironmentVariable), deps.GetEnvironmentVariable, warnings);
         PortalEffectivePolicy? portalPolicy = null;
         PortalPackageSummary? portalPackages = null;
+        List<SuppressionRule>? portalSuppressions = null; // Null when the portal does not decide: none is used, or it gave no policy.
+        var licenseExceptions = opts.LicenseConfig?.Allow?.ToList(); // Before the portal's are added.
         var checkPackages = false;
         var portalProjectMissing = false;
         var localLicenseSettings = LocalLicenseSettings(opts);
@@ -316,9 +320,18 @@ public static class ScanPipeline
             if (sync.Policy is not null)
             {
                 portalPolicy = sync.Policy;
-                PortalClient.ApplyPolicy(opts, sync.Policy);
+                portalSuppressions = PortalClient.ApplyPolicy(opts, sync.Policy, deps.Clock());
+                if (opts.ExcludeAdvisories.Count > 0)
+                {
+                    warnings.Add($"excluded advisories are not used, because the portal decides which findings may be ignored: {Listed(opts.ExcludeAdvisories)}. Request a suppression in the portal instead");
+                    opts.ExcludeAdvisories = [];
+                }
             }
         }
+        SuppressionOutcome Suppress(IReadOnlyList<Finding> findings) => portalSuppressions is null
+            ? Suppressions.Apply(findings, opts.Suppressions, deps.Clock())
+            : Suppressions.ApplyApproved(findings, portalSuppressions, opts.Suppressions, deps.Clock());
+
         var policy = NetworkPolicy(opts, deps, tracker);
         IAdvisoryProvider provider;
         if (deps.ProviderFactory is { } factory)
@@ -463,7 +476,7 @@ public static class ScanPipeline
         {
             report.OperationalErrors.Add(new OperationalError { Code = "NO_ASSESSABLE_PROJECTS", Scope = opts.Target, Message = "no assessable NuGet or npm dependency inventories were found in target" });
             tracker?.Stage(ScanStage.Rendering, "Preparing results");
-            report.SuppressionDecisions = Suppressions.Apply([], opts.Suppressions, deps.Clock()).Decisions;
+            report.SuppressionDecisions = Suppress([]).Decisions;
             ReportViews.Evaluate(report, []);
             report.Metadata.Providers.AddRange(new QueryResult().Evidence(provider.Name, 0).Select(p => p with { CheckedAt = scanTs }));
             return new ScanOutcome { Report = report, Occurrences = disc.Occurrences, Graphs = disc.Graphs, Warnings = warnings };
@@ -498,14 +511,24 @@ public static class ScanPipeline
             excludedFindings = all.Count == active.Count ? [] : all.Where(f => !activeSet.Contains(f)).ToList();
             report.Coverage.ExcludedAdvisories = excludedAdvisories;
 
-            if (opts.Suppressions.Count > 0)
+            if (opts.Suppressions.Count > 0 || portalSuppressions is { Count: > 0 })
             {
-                var sup = Suppressions.Apply(active, opts.Suppressions, deps.Clock());
+                var sup = Suppress(active);
                 report.SuppressionDecisions = sup.Decisions;
                 active = sup.Active;
                 report.SuppressedFindings = sup.Suppressed.Count > 0 ? sup.Suppressed : null;
                 report.ExpiredSuppressions = sup.Expired.Count > 0 ? sup.Expired : null;
                 warnings.AddRange(sup.Expired.Select(e => e.Message));
+                var notApproved = sup.Decisions.Where(d => d.Status == "Not approved").Select(d => d.Package is null ? d.Id : $"{d.Id} ({d.Package})").ToList();
+                if (notApproved.Count > 0)
+                {
+                    warnings.Add($"{notApproved.Count} suppression rule(s) of the repository are not approved in the portal, so their findings still count: {Listed(notApproved)}");
+                }
+            }
+
+            if (portalContext is not null && portalSuppressions is null && (report.SuppressedFindings?.Count ?? 0) + excludedFindings.Count is > 0 and var hidden)
+            {
+                warnings.Add($"the portal's policy is not available: the repository's own suppressions and exclusions hid {hidden} finding(s) without the portal's approval");
             }
 
             // The portal decides what may be ignored. An advisory excluded or suppressed here was still found, so it is uploaded
@@ -513,7 +536,7 @@ public static class ScanPipeline
             List<Finding> toEnrich = [.. active];
             if (portalContext is not null && !skipPortalUpload)
             {
-                excludedForPortal = Suppressions.Apply(excludedFindings, opts.Suppressions, deps.Clock());
+                excludedForPortal = Suppress(excludedFindings);
                 toEnrich.AddRange(excludedForPortal.Active);
                 toEnrich.AddRange((report.SuppressedFindings ?? []).Concat(excludedForPortal.Suppressed).Select(s => s.Finding));
             }
@@ -578,7 +601,7 @@ public static class ScanPipeline
         }
         else
         {
-            report.SuppressionDecisions = Suppressions.Apply([], opts.Suppressions, deps.Clock()).Decisions;
+            report.SuppressionDecisions = Suppress([]).Decisions;
         }
 
         if (hasManaged)
@@ -719,7 +742,7 @@ public static class ScanPipeline
                 opts.Suppressions,
                 deps.Clock(),
                 portalPolicy,
-                opts.LicenseConfig,
+                licenseExceptions,
                 PortalClient.DescribeAssessment(report, uploadActive.Count, opts.LicensesOnly),
                 report.Coverage.ExcludedPackages,
                 report.Coverage.Items.Where(i => i.Status != CoverageStatuses.Assessed).Select(i => i.ProjectPath).Concat(disc.OtherEcosystemManifests));
@@ -771,9 +794,13 @@ public static class ScanPipeline
             Graphs = disc.Graphs,
             PortalUpload = portalUpload,
             PortalPackages = portalPackages,
+            PortalDecidesSuppressions = portalSuppressions is not null,
             Warnings = warnings,
         };
     }
+
+    private static string Listed(IReadOnlyCollection<string> items) =>
+        string.Join(", ", items.Take(5)) + (items.Count > 5 ? $" and {items.Count - 5} more" : "");
 
     /// <summary>The repository's license settings that decide the gate, read before the portal's policy is merged into them.</summary>
     private static List<string> LocalLicenseSettings(ScanOptions opts)
