@@ -228,7 +228,7 @@ public sealed class ActionPlan
 
             foreach (var f in centralFiles)
             {
-                cmds.Add($"# {Q(f)} (Central Package Management): set the central version");
+                cmds.Add($"# \"{Q(f)}\" (Central Package Management): set the central version");
                 cmds.Add($"<PackageVersion Include=\"{name}\" Version=\"{target}\" />");
             }
 
@@ -254,7 +254,7 @@ public sealed class ActionPlan
 
         foreach (var f in centralFiles)
         {
-            cmds.Add($"# {Q(f)} (Central Package Management): pin the transitive version");
+            cmds.Add($"# \"{Q(f)}\" (Central Package Management): pin the transitive version");
             cmds.Add($"<PackageVersion Include=\"{name}\" Version=\"{target}\" />");
             cmds.Add("<CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>   <!-- in a PropertyGroup, if not already set -->");
         }

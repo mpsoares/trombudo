@@ -98,7 +98,10 @@ public sealed class ReportCompletenessTests
     private static async Task<string> FixCommands(string relationship, string lockfile, string? alias, params string[] folders) =>
         string.Join('\n', (await FixItem(relationship, lockfile, alias, "npm", "large", "1.0.1", folders)).FixCommands);
 
-    private static async Task<ActionItem> FixItem(string relationship, string lockfile, string? alias, string ecosystem, string name, string fix, params string[] folders)
+    private static async Task<ActionItem> FixItem(string relationship, string lockfile, string? alias, string ecosystem, string name, string fix, params string[] folders) =>
+        ActionPlan.Build(await FixReport(relationship, lockfile, alias, ecosystem, name, fix, folders)).Items.Single();
+
+    private static async Task<AssessmentReport> FixReport(string relationship, string lockfile, string? alias, string ecosystem, string name, string fix, params string[] folders)
     {
         var r = await LargeReport();
         r.Findings = [new Finding
@@ -111,7 +114,7 @@ public sealed class ReportCompletenessTests
                 ProjectPath = $"{f}/package.json", InventoryPath = $"{f}/{lockfile}", Context = ".", DependencyContext = relationship,
             })],
         }];
-        return ActionPlan.Build(r).Items.Single();
+        return r;
     }
 
     [Theory]
@@ -140,8 +143,8 @@ public sealed class ReportCompletenessTests
     [Theory]
     [InlineData("npm", "package-lock.json", "large & calc", "1.0.1")]
     [InlineData("npm", "package-lock.json", "large", "1.0.1 & calc")]
-    [InlineData("nuget", "packages.lock.json", "large & calc", "1.0.1")]
-    [InlineData("nuget", "packages.config", "large", "1.0.1 & calc")]
+    [InlineData("NuGet", "packages.lock.json", "large & calc", "1.0.1")]
+    [InlineData("NuGet", "packages.config", "large", "1.0.1 & calc")]
     public async Task No_fix_command_is_given_for_a_name_or_version_that_is_not_plain(string ecosystem, string lockfile, string name, string fix)
     {
         var item = await FixItem("direct", lockfile, null, ecosystem, name, fix, "one");
@@ -151,9 +154,29 @@ public sealed class ReportCompletenessTests
 
     [Theory]
     [InlineData("npm", "package-lock.json", "@scope/large.name_x", "1.0.1-beta.1+build.5")]
-    [InlineData("nuget", "packages.lock.json", "Large.Name_x-y", "1.0.1.2")]
+    [InlineData("NuGet", "packages.lock.json", "Large.Name_x-y", "1.0.1.2")]
     public async Task Ordinary_names_and_versions_keep_their_fix_command(string ecosystem, string lockfile, string name, string fix) =>
         Assert.Contains(fix, string.Join('\n', (await FixItem("direct", lockfile, null, ecosystem, name, fix, "one")).FixCommands), StringComparison.Ordinal);
+
+    private sealed class CentralVersions(string path) : IManifestLocator
+    {
+        public ManifestHit? Declaration(string projectPath, string ecosystem, string name) => new(projectPath, 1);
+        public bool DeclaresVersion(string projectPath, string name) => false;
+        public string? CentralPackagesFile(string projectPath) => path;
+        public ManifestHit? CentralVersion(string projectPath, string name) => new(path, 1);
+        public ManifestHit? LockEntry(string lockPath, string name, string version) => null;
+    }
+
+    [Theory]
+    [InlineData("direct")]
+    [InlineData("transitive")]
+    public async Task Central_package_file_is_quoted_in_fix_commands(string relationship)
+    {
+        const string path = "a & calc | b; c/Directory.Packages.props";
+        var r = await FixReport(relationship, "packages.lock.json", null, "NuGet", "Large", "1.0.1", "one");
+        var commands = ActionPlan.Build(r, new CentralVersions(path)).Items.Single().FixCommands;
+        Assert.Contains(commands, c => c.StartsWith($"# \"{path}\" (Central", StringComparison.Ordinal));
+    }
 
     [Fact]
     public async Task Pull_request_comment_stays_short()
