@@ -160,7 +160,7 @@ export function ProjectSettingsTab({
       <ProjectComponentsSettingsCard project={project} />
 
       {/* CI Onboarding Snippets */}
-      <Card>
+      <Card data-tour="project.onboarding">
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle className="text-base">CI & CLI Onboarding</CardTitle>
@@ -220,7 +220,7 @@ export function ProjectSettingsTab({
 
       {/* Project-Scoped API Keys (Admin) */}
       {auth.isAdmin && (
-        <Card>
+        <Card data-tour="project.keys">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <KeyRound className="h-4 w-4 text-primary" />
@@ -344,7 +344,7 @@ export function ProjectSettingsTab({
 
       {/* Lifecycle Controls (Admin) */}
       {auth.isAdmin && (
-        <Card className="border-destructive/30">
+        <Card data-tour="project.lifecycle" className="border-destructive/30">
           <CardHeader>
             <CardTitle className="text-base">Project Metadata & Lifecycle</CardTitle>
             <CardDescription>

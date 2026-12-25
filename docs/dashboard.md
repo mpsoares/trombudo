@@ -2,6 +2,14 @@
 
 Use the dashboard to find where risk is concentrated, then use the findings inbox to assign work. Dev, Auditor and Admin users can read both views. Both exclude archived projects.
 
+## Take a tour of a page
+
+**Tour this page** in the header explains every section of the page that is open: what it shows, how to read it and what you can do there. It never starts by itself and changes nothing. Move with the buttons or the arrow keys, and close it with Esc.
+
+The tour covers what is on screen for you. Sections that your role cannot see or that have no data are left out. On a page with tabs it explains the open tab, so start it again on another tab. A dot on the button marks a tour you have not opened yet. That is remembered per user in the browser.
+
+For developers: the texts are in the `*.tour.ts` files next to each page. A step belongs to the element with the same `data-tour` value, and `npm test` fails when one is missing.
+
 ## Read the dashboard
 
 Open `/dashboard` and select a product group, owner team or criticality tier. Choose 30, 90 or 180 days for the trend window. The dashboard starts at 30 days.

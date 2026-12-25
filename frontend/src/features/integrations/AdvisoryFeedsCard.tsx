@@ -53,7 +53,7 @@ export function AdvisoryFeedsCard() {
 
   const current = status.data
   return (
-    <Card>
+    <Card data-tour="admin.advisories">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <KeyRound className="size-4" /> Advisory feeds

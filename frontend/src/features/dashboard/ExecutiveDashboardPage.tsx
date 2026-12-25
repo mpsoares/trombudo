@@ -129,7 +129,7 @@ export function ExecutiveDashboardPage() {
   return (
     <div className="space-y-6">
       {/* Scope & Time Window Filter Bar */}
-      <Card>
+      <Card data-tour="dashboard.filters">
         <CardContent className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -229,7 +229,7 @@ export function ExecutiveDashboardPage() {
           {/* Hero KPI Cards */}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
             {/* 1. Health Grade */}
-            <Card>
+            <Card data-tour="dashboard.grade">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <CardDescription>Security Health Grade</CardDescription>
                 <ShieldCheck className="h-4 w-4 text-muted-foreground" />
@@ -270,7 +270,7 @@ export function ExecutiveDashboardPage() {
             </Card>
 
             {/* 2. Open Findings & KEV */}
-            <Card>
+            <Card data-tour="dashboard.open">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <CardDescription>Open Findings</CardDescription>
                 <ShieldAlert className="h-4 w-4 text-destructive" />
@@ -304,7 +304,7 @@ export function ExecutiveDashboardPage() {
             </Card>
 
             {/* 3. SLA Overdue & MTTR */}
-            <Card>
+            <Card data-tour="dashboard.sla">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <CardDescription className="flex items-center justify-between">
                   SLA Overdue / MTTR
@@ -338,7 +338,7 @@ export function ExecutiveDashboardPage() {
             </Card>
 
             {/* 4. Fixable Quick Wins */}
-            <Card>
+            <Card data-tour="dashboard.fixable">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <CardDescription>Fixable Findings</CardDescription>
                 <Wrench className="h-4 w-4 text-muted-foreground" />
@@ -360,7 +360,7 @@ export function ExecutiveDashboardPage() {
             </Card>
 
             {/* 5. Governance & CI Radar */}
-            <Card>
+            <Card data-tour="dashboard.governance">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <CardDescription>Governance & Radar</CardDescription>
                 <Radio className="h-4 w-4 text-muted-foreground" />
@@ -394,7 +394,7 @@ export function ExecutiveDashboardPage() {
 
           {/* Row 2: Burn-Down Chart + Severity & License Posture */}
           <div className="grid gap-4 lg:grid-cols-12">
-            <Card className="lg:col-span-7">
+            <Card data-tour="dashboard.trend" className="lg:col-span-7">
               <CardHeader className="flex flex-row items-start justify-between gap-2">
                 <div>
                   <CardTitle className="flex items-center gap-2 text-base">
@@ -419,7 +419,7 @@ export function ExecutiveDashboardPage() {
               </CardContent>
             </Card>
 
-            <Card className="lg:col-span-5">
+            <Card data-tour="dashboard.licenses" className="lg:col-span-5">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
                   <Scale className="h-4 w-4 text-muted-foreground" />
@@ -526,7 +526,7 @@ export function ExecutiveDashboardPage() {
 
           {/* Row 3: Quick-Win Remediation Leaderboard + Blast-Radius Hotspots */}
           <div className="grid gap-4 lg:grid-cols-2">
-            <Card>
+            <Card data-tour="dashboard.quick-wins">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
                   <Sparkles className="h-4 w-4 text-amber-500" />
@@ -617,7 +617,7 @@ export function ExecutiveDashboardPage() {
               </CardContent>
             </Card>
 
-            <Card>
+            <Card data-tour="dashboard.hotspots">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
                   <AlertTriangle className="h-4 w-4 text-destructive" />
@@ -701,7 +701,7 @@ export function ExecutiveDashboardPage() {
 
           {/* Row 4: Group/Team Posture + At-Risk & Stale Projects Radar */}
           <div className="grid gap-4 lg:grid-cols-2">
-            <Card>
+            <Card data-tour="dashboard.posture">
               <CardHeader className="flex flex-row items-center justify-between gap-2">
                 <div>
                   <CardTitle className="text-base">Posture by Group & Team</CardTitle>
@@ -775,7 +775,7 @@ export function ExecutiveDashboardPage() {
               </CardContent>
             </Card>
 
-            <Card>
+            <Card data-tour="dashboard.radar">
               <CardHeader className="flex flex-row items-center justify-between gap-2">
                 <div>
                   <CardTitle className="text-base">
@@ -927,7 +927,7 @@ export function ExecutiveDashboardPage() {
 
           {/* Row 5: how far the numbers can be trusted, and where packages are used */}
           <div className="grid gap-4 lg:grid-cols-2">
-            <Card>
+            <Card data-tour="dashboard.assessment">
               <CardHeader>
                 <CardTitle className="text-base">Assessment health</CardTitle>
                 <CardDescription>
@@ -939,7 +939,7 @@ export function ExecutiveDashboardPage() {
               </CardContent>
             </Card>
 
-            <Card>
+            <Card data-tour="dashboard.scope">
               <CardHeader>
                 <CardTitle className="text-base">Production vs dev &amp; test</CardTitle>
                 <CardDescription>Where dependencies and open findings sit, as the Tromba CLI classified them.</CardDescription>

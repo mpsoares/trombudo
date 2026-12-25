@@ -19,7 +19,7 @@ export function LicensesPage() {
 
   return (
     <div className="space-y-4">
-      <div role="tablist" aria-label="License views" className="inline-flex max-w-full flex-wrap rounded-md border bg-muted/40 p-0.5">
+      <div data-tour="licenses.tabs" role="tablist" aria-label="License views" className="inline-flex max-w-full flex-wrap rounded-md border bg-muted/40 p-0.5">
         {VIEWS.map((v) => (
           <button
             key={v.id}

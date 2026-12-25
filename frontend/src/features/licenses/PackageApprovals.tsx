@@ -87,7 +87,7 @@ export function PackageApprovals() {
   return (
     <div className="space-y-6">
       <Card>
-        <CardHeader className="space-y-4">
+        <CardHeader data-tour="licenses.approval-filters" className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <CardTitle>Package approvals</CardTitle>
@@ -100,9 +100,9 @@ export function PackageApprovals() {
               <Button variant="outline" className="shrink-0" onClick={() => setPatternOpen(true)}>Decide by pattern</Button>
             )}
           </div>
-          <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-            Package decisions do not reach pipelines yet: a denied package still builds, and approving a package does not unblock a
-            build that fails on a denied license. That needs a later Tromba CLI release. License policies already reach pipelines.
+          <p className="text-xs text-muted-foreground">
+            Pipelines ask the portal about every package. A denied package fails the build, a waiting one does not. An approved
+            package passes even when a license policy denies its license.
           </p>
 
           <div role="group" aria-label="Audit status" className="flex flex-wrap gap-2">
@@ -155,7 +155,7 @@ export function PackageApprovals() {
           </form>
         </CardHeader>
 
-        <CardContent>
+        <CardContent data-tour="licenses.approval-table">
           {queue.isPending ? (
             <p className="py-10 text-center text-sm text-muted-foreground">Loading packages…</p>
           ) : queue.isError ? (
@@ -274,8 +274,8 @@ function OverrideWarning({ denied, total }: { denied: number; total: number }) {
   if (denied === 0) return null
   return (
     <div role="alert" className="rounded-md border border-red-200 bg-red-50 p-3 text-xs text-red-900">
-      A license policy denies {denied} of {plural(total, 'package')}. Approving overrides that policy in the portal. Pipelines keep
-      failing on the denied license until the Tromba CLI asks the portal.
+      A license policy denies {denied} of {plural(total, 'package')}. Approving overrides that policy: builds no longer
+      fail on the license of {denied === 1 ? 'this package' : 'these packages'}.
     </div>
   )
 }
@@ -522,7 +522,7 @@ function Decisions() {
   const items = decisions.data?.items ?? []
 
   return (
-    <Card>
+    <Card data-tour="licenses.decisions">
       <CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <CardTitle className="text-base">Decisions</CardTitle>

@@ -79,7 +79,7 @@ export function ProjectBadgesCard({ projectId }: { projectId: string }) {
   const busy = enable.isPending || rotate.isPending || disable.isPending
 
   return (
-    <Card>
+    <Card data-tour="project.badges">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <ShieldCheck className="h-4 w-4 text-primary" />

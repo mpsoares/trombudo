@@ -142,7 +142,7 @@ export function AzureDevOpsCard() {
   })
 
   return (
-    <Card>
+    <Card data-tour="admin.azure-devops">
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1">
           <CardTitle className="flex items-center gap-2 text-base">

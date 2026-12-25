@@ -158,7 +158,7 @@ function ComponentList({ project }: { project: ProjectDetailResponse }) {
   }
 
   return (
-    <Card>
+    <Card data-tour="project.component-list">
       <CardHeader className="space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
@@ -447,7 +447,7 @@ function ComponentDetail({
       {back}
       {notice && <Notice text={notice} onDismiss={() => setNotice(null)} />}
 
-      <Card>
+      <Card data-tour="project.component">
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 space-y-1.5">
             <CardTitle className="[overflow-wrap:anywhere]">{component.name}</CardTitle>
@@ -551,7 +551,7 @@ export function ProjectComponentsSummary({ projectId }: { projectId: string }) {
     ['Dev-only', items.filter((c) => c.effective === 'DevOnly').length],
   ] as const
   return (
-    <Card>
+    <Card data-tour="project.components-summary">
       <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
         <div className="flex items-start gap-3">
           <FolderTree className="mt-0.5 h-5 w-5 shrink-0 text-primary" />

@@ -158,7 +158,7 @@ export function SuppressionsPage() {
   return (
     <div className="space-y-6">
       {auth.isAuditor && (
-        <Card className="border-amber-200/80">
+        <Card data-tour="suppressions.queue" className="border-amber-200/80">
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
             <div className="flex items-center gap-2">
               <Clock className="h-4 w-4 text-amber-600" />
@@ -340,7 +340,7 @@ export function SuppressionsPage() {
       )}
 
       <Card>
-        <CardHeader className="space-y-4">
+        <CardHeader data-tour="suppressions.filters" className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <CardTitle>Suppressions</CardTitle>
@@ -457,7 +457,7 @@ export function SuppressionsPage() {
           )}
         </CardHeader>
 
-        <CardContent>
+        <CardContent data-tour="suppressions.table">
           {suppressionsQuery.isPending ? (
             <p className="py-10 text-center text-sm text-muted-foreground">Loading suppressions…</p>
           ) : suppressionsQuery.isError ? (

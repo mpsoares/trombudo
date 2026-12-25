@@ -1,0 +1,130 @@
+import type { AdminSection } from '@/lib/router'
+import type { Tour } from '@/features/tour/tour-types'
+import { digestStep } from '../integrations/digest.tour.ts'
+
+export const adminTours: Record<AdminSection, Tour> = {
+  access: {
+    about: 'Who can sign in to the portal, and which pipelines can send scans. Only Admins can use the Admin Console.',
+    steps: [
+      {
+        id: 'admin.users',
+        title: 'User accounts',
+        shows: 'The local accounts, with their role and last sign-in.',
+        read: 'Dev can read and make requests. Auditor also decides on policies and suppressions. Admin can do everything.',
+        act: 'Add a user, change a role, reset a password or disable an account. The last two end that person\'s sessions at once.',
+      },
+      {
+        id: 'admin.keys',
+        title: 'Pipeline API Keys',
+        shows: 'All keys that pipelines use to send scans and to fetch policies.',
+        read: 'A project key works for one project, a global key for all. Last Used and Expires show which keys need attention.',
+        act: 'Create a key and copy it at once, because it is shown only then. Revoke keys that nobody uses.',
+      },
+    ],
+  },
+  projects: {
+    about: 'The setup of all projects in one place.',
+    steps: [
+      {
+        id: 'admin.projects',
+        title: 'Repositories',
+        shows: 'Each project with its group, owner, branches and status, archived ones included.',
+        read: 'Only scans of the default and protected branches change the findings of a project.',
+        act: 'Add a project, manage product groups, or open the settings of a project.',
+      },
+      {
+        id: 'admin.badges',
+        title: 'Project README Badges',
+        shows: 'The README badges of the project that you choose.',
+        read: 'Anyone who has the badge address can see the figures, so treat it as a secret.',
+        act: 'Choose a project to enable its badges, change the address or switch them off.',
+      },
+    ],
+  },
+  feeds: {
+    about: 'Where the portal gets its knowledge about vulnerabilities and packages, and how fresh it is.',
+    steps: [
+      {
+        id: 'admin.feed-sync',
+        title: 'Vulnerability feeds',
+        shows: 'The job that fetches new advisories, known exploited vulnerabilities (KEV) and attack chances (EPSS).',
+        read: 'The last status should be successful and the last run recent. If not, new vulnerabilities can be missing everywhere in the portal.',
+        act: 'Run it now after a failure, or open the run history to see what went wrong.',
+      },
+      {
+        id: 'admin.package-health',
+        title: 'Package Health',
+        shows: 'The job that looks for deprecated, unlisted, abandoned and suspiciously named packages.',
+        read: 'For information only: it creates no findings and has no effect on deadlines.',
+        act: 'Switch it on or off, set after how many days without a release a package counts as abandoned, or run it now.',
+      },
+      {
+        id: 'admin.advisories',
+        title: 'Advisory feeds',
+        shows: 'How the portal signs in to GitHub to read advisory details.',
+        read: 'It works without a token too, but GitHub then allows fewer requests.',
+        act: 'Save a GitHub token, test the access, or clear the token. A saved token is never shown again.',
+      },
+    ],
+  },
+  operations: {
+    about: 'The work that the portal does in the background, and what went wrong with it.',
+    steps: [
+      {
+        id: 'admin.counters',
+        title: 'Status',
+        shows: 'How many jobs are enabled, how many messages wait to be sent, and how many could not be sent.',
+        read: 'Messages here are mainly Azure DevOps tickets. Dead letters should be zero.',
+        act: 'If there are dead letters, look at the list at the bottom of the page.',
+      },
+      {
+        id: 'admin.jobs',
+        title: 'Background Jobs',
+        shows: 'Each job with its schedule, last run and last error.',
+        read: 'Disabled jobs do not run by themselves. Some jobs only run on their schedule.',
+        act: 'Select Run now to start a job at once, also when its schedule is disabled.',
+      },
+      {
+        id: 'admin.runs',
+        title: 'Job Run History',
+        shows: 'The latest runs, with what started them and how they ended.',
+        read: 'Runs that had nothing to do are hidden at first.',
+        act: 'Choose one job, show more runs, or show the empty ones too.',
+      },
+      {
+        id: 'admin.dead-letters',
+        title: 'Outbox Dead Letters',
+        shows: 'Messages that failed too often, so the portal stopped trying.',
+        read: 'The last error tells why, for example a token that has expired.',
+        act: 'Solve the cause first, then select Retry.',
+      },
+    ],
+  },
+  integrations: {
+    about: 'The state of the portal itself, and its connections to other systems.',
+    steps: [
+      {
+        id: 'admin.diagnostics',
+        title: 'System diagnostics',
+        shows: 'Whether the portal and its database are healthy, the version, and the messages that wait.',
+        read: 'All health probes should be healthy. The OTLP exporter sends technical measurements to a monitoring tool, if you have one.',
+        act: 'Look here first when something in the portal does not work.',
+      },
+      {
+        id: 'admin.azure-devops',
+        title: 'Azure DevOps Work Items',
+        shows: 'The connection used to create tickets, for all projects or for one.',
+        read: 'The access token (PAT) is stored but never shown again. Leave the field empty to keep the current one.',
+        act: 'Enter the organization, project and token, and save. You can also let the portal create tickets by itself for serious findings.',
+      },
+      digestStep,
+      {
+        id: 'admin.audit',
+        title: 'Audit Logs',
+        shows: 'A link to the record of all changes.',
+        read: 'Changes to users, keys, connections and jobs are all in there.',
+        act: 'Open it to find out who changed something.',
+      },
+    ],
+  },
+}

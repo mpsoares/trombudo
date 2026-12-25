@@ -76,7 +76,7 @@ export function DependencySprawlPage() {
               Packages that active projects use at more than one version. Start a campaign to bring them to one target.
             </CardDescription>
           </div>
-          <form
+          <form data-tour="sprawl.filters"
             className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6"
             onSubmit={(event) => {
               event.preventDefault()
@@ -117,7 +117,7 @@ export function DependencySprawlPage() {
           </form>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-2 gap-4 sm:max-w-md">
+          <div data-tour="sprawl.totals" className="grid grid-cols-2 gap-4 sm:max-w-md">
             <div>
               <p className="text-2xl font-semibold tabular-nums">{list.data ? total.toLocaleString() : '—'}</p>
               <p className="text-sm text-muted-foreground">Fragmented packages</p>
@@ -128,7 +128,7 @@ export function DependencySprawlPage() {
             </div>
           </div>
           {list.isError && <p role="alert" className="text-sm text-destructive">{list.error.message}</p>}
-          <Table>
+          <Table data-tour="sprawl.table">
             <TableHeader>
               <TableRow>
                 <TableHead>Package</TableHead>

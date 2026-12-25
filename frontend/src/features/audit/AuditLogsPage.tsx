@@ -87,7 +87,7 @@ export function AuditLogsPage() {
   return (
     <div className="space-y-6">
       <Card>
-        <CardHeader className="space-y-4">
+        <CardHeader data-tour="audit.filters" className="space-y-4">
           <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <CardTitle>Audit Logs</CardTitle>
@@ -176,7 +176,7 @@ export function AuditLogsPage() {
           </form>
         </CardHeader>
 
-        <CardContent>
+        <CardContent data-tour="audit.table">
           {auditQuery.isPending ? (
             <p className="py-10 text-center text-sm text-muted-foreground">Loading audit logs…</p>
           ) : auditQuery.isError ? (

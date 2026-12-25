@@ -66,7 +66,7 @@ export function ProjectScansTab({
         />
       )}
 
-      <Card>
+      <Card data-tour="project.scan-history">
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <CardTitle>Scan History</CardTitle>

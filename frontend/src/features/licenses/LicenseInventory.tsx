@@ -306,7 +306,7 @@ export function LicenseInventory() {
           )}
 
           {summary && (
-            <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-7">
+            <div data-tour="licenses.inventory-summary" className="grid gap-2 sm:grid-cols-3 lg:grid-cols-7">
               {stats.map((s) => {
                 const body = (
                   <>
@@ -342,7 +342,7 @@ export function LicenseInventory() {
           )}
 
           {obligations.length > 0 && (
-            <div className="space-y-1">
+            <div data-tour="licenses.inventory-obligations" className="space-y-1">
               <p className="text-[11px] font-medium text-muted-foreground">Compliance obligations (packages)</p>
               <div className="flex flex-wrap gap-1.5">
                 {obligations.map((o) => (
@@ -371,7 +371,7 @@ export function LicenseInventory() {
             </div>
           )}
 
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
+          <div data-tour="licenses.inventory-filters" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
             <form
               className="relative flex gap-2 sm:col-span-2"
               onSubmit={(e) => {
@@ -454,7 +454,7 @@ export function LicenseInventory() {
           </div>
         </CardHeader>
 
-        <CardContent>
+        <CardContent data-tour="licenses.inventory-table">
           {inventoryQuery.isPending ? (
             <p className="py-10 text-center text-sm text-muted-foreground">Loading license inventory…</p>
           ) : inventoryQuery.isError ? (

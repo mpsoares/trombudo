@@ -169,7 +169,7 @@ export function ScanDiffCard({ projectId, scanId, onClose }: { projectId: string
   const diff = query.data
 
   return (
-    <Card className="border-primary/30">
+    <Card data-tour="project.scan-diff" className="border-primary/30">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
         <div className="min-w-0">
           <CardTitle className="flex flex-wrap items-center gap-2 text-base [overflow-wrap:anywhere]">

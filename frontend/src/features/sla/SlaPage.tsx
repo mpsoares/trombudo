@@ -94,7 +94,7 @@ export function SlaPage() {
         <p>Open issues at period end and fixes confirmed by scans during the period. Dates use UTC.</p>
         <Link to="/settings/sla" className="text-primary hover:underline">SLA policies →</Link>
       </div>
-      <div className="space-y-3 rounded-xl border bg-card p-4">
+      <div data-tour="sla.filters" className="space-y-3 rounded-xl border bg-card p-4">
         <div className="flex flex-wrap items-end gap-3 text-sm">
           <label>Period<Select value={range} onChange={e => { setRange(e.target.value); choose() }}>
             {[30, 90, 180, 365].map(n => <option key={n} value={n + 'd'}>Last {n} days</option>)}
@@ -127,7 +127,7 @@ export function SlaPage() {
       {query.isLoading && <p>Loading SLA history…</p>}
       {query.error && <p role="alert" className="text-destructive">{query.error.message}</p>}
       {data && <div className={'space-y-5 ' + (query.isPlaceholderData ? 'opacity-60' : '')} aria-busy={query.isFetching}>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div data-tour="sla.outcomes" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {series.map(s => <button key={s.key} aria-pressed={status === s.status && !day}
             onClick={() => choose(status === s.status && !day ? undefined : s.status)}
             className={'rounded-xl border bg-card p-4 text-left shadow-sm hover:border-primary ' +
@@ -139,7 +139,7 @@ export function SlaPage() {
         <p className="text-xs text-muted-foreground">
           Excludes {Number(data.excludedNonProduction ?? 0)} open findings used only by test or dev-only components.
         </p>
-        <div className="flex flex-wrap items-center gap-2 text-sm">
+        <div data-tour="sla.open" className="flex flex-wrap items-center gap-2 text-sm">
           <span className="mr-1 font-medium">
             {Number(data.onTrack) + Number(data.paused) + Number(data.noSla) +
               Number(data.summary.breached) + Number(data.summary.atRisk)} unresolved at period end
@@ -149,7 +149,7 @@ export function SlaPage() {
             {s.title} · {data[s.key]}
           </Button>)}
         </div>
-        <Card>
+        <Card data-tour="sla.daily">
           <CardHeader>
             <CardTitle className="flex flex-wrap justify-between gap-2">
               Daily SLA outcomes
@@ -164,7 +164,7 @@ export function SlaPage() {
             <Trend days={data.days} choose={choose} />
           </CardContent>
         </Card>
-        <Card>
+        <Card data-tour="sla.details">
           <CardHeader><CardTitle className="flex flex-wrap items-center justify-between gap-2">
             {label} {day && ' · ' + day} · {data.totalCount}
             {(day || status) && <Button variant="outline" size="sm" onClick={() => choose()}>Clear selection</Button>}

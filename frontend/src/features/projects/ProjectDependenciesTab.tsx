@@ -120,7 +120,7 @@ export function ProjectDependenciesTab({
 
   return (
     <Card>
-      <CardHeader className="space-y-4">
+      <CardHeader data-tour="project.dependency-filters" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <CardTitle>SBOM Dependencies</CardTitle>
@@ -285,7 +285,7 @@ export function ProjectDependenciesTab({
         </form>
       </CardHeader>
 
-      <CardContent>
+      <CardContent data-tour="project.dependency-table">
         {depsQuery.isPending ? (
           <p className="py-10 text-center text-sm text-muted-foreground">Loading SBOM…</p>
         ) : depsQuery.isError ? (

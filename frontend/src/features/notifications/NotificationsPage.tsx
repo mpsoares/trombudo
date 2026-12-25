@@ -73,7 +73,7 @@ export function NotificationsPage() {
   }, [newest, readUntil, setReadUntil])
 
   return (
-    <Card>
+    <Card data-tour="notifications.list">
       <CardHeader>
         <CardTitle className="text-base">Notifications</CardTitle>
         <CardDescription>

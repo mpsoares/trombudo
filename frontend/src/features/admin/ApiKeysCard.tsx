@@ -89,7 +89,7 @@ export function ApiKeysCard() {
   }
 
   return (
-    <Card>
+    <Card data-tour="admin.keys">
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1.5">
           <CardTitle className="flex items-center gap-2 text-base">

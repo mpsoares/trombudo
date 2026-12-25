@@ -134,7 +134,7 @@ export function ProjectFindingsTable({
 
   return (
     <Card>
-      <CardHeader className="space-y-4">
+      <CardHeader data-tour="project.finding-filters" className="space-y-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle>Findings</CardTitle>
@@ -325,7 +325,7 @@ export function ProjectFindingsTable({
         )}
       </CardHeader>
 
-      <CardContent>
+      <CardContent data-tour="project.finding-table">
         {viewMode === 'tree' ? (
           <ProjectFindingsComponentTree
             projectId={projectId}

@@ -112,7 +112,7 @@ export function AdminFeedsSection() {
 
   return (
     <div className="space-y-6">
-      <Card>
+      <Card data-tour="admin.feed-sync">
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-1">
             <CardTitle className="flex items-center gap-2 text-base">
@@ -204,7 +204,7 @@ export function AdminFeedsSection() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card data-tour="admin.package-health">
         <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-1">
             <CardTitle className="flex items-center gap-2 text-base">

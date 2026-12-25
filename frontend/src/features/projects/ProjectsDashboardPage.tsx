@@ -127,7 +127,7 @@ export function ProjectsDashboardPage() {
   return (
     <div className="space-y-6">
       {/* KPI summary cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div data-tour="projects.totals" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardDescription>Tracked Projects</CardDescription>
@@ -179,7 +179,7 @@ export function ProjectsDashboardPage() {
 
       {/* Projects list card */}
       <Card>
-        <CardHeader className="space-y-4">
+        <CardHeader data-tour="projects.filters" className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <CardTitle>Projects</CardTitle>
@@ -291,7 +291,7 @@ export function ProjectsDashboardPage() {
           </div>
         </CardHeader>
 
-        <CardContent>
+        <CardContent data-tour="projects.table">
           {projectsQuery.isPending ? (
             <p className="py-10 text-center text-sm text-muted-foreground">Loading projects…</p>
           ) : projectsQuery.isError ? (

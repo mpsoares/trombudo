@@ -26,6 +26,7 @@ import { Select } from '@/components/ui/select'
 import { ADMIN_SECTIONS } from '@/features/admin/admin-sections'
 import { NotificationBell } from '@/features/notifications/NotificationBell'
 import { useProject } from '@/features/projects/useProject'
+import { TourButton } from '@/features/tour/TourButton'
 import { VulnerabilityDataBadge, VulnerabilityDataBanner } from '@/features/scanning/VulnerabilityDataStatus'
 import { apiClient } from '@/lib/api-client'
 import type { DevRole } from '@/lib/auth'
@@ -417,6 +418,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               </div>
             )}
 
+            <TourButton pageTitle={pageTitle} />
             <NotificationBell />
 
             <div className="flex items-center gap-2 text-sm">

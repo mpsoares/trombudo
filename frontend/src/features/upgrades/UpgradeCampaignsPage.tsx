@@ -47,7 +47,7 @@ export function UpgradeCampaignsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div data-tour="campaigns.actions" className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-2xl text-sm text-muted-foreground">
           Each campaign moves one package to a target version. Completion is recalculated from the latest scan of every
           active project, so it moves as teams upgrade.
@@ -119,7 +119,7 @@ function CampaignCard({ campaign, canManage, initiallyOpen, onEdit }: {
   })
 
   return (
-    <Card className={cn(campaign.isOverdue && 'border-red-300')}>
+    <Card data-tour="campaigns.card" className={cn(campaign.isOverdue && 'border-red-300')}>
       <CardContent className="space-y-4 pt-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
