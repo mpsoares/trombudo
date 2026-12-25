@@ -452,6 +452,170 @@ public sealed class SuppressionApprovalTests(WebApplicationFactory<Program> root
     private static ScanFindingInput Vulnerability(bool suppressed = false, string[]? aliases = null) =>
         new("npm", "lib", "1.0.0", FindingType.Vulnerability, Cve, FindingSeverity.High, IsSuppressed: suppressed, Aliases: aliases);
 
+    [Fact]
+    public async Task Sync_AnswersTheStateOfEachRule_AndRequestsNothing()
+    {
+        await Scan(false, [Vulnerability(aliases: ["GHSA-aaaa-bbbb-cccc"])]);
+        await Approve(SuppressionTargetType.Cve, "GHSA-aaaa-bbbb-cccc");
+        await Approve(SuppressionTargetType.Package, "npm:old");
+        await Expire();
+        await Approve(SuppressionTargetType.Cve, "GHSA-aaaa-bbbb-cccc");
+        await Scan(false, [Vulnerability(aliases: ["GHSA-aaaa-bbbb-cccc"])], Rule() with { TargetValue = "CVE-2099-0002" }, branch: "feature/a");
+        await Scan(false, [Vulnerability(aliases: ["GHSA-aaaa-bbbb-cccc"])], Rule() with { TargetValue = "CVE-2099-0003" }, branch: "feature/a");
+        var rejected = await DbAsync(db => db.Suppressions.Where(s => s.TargetValue == "CVE-2099-0003").Select(s => s.Id).SingleAsync());
+        await Call(HttpMethod.Post, $"suppressions/{rejected}/review", new ReviewSuppressionRequest(SuppressionReviewDecision.Reject, "no"), HttpStatusCode.OK);
+        var before = await DbAsync(db => db.Suppressions.CountAsync());
+
+        var answer = await Sync(false, SyncRule(Cve), SyncRule("cve-2099-0002"), SyncRule("CVE-2099-0003"),
+            SyncRule("CVE-2099-0003", "Another reason"), SyncRule("npm:old", type: "Package"));
+
+        Assert.Equal(["Approved", "Pending", "Rejected", "NotRequested", "NotRequested"], States(answer));
+        Assert.Equal(0, answer.GetProperty("requested").GetInt32());
+        Assert.Equal(before, await DbAsync(db => db.Suppressions.CountAsync()));
+    }
+
+    [Fact]
+    public async Task Sync_RequestsARuleOnce_UnderTheIdOfItsFinding()
+    {
+        await Scan(false, [Vulnerability(aliases: ["GHSA-aaaa-bbbb-cccc"])]);
+
+        var first = await Sync(true, SyncRule("GHSA-aaaa-bbbb-cccc"));
+        var second = await Sync(true, SyncRule("GHSA-aaaa-bbbb-cccc"), SyncRule(Cve));
+
+        Assert.Equal((1, 0), (first.GetProperty("requested").GetInt32(), second.GetProperty("requested").GetInt32()));
+        Assert.Equal(["Pending", "Pending"], States(second));
+        var request = await Request();
+        Assert.Equal((Cve, "feature/a", SuppressionStatus.Pending), (request.TargetValue, request.RequestedFromBranch, request.Status));
+        Assert.Equal(FindingStatus.Open, await Status());
+        Assert.Equal(1, await DbAsync(db => db.OutboxMessages.CountAsync(m => m.EventType == DomainEventTypes.SuppressionRequested)));
+
+        await Call(HttpMethod.Post, $"suppressions/{request.Id}/review", new ReviewSuppressionRequest(SuppressionReviewDecision.Reject, "no"), HttpStatusCode.OK);
+        Assert.Equal(["Rejected"], States(await Sync(true, SyncRule("GHSA-aaaa-bbbb-cccc"))));
+        await Request();
+    }
+
+    [Fact]
+    public async Task Sync_TwoIdsOfOneAdvisory_MakeOneRequest()
+    {
+        await Scan(false, [Vulnerability(aliases: ["GHSA-aaaa-bbbb-cccc"])]);
+
+        var answer = await Sync(true, SyncRule("GHSA-aaaa-bbbb-cccc"), SyncRule(Cve));
+
+        Assert.Equal(1, answer.GetProperty("requested").GetInt32());
+        Assert.Equal(["Pending", "Pending"], States(answer));
+        Assert.Equal(Cve, (await Request()).TargetValue);
+    }
+
+    [Fact]
+    public async Task Sync_BeforeTheFindingIsKnown_IsNotRequestedAgainByTheScan()
+    {
+        await ProjectId("shop");
+        await Sync(true, SyncRule("GHSA-aaaa-bbbb-cccc"));
+
+        await Scan(false, [Vulnerability(aliases: ["GHSA-aaaa-bbbb-cccc"])], Rule(), branch: "feature/a");
+
+        Assert.Equal("GHSA-aaaa-bbbb-cccc", (await Request()).TargetValue);
+    }
+
+    [Theory]
+    [InlineData("lib", "npm:lib@1.0.0", "Approved")]
+    [InlineData("npm:lib", "lib", "NotRequested")] // The rule is wider than the approval.
+    [InlineData("npm:lib@1.0.0", "npm:lib@2.0.0", "NotRequested")]
+    [InlineData("npm:lib", "npm:other", "NotRequested")]
+    public async Task Sync_AWiderPackageApprovalCoversTheRule(string approved, string rule, string state)
+    {
+        await Scan(false, [Vulnerability()]);
+        await Approve(SuppressionTargetType.Package, approved);
+
+        Assert.Equal([state], States(await Sync(false, SyncRule(rule, type: "Package"))));
+    }
+
+    [Fact]
+    public async Task Sync_FromAProtectedBranch_ReplacesNoRequest()
+    {
+        await Scan(false, [Vulnerability()], Rule(), branch: "feature/a");
+        var before = await Request();
+
+        var response = await PostSync("shop", new { branch = "main", submit = true, rules = new[] { SyncRule(Cve, "Another reason") } });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(before.Id, (await Request()).Id);
+    }
+
+    [Fact]
+    public async Task Sync_NeedsAnApiKeyThatMayUseTheProject()
+    {
+        await Scan(false, [Vulnerability()]);
+        var body = new { branch = "main", submit = true, rules = new[] { SyncRule(Cve) } };
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Send(HttpMethod.Post, "policy/sync?project=shop", body)).StatusCode);
+
+        var other = await ProjectId("other");
+        await DbAsync(db => db.ApiKeys.ExecuteUpdateAsync(k => k.SetProperty(x => x.ProjectId, other)));
+        Assert.Equal(HttpStatusCode.Forbidden, (await PostSync("shop", body)).StatusCode);
+        Assert.False(await DbAsync(db => db.Suppressions.AnyAsync()));
+    }
+
+    [Fact]
+    public async Task Sync_ListsThePackageDecisionsAndIdentifiedLicensesInForce()
+    {
+        await Scan(false, [Vulnerability()]);
+        var project = await DbAsync(db => db.Projects.Select(p => p.Id).SingleAsync());
+        var other = await ProjectId("other");
+        await DbAsync(async db =>
+        {
+            PackageDecision Decision(string name, Guid? projectId, bool revoked = false) => new()
+            {
+                Id = Guid.NewGuid(), ProjectId = projectId, Ecosystem = "npm", NamePattern = name, VersionPattern = "1.0.0", Decision = PackageDecisionKind.Denied,
+                Notes = "internal note", ReviewedBy = "auditor@example.test", ReviewedAt = DateTimeOffset.UtcNow, RevokedAt = revoked ? DateTimeOffset.UtcNow : null
+            };
+            db.PackageDecisions.AddRange(Decision("global", null), Decision("mine", project), Decision("theirs", other), Decision("ended", null, revoked: true));
+            db.LicenseIdentificationRules.Add(new LicenseIdentificationRule
+            {
+                Id = Guid.NewGuid(), Ecosystem = "nuget", NamePattern = "Acme.*", LicenseId = "LicenseRef-Acme", Reason = "internal reason",
+                CreatedBy = "auditor@example.test", CreatedAt = DateTimeOffset.UtcNow
+            });
+            return await db.SaveChangesAsync();
+        });
+
+        var answer = await Sync(false);
+
+        Assert.Equal(["global Denied Global", "mine Denied Project"], answer.GetProperty("packageDecisions").EnumerateArray()
+            .Select(d => $"{d.GetProperty("namePattern")} {d.GetProperty("decision")} {d.GetProperty("scope")}"));
+        Assert.Equal("LicenseRef-Acme", Assert.Single(answer.GetProperty("licenseIdentifications").EnumerateArray()).GetProperty("licenseId").GetString());
+        Assert.DoesNotContain("auditor@example.test", answer.GetRawText());
+        Assert.DoesNotContain("internal", answer.GetRawText());
+    }
+
+    [Fact]
+    public async Task Sync_RefusesWhatItCannotRequest()
+    {
+        await Scan(false, [Vulnerability()]);
+        object[] bad = [SyncRule(" "), SyncRule(Cve, " "), SyncRule(Cve, reason: "Whatever"), SyncRule(Cve, expires: DateTimeOffset.UtcNow.AddDays(-1)), SyncRule(Cve, type: "Nonsense"),
+            SyncRule(new string('x', 301)), SyncRule(Cve, new string('x', 2001))];
+        foreach (var rule in bad)
+            Assert.Equal(HttpStatusCode.BadRequest, (await PostSync("shop", new { branch = "main", submit = true, rules = new[] { rule } })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostSync("shop", new { branch = " ", submit = true, rules = Array.Empty<object>() })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await PostSync("", new { branch = "main", submit = true, rules = Array.Empty<object>() })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await PostSync("nowhere", new { branch = "main", submit = true, rules = Array.Empty<object>() })).StatusCode);
+        Assert.False(await DbAsync(db => db.Suppressions.AnyAsync()));
+    }
+
+    private object SyncRule(string target, string justification = "Accepted by the repository", string type = "Cve", string reason = "Temporary", DateTimeOffset? expires = null) =>
+        new { targetType = type, targetValue = target, reasonType = reason, justification, expiresAt = expires ?? expiry, author = "dev@example.test" };
+
+    private Task<HttpResponseMessage> PostSync(string project, object body) => Send(HttpMethod.Post, $"policy/sync?project={project}", body, apiKey);
+
+    private async Task<JsonElement> Sync(bool submit, params object[] rules)
+    {
+        var response = await PostSync("shop", new { branch = "feature/a", submit, rules });
+        var text = await response.Content.ReadAsStringAsync();
+        Assert.True(response.StatusCode == HttpStatusCode.OK, $"{(int)response.StatusCode} {text}");
+        return JsonDocument.Parse(text).RootElement;
+    }
+
+    private static IEnumerable<string?> States(JsonElement answer) =>
+        answer.GetProperty("rules").EnumerateArray().Select(r => r.GetProperty("state").GetString());
+
     private Task<Suppression> Request() => DbAsync(db => db.Suppressions.AsNoTracking().SingleAsync());
 
     private ScanLocalSuppressionInput Rule() =>

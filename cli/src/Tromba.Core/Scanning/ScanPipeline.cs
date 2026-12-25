@@ -161,11 +161,7 @@ public static class ScanPipeline
             return Fatal("CONFIG_ERROR", opts.ConfigPath, ex.Message);
         }
 
-        if (!opts.NoCache && !opts.CacheEnabled && deps.DefaultCacheDir?.Invoke() is { Length: > 0 } defaultCache)
-        {
-            if (DiskCache.InsideTarget(defaultCache, opts.Target)) verbose($"per-user cache \"{defaultCache}\" lies inside the scanned target; caching disabled");
-            else opts.CacheDir = defaultCache;
-        }
+        ApplyDefaultCache(opts, deps, verbose);
 
         if (opts.EnforceRequiredManaged && opts.RequiredTrivy.Count > 0)
         {
@@ -896,6 +892,13 @@ public static class ScanPipeline
         }
     }
 
+    internal static void ApplyDefaultCache(ScanOptions opts, ScanDependencies deps, Action<string> verbose)
+    {
+        if (opts.NoCache || opts.CacheEnabled || deps.DefaultCacheDir?.Invoke() is not { Length: > 0 } defaultCache) return;
+        if (DiskCache.InsideTarget(defaultCache, opts.Target)) verbose($"per-user cache \"{defaultCache}\" lies inside the scanned target; caching disabled");
+        else opts.CacheDir = defaultCache;
+    }
+
     /// <summary>Opportunistic, bounded cache GC after a cached scan (at most once per 24h).</summary>
     private readonly struct GcOnExit(DiskCache? cache, Action<string> verbose) : IDisposable
     {
@@ -912,7 +915,7 @@ public static class ScanPipeline
     /// The cache for the portal's policy. The repository could commit a forged policy, so never one inside it or chosen by its
     /// config, which does not set the lifetime either.
     /// </summary>
-    private static DiskCache? PolicyCache(ScanOptions opts, ScanDependencies deps, PortalContext portal, Action<string> verbose)
+    internal static DiskCache? PolicyCache(ScanOptions opts, ScanDependencies deps, PortalContext portal, Action<string> verbose)
     {
         if (!opts.CacheEnabled) return null;
         var dir = opts.CacheDirFromConfig ? deps.DefaultCacheDir?.Invoke() : opts.CacheDir;
@@ -927,6 +930,6 @@ public static class ScanPipeline
     }
 
     /// <summary>The config file belongs to the repository. It may raise the portal timeout, not force one that skips the package check.</summary>
-    private static TimeSpan PortalTimeout(ScanOptions opts) => TimeSpan.FromSeconds(
+    internal static TimeSpan PortalTimeout(ScanOptions opts) => TimeSpan.FromSeconds(
         opts.ExplicitFlags.Contains("--timeout") ? opts.TimeoutSeconds : Math.Max(opts.TimeoutSeconds, new ScanOptions().TimeoutSeconds));
 }

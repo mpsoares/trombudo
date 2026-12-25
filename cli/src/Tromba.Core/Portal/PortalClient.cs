@@ -542,6 +542,8 @@ public sealed record PortalScanUploadResult(
 [JsonSerializable(typeof(PortalScanUploadRequest))]
 [JsonSerializable(typeof(PortalScanUploadResponse))]
 [JsonSerializable(typeof(PortalPackageQuestions))]
+[JsonSerializable(typeof(PortalSyncRequest))]
+[JsonSerializable(typeof(PortalSyncAnswer))]
 [JsonSerializable(typeof(PortalPackageAnswers))]
 internal partial class PortalJsonContext : JsonSerializerContext;
 
@@ -602,6 +604,7 @@ public static partial class PortalClient
             if (status == HttpStatusCode.NotModified && cachedEntry is not null)
             {
                 verbose($"portal policy unchanged (HTTP 304 Not Modified; {cachedEntry.Policy.LicenseRules.Count} license rule(s), {cachedEntry.Policy.Suppressions.Count} active suppression(s))");
+                cache?.Set(CacheNamespace, cacheKey, cachedEntry, PortalJsonContext.Default.PortalCachedPolicy); // Still current, so its age starts again.
                 return new PortalPolicyFetchResult(cachedEntry.Policy, Degraded: false, FromCache: true, Warning: missingWarning, ProjectMissing: projectMissing);
             }
 
@@ -1136,78 +1139,9 @@ public static partial class PortalClient
                     ? stored[0] : id;
         }
 
-        if (configuredSuppressions is { Count: > 0 })
+        foreach (var (rule, _, _) in MapRules(configuredSuppressions, configuredLicenseExceptions, scannedAt, RequestedId))
         {
-            foreach (var r in configuredSuppressions)
-            {
-                var rawId = r.Id.Trim();
-                var rawPkg = r.Package?.Trim();
-                var reason = r.Reason.Trim();
-                if (reason.Length == 0) continue;
-
-                if (!TryParseFutureExpiry(r.Expires, scannedAt, out var expiresAt))
-                {
-                    continue;
-                }
-
-                string targetType;
-                string targetValue;
-                if (rawId == "*" && !string.IsNullOrWhiteSpace(rawPkg))
-                {
-                    targetType = "Package";
-                    targetValue = rawPkg;
-                }
-                else if (rawId.Length > 0 && rawId != "*")
-                {
-                    if (RequestedId(r) is not { } requestedId) continue;
-                    targetType = "Cve";
-                    targetValue = requestedId;
-                }
-                else
-                {
-                    continue;
-                }
-
-                if (localSuppressionSeen.Add((targetType, targetValue.ToLowerInvariant())))
-                {
-                    localSuppressionList.Add(new PortalLocalSuppression(
-                        TargetType: targetType,
-                        TargetValue: targetValue,
-                        ReasonType: MapKindToReason(r.Kind),
-                        Justification: reason,
-                        ExpiresAt: expiresAt,
-                        Author: string.IsNullOrWhiteSpace(r.Author) ? null : r.Author.Trim()));
-                }
-            }
-        }
-
-        if (configuredLicenseExceptions is { Count: > 0 } licAllows)
-        {
-            foreach (var allow in licAllows)
-            {
-                var pkg = allow.Package?.Trim();
-                if (string.IsNullOrWhiteSpace(pkg)) continue;
-
-                if (!TryParseFutureExpiry(allow.Expires, scannedAt, out var expiresAt))
-                {
-                    continue;
-                }
-
-                var reason = string.IsNullOrWhiteSpace(allow.Reason)
-                    ? "Local license exception from .tromba/config.yaml"
-                    : allow.Reason.Trim();
-
-                if (localSuppressionSeen.Add(("Package", pkg.ToLowerInvariant())))
-                {
-                    localSuppressionList.Add(new PortalLocalSuppression(
-                        TargetType: "Package",
-                        TargetValue: pkg,
-                        ReasonType: "Temporary",
-                        Justification: reason,
-                        ExpiresAt: expiresAt,
-                        Author: string.IsNullOrWhiteSpace(allow.Author) ? null : allow.Author.Trim()));
-                }
-            }
+            if (rule is not null && localSuppressionSeen.Add((rule.TargetType, rule.TargetValue.ToLowerInvariant()))) localSuppressionList.Add(rule);
         }
 
         return new PortalScanUploadRequest(
@@ -1227,6 +1161,46 @@ public static partial class PortalClient
             Components: portalComponents,
             Assessment: assessment,
             UncheckedComponents: ComponentDiscovery.RepositoryPaths(context.RepoRoot, context.TargetDirectory, uncheckedProjects ?? []));
+    }
+
+    /// <summary>What the portal is asked for each rule of the repository, or why the rule cannot be sent.</summary>
+    /// <param name="requestedId">The advisory ID to ask for, or null to leave the rule out.</param>
+    internal static IEnumerable<(PortalLocalSuppression? Rule, string Label, string? WhyNot)> MapRules(
+        IReadOnlyList<SuppressionRule>? suppressions, IReadOnlyList<LicenseAllowRule>? licenseExceptions, DateTimeOffset now,
+        Func<SuppressionRule, string?> requestedId)
+    {
+        const string noExpiry = "expired, or without a valid expiry date";
+        static string? Author(string? author) => string.IsNullOrWhiteSpace(author) ? null : author.Trim();
+
+        foreach (var r in suppressions ?? [])
+        {
+            var id = r.Id.Trim();
+            var package = r.Package?.Trim() ?? "";
+            var label = id == "*" ? package : package.Length > 0 ? $"{id} ({package})" : id;
+            var target = id == "*" ? package : id;
+            if (target.Length == 0) continue;
+            if (r.Reason.Trim().Length == 0) yield return (null, label, "without a reason");
+            else if (!TryParseFutureExpiry(r.Expires, now, out var expiresAt)) yield return (null, label, noExpiry);
+            else if ((id == "*" ? package : requestedId(r)) is not { } requested) yield return (null, label, "matches no finding");
+            else
+            {
+                yield return (new PortalLocalSuppression(id == "*" ? "Package" : "Cve", requested,
+                    MapKindToReason(r.Kind), r.Reason.Trim(), expiresAt, Author(r.Author)), label, null);
+            }
+        }
+
+        foreach (var allow in licenseExceptions ?? [])
+        {
+            var package = allow.Package?.Trim() ?? "";
+            if (package.Length == 0) continue;
+            if (!TryParseFutureExpiry(allow.Expires, now, out var expiresAt)) yield return (null, package, noExpiry);
+            else
+            {
+                yield return (new PortalLocalSuppression("Package", package, "Temporary",
+                    string.IsNullOrWhiteSpace(allow.Reason) ? "Local license exception from .tromba/config.yaml" : allow.Reason.Trim(),
+                    expiresAt, Author(allow.Author)), package, null);
+            }
+        }
     }
 
     /// <summary>

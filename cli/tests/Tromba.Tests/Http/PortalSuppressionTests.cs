@@ -177,12 +177,12 @@ public sealed class PortalSuppressionTests
         })]),
     }.ToJsonString();
 
-    private sealed record Run(int Exit, string Output, string Error, JsonNode? Upload)
+    internal sealed record Run(int Exit, string Output, string Error, JsonNode? Upload)
     {
         public string[] Findings => JsonNode.Parse(Output)!["findings"]!.AsArray().Select(f => (string)f!["package"]!["name"]!).ToArray();
     }
 
-    private sealed class Repo : IDisposable
+    internal sealed class Repo : IDisposable
     {
         private readonly string _dir = TestSupport.NewTempDir();
         private JsonNode? _upload;

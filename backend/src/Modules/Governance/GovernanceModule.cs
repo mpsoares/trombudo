@@ -24,6 +24,7 @@ public static class GovernanceModule
         endpoints.MapLicenseIdentificationEndpoints();
         endpoints.MapPackageApprovalEndpoints();
         endpoints.MapPackagePermissionEndpoint();
+        endpoints.MapRepositorySyncEndpoint();
         endpoints.MapAuditLogEndpoints();
         return endpoints;
     }

@@ -938,6 +938,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/policy/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SyncRepositoryRules"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/audit-logs": {
         parameters: {
             query?: never;
@@ -3583,6 +3599,47 @@ export interface components {
             visible?: null | number | string;
             filters?: null | string[];
             splitKey?: null | string;
+        };
+        /** @enum {unknown} */
+        RepositoryRuleState: "NotRequested" | "Pending" | "Approved" | "Rejected";
+        RepositorySyncLicenseIdentification: {
+            ecosystem: string;
+            namePattern: string;
+            versionPattern: null | string;
+            licenseId: string;
+        };
+        RepositorySyncPackageDecision: {
+            ecosystem: string;
+            namePattern: string;
+            versionPattern: null | string;
+            decision: components["schemas"]["PackageDecisionKind"];
+            scope: string;
+        };
+        RepositorySyncRequest: {
+            branch: null | string;
+            submit: boolean;
+            rules: null | components["schemas"]["RepositorySyncRule"][];
+        };
+        RepositorySyncResponse: {
+            projectSlug: string;
+            /** Format: int32 */
+            requested: number | string;
+            rules: components["schemas"]["RepositorySyncRuleState"][];
+            packageDecisions: components["schemas"]["RepositorySyncPackageDecision"][];
+            licenseIdentifications: components["schemas"]["RepositorySyncLicenseIdentification"][];
+        };
+        RepositorySyncRule: {
+            targetType: null | string;
+            targetValue: null | string;
+            reasonType: null | string;
+            justification: null | string;
+            /** Format: date-time */
+            expiresAt: null | string;
+            author?: null | string;
+        };
+        RepositorySyncRuleState: {
+            targetValue: string;
+            state: components["schemas"]["RepositoryRuleState"];
         };
         RequestSuppressionRequest: {
             /** Format: uuid */
@@ -7758,6 +7815,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PackagePermissionsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SyncRepositoryRules: {
+        parameters: {
+            query?: {
+                project?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepositorySyncRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositorySyncResponse"];
                 };
             };
             /** @description Bad Request */
