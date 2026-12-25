@@ -395,12 +395,11 @@ public static class LicenseReportRenderer
             b.Append("</tbody></table>").Append(HtmlUi.End);
         }
 
-        // Diagnostics explain how declarations were evaluated: reference material, so collapsed and bounded.
+        // Diagnostics explain how declarations were evaluated: reference material, so collapsed.
         if (s.CurationDiagnostics is { Count: > 0 } diagnostics)
         {
             b.Append(HtmlUi.Section($"License declaration diagnostics ({diagnostics.Count})")).Append("<ul style=\"margin:0;padding-left:18px;font-size:12px;\">");
-            foreach (var warning in diagnostics.Take(50)) b.Append($"<li>{Html(warning)}</li>");
-            if (diagnostics.Count > 50) b.Append($"<li>...and {diagnostics.Count - 50} more (see the JSON report)</li>");
+            foreach (var warning in diagnostics) b.Append($"<li>{Html(warning)}</li>");
             b.Append("</ul>").Append(HtmlUi.End);
         }
 

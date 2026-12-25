@@ -36,7 +36,8 @@ public sealed class ActionItem
     /// <summary>Published fix reachable with a patch/minor change (same rule as <c>--quick-wins-only</c>).</summary>
     public bool IsQuickWin => Remediation.IsQuickWin(FixKind is FixKinds.Upgrade or FixKinds.Pin, UpgradeType);
     public bool IsDev => Group.IsDev == true;
-    public required IReadOnlyList<ActionAdvisory> TopAdvisories { get; init; }
+    /// <summary>Every advisory of the package, worst first.</summary>
+    public required IReadOnlyList<ActionAdvisory> Advisories { get; init; }
     public required IReadOnlyList<ActionProject> ProdProjects { get; init; }
     public required IReadOnlyList<ActionProject> TestProjects { get; init; }
     public required IReadOnlyList<string> FixCommands { get; init; }
@@ -128,12 +129,11 @@ public sealed class ActionPlan
         var prodProjects = projects.Where(p => !p.IsTestProject).ToList();
         var testProjects = projects.Where(p => p.IsTestProject).ToList();
 
-        var top = g.Findings
+        var advisories = g.Findings
             .OrderByDescending(f => f.ThreatIntel?.KnownExploited == true)
             .ThenByDescending(f => Severities.Rank(f.Severity.Normalized))
             .ThenByDescending(f => f.Severity.RawScore ?? -1)
             .ThenBy(f => f.Advisory.Id, StringComparer.Ordinal)
-            .Take(3)
             .Select(f => new ActionAdvisory(
                 f.Advisory.Id,
                 f.Advisory.Aliases.FirstOrDefault(a => a.StartsWith("CVE-", StringComparison.OrdinalIgnoreCase))
@@ -157,7 +157,7 @@ public sealed class ActionPlan
             FixKind = kind,
             Group = g,
             UpgradeType = upType,
-            TopAdvisories = top,
+            Advisories = advisories,
             ProdProjects = prodProjects,
             TestProjects = testProjects,
             FixCommands = cmds,
@@ -199,9 +199,8 @@ public sealed class ActionPlan
         if (legacy.Count > 0)
         {
             // packages.config has no PackageReference to edit: NuGet 2 tooling updates the file and the packages/ folder.
-            cmds.AddRange(legacy.Take(5).Select(p => $"Update-Package {name} -Version {target} -ProjectName \"{Q(Path.GetFileNameWithoutExtension(p))}\"   # Package Manager Console"));
+            cmds.AddRange(legacy.Select(p => $"Update-Package {name} -Version {target} -ProjectName \"{Q(Path.GetFileNameWithoutExtension(p))}\"   # Package Manager Console"));
             cmds.Add($"# or: nuget update <solution>.sln -Id {name} -Version {target}");
-            if (legacy.Count > 5) cmds.Add($"# ...and {legacy.Count - 5} more packages.config project(s)");
             return (cmds, $"Legacy packages.config {upType} upgrade ({g.ResolvedVersion} -> {target}). packages.config lists every installed package, so bump it in place; consider migrating to PackageReference.");
         }
 
@@ -232,8 +231,7 @@ public sealed class ActionPlan
                 cmds.Add($"<PackageVersion Include=\"{name}\" Version=\"{target}\" />");
             }
 
-            cmds.AddRange(addTo.Take(5).Select(p => $"dotnet add \"{Q(p)}\" package {name} --version {target}"));
-            if (addTo.Count > 5) cmds.Add($"# ...and {addTo.Count - 5} more project(s): {string.Join(", ", addTo.Skip(5).Select(Q))}");
+            cmds.AddRange(addTo.Select(p => $"dotnet add \"{Q(p)}\" package {name} --version {target}"));
 
             var guidance = $"Direct NuGet {upType} upgrade ({g.ResolvedVersion} -> {target}).";
             if (upType == "major") guidance += " Review release notes for breaking API changes before merging.";
@@ -260,8 +258,7 @@ public sealed class ActionPlan
             cmds.Add("<CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>   <!-- in a PropertyGroup, if not already set -->");
         }
 
-        cmds.AddRange(addTo.Take(5).Select(p => $"dotnet add \"{Q(p)}\" package {name} --version {target}   # explicit pin"));
-        if (addTo.Count > 5) cmds.Add($"# ...and {addTo.Count - 5} more project(s): {string.Join(", ", addTo.Skip(5).Select(Q))}");
+        cmds.AddRange(addTo.Select(p => $"dotnet add \"{Q(p)}\" package {name} --version {target}   # explicit pin"));
         return (cmds, $"Transitive NuGet dependency. Prefer upgrading the parent package that pulls in {name}; otherwise pin {name} >= {target} as shown and re-run dotnet restore.");
     }
 
@@ -337,10 +334,9 @@ public sealed class ActionPlan
             // Workspace members are contexts of the root project: run the add inside the member directory.
             var dirs = projects.SelectMany(p => p.Contexts.DefaultIfEmpty(".").Select(c => c is "." or "" ? Dir(p.ProjectPath) : Dir(p.ProjectPath) is "." ? c : Dir(p.ProjectPath) + "/" + c))
                 .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-            var cmd = dirs.Take(3).Select(d => d is "." or "" ? $"{(pnpm ? "pnpm add" : "yarn add")}{devFlag} {spec}" : pnpm
+            var cmd = dirs.Select(d => d is "." or "" ? $"{(pnpm ? "pnpm add" : "yarn add")}{devFlag} {spec}" : pnpm
                 ? $"pnpm --dir \"{Q(d)}\" add{devFlag} {spec}"
                 : $"cd \"{Q(d)}\" && yarn add{devFlag} {spec}").ToList();
-            if (dirs.Count > 3) cmd.Add($"# ...and {dirs.Count - 3} more location(s): {string.Join(", ", dirs.Skip(3).Select(Q))}");
             var g2 = $"Direct {(pnpm ? "pnpm" : "yarn")} {upType} upgrade ({g.ResolvedVersion} -> {target}).";
             return (cmd, upType == "major" ? g2 + " Review changelog for breaking changes before merging." : g2);
         }
@@ -356,7 +352,7 @@ public sealed class ActionPlan
         }
 
         var flag = g.IsDev == true ? " --save-dev" : "";
-        var npm = projects.Take(3).Select(p => Dir(p.ProjectPath) is "." ? $"npm install{flag} {spec}" : $"npm --prefix \"{Q(Dir(p.ProjectPath))}\" install{flag} {spec}").ToList();
+        var npm = projects.Select(p => Dir(p.ProjectPath) is "." ? $"npm install{flag} {spec}" : $"npm --prefix \"{Q(Dir(p.ProjectPath))}\" install{flag} {spec}").ToList();
         var npmGuidance = $"Direct npm {upType} upgrade ({g.ResolvedVersion} -> {target}).";
         return (npm, upType == "major" ? npmGuidance + " Review changelog for breaking changes before merging." : npmGuidance);
     }

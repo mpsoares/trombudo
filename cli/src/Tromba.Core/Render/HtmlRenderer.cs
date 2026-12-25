@@ -167,13 +167,12 @@ public static class HtmlRenderer
             if (health.Signals.Count > 0)
             {
                 b.A("<ul style=\"margin:6px 0 0 0;padding-left:18px;font-size:12px;color:#334155;\">");
-                foreach (var h in health.Signals.Take(100))
+                foreach (var h in health.Signals)
                 {
                     var color = h.Severity is Severities.Critical or Severities.High ? "#991b1b" : h.Severity == Severities.Medium ? "#92400e" : "#475569";
                     b.A($"<li><strong style=\"color:{color};\">[{Html(Upper(h.Kind))}]</strong> <code>{Html(h.Package)}@{Html(h.ResolvedVersion)}</code> ({Html(h.Ecosystem)}) &mdash; {Html(h.Message)}{(h.DevOnly ? " <em>(dev only)</em>" : "")}</li>");
                 }
 
-                if (health.Signals.Count > 100) b.A($"<li>...and {health.Signals.Count - 100} more</li>");
                 b.A("</ul>");
             }
 
@@ -205,14 +204,13 @@ public static class HtmlRenderer
         if (r.OperationalErrors.Count > 0)
         {
             b.A(HtmlUi.Section($"Operational Errors ({r.OperationalErrors.Count})")).A("<ul style=\"margin:0;padding-left:18px;font-size:12px;\">");
-            foreach (var e in r.OperationalErrors.Take(25))
+            foreach (var e in r.OperationalErrors)
             {
                 b.A(string.IsNullOrEmpty(e.Scope)
                     ? $"<li><code>[{Html(e.Code)}]</code> {Html(e.Message)}</li>"
                     : $"<li><code>[{Html(e.Code)}]</code> <strong>{Html(e.Scope)}</strong>: {Html(e.Message)}</li>");
             }
 
-            if (r.OperationalErrors.Count > 25) b.A($"<li>...and {r.OperationalErrors.Count - 25} more operational error(s)</li>");
             b.A("</ul>").A(HtmlUi.End);
         }
 
@@ -430,16 +428,16 @@ public static class HtmlRenderer
                 }
                 b.A("</details>");
             }
-            else if (i.TopAdvisories.Count > 0)
+            else if (i.Advisories.Count > 0)
             {
-                b.A("<div style=\"margin-bottom:8px;\"><strong style=\"font-size:12px;color:#475569;\">Key Advisories:</strong><ul style=\"margin:4px 0 0 0;padding-left:18px;font-size:13px;\">");
-                foreach (var a in i.TopAdvisories)
+                b.A("<div style=\"margin-bottom:8px;\"><strong style=\"font-size:12px;color:#475569;\">Advisories:</strong><ul style=\"margin:4px 0 0 0;padding-left:18px;font-size:13px;\">");
+                foreach (var a in i.Advisories)
                 {
                     var label = a.Cve is { } cve && cve != a.Id ? $"{a.Id} / {cve}" : a.Id;
                     var link = a.Url is { } u
                         ? $"<a href=\"{Html(u)}\" style=\"color:#2563eb;text-decoration:none;font-weight:600;\">{Html(label)}</a>"
                         : $"<code>{Html(label)}</code>";
-                    b.A($"<li>{link} — {Html(Truncate(a.Summary, 150))}</li>");
+                    b.A($"<li>{link} — {Html(a.Summary)}</li>");
                 }
 
                 b.A("</ul></div>");
@@ -448,8 +446,8 @@ public static class HtmlRenderer
             if (!interactive) // interactive lists every location under each advisory instead
             {
                 b.A($"<div style=\"margin-bottom:8px;\"><strong style=\"font-size:12px;color:#475569;\">Affected Projects:</strong><ul style=\"margin:4px 0 0 0;padding-left:18px;font-size:12px;{Mono}\">");
-                Projects(b, i.ProdProjects, isTest: false, 15);
-                Projects(b, i.TestProjects, isTest: true, 8);
+                Projects(b, i.ProdProjects, isTest: false);
+                Projects(b, i.TestProjects, isTest: true);
                 b.A("</ul></div>");
             }
             if (i.FixCommands.Count > 0)
@@ -461,15 +459,13 @@ public static class HtmlRenderer
         }
     }
 
-    private static void Projects(StringBuilder b, IReadOnlyList<ActionProject> projects, bool isTest, int max)
+    private static void Projects(StringBuilder b, IReadOnlyList<ActionProject> projects, bool isTest)
     {
         var badge = isTest ? " <span style=\"background:#f1f5f9;color:#64748b;padding:1px 5px;border-radius:3px;font-family:sans-serif;font-size:11px;\">test</span>" : "";
-        foreach (var p in projects.Take(max))
+        foreach (var p in projects)
         {
             var ctx = p.Contexts.Count > 0 && !(p.Contexts.Count == 1 && p.Contexts[0] == ".") ? $" <span style=\"color:#64748b;\">[{Html(string.Join(", ", p.Contexts))}]</span>" : "";
             b.A($"<li>{Html(p.ProjectPath)}{ctx}{badge}</li>");
         }
-
-        if (projects.Count > max) b.A($"<li style=\"color:#64748b;font-family:sans-serif;\">...and {projects.Count - max} more {(isTest ? "test" : "production")} project(s)</li>");
     }
 }

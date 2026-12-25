@@ -12,7 +12,6 @@ namespace Tromba.Org;
 /// </summary>
 public static class OrgIndexRenderer
 {
-    private const int MaxShared = 25;
     private const int SparkPoints = 20;
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -75,7 +74,7 @@ public static class OrgIndexRenderer
             b.Append("<tr><td>").Append(link).Append("</td><td>").Append(Badge(r)).Append("</td>");
             if (r.Report is null)
             {
-                b.Append(CultureInfo.InvariantCulture, $"<td colspan=\"{(hasManaged ? 13 : 12)}\" class=\"muted\">{Html(Truncate(r.FatalError ?? "", 200))}</td></tr>\n");
+                b.Append(CultureInfo.InvariantCulture, $"<td colspan=\"{(hasManaged ? 13 : 12)}\" class=\"muted\">{Html(r.FatalError ?? "")}</td></tr>\n");
                 continue;
             }
 
@@ -100,7 +99,7 @@ public static class OrgIndexRenderer
 
         b.Append("</tbody></table>\n");
 
-        var shared = s.Shared.Where(x => x.Repos.Count > 1).Take(MaxShared).ToList();
+        var shared = s.Shared.Where(x => x.Repos.Count > 1).ToList();
         if (shared.Count > 0)
         {
             b.Append("<h2>Vulnerable packages shared across repositories</h2>\n<p class=\"muted\">One upgrade (or a shared central version) clears these in every listed repository.</p>\n");
@@ -110,7 +109,7 @@ public static class OrgIndexRenderer
                 b.Append(CultureInfo.InvariantCulture, $"<tr><td><code>{Html(x.Name)}</code> <span class=\"muted\">{Html(x.Ecosystem)}</span></td><td><code>{Html(x.Version)}</code></td>")
                     .Append(CultureInfo.InvariantCulture, $"<td>{Html(Upper(x.MaxSeverity))}{(x.Kev ? " <span class=\"b fail\">KEV</span>" : "")}</td>")
                     .Append(CultureInfo.InvariantCulture, $"<td>{(x.TargetFix is null ? "<span class=\"muted\">no fix</span>" : "<code>" + Html(x.TargetFix) + "</code>")}</td>")
-                    .Append(CultureInfo.InvariantCulture, $"<td class=\"n\">{x.Repos.Count}</td><td class=\"n\">{x.Advisories}</td><td>{Html(Truncate(string.Join(", ", x.Repos), 240))}</td></tr>\n");
+                    .Append(CultureInfo.InvariantCulture, $"<td class=\"n\">{x.Repos.Count}</td><td class=\"n\">{x.Advisories}</td><td>{Html(string.Join(", ", x.Repos))}</td></tr>\n");
             }
 
             b.Append("</tbody></table>\n");

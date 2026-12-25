@@ -38,14 +38,13 @@ internal static class HtmlUi
             .Where(x => x.Item1 > 0).Select(x => $"{x.Item1} {x.Item2}"));
 
     /// <summary>Names every discovered inventory that was not assessed, so the reader can close the gap.</summary>
-    internal static string CoverageGapList(CoverageSummary c, int max = 20)
+    internal static string CoverageGapList(CoverageSummary c)
     {
         var gaps = c.Items.Where(i => i.Status is CoverageStatuses.Unassessed or CoverageStatuses.Unsupported or CoverageStatuses.Failed).ToList();
         if (gaps.Count == 0) return "";
         var b = new StringBuilder("<ul style=\"margin:6px 0 0 0;padding-left:18px;font-size:12px;\">");
-        foreach (var g in gaps.Take(max))
+        foreach (var g in gaps)
             b.Append($"<li><code>{Html(g.ProjectPath)}</code> ({Html(g.Status)}){(g.Reason is null ? "" : ": " + Html(g.Reason))}{(g.Instructions is null ? "" : $"<br><span style=\"color:#78350f;\">{Html(g.Instructions)}</span>")}</li>");
-        if (gaps.Count > max) b.Append($"<li>...and {gaps.Count - max} more</li>");
         return b.Append("</ul>").ToString();
     }
 

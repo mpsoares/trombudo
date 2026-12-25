@@ -1,0 +1,119 @@
+using System.Text.RegularExpressions;
+using Tromba.Model;
+using Tromba.Org;
+using Tromba.Render;
+using Tromba.Scanning;
+
+namespace Tromba.Tests;
+
+/// <summary>A report file lists everything. Only the terminal view, --limit and the pull request comment shorten lists.</summary>
+public sealed class ReportCompletenessTests
+{
+    private const int Many = 130;
+    private static readonly string LongSummary = "Start " + new string('x', 300) + " summary-end";
+
+    private static async Task<AssessmentReport> LargeReport()
+    {
+        var scan = await ScanPipeline.ExecuteAsync(new ScanOptions { Target = TestSupport.Mixed, Sources = ["local:" + TestSupport.Advisories] },
+            TestSupport.Deps, _ => { }, TestContext.Current.CancellationToken);
+        var r = scan.Report!;
+        r.Findings = [.. Enumerable.Range(0, 12).Select(i => new Finding
+        {
+            Package = new() { Name = "large", ResolvedVersion = "1.0.0", Ecosystem = "npm" },
+            Severity = SeverityInfo.Unknown,
+            Advisory = new() { Id = $"ADV-{i:000}", Summary = LongSummary },
+            DependencyContext = new() { Relationship = "direct" },
+            RecommendedFix = "1.0.1", IsFixable = true,
+            Locations = [.. Enumerable.Range(0, Many).Select(n => new FindingLocation
+            {
+                ProjectPath = $"{(n % 2 == 0 ? "app" : "test")}{n:000}/package.json", InventoryPath = $"p{n:000}/package-lock.json",
+                Context = ".", DependencyContext = "direct", IsTestProject = n % 2 == 1,
+            })],
+        })];
+        r.Health = new()
+        {
+            Checks = ["deprecated"],
+            Signals = [.. Enumerable.Range(0, Many).Select(n => new HealthSignal
+            {
+                Kind = "deprecated", Ecosystem = "npm", Package = $"signal{n:000}", ResolvedVersion = "1", Severity = "low", Message = "m",
+                Projects = ["one", "two", "three", "four", $"project-of-signal{n:000}"],
+            })],
+        };
+        r.OperationalErrors = [.. Enumerable.Range(0, Many).Select(n => new OperationalError { Code = "E", Message = $"error{n:000}" })];
+        r.Coverage.ExcludedPackages = [.. Enumerable.Range(0, Many).Select(n => new ExcludedPackageItem
+        {
+            Ecosystem = "npm", Name = $"excluded{n:000}", ResolvedVersion = "1", Pattern = "e*", ProjectPath = "p", Context = ".",
+        })];
+        for (var n = 0; n < Many; n++)
+            r.Coverage.Add(new CoverageItem { ProjectPath = $"gap{n:000}", Ecosystem = "npm", Status = CoverageStatuses.Unassessed });
+        return r;
+    }
+
+    private static void AssertAll(string text, string prefix, int count = Many) =>
+        Assert.Equal(count, Regex.Matches(text, Regex.Escape(prefix) + @"(\d{3})").Select(m => m.Groups[1].Value).Distinct().Count());
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Html_lists_everything(bool interactive)
+    {
+        var html = HtmlRenderer.Render(await LargeReport(), interactive: interactive);
+        AssertAll(html, "ADV-", 12);
+        AssertAll(html, "app", Many / 2);
+        AssertAll(html, "test", Many / 2);
+        AssertAll(html, "npm --prefix &quot;app", Many / 2);
+        AssertAll(html, "signal");
+        AssertAll(html, "error");
+        AssertAll(html, "gap");
+        Assert.Contains("summary-end", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("...and", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Markdown_action_plan_lists_everything()
+    {
+        var md = MarkdownRenderer.RenderAction(await LargeReport());
+        AssertAll(md, "ADV-", 12);
+        AssertAll(md, "`app", Many / 2);
+        AssertAll(md, "`test", Many / 2);
+        AssertAll(md, "npm --prefix \"app", Many / 2);
+        AssertAll(md, "signal");
+        AssertAll(md, "error");
+        Assert.Contains("summary-end", md, StringComparison.Ordinal);
+        Assert.DoesNotContain("...and", md, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Markdown_report_lists_everything()
+    {
+        var md = MarkdownRenderer.Render(await LargeReport(), new MarkdownOptions { GroupBy = "advisory", View = "detailed" });
+        AssertAll(md, "ADV-", 12);
+        AssertAll(md, "project-of-signal");
+        AssertAll(md, "excluded");
+        AssertAll(md, "error");
+        Assert.Contains("summary-end", md, StringComparison.Ordinal);
+        Assert.DoesNotContain("...and", md, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Pull_request_comment_stays_short()
+    {
+        var md = MarkdownRenderer.RenderPrComment(await LargeReport());
+        Assert.True(md.Length < 20_000, $"{md.Length} characters");
+        Assert.Contains("`ADV-001` +10", md, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Organization_index_lists_every_shared_package_and_repository()
+    {
+        var repos = Enumerable.Range(0, Many).Select(n => $"repository{n:000}").ToList();
+        var none = new OrgCounts(0, 0, 0, 0, 0, 0, 0, 0);
+        var html = OrgIndexRenderer.Render(new OrgSummary
+        {
+            GeneratedAt = "2026-12-25T00:00:00Z", Source = "s", Repos = [], Totals = none, History = [],
+            Shared = [.. Enumerable.Range(0, Many).Select(n => new SharedPackage("npm", $"shared{n:000}", "1", "high", false, null, repos, 1))],
+        });
+        AssertAll(html, "shared");
+        AssertAll(html, "repository");
+    }
+}
