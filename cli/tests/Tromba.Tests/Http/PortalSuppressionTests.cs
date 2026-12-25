@@ -62,14 +62,17 @@ public sealed class PortalSuppressionTests
         Assert.Equal(expected, (await repo.ScanAsync(Policy(("Package", target, "2026-06-01")))).Exit);
     }
 
-    [Fact]
-    public async Task Approval_of_a_scoped_package_lifts_a_license_denial_when_the_package_check_is_not_available()
+    [Theory]
+    [InlineData("npm:@acme/ui@7.0.0", ExitCodes.Ok)]
+    [InlineData("@acme/ui", ExitCodes.Ok)]
+    [InlineData("npm:@acme/ui@7.0.1", ExitCodes.PolicyFailure)]
+    [InlineData("npm:@acme/other@7.0.0", ExitCodes.PolicyFailure)]
+    public async Task Package_approval_lifts_a_license_denial_only_for_what_it_names_when_the_package_check_is_not_available(string target, int expected)
     {
-        using var repo = new Repo("@babel/traverse", "7.0.0");
-        var denied = Policy(("Package", "npm:@babel/traverse@7.0.0", "2026-06-01")).Replace("\"licenseRules\":[]", "\"licenseRules\":[{\"spdxId\":\"MIT\",\"decision\":\"Denied\"}]");
+        using var repo = new Repo("@acme/ui", "7.0.0"); // No advisory, so only its license can fail the build.
+        var denied = Policy(("Package", target, "2026-06-01")).Replace("\"licenseRules\":[]", "\"licenseRules\":[{\"spdxId\":\"MIT\",\"decision\":\"Denied\"}]");
 
-        Assert.Equal(ExitCodes.Ok, (await repo.ScanAsync(denied)).Exit);
-        Assert.Equal(ExitCodes.PolicyFailure, (await repo.ScanAsync(denied.Replace("traverse@7.0.0", "other@7.0.0"))).Exit);
+        Assert.Equal(expected, (await repo.ScanAsync(denied)).Exit);
     }
 
     [Theory]

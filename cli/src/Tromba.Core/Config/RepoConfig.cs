@@ -64,6 +64,8 @@ public sealed class SuppressionRule
 public sealed class LicenseAllowRule
 {
     public string Package { get; set; } = "";
+    /// <summary>The one version an approval in the portal covers; null for all. Not a config key.</summary>
+    public string? Version { get; set; }
     public string? Reason { get; set; }
     public string? Author { get; set; }
     /// <summary>Optional YYYY-MM-DD (UTC); the exception is active through the end of that day, then warns and exempts nothing.</summary>

@@ -382,7 +382,7 @@ public static class LicenseInventory
             var k = Identity(o.Ecosystem, o.Name, o.ResolvedVersion);
             if (!agg.TryGetValue(k, out var a))
             {
-                var rule = MatchAllow(o.Ecosystem, o.Name, allow);
+                var rule = MatchAllow(o.Ecosystem, o.Name, o.ResolvedVersion, allow);
                 a = (new LicenseInventoryItemBuilder(o.Ecosystem, o.Name, o.ResolvedVersion, o.DependencyContext, rule), new HashSet<string>(StringComparer.Ordinal));
                 agg[k] = a;
                 order.Add(k);
@@ -488,12 +488,12 @@ public static class LicenseInventory
         return (active, expired.OrderBy(e => e.Expires, StringComparer.Ordinal).ThenBy(e => e.Package, StringComparer.Ordinal).ToList());
     }
 
-    private static LicenseAllowRule? MatchAllow(string eco, string name, IEnumerable<LicenseAllowRule> rules)
+    private static LicenseAllowRule? MatchAllow(string eco, string name, string version, IEnumerable<LicenseAllowRule> rules)
     {
         foreach (var r in rules)
         {
             var pat = r.Package.Trim();
-            if (pat.Length == 0)
+            if (pat.Length == 0 || (r.Version is not null && !r.Version.Equals(version.Trim(), StringComparison.OrdinalIgnoreCase)))
             {
                 continue;
             }
