@@ -8,11 +8,11 @@ namespace TrombaPortal.Modules.Ingestion.Reporting;
 
 /// <summary>
 /// What a code scanning tool needs to place, track and rank a result, shared by both SARIF exports. The limits are those of
-/// GitHub code scanning: a line number is required, ten locations are read, and only <c>primaryLocationLineHash</c> tracks a result.
+/// GitHub code scanning: a line number is required, a result has at most 1,000 locations, and only <c>primaryLocationLineHash</c> tracks a result.
 /// </summary>
 public static class SarifParts
 {
-    private const int MaxLocations = 10;
+    private const int MaxLocations = 1000;
 
     /// <summary>Manifest paths of the components each finding is in now, direct dependencies first.</summary>
     public static async Task<ILookup<Guid, string>> LoadPathsAsync(TrombaDbContext db, Guid[] findingIds, CancellationToken ct)

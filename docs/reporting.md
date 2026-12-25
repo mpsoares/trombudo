@@ -22,7 +22,7 @@ A technical report gives a finding a VEX status when an approved, unexpired supp
 
 ### SARIF for code scanning tools
 
-- **Location:** up to ten manifests (the most GitHub accepts for a result) of the affected [components](monorepo-components.md), direct dependencies first, relative to the repository root. The portal does not store line numbers, so results point at line 1. GitHub shows only the first location. For exact lines, use the [CLI's SARIF](../cli/docs/output-formats.md#sarif-locations). A finding without a known component names its package instead of a file, which GitHub may not accept.
+- **Location:** the manifests of the affected [components](monorepo-components.md), direct dependencies first, relative to the repository root. The portal does not store line numbers, so results point at line 1. GitHub shows only the first location. For exact lines, use the [CLI's SARIF](../cli/docs/output-formats.md#sarif-locations). A finding without a known component names its package instead of a file, which GitHub may not accept.
 - **Fingerprint:** stays the same for one advisory, package version and project, so a later upload updates the alert instead of adding one.
 - **`security-severity`:** a fixed score for the worst rating among the rule's findings (Critical 9.5, High 7.5, Medium 5.0, Low 2.5), not a CVSS score. License findings and unknown ratings have none.
 

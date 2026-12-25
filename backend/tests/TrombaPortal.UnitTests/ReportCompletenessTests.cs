@@ -101,6 +101,20 @@ public sealed class ReportCompletenessTests
     }
 
     [Fact]
+    public void Pdf_RendersTextWithInvalidUnicode()
+    {
+        var sample = ReportRenderersTests.SampleModel(ReportTypes.Technical);
+        const string bad = "a\uFFFEb\uFFFFc\uFDD0d\uD800e\uDC00f😀g";
+        var every = new string(Enumerable.Range(0, 0x10000).Select(c => (char)c).ToArray());
+        var pdf = PdfText.Read(ReportRenderers.Render(sample with
+        {
+            Metadata = sample.Metadata with { Title = bad, ScopeLabel = every },
+            TechnicalFindings = [sample.TechnicalFindings[0] with { PackageName = "p-" + bad }]
+        }, ReportFormats.Pdf).Bytes);
+        Assert.Contains("p-a?b?c?d?e?f?g", pdf.Replace(" ", ""));
+    }
+
+    [Fact]
     public void ReportHeaders_CarryTheLogo()
     {
         var model = ReportRenderersTests.SampleModel(ReportTypes.Technical);

@@ -39,16 +39,20 @@ internal sealed class PdfFont
     public static string Encode(string text)
     {
         var encoded = new StringBuilder(text.Length);
-        foreach (var c in text)
+        for (var i = 0; i < text.Length; i++)
         {
+            var c = text[i];
             if (EncodeChar(c) is { } known)
             {
                 encoded.Append(known);
                 continue;
             }
-            var plain = char.IsSurrogate(c) ? c : c.ToString().Normalize(NormalizationForm.FormD)[0];
+            // Normalize throws for half a surrogate pair and for the codes Unicode reserves as "not a character".
+            var plain = char.IsSurrogate(c) || c is >= '\uFDD0' and <= '\uFDEF' or >= '\uFFFE'
+                ? c : c.ToString().Normalize(NormalizationForm.FormD)[0];
             // An emoji is two characters; show one mark for it.
-            if (!char.IsLowSurrogate(c)) encoded.Append(EncodeChar(plain) ?? '?');
+            if (char.IsLowSurrogate(c) && i > 0 && char.IsHighSurrogate(text[i - 1])) continue;
+            encoded.Append(EncodeChar(plain) ?? '?');
         }
         return encoded.ToString();
     }
