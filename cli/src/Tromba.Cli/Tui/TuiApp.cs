@@ -1177,7 +1177,7 @@ public sealed partial class TuiApp
         Screen = TuiScreen.Results;
         if (Outcome!.PortalDecidesSuppressions)
         {
-            SetToast($"Saved {rule.Id} ({rule.Package ?? "any package"}) to {dest}. The next scan sends it as a request; its {result.Suppressed.Count} finding(s) stay until it is approved in the portal", error: false);
+            SetToast($"Saved {rule.Id} ({rule.Package ?? "any package"}) to {dest}. Its {result.Suppressed.Count} finding(s) stay until it is approved in the portal, which gets it as a request from the next scan of a protected branch", error: false);
             return;
         }
 

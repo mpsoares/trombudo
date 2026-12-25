@@ -105,7 +105,7 @@ internal static class HelpText
 
         EXCLUSIONS
           --ecosystem all|nuget|npm    --exclude-path <glob>    --exclude-package <nuget:glob|npm:glob>
-          --exclude-advisory <id>
+          --exclude-advisory <id>              Not used with a portal, which decides what may be ignored.
 
         POLICY
           --fail-on low|medium|high|critical|none (default high)   --fail-on-unknown   --fail-on-fixable-only

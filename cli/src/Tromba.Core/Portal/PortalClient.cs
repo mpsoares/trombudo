@@ -844,11 +844,10 @@ public static partial class PortalClient
 
                 opts.LicenseConfig ??= new LicenseConfig();
                 opts.LicenseConfig.Allow ??= [];
-                var at = target.IndexOf('@', StringComparison.Ordinal);
-                var pkgNameOnly = at > 0 ? target[..at] : target;
+                var (ecosystem, name, _) = ParsePackageTarget(target); // A license exception has no version.
                 opts.LicenseConfig.Allow.Add(new LicenseAllowRule
                 {
-                    Package = pkgNameOnly,
+                    Package = ecosystem is null ? name : $"{ecosystem}:{name}",
                     Reason = sup.Justification,
                     Author = "tromba-portal",
                     Expires = expiresDate,

@@ -286,7 +286,7 @@ If the portal cannot be reached, the CLI warns that package decisions were not c
 
 With a portal, only suppressions approved there hide a vulnerability from the build gate.
 
-* A rule in `.tromba/suppressions.yaml` is sent as a request and hides nothing until it is approved. stderr names the rules that are not approved, and the suppression register lists them as **Not approved**. The next scan after the approval passes.
+* A rule in `.tromba/suppressions.yaml` hides nothing until it is approved. A scan of a protected branch, by default only the default branch, sends it to the portal as a request. On any other branch, request the suppression in the portal. stderr names the rules that are not approved, and the suppression register lists them as **Not approved**. The next scan after the approval passes.
 * `exclude_advisories` and `--exclude-advisory` are not used, and the CLI warns. Request a suppression instead.
 * Scan scope (`exclude_paths`, `exclude_packages`, `--ecosystem`), gate thresholds such as `fail_on`, baselines and Trivy suppressions stay local, because the portal has no setting for them.
 

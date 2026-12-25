@@ -128,7 +128,7 @@ With `--licenses`, tab `3` lists every package's license, classified into permis
 
 ### Suppress what you have accepted
 
-Press `Space` and choose **Suppress advisory** or press `s` in the detail view. For groups with several advisories, choose the advisory first. Check how many findings and projects the rule affects across the entire assessment. Enter a reason, an optional author and an expiry date. Saving writes to the scanned repository's configuration and preserves its comments. Expired rules stop applying.
+Press `Space` and choose **Suppress advisory** or press `s` in the detail view. For groups with several advisories, choose the advisory first. Check how many findings and projects the rule affects across the entire assessment. Enter a reason, an optional author and an expiry date. Saving writes to the scanned repository's configuration and preserves its comments. Expired rules stop applying. With a [portal](configuration.md#the-portal-decides-which-findings-may-be-ignored), the rule hides nothing until it is approved there.
 
 ## 3. Commit a configuration
 

@@ -62,6 +62,16 @@ public sealed class PortalSuppressionTests
         Assert.Equal(expected, (await repo.ScanAsync(Policy(("Package", target, "2026-06-01")))).Exit);
     }
 
+    [Fact]
+    public async Task Approval_of_a_scoped_package_lifts_a_license_denial_when_the_package_check_is_not_available()
+    {
+        using var repo = new Repo("@babel/traverse", "7.0.0");
+        var denied = Policy(("Package", "npm:@babel/traverse@7.0.0", "2026-06-01")).Replace("\"licenseRules\":[]", "\"licenseRules\":[{\"spdxId\":\"MIT\",\"decision\":\"Denied\"}]");
+
+        Assert.Equal(ExitCodes.Ok, (await repo.ScanAsync(denied)).Exit);
+        Assert.Equal(ExitCodes.PolicyFailure, (await repo.ScanAsync(denied.Replace("traverse@7.0.0", "other@7.0.0"))).Exit);
+    }
+
     [Theory]
     [InlineData("--exclude-advisory")]
     [InlineData(null)]
