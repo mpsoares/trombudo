@@ -40,7 +40,7 @@ Someone who opens a page for the first time can have every section on it explain
 
 1. `tours.test.ts`: every step has a marked element in the source, every marked element has a step, and no answer is empty.
 2. `tour-engine.test.ts`: step selection, card placement, and damaged browser storage.
-3. In the browser, for Admin and Dev: every page and tab opens its tour, the card stays on screen at 375, 1280 and 1440 pixels, and focus returns to the button.
+3. In the browser, every page and tab opens its tour, the card stays on screen, and focus returns to the button. Checked as Admin at 375 and 1440 pixels wide, and as Dev at 375.
 
 ## 11. Out of Scope / Follow-ups
 

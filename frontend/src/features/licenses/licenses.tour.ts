@@ -28,14 +28,14 @@ export const licensesTour: Tour = {
       id: 'licenses.approval-filters',
       title: 'Approval status and filters',
       shows: 'How many packages wait, and how many are approved or denied.',
-      read: 'Every new package waits here for an audit, even when its license is allowed. Waiting does not stop a build.',
+      read: 'Every new package waits here for an audit, even when its license is allowed. Waiting for an audit does not fail a build by itself.',
       act: 'Choose a status and narrow by package, license or project. Auditors and Admins can also decide by pattern, for all packages whose name matches.',
     },
     {
       id: 'licenses.approval-table',
       title: 'Packages to audit',
       shows: 'Each package version with its license, what the license policy says, and the audit status.',
-      read: 'The pipeline asks the portal about each package. Only a denied package fails the build. Approving one says nothing about its vulnerabilities.',
+      read: 'The pipeline asks the portal about each package. A build fails on a package that is denied here, or whose license a policy denies. Approving a package overrides the policy, but says nothing about its vulnerabilities.',
       act: 'Auditors and Admins can tick packages, or take all that the filters show, and approve or deny them together.',
     },
     {

@@ -101,8 +101,8 @@ export function PackageApprovals() {
             )}
           </div>
           <p className="text-xs text-muted-foreground">
-            Pipelines ask the portal about every package. A denied package fails the build, a waiting one does not. An approved
-            package passes even when a license policy denies its license.
+            Pipelines ask the portal about every package. A build fails on a package that is denied here, or whose license a policy
+            denies. Waiting for an audit does not fail it by itself. Approving a package overrides the license policy.
           </p>
 
           <div role="group" aria-label="Audit status" className="flex flex-wrap gap-2">

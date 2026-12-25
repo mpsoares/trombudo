@@ -28,7 +28,7 @@ export const dashboardTour: Tour = {
       id: 'dashboard.sla',
       title: 'SLA Overdue / MTTR',
       shows: 'How many findings are past their remediation deadline, and the mean time to resolve (MTTR).',
-      read: 'Overdue should be zero. MTTR runs from the first time a finding was seen to its latest fix, and leaves out findings that came back.',
+      read: 'Overdue should be zero. MTTR runs from when a finding was first seen, or came back, to its latest fix. Findings that are open again are left out.',
       act: 'Select the number to list the overdue findings, or open the SLA history to see how it developed.',
     },
     {
