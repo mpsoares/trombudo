@@ -52,6 +52,29 @@ public sealed class DoctorTests
         return dir;
     }
 
+    [Theory]
+    [InlineData("https://portal.test", "key", HttpStatusCode.OK, "portal")]
+    [InlineData("https://portal.test", "key", HttpStatusCode.ServiceUnavailable, "portal")] // Still the mode of a scan. The portal check warns.
+    [InlineData("https://portal.test", null, HttpStatusCode.OK, "offline + network")]
+    [InlineData(null, "key", HttpStatusCode.OK, "offline + network")]
+    [InlineData(null, null, HttpStatusCode.OK, "offline + network")]
+    public async Task Mode_is_portal_when_a_scan_would_use_the_portal(string? url, string? key, HttpStatusCode status, string expected)
+    {
+        var deps = new ScanDependencies
+        {
+            HttpHandler = new MockHttpHandler(r => r.Uri.Host == "portal.test" && status == HttpStatusCode.OK
+                ? MockHttpHandler.Json("""{"licenseRules":[],"suppressions":[]}""")
+                : MockHttpHandler.Status(r.Uri.Host == "portal.test" ? status : HttpStatusCode.OK)),
+            GetEnvironmentVariable = name => name switch { "TROMBA_PORTAL_URL" => url, "TROMBA_API_KEY" => key, "TROMBA_PORTAL_PROJECT" => "shop", _ => null },
+            Delay = (_, _) => Task.CompletedTask,
+        };
+
+        var result = await RunWith(deps, "doctor", CreateCleanNpmRepo(), "--no-config", "--no-color");
+
+        var mode = result.Stdout.Split('\n').Single(l => l.Contains("Mode:", StringComparison.Ordinal));
+        Assert.Equal(expected, mode[(mode.IndexOf("Mode:", StringComparison.Ordinal) + 5)..].Trim());
+    }
+
     [Fact]
     public async Task UnknownPortalProject_WarnsWithSlugSourceAndExplicitCreationSteps()
     {
