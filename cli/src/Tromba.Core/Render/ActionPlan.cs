@@ -36,7 +36,8 @@ public sealed class ActionItem
     /// <summary>Published fix reachable with a patch/minor change (same rule as <c>--quick-wins-only</c>).</summary>
     public bool IsQuickWin => Remediation.IsQuickWin(FixKind is FixKinds.Upgrade or FixKinds.Pin, UpgradeType);
     public bool IsDev => Group.IsDev == true;
-    public required IReadOnlyList<ActionAdvisory> TopAdvisories { get; init; }
+    /// <summary>Every advisory of the package, worst first.</summary>
+    public required IReadOnlyList<ActionAdvisory> Advisories { get; init; }
     public required IReadOnlyList<ActionProject> ProdProjects { get; init; }
     public required IReadOnlyList<ActionProject> TestProjects { get; init; }
     public required IReadOnlyList<string> FixCommands { get; init; }
@@ -128,12 +129,11 @@ public sealed class ActionPlan
         var prodProjects = projects.Where(p => !p.IsTestProject).ToList();
         var testProjects = projects.Where(p => p.IsTestProject).ToList();
 
-        var top = g.Findings
+        var advisories = g.Findings
             .OrderByDescending(f => f.ThreatIntel?.KnownExploited == true)
             .ThenByDescending(f => Severities.Rank(f.Severity.Normalized))
             .ThenByDescending(f => f.Severity.RawScore ?? -1)
             .ThenBy(f => f.Advisory.Id, StringComparer.Ordinal)
-            .Take(3)
             .Select(f => new ActionAdvisory(
                 f.Advisory.Id,
                 f.Advisory.Aliases.FirstOrDefault(a => a.StartsWith("CVE-", StringComparison.OrdinalIgnoreCase))
@@ -147,7 +147,9 @@ public sealed class ActionPlan
             .ToList();
 
         var all = prodProjects.Concat(testProjects).ToList();
-        var (cmds, guidance) = manifests is not null && g.Ecosystem == Ecosystems.NuGet && g.TargetFix is not null
+        var (cmds, guidance) = g.TargetFix is { } fix && !(IsPlainName(g.Name) && IsPlainVersion(fix))
+            ? ([], "The package name or version has characters that are not safe in a command. Update the package by hand.")
+            : manifests is not null && g.Ecosystem == Ecosystems.NuGet && g.TargetFix is not null
             ? NuGetCommands(g, upType, all, manifests)
             : Commands(g, upType, all);
         return new ActionItem
@@ -157,7 +159,7 @@ public sealed class ActionPlan
             FixKind = kind,
             Group = g,
             UpgradeType = upType,
-            TopAdvisories = top,
+            Advisories = advisories,
             ProdProjects = prodProjects,
             TestProjects = testProjects,
             FixCommands = cmds,
@@ -190,7 +192,6 @@ public sealed class ActionPlan
     {
         var name = TerminalText.Sanitize(g.Name);
         var target = TerminalText.Sanitize(g.TargetFix!);
-        static string Q(string s) => TerminalText.Sanitize(s).Replace("\"", "", StringComparison.Ordinal);
         var cmds = new List<string>();
         var centralFiles = new SortedSet<string>(StringComparer.Ordinal);
         var addTo = new List<string>();
@@ -199,9 +200,8 @@ public sealed class ActionPlan
         if (legacy.Count > 0)
         {
             // packages.config has no PackageReference to edit: NuGet 2 tooling updates the file and the packages/ folder.
-            cmds.AddRange(legacy.Take(5).Select(p => $"Update-Package {name} -Version {target} -ProjectName \"{Q(Path.GetFileNameWithoutExtension(p))}\"   # Package Manager Console"));
+            cmds.AddRange(legacy.Select(p => $"Update-Package {name} -Version {target} -ProjectName \"{Q(Path.GetFileNameWithoutExtension(p))}\"   # Package Manager Console"));
             cmds.Add($"# or: nuget update <solution>.sln -Id {name} -Version {target}");
-            if (legacy.Count > 5) cmds.Add($"# ...and {legacy.Count - 5} more packages.config project(s)");
             return (cmds, $"Legacy packages.config {upType} upgrade ({g.ResolvedVersion} -> {target}). packages.config lists every installed package, so bump it in place; consider migrating to PackageReference.");
         }
 
@@ -232,8 +232,7 @@ public sealed class ActionPlan
                 cmds.Add($"<PackageVersion Include=\"{name}\" Version=\"{target}\" />");
             }
 
-            cmds.AddRange(addTo.Take(5).Select(p => $"dotnet add \"{Q(p)}\" package {name} --version {target}"));
-            if (addTo.Count > 5) cmds.Add($"# ...and {addTo.Count - 5} more project(s): {string.Join(", ", addTo.Skip(5).Select(Q))}");
+            cmds.AddRange(addTo.Select(p => $"dotnet add \"{Q(p)}\" package {name} --version {target}"));
 
             var guidance = $"Direct NuGet {upType} upgrade ({g.ResolvedVersion} -> {target}).";
             if (upType == "major") guidance += " Review release notes for breaking API changes before merging.";
@@ -260,10 +259,24 @@ public sealed class ActionPlan
             cmds.Add("<CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>   <!-- in a PropertyGroup, if not already set -->");
         }
 
-        cmds.AddRange(addTo.Take(5).Select(p => $"dotnet add \"{Q(p)}\" package {name} --version {target}   # explicit pin"));
-        if (addTo.Count > 5) cmds.Add($"# ...and {addTo.Count - 5} more project(s): {string.Join(", ", addTo.Skip(5).Select(Q))}");
+        cmds.AddRange(addTo.Select(p => $"dotnet add \"{Q(p)}\" package {name} --version {target}   # explicit pin"));
         return (cmds, $"Transitive NuGet dependency. Prefer upgrading the parent package that pulls in {name}; otherwise pin {name} >= {target} as shown and re-run dotnet restore.");
     }
+
+    /// <summary>
+    /// A path for use inside double quotes. Folder names come from the scanned repository and the commands are pasted into a shell, so the
+    /// characters that end the quotes or run code there are left out. PowerShell also ends them at a curly quote, and a POSIX shell reads
+    /// a backslash before the closing quote as part of the text.
+    /// </summary>
+    private static string Q(string path) => string.Concat(TerminalText.Sanitize(path).Replace('\\', '/')
+        .Where(c => c is not ('"' or '\u201C' or '\u201D' or '\u201E' or '$' or '`')));
+
+    /// <summary>Names are written without quotes, so only the characters npm and NuGet allow in a package name pass.</summary>
+    private static bool IsPlainName(string? name) => name is { Length: > 0 }
+        && (name[0] is '@' or '_' || char.IsAsciiLetterOrDigit(name[0]))
+        && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '@' or '/' or '.' or '_' or '~' or '-');
+
+    private static bool IsPlainVersion(string version) => version.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '+');
 
     private static string InventoryKind(string inventoryPath)
     {
@@ -287,7 +300,6 @@ public sealed class ActionPlan
         }
 
         target = TerminalText.Sanitize(target);
-        static string Q(string s) => TerminalText.Sanitize(s).Replace("\"", "", StringComparison.Ordinal);
         static string Dir(string projectPath)
         {
             var p = projectPath.Replace('\\', '/');
@@ -317,19 +329,18 @@ public sealed class ActionPlan
             return (direct, upType == "major" ? guidance + " Review release notes for breaking API changes before merging." : guidance);
         }
 
-        var spec = g.LocalAlias is { Length: > 0 } alias ? $"{TerminalText.Sanitize(alias)}@npm:{name}@{target}" : $"{name}@{target}";
+        var spec = IsPlainName(g.LocalAlias) ? $"{g.LocalAlias}@npm:{name}@{target}" : $"{name}@{target}";
         var kinds = g.Findings.SelectMany(f => f.Locations).Select(l => InventoryKind(l.InventoryPath)).ToHashSet(StringComparer.Ordinal);
+        var folders = projects.Select(p => Dir(p.ProjectPath)).DefaultIfEmpty(".").Distinct(StringComparer.Ordinal).ToList();
         if (kinds.Count == 1 && kinds.Single() is "pnpm-lock.yaml" or "yarn.lock")
         {
             var pnpm = kinds.Single() == "pnpm-lock.yaml";
-            var dir = projects.Count > 0 ? Dir(projects[0].ProjectPath) : ".";
-            var cd = dir == "." ? "" : $"cd \"{Q(dir)}\" && ";
             if (g.Relationship == DependencyRelationships.Transitive)
             {
                 return pnpm
-                    ? ([$"{cd}pnpm update --recursive {name}", $"// Or force it in package.json \"pnpm\": {{ \"overrides\": {{ \"{name}\": \">={target}\" }} }} then run: pnpm install"],
+                    ? ([.. folders.Select(d => $"pnpm {(d is "." ? "" : $"--dir \"{Q(d)}\" ")}update --recursive {name}"), $"// Or force it in package.json \"pnpm\": {{ \"overrides\": {{ \"{name}\": \">={target}\" }} }} then run: pnpm install"],
                         $"Transitive pnpm dependency. Update the parent dependency or add a pnpm override >= {target} and regenerate pnpm-lock.yaml.")
-                    : ([$"{cd}yarn up -R {name}   # Yarn Berry; classic: yarn upgrade {name}", $"// Or force it in package.json \"resolutions\": {{ \"{name}\": \"^{target}\" }} then run: yarn install"],
+                    : ([.. folders.Select(d => $"{(d is "." ? "" : $"cd \"{Q(d)}\" && ")}yarn up -R {name}   # Yarn Berry; classic: yarn upgrade {name}"), $"// Or force it in package.json \"resolutions\": {{ \"{name}\": \"^{target}\" }} then run: yarn install"],
                         $"Transitive yarn dependency. Update the parent dependency or add a resolutions entry >= {target} and regenerate yarn.lock.");
             }
 
@@ -337,26 +348,24 @@ public sealed class ActionPlan
             // Workspace members are contexts of the root project: run the add inside the member directory.
             var dirs = projects.SelectMany(p => p.Contexts.DefaultIfEmpty(".").Select(c => c is "." or "" ? Dir(p.ProjectPath) : Dir(p.ProjectPath) is "." ? c : Dir(p.ProjectPath) + "/" + c))
                 .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-            var cmd = dirs.Take(3).Select(d => d is "." or "" ? $"{(pnpm ? "pnpm add" : "yarn add")}{devFlag} {spec}" : pnpm
+            var cmd = dirs.Select(d => d is "." or "" ? $"{(pnpm ? "pnpm add" : "yarn add")}{devFlag} {spec}" : pnpm
                 ? $"pnpm --dir \"{Q(d)}\" add{devFlag} {spec}"
                 : $"cd \"{Q(d)}\" && yarn add{devFlag} {spec}").ToList();
-            if (dirs.Count > 3) cmd.Add($"# ...and {dirs.Count - 3} more location(s): {string.Join(", ", dirs.Skip(3).Select(Q))}");
             var g2 = $"Direct {(pnpm ? "pnpm" : "yarn")} {upType} upgrade ({g.ResolvedVersion} -> {target}).";
             return (cmd, upType == "major" ? g2 + " Review changelog for breaking changes before merging." : g2);
         }
 
         if (g.Relationship == DependencyRelationships.Transitive)
         {
-            var dir = projects.Count > 0 ? Dir(projects[0].ProjectPath) : ".";
             return (
             [
-                $"cd \"{Q(dir)}\" && npm update {name}",
+                .. folders.Select(d => $"npm {(d is "." ? "" : $"--prefix \"{Q(d)}\" ")}update {name}"),
                 $"// Or pin in package.json \"overrides\": {{ \"{name}\": \">={target}\" }} then run: npm install",
             ], $"Transitive npm dependency. Update parent dependency or add an npm override >= {target} and regenerate package-lock.json.");
         }
 
         var flag = g.IsDev == true ? " --save-dev" : "";
-        var npm = projects.Take(3).Select(p => Dir(p.ProjectPath) is "." ? $"npm install{flag} {spec}" : $"npm --prefix \"{Q(Dir(p.ProjectPath))}\" install{flag} {spec}").ToList();
+        var npm = projects.Select(p => Dir(p.ProjectPath) is "." ? $"npm install{flag} {spec}" : $"npm --prefix \"{Q(Dir(p.ProjectPath))}\" install{flag} {spec}").ToList();
         var npmGuidance = $"Direct npm {upType} upgrade ({g.ResolvedVersion} -> {target}).";
         return (npm, upType == "major" ? npmGuidance + " Review changelog for breaking changes before merging." : npmGuidance);
     }

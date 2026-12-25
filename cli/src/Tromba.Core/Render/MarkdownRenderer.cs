@@ -101,7 +101,7 @@ public static class MarkdownRenderer
                           + (f.ThreatIntel?.KnownExploited == true ? " `KEV`" : "") + (f.ThreatIntel?.EpssScore is { } e ? $" (EPSS {Pct1(e)})" : "")
                           + (f.BaselineStatus is { } st ? $" `{Upper(st)}`" : "") + GateTag(f.BelowSeverityFilter);
                 var fix = f.SuggestedVersion is null ? "none listed" : $"`{MdCode(f.SuggestedVersion)}`" + (f.NeedsFeedApproval ? " (not in private feed)" : "");
-                var summary = Md(Truncate(TerminalText.Sanitize(f.Advisory.Summary), 100));
+                var summary = Md(TerminalText.Sanitize(f.Advisory.Summary));
                 if (f.DependencyPath is { Count: > 0 } dp)
                 {
                     var chain = $"Introduced by: `{MdCode(string.Join(" -> ", dp))}`";
@@ -425,7 +425,7 @@ public static class MarkdownRenderer
             var g = i.Group;
             var sev = Upper(g.MaxSeverity) + (g.MaxRawScore is { } rs ? " " + F1(rs) : "") + (g.HasKev ? " · KEV" : "") + (g.BaselineStatus == "new" ? " · NEW" : "") + ReachTag(g.Reachability) + GateTag(g.BelowSeverityFilter);
             var fix = g.DisplayFix is null ? "—" : $"`>= {MdCode(g.DisplayFix)}`" + (g.NeedsFeedApproval ? " (not in private feed)" : "");
-            var adv = string.Join(", ", i.TopAdvisories.Take(2).Select(a => $"`{MdCode(a.Cve ?? a.Id)}`")) + (g.AdvisoryCount > 2 ? $" +{g.AdvisoryCount - 2}" : "");
+            var adv = string.Join(", ", i.Advisories.Take(2).Select(a => $"`{MdCode(a.Cve ?? a.Id)}`")) + (g.AdvisoryCount > 2 ? $" +{g.AdvisoryCount - 2}" : "");
             b.L($"| {i.Rank} | **{i.Priority}** {sev} | `{MdCode(g.Name)}` ({Md(g.Ecosystem)}{(i.IsDev ? ", dev" : "")}) | `{MdCode(g.ResolvedVersion)}` | {fix} | {Md(i.FixLabel)} | {adv} |");
         }
 
@@ -451,26 +451,21 @@ public static class MarkdownRenderer
             b.L($"- **Reachability:** `{MdCode(reach.Status)}`" + (reach.Evidence is { Count: > 0 } ev ? $" — {Md(ev[0])}" : reach.Reason is { } why ? $" — {Md(why)}" : ""));
         }
 
-        if (i.TopAdvisories.Count > 0)
+        if (i.Advisories.Count > 0)
         {
-            b.L("- **Key Advisories:**");
-            foreach (var a in i.TopAdvisories)
+            b.L("- **Advisories:**");
+            foreach (var a in i.Advisories)
             {
                 var label = a.Cve is { } cve && cve != a.Id ? $"{a.Id} / {cve}" : a.Id;
                 var link = a.Url is { } u ? $"[`{MdCode(label)}`]({u})" : $"`{MdCode(label)}`";
                 var extra = Upper(a.Severity) + (a.RawScore is { } s ? " " + F1(s) : "") + (a.KnownExploited ? ", KEV" : "");
-                b.L($"  - {link} ({extra}) — {Md(Truncate(a.Summary.Length > 0 ? a.Summary : "See advisory link for details", 140))}");
-            }
-
-            if (g.AdvisoryCount > i.TopAdvisories.Count)
-            {
-                b.L($"  - _...and {g.AdvisoryCount - i.TopAdvisories.Count} additional advisories resolved by this upgrade_");
+                b.L($"  - {link} ({extra}) — {Md(a.Summary.Length > 0 ? a.Summary : "See advisory link for details")}");
             }
         }
 
         b.L($"- **Affected Projects ({i.ProdProjects.Count + i.TestProjects.Count} total: {i.ProdProjects.Count} prod, {i.TestProjects.Count} test):**");
-        Projects(b, i.ProdProjects, isTest: false, 20);
-        Projects(b, i.TestProjects, isTest: true, 10);
+        Projects(b, i.ProdProjects, isTest: false);
+        Projects(b, i.TestProjects, isTest: true);
         if (i.FixCommands.Count > 0)
         {
             b.L("- **Suggested Fix:**").L().L("```powershell");
@@ -481,15 +476,13 @@ public static class MarkdownRenderer
         b.L();
     }
 
-    private static void Projects(StringBuilder b, IReadOnlyList<ActionProject> projects, bool isTest, int max)
+    private static void Projects(StringBuilder b, IReadOnlyList<ActionProject> projects, bool isTest)
     {
-        foreach (var p in projects.Take(max))
+        foreach (var p in projects)
         {
             var ctx = p.Contexts.Count > 0 && !(p.Contexts.Count == 1 && p.Contexts[0] == ".") ? $" `[{MdCode(string.Join(", ", p.Contexts))}]`" : "";
             b.L($"  - [ ] `{MdCode(p.ProjectPath)}`{ctx}{(isTest ? " _(test)_" : "")}");
         }
-
-        if (projects.Count > max) b.L($"  - _...and {projects.Count - max} more {(isTest ? "test" : "production")} project(s)_");
     }
 
     private static string FormatManagedLocation(ManagedFinding mf)
@@ -610,7 +603,6 @@ public static class MarkdownRenderer
     private static void Health(StringBuilder b, AssessmentReport r, bool table)
     {
         if (r.Health is not { } h) return;
-        const int MaxListed = 10;
         var c = h.Counts;
         b.L($"## Package Health ({string.Join(", ", h.Checks)})").L();
         if (table)
@@ -620,12 +612,11 @@ public static class MarkdownRenderer
             if (h.Signals.Count > 0)
             {
                 b.L("| Signal | Ecosystem | Package | Version | Detail | Projects |\n| --- | --- | --- | --- | --- | --- |");
-                foreach (var s in h.Signals.Take(MaxListed * 4))
+                foreach (var s in h.Signals)
                 {
-                    b.L($"| **{Upper(s.Kind)}** | {Md(s.Ecosystem)} | `{MdCode(s.Package)}` | `{MdCode(s.ResolvedVersion)}` | {Md(s.Message)}{(s.DevOnly ? " _(dev only)_" : "")} | {Md(string.Join(", ", s.Projects.Take(3)))}{(s.Projects.Count > 3 ? $" +{s.Projects.Count - 3}" : "")} |");
+                    b.L($"| **{Upper(s.Kind)}** | {Md(s.Ecosystem)} | `{MdCode(s.Package)}` | `{MdCode(s.ResolvedVersion)}` | {Md(s.Message)}{(s.DevOnly ? " _(dev only)_" : "")} | {Md(string.Join(", ", s.Projects))} |");
                 }
 
-                if (h.Signals.Count > MaxListed * 4) b.L($"| _...and {h.Signals.Count - MaxListed * 4} more_ | | | | | |");
                 b.L();
             }
 
@@ -633,12 +624,11 @@ public static class MarkdownRenderer
         }
 
         b.L($"- Malicious: `{c.Malicious}` | Deprecated: `{c.Deprecated}` | Unlisted: `{c.Unlisted}` | Abandoned: `{c.Abandoned}` | Typosquat: `{c.Typosquat}`");
-        foreach (var s in h.Signals.Take(MaxListed * 2))
+        foreach (var s in h.Signals)
         {
             b.L($"  - [{Upper(s.Kind)}] `{MdCode(s.Package)}@{MdCode(s.ResolvedVersion)}` ({Md(s.Ecosystem)}) — {Md(s.Message)}");
         }
 
-        if (h.Signals.Count > MaxListed * 2) b.L($"  - _...and {h.Signals.Count - MaxListed * 2} more_");
         b.L();
     }
 
@@ -684,12 +674,11 @@ public static class MarkdownRenderer
         if (c.ExcludedPackages.Count > 0)
         {
             b.L($"- **Excluded packages ({c.ExcludedPackages.Count} occurrences):**");
-            foreach (var p in c.ExcludedPackages.Take(50))
+            foreach (var p in c.ExcludedPackages)
             {
                 b.L($"  - `{MdCode(p.Ecosystem)}:{MdCode(p.Name)}@{MdCode(p.ResolvedVersion)}` in `{MdCode(p.ProjectPath)}` (rule `{MdCode(p.Pattern)}`)");
             }
 
-            if (c.ExcludedPackages.Count > 50) b.L($"  - _...and {c.ExcludedPackages.Count - 50} more_");
         }
 
         b.L();

@@ -32,6 +32,8 @@ tromba scan . --format suppressions-html --output register.html
 tromba licenses . --format html --output licenses.html --html-interactive
 ```
 
+Report files list every finding, advisory, project and warning in the selected scope. Only the terminal table, `--limit` and `pr-comment` shorten lists.
+
 All three reports work offline and are script-free by default. Expand a section by selecting its heading. Add `--html-interactive` for text search, combined filters, sortable column headings, clickable summary cards and expand/collapse controls. This affects both primary and extra HTML files. If a viewer blocks JavaScript, the original rows and native sections remain available. Print from a browser to include the active filter summary and matching rows. Expand sections first in viewers that cannot print folded content.
 
 - **Findings** show one row per package version. Filters must match the same finding and location. The queue and details stay together. The original priority and summary still describe the entire exported package. The interactive report lists each underlying advisory and its locations. A KEV value of *Not flagged* can also mean enrichment was unavailable.

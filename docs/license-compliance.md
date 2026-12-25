@@ -96,7 +96,7 @@ The Markdown and HTML reports gain these sections. A project with no evidence ge
 - **Compliance Obligations:** each obligation, how many packages it applies to and what it means.
 - **Open License Reviews:** packages with a curation conflict, a review that is overdue today, or an expired rule, with the status and dates. **Reason, author and reference are never printed**, because the report is meant to be handed to customers or auditors.
 - An **Obligations** column in the component tables.
-- **Upstream NOTICE Text** and **License Text Appendix:** each distinct text appears once with the list of packages it applies to (the first 25, then "and N more"). Uploaded text is escaped in HTML and fenced with a backtick run longer than any inside it in Markdown, so it can never become markup.
+- **Upstream NOTICE Text** and **License Text Appendix:** each distinct text appears once with every package it applies to. Uploaded text is escaped in HTML and fenced with a backtick run longer than any inside it in Markdown, so it can never become markup.
 
 ## Upload contract
 

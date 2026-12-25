@@ -238,6 +238,15 @@ public sealed class HtmlAuditTests
     };
 
     [Fact]
+    public void License_html_lists_every_declaration_diagnostic()
+    {
+        var summary = LicenseInventory.Build([Occurrence("shared", "backend", "direct", false)], [], false, null, captureLocations: true);
+        summary.CurationDiagnostics = [.. Enumerable.Range(0, 60).Select(i => $"diagnostic-{i:00}")];
+        var html = LicenseReportRenderer.RenderHtml(LicenseReport(summary, []));
+        Assert.All(summary.CurationDiagnostics, d => Assert.Contains($"<li>{d}</li>", html, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void License_html_shows_scope_per_project()
     {
         var summary = LicenseInventory.Build([Occurrence("shared", "backend", "direct", false), Occurrence("shared", "frontend", "transitive", true)],

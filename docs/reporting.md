@@ -14,13 +14,15 @@ All new exports and snapshots are generated from a single normalized `ReportMode
 | **SBOM & Interop** | `sbom` | `cyclonedx`, `spdx`, `csv`, `json`, `html`, `pdf` | CycloneDX 1.5 JSON, SPDX 2.3 JSON, CSV, or printable HTML/PDF snapshots with lockfile hashes and dependency scope. |
 | **History & Snapshots** | — | Download / Preview | Lists queued, completed, failed, and expired `ReportArtifacts` with `sourceRevision`, `assessmentId`, author, size, and expiration. |
 
+Every report lists all rows that match its scope and filters, in every format. The executive report lists all advisories, upgrades and projects without a recent scan, where the dashboard shows only the first ones. A PDF continues long text on the next line, so a report with thousands of rows has hundreds of pages; use CSV or JSON to work with the data. HTML and PDF reports have the Tromba logo in the header.
+
 The health grade in every report is the [dashboard's](dashboard.md) grade for the projects in scope: open findings only, development and test findings only when the project's SLA settings include them, and several projects averaged by tier. Status, severity, KEV and dependency filters change which findings are listed and counted, not the grade. HTML and PDF reports print the filters and say this next to the figures. A saved snapshot keeps the grade it was generated with.
 
 A technical report gives a finding a VEX status when an approved, unexpired suppression covers it, using the same [matching rules](suppression-taxonomy.md#how-a-rule-is-matched) as the finding itself. If several approvals cover it, the one that lasts longest is shown. Requests awaiting review and rejected or expired rules give no VEX status.
 
 ### SARIF for code scanning tools
 
-- **Location:** up to ten manifests of the affected [components](monorepo-components.md), direct dependencies first, relative to the repository root. The portal does not store line numbers, so results point at line 1. GitHub shows only the first location. For exact lines, use the [CLI's SARIF](../cli/docs/output-formats.md#sarif-locations). A finding without a known component names its package instead of a file, which GitHub may not accept.
+- **Location:** the manifests of the affected [components](monorepo-components.md), direct dependencies first, relative to the repository root. The portal does not store line numbers, so results point at line 1. GitHub shows only the first location. For exact lines, use the [CLI's SARIF](../cli/docs/output-formats.md#sarif-locations). A finding without a known component names its package instead of a file, which GitHub may not accept.
 - **Fingerprint:** stays the same for one advisory, package version and project, so a later upload updates the alert instead of adding one.
 - **`security-severity`:** a fixed score for the worst rating among the rule's findings (Critical 9.5, High 7.5, Medium 5.0, Low 2.5), not a CVSS score. License findings and unknown ratings have none.
 

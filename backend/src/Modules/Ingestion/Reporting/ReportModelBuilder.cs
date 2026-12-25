@@ -178,7 +178,7 @@ public static class ReportModelBuilder
 
         // Load suppressions (for VEX parity + compliance register)
         var suppressionsQuery = db.Suppressions.AsNoTracking().Include(s => s.Project).AsQueryable();
-        if (projectIds.Count > 0 && (scope.ProjectId.HasValue || scope.GroupId.HasValue || scope.Tier.HasValue || !string.IsNullOrWhiteSpace(scope.Team)))
+        if (scope.ProjectId.HasValue || scope.GroupId.HasValue || scope.Tier.HasValue || !string.IsNullOrWhiteSpace(scope.Team))
         {
             suppressionsQuery = suppressionsQuery.Where(s => s.ProjectId == null || projectIds.Contains(s.ProjectId.Value));
         }
@@ -220,7 +220,6 @@ public static class ReportModelBuilder
                     f.Severity == FindingSeverity.Medium ? 3 :
                     f.Severity == FindingSeverity.Low ? 2 : 1)
                 .ThenBy(f => f.FirstSeenAt)
-                .Take(5000)
                 .Select(f => new
                 {
                     f.Id,
@@ -358,7 +357,7 @@ public static class ReportModelBuilder
         if (reportType == ReportTypes.Executive)
         {
             var overview = await DashboardAndTriageEndpoints.BuildOverviewAsync(
-                scope.Days, scope.StaleDays, scope.GroupId, scope.Team, scope.Tier, db, ct, scope.ProjectId);
+                scope.Days, scope.StaleDays, scope.GroupId, scope.Team, scope.Tier, db, ct, scope.ProjectId, complete: true);
             healthScore = overview.HealthScore;
             healthGrade = overview.HealthGrade;
             resolvedInWindow = overview.SlaMetrics.ResolvedInWindowCount;

@@ -1,5 +1,6 @@
 using TrombaPortal.Modules.Ingestion.Services;
 using System.Globalization;
+using System.IO.Compression;
 using System.Text;
 
 namespace TrombaPortal.Modules.Ingestion.Reporting;
@@ -26,8 +27,8 @@ public static class ReportPdfRenderer
 
         var metaParts = new List<string>();
         if (!string.IsNullOrWhiteSpace(model.Metadata.Branch)) metaParts.Add($"Branch: {model.Metadata.Branch}");
-        if (!string.IsNullOrWhiteSpace(model.Metadata.SourceRevision)) metaParts.Add($"Revision: {Truncate(model.Metadata.SourceRevision, 18)}");
-        if (!string.IsNullOrWhiteSpace(model.Metadata.AssessmentId)) metaParts.Add($"Assessment: {Truncate(model.Metadata.AssessmentId, 24)}");
+        if (!string.IsNullOrWhiteSpace(model.Metadata.SourceRevision)) metaParts.Add($"Revision: {model.Metadata.SourceRevision}");
+        if (!string.IsNullOrWhiteSpace(model.Metadata.AssessmentId)) metaParts.Add($"Assessment: {model.Metadata.AssessmentId}");
         if (!string.IsNullOrWhiteSpace(model.Metadata.AssessmentStatus)) metaParts.Add($"Status: {model.Metadata.AssessmentStatus}");
         if (metaParts.Count > 0)
             doc.AddMutedLine(string.Join("   |   ", metaParts));
@@ -84,11 +85,11 @@ public static class ReportPdfRenderer
 
         if (exec.TopRisks.Count > 0)
         {
-            doc.AddSectionHeading("Top Blast-Radius Risks");
+            doc.AddSectionHeading($"Blast-Radius Risks ({exec.TopRisks.Count})");
             doc.AddTable(
                 ["Advisory", "Severity", "KEV", "Max EPSS", "Projects", "Open", "Packages"],
                 [95, 55, 32, 55, 48, 38, 192],
-                exec.TopRisks.Take(25).Select(r => new[]
+                exec.TopRisks.Select(r => new[]
                 {
                     r.ExternalId,
                     r.Severity,
@@ -96,18 +97,18 @@ public static class ReportPdfRenderer
                     r.MaxEpssScore.HasValue ? $"{r.MaxEpssScore.Value * 100:0.0}%" : "-",
                     r.AffectedProjectsCount.ToString(CultureInfo.InvariantCulture),
                     r.OpenFindingCount.ToString(CultureInfo.InvariantCulture),
-                    string.Join(", ", r.PackageNames.Take(3))
+                    string.Join(", ", r.PackageNames)
                 }).ToList());
             doc.AddGap(8);
         }
 
         if (exec.QuickWins.Count > 0)
         {
-            doc.AddSectionHeading("Quick-Win Package Upgrades");
+            doc.AddSectionHeading($"Quick-Win Package Upgrades ({exec.QuickWins.Count})");
             doc.AddTable(
                 ["Ecosystem", "Package", "Target", "Projects", "Findings", "Crit", "KEV"],
                 [60, 175, 80, 50, 55, 45, 50],
-                exec.QuickWins.Take(20).Select(q => new[]
+                exec.QuickWins.Select(q => new[]
                 {
                     q.Ecosystem,
                     q.PackageName,
@@ -122,7 +123,7 @@ public static class ReportPdfRenderer
 
         if (exec.ByGroup.Count > 0)
         {
-            doc.AddSectionHeading("Posture by Product Group");
+            doc.AddSectionHeading($"Posture by Product Group ({exec.ByGroup.Count})");
             doc.AddTable(
                 ["Group", "Projects", "Grade", "Score", "Critical", "High", "Overdue SLA"],
                 [185, 55, 50, 50, 55, 50, 70],
@@ -135,6 +136,19 @@ public static class ReportPdfRenderer
                     g.OpenCritical.ToString(CultureInfo.InvariantCulture),
                     g.OpenHigh.ToString(CultureInfo.InvariantCulture),
                     g.OverdueSlaCount.ToString(CultureInfo.InvariantCulture)
+                }).ToList());
+            doc.AddGap(8);
+        }
+
+        if (exec.StaleProjects.Count > 0)
+        {
+            doc.AddSectionHeading($"Projects Without a Recent Scan ({exec.StaleProjects.Count})");
+            doc.AddTable(
+                ["Project", "Name", "Tier", "Owner", "Last Scan"],
+                [140, 165, 50, 90, 70],
+                exec.StaleProjects.Select(p => new[]
+                {
+                    p.Slug, p.Name, p.CriticalityTier, p.OwnerTeam ?? "Unassigned", p.LastScanText
                 }).ToList());
         }
     }
@@ -151,7 +165,7 @@ public static class ReportPdfRenderer
         doc.AddTable(
             ["Project", "Package", "Advisory", "Sev", "Reach", "Fixed", "Scope", "VEX / Status"],
             [70, 105, 85, 42, 48, 52, 45, 68],
-            model.TechnicalFindings.Take(400).Select(f => new[]
+            model.TechnicalFindings.Select(f => new[]
             {
                 f.ProjectSlug,
                 $"{f.PackageName}@{f.PackageVersion}",
@@ -162,9 +176,6 @@ public static class ReportPdfRenderer
                 f.IsExcluded ? "Excluded" : f.DependencyScope,
                 f.VexKind ?? f.Status
             }).ToList());
-
-        if (model.TechnicalFindings.Count > 400)
-            doc.AddMutedLine($"Showing top 400 of {model.TechnicalFindings.Count} findings. Export CSV or JSON for the complete dataset.");
     }
 
     private static void RenderLicenseCompliance(PdfDocumentBuilder doc, ReportModel model)
@@ -180,14 +191,14 @@ public static class ReportPdfRenderer
             doc.AddTable(
                 ["Project", "Package", "License", "Source", "Policy", "Obligations", "Curation"],
                 [68, 118, 72, 62, 65, 70, 60],
-                model.LicenseInventory.Take(350).Select(l => new[]
+                model.LicenseInventory.Select(l => new[]
                 {
                     l.ProjectSlug,
                     $"{l.PackageName}@{l.PackageVersion}",
                     l.License,
                     l.LicenseSource ?? "-",
                     l.PolicyDecision,
-                    l.Obligations.Count > 0 ? string.Join(",", l.Obligations) : "-",
+                    l.Obligations.Count > 0 ? string.Join(", ", l.Obligations) : "-",
                     l.CurationStatus ?? "-"
                 }).ToList());
             doc.AddGap(8);
@@ -199,7 +210,7 @@ public static class ReportPdfRenderer
             doc.AddTable(
                 ["Scope", "Target", "VEX Kind", "Status", "Expires", "Justification"],
                 [68, 95, 75, 55, 68, 154],
-                model.Suppressions.Take(100).Select(s => new[]
+                model.Suppressions.Select(s => new[]
                 {
                     s.Scope,
                     s.TargetValue,
@@ -223,7 +234,7 @@ public static class ReportPdfRenderer
         doc.AddTable(
             ["Project", "Ecosystem", "Package", "Version", "License", "Rel", "Scope"],
             [75, 55, 145, 70, 75, 45, 50],
-            model.SbomComponents.Take(400).Select(c => new[]
+            model.SbomComponents.Select(c => new[]
             {
                 c.ProjectSlug,
                 c.Ecosystem,
@@ -233,19 +244,16 @@ public static class ReportPdfRenderer
                 c.IsTransitive ? "Trans" : "Direct",
                 c.IsExcluded ? "Excl" : c.DependencyScope
             }).ToList());
-
-        if (model.SbomComponents.Count > 400)
-            doc.AddMutedLine($"Showing first 400 of {model.SbomComponents.Count} components. Export CycloneDX, SPDX, or CSV for the full SBOM.");
     }
 
-    private static string Truncate(string? value, int maxChars)
-    {
-        if (string.IsNullOrEmpty(value)) return "";
-        return value.Length <= maxChars ? value : value[..Math.Max(1, maxChars - 1)] + "...";
-    }
-
+    /// <summary>Lays out pages. Text that does not fit its space continues on the next line; nothing is cut.</summary>
     private sealed class PdfDocumentBuilder
     {
+        private const double ContentWidth = PageWidth - 2 * MarginX;
+        private const double CellSize = 7.3;
+        private const double CellLine = 8.8;
+        private const double CellPadding = 4.2;
+
         private readonly string _title;
         private readonly DateTimeOffset _generatedAt;
         private readonly List<StringBuilder> _pages = [];
@@ -278,52 +286,75 @@ public static class ReportPdfRenderer
 
         public void AddBanner(string title, string subtitle)
         {
-            EnsureSpace(52);
+            const double logoHeight = 28;
+            const double scale = logoHeight / ReportBrand.Height;
+            var textX = MarginX + 10 + ReportBrand.Width * scale + 14;
+            var textWidth = PageWidth - MarginX - 10 - textX;
+            var titleLines = PdfFont.Bold.Wrap(title, 13, textWidth);
+            var subtitleLines = PdfFont.Regular.Wrap(subtitle, 8, textWidth);
+            var height = Math.Max(logoHeight + 16, 16 + titleLines.Count * 15 + subtitleLines.Count * 10);
+
             // Dark slate header bar
             _current.AppendLine("0.09 0.13 0.22 rg");
-            _current.AppendLine(FormattableString.Invariant($"{MarginX:0.##} {_y - 42:0.##} {PageWidth - 2 * MarginX:0.##} 44 re f"));
+            _current.AppendLine(FormattableString.Invariant($"{MarginX:0.##} {_y - height:0.##} {ContentWidth:0.##} {height:0.##} re f"));
+            _current.AppendLine(FormattableString.Invariant(
+                $"q {scale:0.####} 0 0 {scale:0.####} {MarginX + 10:0.##} {_y - (height + logoHeight) / 2:0.##} cm /Logo Do Q"));
+
+            var y = _y - 19;
             _current.AppendLine("1 1 1 rg");
-            DrawText(_current, "F2", 13, MarginX + 10, _y - 17, Truncate(title, 68));
+            foreach (var line in titleLines)
+            {
+                DrawText(_current, "F2", 13, textX, y, line);
+                y -= 15;
+            }
             _current.AppendLine("0.80 0.85 0.92 rg");
-            DrawText(_current, "F1", 8, MarginX + 10, _y - 33, Truncate(subtitle, 105));
+            foreach (var line in subtitleLines)
+            {
+                DrawText(_current, "F1", 8, textX, y, line);
+                y -= 10;
+            }
             _current.AppendLine("0 0 0 rg");
-            _y -= 52;
+            _y -= height + 8;
         }
 
         public void AddSectionHeading(string heading)
         {
-            EnsureSpace(22);
+            // Room for the first table row too, so a heading never ends a page.
+            EnsureSpace(56);
             _current.AppendLine("0.09 0.13 0.22 rg");
-            DrawText(_current, "F2", 10.5, MarginX, _y - 10, Truncate(heading, 90));
+            foreach (var line in PdfFont.Bold.Wrap(heading, 10.5, ContentWidth))
+            {
+                DrawText(_current, "F2", 10.5, MarginX, _y - 10, line);
+                _y -= 13;
+            }
             _current.AppendLine("0.82 0.85 0.90 RG 0.7 w");
-            _current.AppendLine(FormattableString.Invariant($"{MarginX:0.##} {_y - 14:0.##} m {PageWidth - MarginX:0.##} {_y - 14:0.##} l S"));
+            _current.AppendLine(FormattableString.Invariant($"{MarginX:0.##} {_y - 1:0.##} m {PageWidth - MarginX:0.##} {_y - 1:0.##} l S"));
             _current.AppendLine("0 0 0 rg");
-            _y -= 22;
+            _y -= 9;
         }
 
-        public void AddBodyLine(string text)
-        {
-            EnsureSpace(14);
-            _current.AppendLine("0.15 0.18 0.24 rg");
-            DrawText(_current, "F1", 8.5, MarginX, _y - 9, Truncate(text, 115));
-            _y -= 14;
-        }
+        public void AddBodyLine(string text) => AddLines(text, "0.15 0.18 0.24 rg", 8.5, 11, 3);
 
-        public void AddMutedLine(string text)
+        public void AddMutedLine(string text) => AddLines(text, "0.42 0.46 0.52 rg", 7.8, 10, 3);
+
+        private void AddLines(string text, string color, double size, double lineHeight, double gapAfter)
         {
-            EnsureSpace(13);
-            _current.AppendLine("0.42 0.46 0.52 rg");
-            DrawText(_current, "F1", 7.8, MarginX, _y - 8, Truncate(text, 120));
-            _current.AppendLine("0 0 0 rg");
-            _y -= 13;
+            foreach (var line in PdfFont.Regular.Wrap(text, size, ContentWidth))
+            {
+                EnsureSpace(lineHeight + gapAfter);
+                _current.AppendLine(color);
+                DrawText(_current, "F1", size, MarginX, _y - size, line);
+                _current.AppendLine("0 0 0 rg");
+                _y -= lineHeight;
+            }
+            _y -= gapAfter;
         }
 
         public void AddKpiRow(IReadOnlyList<(string Label, string Value)> items)
         {
             EnsureSpace(38);
-            var totalWidth = PageWidth - 2 * MarginX;
             var gap = 5.0;
-            var boxWidth = (totalWidth - gap * (items.Count - 1)) / items.Count;
+            var boxWidth = (ContentWidth - gap * (items.Count - 1)) / items.Count;
             for (var i = 0; i < items.Count; i++)
             {
                 var x = MarginX + i * (boxWidth + gap);
@@ -331,58 +362,86 @@ public static class ReportPdfRenderer
                 _current.AppendLine("0.85 0.87 0.91 RG 0.5 w");
                 _current.AppendLine(FormattableString.Invariant($"{x:0.##} {_y - 34:0.##} {boxWidth:0.##} 34 re B"));
                 _current.AppendLine("0.42 0.46 0.52 rg");
-                DrawText(_current, "F1", 6.8, x + 5, _y - 11, Truncate(items[i].Label, 18));
+                DrawFitted("F1", PdfFont.Regular, 6.8, x + 5, _y - 11, boxWidth - 8, items[i].Label);
                 _current.AppendLine("0.09 0.13 0.22 rg");
-                DrawText(_current, "F2", 9.5, x + 5, _y - 25, Truncate(items[i].Value, 16));
+                DrawFitted("F2", PdfFont.Bold, 9.5, x + 5, _y - 25, boxWidth - 8, items[i].Value);
             }
             _current.AppendLine("0 0 0 rg");
             _y -= 40;
+        }
+
+        /// <summary>One line, in a smaller size when it is wider than its space.</summary>
+        private void DrawFitted(string name, PdfFont font, double size, double x, double y, double maxWidth, string text)
+        {
+            var encoded = PdfFont.Encode(text);
+            DrawText(_current, name, size * Math.Min(1, maxWidth / Math.Max(1, font.Width(encoded, size))), x, y, encoded);
         }
 
         public void AddTable(string[] headers, double[] widths, IReadOnlyList<string[]> rows)
         {
             void DrawHeader()
             {
-                EnsureSpace(28);
+                EnsureSpace(17 + CellLine + CellPadding);
                 _current.AppendLine("0.93 0.95 0.97 rg");
-                _current.AppendLine(FormattableString.Invariant($"{MarginX:0.##} {_y - 15:0.##} {PageWidth - 2 * MarginX:0.##} 16 re f"));
+                _current.AppendLine(FormattableString.Invariant($"{MarginX:0.##} {_y - 15:0.##} {ContentWidth:0.##} 16 re f"));
                 _current.AppendLine("0.15 0.18 0.24 rg");
                 var x = MarginX + 3;
                 for (var i = 0; i < headers.Length; i++)
                 {
-                    var maxChars = Math.Max(4, (int)(widths[i] / 4.6));
-                    DrawText(_current, "F2", 7.5, x, _y - 11, Truncate(headers[i], maxChars));
+                    DrawFitted("F2", PdfFont.Bold, 7.5, x, _y - 11, widths[i] - 5, headers[i]);
                     x += widths[i];
                 }
                 _y -= 17;
             }
 
+            void ContinueOnNewPage()
+            {
+                StartNewPage();
+                DrawHeader();
+            }
+
             DrawHeader();
+            var fullPage = TopY - 17 - BottomY;
             var zebra = false;
             foreach (var row in rows)
             {
-                if (_y - 14 < BottomY)
-                {
-                    StartNewPage();
-                    DrawHeader();
-                }
+                var cells = headers.Select((_, i) => PdfFont.Regular.Wrap(i < row.Length ? row[i] : "", CellSize, widths[i] - 5)).ToArray();
+                var lines = cells.Max(c => c.Count);
+                var height = lines * CellLine + CellPadding;
+                if (_y - height < BottomY && height <= fullPage) ContinueOnNewPage();
 
-                if (zebra)
+                // A row taller than a page continues on the next one.
+                for (var from = 0; from < lines;)
                 {
-                    _current.AppendLine("0.98 0.985 0.99 rg");
-                    _current.AppendLine(FormattableString.Invariant($"{MarginX:0.##} {_y - 12:0.##} {PageWidth - 2 * MarginX:0.##} 13 re f"));
+                    var count = Math.Min(lines - from, (int)((_y - BottomY - CellPadding) / CellLine));
+                    if (count < 1)
+                    {
+                        ContinueOnNewPage();
+                        continue;
+                    }
+
+                    var partHeight = count * CellLine + CellPadding;
+                    if (zebra)
+                    {
+                        _current.AppendLine("0.965 0.973 0.984 rg");
+                        _current.AppendLine(FormattableString.Invariant($"{MarginX:0.##} {_y - partHeight + 1:0.##} {ContentWidth:0.##} {partHeight:0.##} re f"));
+                    }
+
+                    _current.AppendLine("0.12 0.14 0.18 rg");
+                    var x = MarginX + 3;
+                    for (var i = 0; i < cells.Length; i++)
+                    {
+                        for (var n = 0; n < count && from + n < cells[i].Count; n++)
+                        {
+                            if (cells[i][from + n].Length > 0)
+                                DrawText(_current, "F1", CellSize, x, _y - 9 - n * CellLine, cells[i][from + n]);
+                        }
+                        x += widths[i];
+                    }
+                    _y -= partHeight;
+                    from += count;
                 }
                 zebra = !zebra;
-
-                _current.AppendLine("0.12 0.14 0.18 rg");
-                var x = MarginX + 3;
-                for (var i = 0; i < headers.Length && i < row.Length; i++)
-                {
-                    var maxChars = Math.Max(4, (int)(widths[i] / 4.2));
-                    DrawText(_current, "F1", 7.3, x, _y - 9, Truncate(row[i], maxChars));
-                    x += widths[i];
-                }
-                _y -= 13;
             }
         }
 
@@ -392,15 +451,22 @@ public static class ReportPdfRenderer
             for (var i = 0; i < _pages.Count; i++)
             {
                 var p = _pages[i];
+                var number = $"Page {i + 1} of {_pages.Count}";
+                var numberWidth = PdfFont.Regular.Width(number, 7.5);
                 p.AppendLine("0.82 0.85 0.90 RG 0.5 w");
-                p.AppendLine(FormattableString.Invariant($"{MarginX:0.##} 36 m {PageWidth - MarginX:0.##} 36 l S"));
+                p.AppendLine(FormattableString.Invariant($"{MarginX:0.##} 38 m {PageWidth - MarginX:0.##} 38 l S"));
                 p.AppendLine("0.45 0.49 0.55 rg");
-                DrawText(p, "F1", 7.5, MarginX, 24, Truncate($"Tromba Portal — {_title} ({_generatedAt:yyyy-MM-dd})", 85));
-                DrawText(p, "F1", 7.5, PageWidth - MarginX - 55, 24, $"Page {i + 1} of {_pages.Count}");
+                var y = 28.0;
+                foreach (var line in PdfFont.Regular.Wrap($"Tromba Portal — {_title} ({_generatedAt:yyyy-MM-dd})", 7.5, ContentWidth - numberWidth - 12))
+                {
+                    DrawText(p, "F1", 7.5, MarginX, y, line);
+                    y -= 9;
+                }
+                DrawText(p, "F1", 7.5, PageWidth - MarginX - numberWidth, 28, number);
             }
 
             // PDF Object layout:
-            // 1: Catalog, 2: Pages, 3: Helvetica (/F1), 4: Helvetica-Bold (/F2), 5: Courier (/F3)
+            // 1: Catalog, 2: Pages, 3: Helvetica (/F1), 4: Helvetica-Bold (/F2), 5: the logo
             // Then for each page i: (6 + 2*i) = Page object, (7 + 2*i) = Content stream
             var objects = new List<byte[]>();
             var pageObjNumbers = Enumerable.Range(0, _pages.Count).Select(i => 6 + 2 * i).ToList();
@@ -409,22 +475,15 @@ public static class ReportPdfRenderer
             objects.Add(Ascii($"<< /Type /Pages /Kids [{string.Join(" ", pageObjNumbers.Select(n => $"{n} 0 R"))}] /Count {_pages.Count} >>"));
             objects.Add(Ascii("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"));
             objects.Add(Ascii("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"));
-            objects.Add(Ascii("<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>"));
+            objects.Add(Stream(ReportBrand.PdfLogoOnDark, FormattableString.Invariant(
+                $"/Type /XObject /Subtype /Form /BBox [0 0 {ReportBrand.Width} {ReportBrand.Height}] ")));
 
             for (var i = 0; i < _pages.Count; i++)
             {
-                var contentObjNum = 7 + 2 * i;
-                var streamBytes = Encoding.Latin1.GetBytes(_pages[i].ToString());
                 objects.Add(Ascii(
                     FormattableString.Invariant(
-                        $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {PageWidth:0.##} {PageHeight:0.##}] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents {contentObjNum} 0 R >>")));
-                using var streamObj = new MemoryStream();
-                var header = Ascii($"<< /Length {streamBytes.Length} >>\nstream\n");
-                var footer = Ascii("\nendstream");
-                streamObj.Write(header);
-                streamObj.Write(streamBytes);
-                streamObj.Write(footer);
-                objects.Add(streamObj.ToArray());
+                        $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {PageWidth:0.##} {PageHeight:0.##}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /Logo 5 0 R >> >> /Contents {7 + 2 * i} 0 R >>")));
+                objects.Add(Stream(_pages[i].ToString()));
             }
 
             using var output = new MemoryStream();
@@ -450,22 +509,22 @@ public static class ReportPdfRenderer
             return output.ToArray();
         }
 
-        private static void DrawText(StringBuilder sb, string font, double size, double x, double y, string text)
+        /// <summary>A compressed stream object. A report with thousands of rows would otherwise be many megabytes.</summary>
+        private static byte[] Stream(string content, string entries = "")
         {
-            sb.AppendLine(FormattableString.Invariant($"BT /{font} {size:0.##} Tf {x:0.##} {y:0.##} Td ({EscapePdfString(text)}) Tj ET"));
+            using var data = new MemoryStream();
+            using (var zlib = new ZLibStream(data, CompressionLevel.Optimal, leaveOpen: true)) zlib.Write(Ascii(content));
+            return [.. Ascii($"<< {entries}/Length {data.Length} /Filter /FlateDecode >>\nstream\n"), .. data.ToArray(), .. Ascii("\nendstream")];
         }
 
-        private static string EscapePdfString(string input)
+        /// <summary>Draws text that <see cref="PdfFont.Encode"/> already encoded.</summary>
+        private static void DrawText(StringBuilder sb, string font, double size, double x, double y, string encoded)
         {
-            var sb = new StringBuilder(input.Length + 8);
-            foreach (var ch in input)
-            {
-                var safe = ch is >= '\x20' and <= '\x7E' ? ch : '?';
-                if (safe is '(' or ')' or '\\') sb.Append('\\');
-                sb.Append(safe);
-            }
-            return sb.ToString();
+            sb.AppendLine(FormattableString.Invariant($"BT /{font} {size:0.##} Tf {x:0.##} {y:0.##} Td ({EscapePdfString(encoded)}) Tj ET"));
         }
+
+        private static string EscapePdfString(string input) =>
+            input.Replace("\\", "\\\\").Replace("(", "\\(").Replace(")", "\\)");
 
         private static byte[] Ascii(string text) => Encoding.Latin1.GetBytes(text);
     }

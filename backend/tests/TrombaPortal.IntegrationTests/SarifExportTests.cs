@@ -133,8 +133,7 @@ public sealed class SarifExportTests(WebApplicationFactory<Program> root)
         Assert.Equal(["apps/my%20web%231/package.json", "apps/admin/package.json"], Paths(result));
         Assert.Equal(1, result.GetProperty("locations")[0].GetProperty("physicalLocation").GetProperty("region").GetProperty("startLine").GetInt32());
 
-        // Code scanning reads at most ten.
-        Assert.Equal(10, Paths(Results(run, "CVE-2").Single()).Length);
+        Assert.Equal(12, Paths(Results(run, "CVE-2").Single()).Length);
 
         // No file is known, so none is made up.
         var unplaced = Results(run, "CVE-3").Single().GetProperty("locations")[0];

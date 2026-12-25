@@ -566,7 +566,7 @@ public static class ComplianceReportBuilder
 
         if (overview.QuickWins.Count > 0)
         {
-            sb.AppendLine("## Top Quick-Win Remediations");
+            sb.AppendLine($"## Quick-Win Remediations ({overview.QuickWins.Count})");
             sb.AppendLine();
             sb.AppendLine("| Package | Target Version | Projects | Findings Resolved | Crit / High / KEV |");
             sb.AppendLine("|---|---|---:|---:|---|");
@@ -579,7 +579,7 @@ public static class ComplianceReportBuilder
 
         if (overview.BlastRadiusHotspots.Count > 0)
         {
-            sb.AppendLine("## Blast-Radius Hotspots");
+            sb.AppendLine($"## Blast-Radius Hotspots ({overview.BlastRadiusHotspots.Count})");
             sb.AppendLine();
             sb.AppendLine("| Advisory | Severity | KEV | Projects | Open Findings |");
             sb.AppendLine("|---|---|---|---:|---:|");
@@ -634,7 +634,7 @@ public static class ComplianceReportBuilder
 
         if (overview.QuickWins.Count > 0)
         {
-            body.AppendLine("<h2>Quick-Win Remediation Leaderboard</h2>");
+            body.AppendLine($"<h2>Quick-Win Remediations ({overview.QuickWins.Count})</h2>");
             body.AppendLine("<table><thead><tr><th>Package</th><th>Target Version</th><th>Projects</th><th>Findings Resolved</th><th>Severity Mix</th></tr></thead><tbody>");
             foreach (var q in overview.QuickWins)
             {
@@ -645,7 +645,7 @@ public static class ComplianceReportBuilder
 
         if (overview.BlastRadiusHotspots.Count > 0)
         {
-            body.AppendLine("<h2>Blast-Radius Hotspots</h2>");
+            body.AppendLine($"<h2>Blast-Radius Hotspots ({overview.BlastRadiusHotspots.Count})</h2>");
             body.AppendLine("<table><thead><tr><th>Advisory</th><th>Severity</th><th>KEV</th><th>Projects</th><th>Open</th></tr></thead><tbody>");
             foreach (var b in overview.BlastRadiusHotspots)
             {
@@ -656,7 +656,7 @@ public static class ComplianceReportBuilder
 
         if (overview.AtRiskProjects.Count > 0)
         {
-            body.AppendLine("<h2>Highest-Risk Projects</h2>");
+            body.AppendLine($"<h2>Projects by Risk ({overview.AtRiskProjects.Count})</h2>");
             body.AppendLine("<table><thead><tr><th>Project</th><th>Tier</th><th>Owner</th><th>Open (C/H)</th><th>Overdue SLA</th><th>Grade</th></tr></thead><tbody>");
             foreach (var p in overview.AtRiskProjects)
             {
@@ -667,7 +667,7 @@ public static class ComplianceReportBuilder
 
         if (overview.TopLicenses.Count > 0)
         {
-            body.AppendLine("<h2>Top Organization Licenses</h2>");
+            body.AppendLine($"<h2>Organization Licenses ({overview.TopLicenses.Count})</h2>");
             body.AppendLine("<table><thead><tr><th>SPDX License</th><th>Packages</th><th>Projects</th><th>Open Violations</th><th>Global Policy</th></tr></thead><tbody>");
             foreach (var l in overview.TopLicenses)
             {
@@ -908,6 +908,7 @@ public static class ComplianceReportBuilder
     .toolbar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 16px; }
     a { color: #155e75; text-underline-offset: 2px; }
     .print-btn { background: #0f172a; color: #fff; border: 0; border-radius: 6px; padding: 8px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .brand svg { display: block; height: 40px; width: auto; margin-bottom: 16px; }
     h1 { font-size: 24px; margin: 0 0 6px; letter-spacing: -0.02em; }
     h2 { font-size: 16px; margin: 28px 0 10px; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0; }
     h3 { font-size: 14px; margin: 18px 0 6px; }
@@ -936,6 +937,7 @@ public static class ComplianceReportBuilder
     <div class="toolbar">
       <button class="print-btn" onclick="window.print()">Print / Save as PDF</button>
     </div>
+    <div class="brand">{{ReportBrand.Logo}}</div>
     {{innerBody}}
   </div>
 </body>
@@ -954,8 +956,6 @@ internal sealed record OpenLicenseReview(SbomExportRow Dep, string Item);
 /// </summary>
 internal sealed class NoticeEvidence
 {
-    private const int MaxNamedPackages = 25;
-
     public required IReadOnlyList<LicenseObligationCount> Obligations { get; init; }
     public required IReadOnlyList<OpenLicenseReview> OpenReviews { get; init; }
     public required IReadOnlyList<NoticeTextGroup> NoticeTexts { get; init; }
@@ -1018,9 +1018,7 @@ internal sealed class NoticeEvidence
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .Order(StringComparer.OrdinalIgnoreCase)
                     .ToList();
-                var shown = string.Join(", ", names.Take(MaxNamedPackages));
-                var used = names.Count > MaxNamedPackages ? $"{shown} and {names.Count - MaxNamedPackages} more" : shown;
-                return new NoticeTextGroup(g.Key, texts[g.Key], used);
+                return new NoticeTextGroup(g.Key, texts[g.Key], string.Join(", ", names));
             })
             .OrderBy(g => g.UsedBy, StringComparer.OrdinalIgnoreCase)
             .ThenBy(g => g.Sha256, StringComparer.Ordinal)

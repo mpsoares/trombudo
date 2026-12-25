@@ -319,7 +319,7 @@ public static class ScanPipeline
                 portalSuppressions = PortalClient.ApplyPolicy(opts, sync.Policy, deps.Clock());
                 if (opts.ExcludeAdvisories.Count > 0)
                 {
-                    warnings.Add($"excluded advisories are not used, because the portal decides which findings may be ignored: {Listed(opts.ExcludeAdvisories)}. Request a suppression in the portal instead");
+                    warnings.Add($"excluded advisories are not used, because the portal decides which findings may be ignored: {string.Join(", ", opts.ExcludeAdvisories)}. Request a suppression in the portal instead");
                     opts.ExcludeAdvisories = [];
                 }
             }
@@ -518,7 +518,7 @@ public static class ScanPipeline
                 var notApproved = sup.Decisions.Where(d => d.Status == "Not approved").Select(d => d.Package is null ? d.Id : $"{d.Id} ({d.Package})").ToList();
                 if (notApproved.Count > 0)
                 {
-                    warnings.Add($"{notApproved.Count} suppression rule(s) of the repository are not approved in the portal, so their findings still count: {Listed(notApproved)}");
+                    warnings.Add($"{notApproved.Count} suppression rule(s) of the repository are not approved in the portal, so their findings still count: {string.Join(", ", notApproved)}");
                 }
             }
 
@@ -794,9 +794,6 @@ public static class ScanPipeline
             Warnings = warnings,
         };
     }
-
-    private static string Listed(IReadOnlyCollection<string> items) =>
-        string.Join(", ", items.Take(5)) + (items.Count > 5 ? $" and {items.Count - 5} more" : "");
 
     /// <summary>The repository's license settings that decide the gate, read before the portal's policy is merged into them.</summary>
     private static List<string> LocalLicenseSettings(ScanOptions opts)
