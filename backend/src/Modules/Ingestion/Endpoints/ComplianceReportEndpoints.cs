@@ -207,7 +207,7 @@ public static class ComplianceReportEndpoints
         TrombaDbContext db,
         CancellationToken ct)
     {
-        var overview = await DashboardAndTriageEndpoints.BuildOverviewAsync(days, staleDays, groupId, team, tier, db, ct);
+        var overview = await DashboardAndTriageEndpoints.BuildOverviewAsync(days, staleDays, groupId, team, tier, db, ct, complete: true);
 
         var scopeParts = new List<string>();
         if (groupId.HasValue)
@@ -282,7 +282,6 @@ public static class ComplianceReportEndpoints
                 f.Severity == FindingSeverity.Medium ? 3 :
                 f.Severity == FindingSeverity.Low ? 2 : 1)
             .ThenBy(f => f.FirstSeenAt)
-            .Take(5000)
             .Select(f => new
             {
                 f.Id,

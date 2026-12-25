@@ -1,3 +1,4 @@
+using System.Globalization;
 using TrombaPortal.Infrastructure.Entities;
 
 namespace TrombaPortal.Modules.Ingestion.Reporting;
@@ -206,7 +207,10 @@ public sealed record ReportStaleProject(
     string CriticalityTier,
     string? OwnerTeam,
     DateTimeOffset? LastScanAt,
-    int? DaysSinceLastScan);
+    int? DaysSinceLastScan)
+{
+    internal string LastScanText => LastScanAt?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "Never scanned";
+}
 
 public sealed record ReportTechnicalFinding(
     Guid Id,

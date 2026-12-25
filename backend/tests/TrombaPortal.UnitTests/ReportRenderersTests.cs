@@ -9,7 +9,7 @@ namespace TrombaPortal.UnitTests;
 
 public sealed class ReportRenderersTests
 {
-    private static ReportModel SampleModel(string reportType)
+    internal static ReportModel SampleModel(string reportType)
     {
         var now = new DateTimeOffset(2026, 12, 19, 12, 0, 0, TimeSpan.Zero);
         var metadata = new ReportMetadata(
@@ -131,11 +131,12 @@ public sealed class ReportRenderersTests
 
         var pdf = ReportRenderers.Render(model, ReportFormats.Pdf);
         var pdfAscii = Encoding.Latin1.GetString(pdf.Bytes);
+        var pdfText = PdfText.Read(pdf.Bytes);
         Assert.Equal("application/pdf", pdf.ContentType);
         Assert.StartsWith("%PDF-1.4", pdfAscii);
         Assert.Contains("xref", pdfAscii);
         Assert.Contains("%%EOF", pdfAscii);
-        Assert.Contains("Page 1 of", pdfAscii);
+        Assert.Contains("Page 1 of", pdfText);
 
         var json = ReportRenderers.Render(model, ReportFormats.Json);
         using var doc = JsonDocument.Parse(json.Bytes);

@@ -66,8 +66,11 @@ public static class DashboardAndTriageEndpoints
         ProjectCriticalityTier? tier,
         TrombaDbContext db,
         CancellationToken ct,
-        Guid? projectId = null)
+        Guid? projectId = null,
+        bool complete = false)
     {
+        // The dashboard shows the start of each list. A report asks for all of it.
+        int Cap(int limit) => complete ? int.MaxValue : limit;
         var now = DateTimeOffset.UtcNow;
         var windowDays = days is 30 or 90 or 180 ? days.Value : 30;
         var staleThreshold = Math.Clamp(staleDays ?? 14, 1, 365);
@@ -275,12 +278,12 @@ public static class DashboardAndTriageEndpoints
                     CriticalResolved: items.Count(x => x.Severity == FindingSeverity.Critical),
                     HighResolved: items.Count(x => x.Severity == FindingSeverity.High),
                     KevResolved: items.Count(x => x.IsKev),
-                    SampleProjectSlugs: affectedProjects.Take(5).ToList());
+                    SampleProjectSlugs: affectedProjects.Take(Cap(5)).ToList());
             })
             .OrderByDescending(q => q.KevResolved)
             .ThenByDescending(q => q.CriticalResolved * 10 + q.HighResolved * 3 + q.TotalFindingsResolved)
             .ThenByDescending(q => q.AffectedProjectsCount)
-            .Take(10)
+            .Take(Cap(10))
             .ToList();
 
         // 8. Blast-Radius Hotspots (top 10 CVEs / findings affecting the most projects)
@@ -299,7 +302,7 @@ public static class DashboardAndTriageEndpoints
                     .Select(x => $"{x.Ecosystem}:{x.PackageName}")
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
-                    .Take(4)
+                    .Take(Cap(4))
                     .ToList();
 
                 return new BlastRadiusHotspotItem(
@@ -311,13 +314,13 @@ public static class DashboardAndTriageEndpoints
                     AffectedProjectsCount: affectedProjects.Count,
                     OpenFindingCount: items.Count,
                     PackageNames: packageNames,
-                    SampleProjectSlugs: affectedProjects.Take(5).ToList());
+                    SampleProjectSlugs: affectedProjects.Take(Cap(5)).ToList());
             })
             .OrderByDescending(b => b.IsKev)
             .ThenByDescending(b => b.AffectedProjectsCount)
             .ThenByDescending(b => PostureCalculator.SeverityRank(b.Severity))
             .ThenByDescending(b => b.OpenFindingCount)
-            .Take(10)
+            .Take(Cap(10))
             .ToList();
 
         // 9. Stale / Unscanned Projects Radar
@@ -326,7 +329,7 @@ public static class DashboardAndTriageEndpoints
             .Where(p => p.LastScanAt == null || p.LastScanAt.Value < staleCutoff)
             .OrderBy(p => p.LastScanAt ?? DateTimeOffset.MinValue)
             .ThenBy(p => p.CriticalityTier)
-            .Take(15)
+            .Take(Cap(15))
             .Select(p => new StaleProjectItem(
                 ProjectId: p.Id,
                 Slug: p.Slug,
@@ -385,7 +388,7 @@ public static class DashboardAndTriageEndpoints
             .ThenByDescending(pm => pm.KevCount)
             .ThenByDescending(pm => pm.Counts.Critical)
             .ThenByDescending(pm => pm.Counts.High)
-            .Take(10)
+            .Take(Cap(10))
             .Select(pm => new AtRiskProjectItem(
                 ProjectId: pm.Project.Id,
                 Slug: pm.Project.Slug,
@@ -431,7 +434,7 @@ public static class DashboardAndTriageEndpoints
             })
             .OrderByDescending(l => l.OpenViolations)
             .ThenByDescending(l => l.PackageCount)
-            .Take(12)
+            .Take(Cap(12))
             .ToList();
 
         // 13. How far the numbers can be trusted, and where packages are used. Information only: nothing above reads these.
@@ -440,7 +443,7 @@ public static class DashboardAndTriageEndpoints
             .GroupBy(f => f.ProjectId)
             .ToDictionary(g => g.Key, g => g.Count());
 
-        var assessmentHealth = await BuildAssessmentHealthAsync(projects, unconfirmedByProject, db, ct);
+        var assessmentHealth = await BuildAssessmentHealthAsync(projects, unconfirmedByProject, Cap(10), db, ct);
 
         var depScope = depRows.ToDictionary(
             d => (d.ProjectId, d.PackageId),
@@ -808,6 +811,7 @@ public static class DashboardAndTriageEndpoints
     private static async Task<AssessmentHealth> BuildAssessmentHealthAsync(
         IReadOnlyList<Project> projects,
         IReadOnlyDictionary<Guid, int> unconfirmedByProject,
+        int limit,
         TrombaDbContext db,
         CancellationToken ct)
     {
@@ -829,7 +833,7 @@ public static class DashboardAndTriageEndpoints
             .OrderBy(x => x.Rank)
             .ThenByDescending(x => unconfirmedByProject.GetValueOrDefault(x.Project.Id, 0))
             .ThenBy(x => x.Project.Name, StringComparer.OrdinalIgnoreCase)
-            .Take(10)
+            .Take(limit)
             .ToList();
 
         var scanIds = top.Where(x => x.Project.BaselineScanId is not null).Select(x => x.Project.BaselineScanId!.Value).ToArray();

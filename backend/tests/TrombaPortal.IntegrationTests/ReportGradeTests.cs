@@ -170,7 +170,8 @@ public sealed class ReportGradeTests(WebApplicationFactory<Program> root)
         var report = await Build(db, ReportTypes.Technical, new ReportScope(ProjectId: project.Id, Severity: FindingSeverity.Low, IsKev: false));
         foreach (var format in new[] { ReportFormats.Html, ReportFormats.Pdf })
         {
-            var text = Encoding.UTF8.GetString(ReportRenderers.Render(report, format).Bytes);
+            var bytes = ReportRenderers.Render(report, format).Bytes;
+            var text = format == ReportFormats.Pdf ? UnitTests.PdfText.Read(bytes) : Encoding.UTF8.GetString(bytes);
             Assert.Contains("severity=Low, excludeKev=true", text);
             Assert.Contains("not changed by finding filters", text);
         }

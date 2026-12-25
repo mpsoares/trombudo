@@ -91,6 +91,12 @@ public static class ReportRenderers
                             g.ProjectCount.ToString(CultureInfo.InvariantCulture),
                             $"Critical={g.OpenCritical};High={g.OpenHigh};OverdueSLA={g.OverdueSlaCount}"));
                     }
+                    foreach (var p in model.Executive.StaleProjects)
+                    {
+                        sb.AppendLine(CsvRow("StaleProject", p.Slug, p.CriticalityTier, "",
+                            p.DaysSinceLastScan?.ToString(CultureInfo.InvariantCulture) ?? "", "",
+                            $"Owner={p.OwnerTeam ?? "Unassigned"};LastScan={p.LastScanText}"));
+                    }
                 }
                 break;
 
@@ -167,6 +173,7 @@ public static class ReportRenderers
   * { box-sizing:border-box; }
   body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; color:var(--ink); margin:0; padding:24px; background:#fff; font-size:13px; line-height:1.45; }
   .header { background:var(--accent); color:#fff; padding:20px 24px; border-radius:8px; margin-bottom:18px; }
+  .header svg { display:block; height:36px; width:auto; margin-bottom:12px; }
   .header h1 { margin:0 0 6px; font-size:20px; }
   .meta { font-size:12px; color:#cbd5e1; display:flex; flex-wrap:wrap; gap:14px; }
   .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-bottom:20px; }
@@ -187,6 +194,7 @@ public static class ReportRenderers
 </style></head><body>
 """);
         sb.AppendLine("<div class=\"header\">");
+        sb.AppendLine(ReportBrand.LogoOnDark);
         sb.AppendLine($"<h1>{H(m.Title)}</h1><div class=\"meta\">");
         sb.AppendLine($"<span>Scope: <strong>{H(m.ScopeLabel)}</strong></span>");
         sb.AppendLine($"<span>Generated: {m.GeneratedAtUtc:yyyy-MM-dd HH:mm} UTC</span>");
@@ -209,7 +217,7 @@ public static class ReportRenderers
 
         if (m.ReportType == ReportTypes.Executive && model.Executive is { } exec)
         {
-            sb.AppendLine($"<h2>Top Blast-Radius Risks ({exec.WindowDays}-Day Window)</h2>");
+            sb.AppendLine($"<h2>Blast-Radius Risks ({exec.TopRisks.Count})</h2>");
             if (exec.TopRisks.Count == 0)
             {
                 sb.AppendLine("<p>No cross-project vulnerability hotspots found.</p>");
@@ -226,10 +234,30 @@ public static class ReportRenderers
 
             if (exec.QuickWins.Count > 0)
             {
-                sb.AppendLine("<h2>Quick-Win Upgrades</h2><table><thead><tr><th>Package</th><th>Target Version</th><th>Projects</th><th>Findings Resolved</th><th>Critical</th><th>KEV</th></tr></thead><tbody>");
+                sb.AppendLine($"<h2>Quick-Win Upgrades ({exec.QuickWins.Count})</h2><table><thead><tr><th>Package</th><th>Target Version</th><th>Projects</th><th>Findings Resolved</th><th>Critical</th><th>KEV</th></tr></thead><tbody>");
                 foreach (var q in exec.QuickWins)
                 {
                     sb.AppendLine($"<tr><td><code>{H(q.Ecosystem)}:{H(q.PackageName)}</code></td><td><code>{H(q.RecommendedVersion)}</code></td><td>{q.AffectedProjectsCount}</td><td>{q.TotalFindingsResolved}</td><td>{q.CriticalResolved}</td><td>{q.KevResolved}</td></tr>");
+                }
+                sb.AppendLine("</tbody></table>");
+            }
+
+            if (exec.ByGroup.Count > 0)
+            {
+                sb.AppendLine($"<h2>Posture by Product Group ({exec.ByGroup.Count})</h2><table><thead><tr><th>Group</th><th>Projects</th><th>Health</th><th>Critical</th><th>High</th><th>Overdue SLA</th></tr></thead><tbody>");
+                foreach (var g in exec.ByGroup)
+                {
+                    sb.AppendLine($"<tr><td>{H(g.Name)}</td><td>{g.ProjectCount}</td><td>{H(PostureCalculator.FormatHealth(g.HealthGrade, g.HealthScore))}</td><td>{g.OpenCritical}</td><td>{g.OpenHigh}</td><td>{g.OverdueSlaCount}</td></tr>");
+                }
+                sb.AppendLine("</tbody></table>");
+            }
+
+            if (exec.StaleProjects.Count > 0)
+            {
+                sb.AppendLine($"<h2>Projects Without a Recent Scan ({exec.StaleProjects.Count})</h2><table><thead><tr><th>Project</th><th>Tier</th><th>Owner</th><th>Last Scan</th></tr></thead><tbody>");
+                foreach (var p in exec.StaleProjects)
+                {
+                    sb.AppendLine($"<tr><td>{H(p.Name)} <code>{H(p.Slug)}</code></td><td>{H(p.CriticalityTier)}</td><td>{H(p.OwnerTeam ?? "Unassigned")}</td><td>{p.LastScanText}</td></tr>");
                 }
                 sb.AppendLine("</tbody></table>");
             }
