@@ -27,8 +27,8 @@ export function useSuppressionTaxonomy() {
 }
 
 export const UNMATCHED_NOTE =
-  'No finding the portal currently holds matches this rule. The portal only sees the default-branch scan and one id per finding, ' +
-  'so a rule written against another id for the same advisory (for example a GHSA alias) can look unmatched. ' +
+  'No finding the portal currently holds matches this rule. The portal only sees the default-branch scan, ' +
+  'so the rule may still be needed on another branch. ' +
   'An unmatched rule is not proof that it is safe to remove.'
 
 export const GATE_NOTE =

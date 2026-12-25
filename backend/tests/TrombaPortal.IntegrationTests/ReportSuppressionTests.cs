@@ -127,6 +127,23 @@ public sealed class ReportSuppressionTests(WebApplicationFactory<Program> root)
     }
 
     [Fact]
+    public async Task ARuleForAnotherIdOfTheAdvisory_MarksTheFinding()
+    {
+        using var services = app.Services.CreateScope();
+        var db = services.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        var project = AddProject(db, "shop");
+        var finding = AddFinding(db, project, "one");
+        finding.Aliases = ["GHSA-aaaa-bbbb-cccc"];
+        var other = AddFinding(db, project, "two");
+        AddRule(db, SuppressionTargetType.Cve, "ghsa-aaaa-bbbb-cccc");
+        await db.SaveChangesAsync();
+
+        var rows = await Report(db, project);
+        Assert.NotNull(rows[finding.Id].VexKind);
+        Assert.Null(rows[other.Id].VexKind);
+    }
+
+    [Fact]
     public async Task OnlyAnApprovalInEffect_ForThisProject_Counts()
     {
         using var services = app.Services.CreateScope();

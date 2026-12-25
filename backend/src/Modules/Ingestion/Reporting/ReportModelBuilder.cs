@@ -243,7 +243,8 @@ public static class ReportModelBuilder
                     f.Reachability,
                     f.ReachabilityLevel,
                     f.WorkItemId,
-                    f.FirstSeenAt
+                    f.FirstSeenAt,
+                    f.Aliases
                 })
                 .ToListAsync(ct);
 
@@ -265,7 +266,7 @@ public static class ReportModelBuilder
 
             var depScope = AssessmentRules.Classify(isDev, isTest);
             var sla = slaHistory.Evaluate(f.Id, f.ProjectId, f.ProjectTier, f.Severity, f.IsKev, f.Reachability, f.Status, f.FirstSeenAt, now);
-            var vex = acceptedRisks.Find(f.ProjectId, f.Type, f.ExternalId, f.Ecosystem, f.PackageName, f.PackageVersion);
+            var vex = acceptedRisks.Find(f.ProjectId, f.Type, f.ExternalId, f.Aliases, f.Ecosystem, f.PackageName, f.PackageVersion);
             var reachabilityLabel = f.Reachability switch
             {
                 ReachabilityStatus.Reachable => "reachable",

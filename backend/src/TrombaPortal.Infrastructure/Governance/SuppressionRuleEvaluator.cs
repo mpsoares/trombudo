@@ -11,8 +11,7 @@ public enum SuppressionMatchState
 
     /// <summary>
     /// No current finding the portal knows about matches. This is not proof the rule is safe to remove: the portal only sees
-    /// the latest default-branch scan of each project, holds one id per finding (a rule written for a GHSA id will not match a
-    /// finding stored under its CVE alias), and a rule can still apply to a scan that has not run yet.
+    /// the latest default-branch scan of each project, and a rule can still apply to a scan that has not run yet.
     /// </summary>
     Unmatched = 1,
 
@@ -79,7 +78,7 @@ public static class SuppressionRuleEvaluator
         var vulnerabilities = cveKeys.Count == 0
             ? []
             : await Current(db)
-                .Where(f => f.Type == FindingType.Vulnerability && cveKeys.Contains(f.ExternalId.ToUpper()))
+                .Where(f => f.Type == FindingType.Vulnerability && (cveKeys.Contains(f.ExternalId.ToUpper()) || f.Aliases.Any(a => cveKeys.Contains(a.ToUpper()))))
                 .Select(Project)
                 .ToListAsync(ct);
 
@@ -102,7 +101,7 @@ public static class SuppressionRuleEvaluator
             var target = rule.TargetValue.Trim();
             IEnumerable<Row> candidates = rule.TargetType switch
             {
-                SuppressionTargetType.Cve => vulnerabilities.Where(r => r.ExternalId.Equals(target, StringComparison.OrdinalIgnoreCase)),
+                SuppressionTargetType.Cve => vulnerabilities.Where(r => r.Aliases.Prepend(r.ExternalId).Contains(target, StringComparer.OrdinalIgnoreCase)),
                 SuppressionTargetType.License => licenses.Where(r => r.ExternalId.Equals(target, StringComparison.OrdinalIgnoreCase)),
                 _ => MatchPackage(packages, ParsePackageTarget(target)),
             };
@@ -175,11 +174,12 @@ public static class SuppressionRuleEvaluator
         db.Findings.AsNoTracking().Where(f => f.Status != FindingStatus.Resolved);
 
     private static readonly System.Linq.Expressions.Expression<Func<Finding, Row>> Project = f => new Row(
-        f.ProjectId, f.ExternalId, f.Severity, f.IsKev, f.Package.Ecosystem, f.Package.Name, f.Package.Version);
+        f.ProjectId, f.ExternalId, f.Aliases, f.Severity, f.IsKev, f.Package.Ecosystem, f.Package.Name, f.Package.Version);
 
     private sealed record Row(
         Guid ProjectId,
         string ExternalId,
+        string[] Aliases,
         FindingSeverity Severity,
         bool IsKev,
         string Ecosystem,

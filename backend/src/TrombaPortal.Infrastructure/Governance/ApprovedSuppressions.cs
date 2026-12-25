@@ -5,8 +5,8 @@ using TrombaPortal.Infrastructure.Persistence;
 namespace TrombaPortal.Infrastructure.Governance;
 
 /// <summary>
-/// The approved suppressions in effect at one moment. The one place that decides whether a finding may be hidden, so that scans,
-/// the license evaluation and <see cref="ReopenEndedAsync"/> never disagree.
+/// The approved suppressions in effect at one moment. The one place that decides whether a finding may be hidden, and for how long, so that
+/// scans, the license evaluation, the SLA clock and <see cref="ReopenEndedAsync"/> never disagree.
 /// </summary>
 public sealed class ApprovedSuppressions
 {
@@ -33,25 +33,54 @@ public sealed class ApprovedSuppressions
         return new(approvals, policies);
     }
 
-    /// <summary>
-    /// Whether an approval covers the finding: by package, by any ID of the advisory, or by license. A license passes only as a
-    /// whole, so accepting one of two denied licenses that both apply covers nothing. A denied package needs a package approval.
-    /// </summary>
+    /// <summary>Whether an approval covers the finding. See <see cref="Period"/> for the rule.</summary>
     /// <param name="license">The license the project's scan reported for the package.</param>
-    public bool Covers(Guid projectId, FindingType type, string externalId, IReadOnlyCollection<string> aliases, Package package, string? license)
+    public bool Covers(Guid projectId, FindingType type, string externalId, IReadOnlyCollection<string> aliases, Package package, string? license) =>
+        Period(projectId, type, externalId, aliases, package, license) is not null;
+
+    /// <summary>
+    /// How long the finding is covered: by package, by any ID of the advisory, or by license. A license passes only as a whole, so
+    /// accepting one of two denied licenses that both apply covers nothing. A denied package needs a package approval.
+    /// </summary>
+    /// <param name="at">Leaves out approvals that were not given yet, or had expired, at this moment. Null takes all that were loaded.</param>
+    /// <returns>Null when nothing covers it. <c>Since</c> is null when no approval records its review.</returns>
+    public (DateTimeOffset? Since, DateTimeOffset Until)? Period(
+        Guid projectId, FindingType type, string externalId, IReadOnlyCollection<string> aliases, Package package, string? license,
+        DateTimeOffset? at = null)
     {
         if (!byProject.TryGetValue(projectId, out var project))
             byProject[projectId] = project = new(approvals.Where(s => s.ProjectId is null || s.ProjectId == projectId), policies, projectId);
+        bool InEffect(Suppression s) => at is null || (s.ExpiresAt > at && (s.ReviewedAt is null || s.ReviewedAt <= at));
 
-        if (project.Packages[package.Name].Any(t => SuppressionRuleEvaluator.MatchesPackage(t, package.Ecosystem, package.Name, package.Version)))
-            return true;
-        if (type != FindingType.License)
-            return project.Advisories.Contains(externalId) || aliases.Any(project.Advisories.Contains);
-        if (project.Licenses.Count == 0 || externalId == PackagePermission.DeniedPackageExternalId) return false;
+        // Each of these covers the finding by itself.
+        var periods = project.Packages[package.Name]
+            .Where(r => SuppressionRuleEvaluator.MatchesPackage(r.Target, package.Ecosystem, package.Name, package.Version)).Select(r => r.Rule)
+            .Concat(type == FindingType.License ? [] : aliases.Prepend(externalId).SelectMany(id => project.Advisories[id]))
+            .Where(InEffect).Select(s => (Since: s.ReviewedAt, Until: s.ExpiresAt)).ToList();
 
-        var effective = EffectiveLicense.Resolve(license, package.License, package.IdentifiedLicense);
-        return !project.RulesWithApprovals.Evaluate(effective).Violates
-            && (project.Licenses.Contains(externalId) || project.Rules.Evaluate(effective).Violates);
+        if (type == FindingType.License && project.Licenses.Count > 0 && externalId != PackagePermission.DeniedPackageExternalId)
+        {
+            var effective = EffectiveLicense.Resolve(license, package.License, package.IdentifiedLicense);
+            var given = project.Licenses.Where(InEffect).ToList();
+            if (project.Passes(effective, externalId, given))
+            {
+                // Several licenses may need approval together. Then it lasts from the last one given to the first one that ends.
+                Suppression Completing(IEnumerable<Suppression> ordered)
+                {
+                    var taken = new List<Suppression>();
+                    return ordered.First(s =>
+                    {
+                        taken.Add(s);
+                        return project.Passes(effective, externalId, taken);
+                    });
+                }
+
+                periods.Add((Completing(given.OrderBy(s => s.ReviewedAt ?? DateTimeOffset.MinValue)).ReviewedAt,
+                    Completing(given.OrderByDescending(s => s.ExpiresAt)).ExpiresAt));
+            }
+        }
+
+        return periods.Count == 0 ? null : (periods.Min(p => p.Since), periods.Max(p => p.Until));
     }
 
     /// <summary>
@@ -82,30 +111,41 @@ public sealed class ApprovedSuppressions
             .ExecuteUpdateAsync(f => f.SetProperty(x => x.Status, FindingStatus.Open), ct);
     }
 
-    private sealed class ProjectApprovals
+    private sealed class ProjectApprovals(IEnumerable<Suppression> approvals, List<LicensePolicy> policies, Guid projectId)
     {
-        public HashSet<string> Advisories { get; }
-        public HashSet<string> Licenses { get; }
-        public ILookup<string, (string? Ecosystem, string Name, string? Version)> Packages { get; }
-        public LicenseRuleSet Rules { get; }
-        public LicenseRuleSet RulesWithApprovals { get; }
+        private readonly LicenseRuleSet rules = LicenseRuleSet.Build(policies, projectId);
+        private readonly Dictionary<string, (HashSet<string> Ids, LicenseRuleSet Rules)> withApprovals = new(StringComparer.Ordinal);
+        private readonly ILookup<SuppressionTargetType, Suppression> byType = approvals.Where(s => s.TargetValue.Trim().Length > 0).ToLookup(s => s.TargetType);
 
-        public ProjectApprovals(IEnumerable<Suppression> approvals, List<LicensePolicy> policies, Guid projectId)
+        private ILookup<string, Suppression>? advisories;
+        private ILookup<string, ((string? Ecosystem, string Name, string? Version) Target, Suppression Rule)>? packages;
+        private List<Suppression>? licenses;
+
+        public ILookup<string, Suppression> Advisories => advisories ??= byType[SuppressionTargetType.Cve]
+            .ToLookup(s => s.TargetValue.Trim(), StringComparer.OrdinalIgnoreCase);
+        public ILookup<string, ((string? Ecosystem, string Name, string? Version) Target, Suppression Rule)> Packages => packages ??=
+            byType[SuppressionTargetType.Package].Select(s => (Target: SuppressionRuleEvaluator.ParsePackageTarget(s.TargetValue), Rule: s))
+                .ToLookup(r => r.Target.Name, StringComparer.OrdinalIgnoreCase);
+        public List<Suppression> Licenses => licenses ??= [.. byType[SuppressionTargetType.License]];
+
+        /// <summary>Whether the license passes the policy once these approvals count as approved licenses.</summary>
+        public bool Passes(string? license, string externalId, List<Suppression> given)
         {
-            var byType = approvals.ToLookup(s => s.TargetType, s => s.TargetValue.Trim());
-            Advisories = byType[SuppressionTargetType.Cve].Where(id => id.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            Licenses = byType[SuppressionTargetType.License].Where(id => id.Length > 0).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            Packages = byType[SuppressionTargetType.Package].Select(SuppressionRuleEvaluator.ParsePackageTarget)
-                .Where(t => t.Name.Length > 0).ToLookup(t => t.Name, StringComparer.OrdinalIgnoreCase);
-
-            Rules = LicenseRuleSet.Build(policies, projectId);
-            RulesWithApprovals = LicenseRuleSet.Build(policies, projectId);
-            foreach (var id in Licenses)
+            if (given.Count == 0) return false;
+            var key = string.Join('\n', given.Select(s => s.Id).Order());
+            if (!withApprovals.TryGetValue(key, out var approved))
             {
-                RulesWithApprovals.Denied.Remove(LicenseExpressionEvaluator.Canonicalize(id));
-                RulesWithApprovals.Approved.Add(LicenseExpressionEvaluator.Canonicalize(id));
-                RulesWithApprovals.ReviewRequired.Remove(id);
+                approved = (given.Select(s => s.TargetValue.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase), LicenseRuleSet.Build(policies, projectId));
+                foreach (var id in approved.Ids)
+                {
+                    approved.Rules.Denied.Remove(LicenseExpressionEvaluator.Canonicalize(id));
+                    approved.Rules.Approved.Add(LicenseExpressionEvaluator.Canonicalize(id));
+                    approved.Rules.ReviewRequired.Remove(id);
+                }
+                withApprovals[key] = approved;
             }
+
+            return !approved.Rules.Evaluate(license).Violates && (approved.Ids.Contains(externalId) || rules.Evaluate(license).Violates);
         }
     }
 }

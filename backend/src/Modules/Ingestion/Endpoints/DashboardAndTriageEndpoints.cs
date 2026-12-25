@@ -744,6 +744,7 @@ public static class DashboardAndTriageEndpoints
                 f.ReachabilityAnalyzedAt,
                 f.IsUnconfirmed,
                 f.IsNonProduction,
+                f.Aliases,
             })
             .ToListAsync(ct);
 
@@ -796,7 +797,7 @@ public static class DashboardAndTriageEndpoints
                 IsNonProduction: r.IsNonProduction,
                 Components: comps,
                 ComponentCount: compCount,
-                Suppression: suppressions.Get(r.ProjectId, r.Type, r.ExternalId, r.Ecosystem, r.PackageName, r.PackageVersion));
+                Suppression: suppressions.Get(r.ProjectId, r.Type, r.ExternalId, r.Aliases, r.Ecosystem, r.PackageName, r.PackageVersion));
         }).ToList();
     }
 
