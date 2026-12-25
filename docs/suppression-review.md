@@ -15,7 +15,7 @@ If several rules match, the finding shows an approval in effect first, then a wa
 
 `GET /api/v1/suppressions/preview?projectId={id}&targetType=Cve&targetValue={cve}` returns the same count without saving anything. The API equivalent of the form is `POST /api/v1/suppressions/request`. Include `projectId` for a project exception. Omitting it requests a global exception. The target value is limited to 300 characters, justification to 2,000 and `expiresAt` must be a future UTC timestamp. A `409` means the same target already has a request waiting in that scope. A request past its expiry does not count. Eligible local rules imported during a baseline scan also enter review as pending requests.
 
-**Rules in a repository are only requests.** A rule in `.tromba/suppressions.yaml` lets the local scan pass, but its finding stays `Open` in the portal until the request is approved. After a rejection it stays open, and the same rule is not requested again. Changing its reason or expiry makes a new request. An advisory rule that matches nothing in the scan is not requested.
+**Rules in a repository are only requests.** A rule in `.tromba/suppressions.yaml` hides nothing until the request is approved: the finding stays `Open` in the portal and still fails the build. The first scan after the approval passes. After a rejection it stays open, and the same rule is not requested again. `exclude_advisories` in the CLI config has no effect with a portal. Changing its reason or expiry makes a new request. An advisory rule that matches nothing in the scan is not requested.
 
 ## Review and verify
 

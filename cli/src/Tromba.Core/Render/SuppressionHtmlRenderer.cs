@@ -29,14 +29,16 @@ internal static class SuppressionHtmlRenderer
         }
 
         var totalRules = rules.Count + managedRules.Count;
-        var totalSuppressed = rules.Sum(d => d.Matches.Count) + managedRules.Sum(d => d.Matches.Count);
-        b.Append($"<p><strong>{totalRules} configured rules</strong> ({rules.Count} native{(managedRules.Count > 0 ? $", {managedRules.Count} managed" : "")}) · {totalSuppressed} suppressed findings · {rules.Sum(d => d.Matches.Sum(f => f.Locations.Count))} native locations</p>")
+        var applied = rules.Where(d => d.Status == "Applied").ToList();
+        var totalSuppressed = applied.Sum(d => d.Matches.Count) + managedRules.Sum(d => d.Matches.Count);
+        b.Append($"<p><strong>{totalRules} configured rules</strong> ({rules.Count} native{(managedRules.Count > 0 ? $", {managedRules.Count} managed" : "")}) · {totalSuppressed} suppressed findings · {applied.Sum(d => d.Matches.Sum(f => f.Locations.Count))} native locations</p>")
             .Append("<p>All rules in this scan, before display filters. Dates are inclusive through the end of the UTC day. Review flags can overlap.</p>");
         if (totalRules == 0) b.Append("<p>No suppression rules configured.</p>");
         else
         {
             b.Append("<div class='cards'>");
             Card("Applied", rules.Count(d => d.Status == "Applied") + managedRules.Count(d => d.Status == "Applied"), "status", "Applied");
+            if (rules.Any(d => d.NotApproved)) Card("Not approved", rules.Count(d => d.Status == "Not approved"), "status", "Not approved");
             Card("Expires in 0–30 days", rules.Count(d => d.ExpiringSoon) + managedRules.Count(d => d.ExpiringSoon), "expiry", "Due soon");
             Card("Expired", rules.Count(d => d.Expired) + managedRules.Count(d => d.Expired), "status", "Expired");
             Card("Unmatched", rules.Count(d => d.Status == "Unmatched") + managedRules.Count(d => d.Status == "Unmatched"), "status", "Unmatched");
@@ -49,6 +51,7 @@ internal static class SuppressionHtmlRenderer
                 b.Append(HtmlUi.Section($"{group.Key} rules ({group.Count()})", open: true));
                 if (group.Key == "Unmatched")
                     b.Append("<p>No findings credited to these rules. An earlier rule, an exclusion or incomplete coverage may explain this. Review before removal.</p>");
+                if (group.Key == "Not approved") b.Append("<p>These rules hide nothing until they are approved in the portal. Their findings still count.</p>");
                 if (group.Key == "Expired") b.Append("<p>These rules no longer suppress findings.</p>");
                 b.Append("<table data-grid><thead><tr><th>Rule and scope</th><th>Findings</th><th>Decision</th><th>Author</th><th>Expires (UTC)</th></tr></thead><tbody>");
                 foreach (var rule in group.OrderBy(d => d.Expires, StringComparer.Ordinal)) Row(b, rule, interactive);
