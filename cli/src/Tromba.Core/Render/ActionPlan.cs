@@ -147,7 +147,9 @@ public sealed class ActionPlan
             .ToList();
 
         var all = prodProjects.Concat(testProjects).ToList();
-        var (cmds, guidance) = manifests is not null && g.Ecosystem == Ecosystems.NuGet && g.TargetFix is not null
+        var (cmds, guidance) = g.TargetFix is { } fix && !(IsPlainName(g.Name) && IsPlainVersion(fix))
+            ? ([], "The package name or version has characters that are not safe in a command. Update the package by hand.")
+            : manifests is not null && g.Ecosystem == Ecosystems.NuGet && g.TargetFix is not null
             ? NuGetCommands(g, upType, all, manifests)
             : Commands(g, upType, all);
         return new ActionItem
@@ -263,14 +265,18 @@ public sealed class ActionPlan
 
     /// <summary>
     /// A path for use inside double quotes. Folder names come from the scanned repository and the commands are pasted into a shell, so the
-    /// characters that end the quotes or run code there are left out.
+    /// characters that end the quotes or run code there are left out. PowerShell also ends them at a curly quote, and a POSIX shell reads
+    /// a backslash before the closing quote as part of the text.
     /// </summary>
-    private static string Q(string path) => string.Concat(TerminalText.Sanitize(path).Where(c => c is not ('"' or '$' or '`')));
+    private static string Q(string path) => string.Concat(TerminalText.Sanitize(path).Replace('\\', '/')
+        .Where(c => c is not ('"' or '\u201C' or '\u201D' or '\u201E' or '$' or '`')));
 
-    /// <summary>An alias is written without quotes, so only the characters npm allows in a package name pass.</summary>
-    private static bool IsPlainAlias(string? alias) => alias is { Length: > 0 }
-        && (alias[0] == '@' || char.IsAsciiLetterOrDigit(alias[0]))
-        && alias.All(c => char.IsAsciiLetterOrDigit(c) || c is '@' or '/' or '.' or '_' or '~' or '-');
+    /// <summary>Names are written without quotes, so only the characters npm and NuGet allow in a package name pass.</summary>
+    private static bool IsPlainName(string? name) => name is { Length: > 0 }
+        && (name[0] is '@' or '_' || char.IsAsciiLetterOrDigit(name[0]))
+        && name.All(c => char.IsAsciiLetterOrDigit(c) || c is '@' or '/' or '.' or '_' or '~' or '-');
+
+    private static bool IsPlainVersion(string version) => version.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '+');
 
     private static string InventoryKind(string inventoryPath)
     {
@@ -323,7 +329,7 @@ public sealed class ActionPlan
             return (direct, upType == "major" ? guidance + " Review release notes for breaking API changes before merging." : guidance);
         }
 
-        var spec = IsPlainAlias(g.LocalAlias) ? $"{g.LocalAlias}@npm:{name}@{target}" : $"{name}@{target}";
+        var spec = IsPlainName(g.LocalAlias) ? $"{g.LocalAlias}@npm:{name}@{target}" : $"{name}@{target}";
         var kinds = g.Findings.SelectMany(f => f.Locations).Select(l => InventoryKind(l.InventoryPath)).ToHashSet(StringComparer.Ordinal);
         var folders = projects.Select(p => Dir(p.ProjectPath)).DefaultIfEmpty(".").Distinct(StringComparer.Ordinal).ToList();
         if (kinds.Count == 1 && kinds.Single() is "pnpm-lock.yaml" or "yarn.lock")

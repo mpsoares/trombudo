@@ -95,20 +95,23 @@ public sealed class ReportCompletenessTests
         Assert.DoesNotContain("...and", md, StringComparison.Ordinal);
     }
 
-    private static async Task<string> FixCommands(string relationship, string lockfile, string? alias, params string[] folders)
+    private static async Task<string> FixCommands(string relationship, string lockfile, string? alias, params string[] folders) =>
+        string.Join('\n', (await FixItem(relationship, lockfile, alias, "npm", "large", "1.0.1", folders)).FixCommands);
+
+    private static async Task<ActionItem> FixItem(string relationship, string lockfile, string? alias, string ecosystem, string name, string fix, params string[] folders)
     {
         var r = await LargeReport();
         r.Findings = [new Finding
         {
-            Package = new() { Name = "large", ResolvedVersion = "1.0.0", Ecosystem = "npm", LocalAlias = alias },
+            Package = new() { Name = name, ResolvedVersion = "1.0.0", Ecosystem = ecosystem, LocalAlias = alias },
             Severity = SeverityInfo.Unknown, Advisory = new() { Id = "ADV-1" }, DependencyContext = new() { Relationship = relationship },
-            RecommendedFix = "1.0.1", IsFixable = true,
+            RecommendedFix = fix, IsFixable = true,
             Locations = [.. folders.Select(f => new FindingLocation
             {
                 ProjectPath = $"{f}/package.json", InventoryPath = $"{f}/{lockfile}", Context = ".", DependencyContext = relationship,
             })],
         }];
-        return string.Join('\n', ActionPlan.Build(r).Items.Single().FixCommands);
+        return ActionPlan.Build(r).Items.Single();
     }
 
     [Theory]
@@ -129,10 +132,28 @@ public sealed class ReportCompletenessTests
     [InlineData("transitive", "pnpm-lock.yaml")]
     public async Task Fix_commands_cannot_run_code_from_a_scanned_repository(string relationship, string lockfile)
     {
-        var commands = await FixCommands(relationship, lockfile, "x;calc&", "a$(calc)`id`\"b");
-        Assert.DoesNotMatch("[$`;]", commands);
+        var commands = await FixCommands(relationship, lockfile, "x;calc&", "a$(calc)`id`\"b", "c\u201D & calc & \u201C\u201Ed", "e\\");
+        Assert.DoesNotMatch("[$`;\u201C\u201D\u201E\\\\]", commands);
         Assert.DoesNotContain("calc&", commands, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("npm", "package-lock.json", "large & calc", "1.0.1")]
+    [InlineData("npm", "package-lock.json", "large", "1.0.1 & calc")]
+    [InlineData("nuget", "packages.lock.json", "large & calc", "1.0.1")]
+    [InlineData("nuget", "packages.config", "large", "1.0.1 & calc")]
+    public async Task No_fix_command_is_given_for_a_name_or_version_that_is_not_plain(string ecosystem, string lockfile, string name, string fix)
+    {
+        var item = await FixItem("direct", lockfile, null, ecosystem, name, fix, "one");
+        Assert.Empty(item.FixCommands);
+        Assert.NotEmpty(item.Guidance);
+    }
+
+    [Theory]
+    [InlineData("npm", "package-lock.json", "@scope/large.name_x", "1.0.1-beta.1+build.5")]
+    [InlineData("nuget", "packages.lock.json", "Large.Name_x-y", "1.0.1.2")]
+    public async Task Ordinary_names_and_versions_keep_their_fix_command(string ecosystem, string lockfile, string name, string fix) =>
+        Assert.Contains(fix, string.Join('\n', (await FixItem("direct", lockfile, null, ecosystem, name, fix, "one")).FixCommands), StringComparison.Ordinal);
 
     [Fact]
     public async Task Pull_request_comment_stays_short()
