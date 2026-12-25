@@ -431,11 +431,13 @@ internal static class DoctorCommand
         checks.Add(CheckToolchains(opts, hasNuGet, hasNpm, hasUnassessedNuGet, deps.GetEnvironmentVariable));
 
         // 9. Network checks, Portal check, and update check (always; unreachable endpoints warn, bounded by --timeout)
+        var portalMode = false;
         var probeTimeout = timeoutSeconds ?? (opts.ExplicitFlags.Contains("--timeout") ? opts.TimeoutSeconds : DefaultNetworkTimeoutSeconds);
         try
         {
             checks.AddRange(await CheckNetworkAsync(opts, hasNuGet, hasNpm, probeTimeout, deps, ct).ConfigureAwait(false));
-            if (await CheckPortalAsync(opts, targetValid ? fullTarget : targetArg, TimeSpan.FromSeconds(probeTimeout), deps, ct).ConfigureAwait(false) is { } portalCheck)
+            (var portalCheck, portalMode) = await CheckPortalAsync(opts, targetValid ? fullTarget : targetArg, TimeSpan.FromSeconds(probeTimeout), deps, ct).ConfigureAwait(false);
+            if (portalCheck is not null)
             {
                 checks.Add(portalCheck);
             }
@@ -481,7 +483,7 @@ internal static class DoctorCommand
         }
         else
         {
-            await stdout.WriteAsync(FormatFullText(displayTarget, overallStatus, network || checkFeeds, checks, useColor)).ConfigureAwait(false);
+            await stdout.WriteAsync(FormatFullText(displayTarget, overallStatus, network || checkFeeds, portalMode, checks, useColor)).ConfigureAwait(false);
         }
 
         return hasError ? ExitCodes.OperationalError : ExitCodes.Ok;
@@ -872,7 +874,8 @@ internal static class DoctorCommand
         return new DoctorCheck("environment", "environment", "ok", summary);
     }
 
-    private static async Task<DoctorCheck?> CheckPortalAsync(
+    /// <returns>The check, null without portal settings, and whether a scan would use the portal, reachable or not.</returns>
+    private static async Task<(DoctorCheck? Check, bool PortalMode)> CheckPortalAsync(
         ScanOptions opts,
         string displayTarget,
         TimeSpan timeout,
@@ -888,36 +891,36 @@ internal static class DoctorCommand
 
         if (string.IsNullOrWhiteSpace(rawUrl) && string.IsNullOrWhiteSpace(rawKey))
         {
-            return null;
+            return (null, false);
         }
 
         if (string.IsNullOrWhiteSpace(rawUrl))
         {
-            return new DoctorCheck(
+            return (new DoctorCheck(
                 "portal",
                 "integrations",
                 "warn",
                 "TROMBA_API_KEY is set without TROMBA_PORTAL_URL / --portal-url",
-                NextStep: "Set TROMBA_PORTAL_URL (or pass --portal-url <url>) to enable Tromba Portal sync.");
+                NextStep: "Set TROMBA_PORTAL_URL (or pass --portal-url <url>) to enable Tromba Portal sync."), false);
         }
 
         var portalWarnings = new List<string>();
         var context = PortalContext.Resolve(opts, displayTarget, null, deps.GetEnvironmentVariable, portalWarnings);
         if (context is null)
         {
-            return new DoctorCheck(
+            return (new DoctorCheck(
                 "portal",
                 "integrations",
                 "warn",
                 portalWarnings.FirstOrDefault() ?? "portal configuration is incomplete",
-                NextStep: "Set both TROMBA_PORTAL_URL (http/https) and TROMBA_API_KEY (or pass --portal-url and --api-key).");
+                NextStep: "Set both TROMBA_PORTAL_URL (http/https) and TROMBA_API_KEY (or pass --portal-url and --api-key)."), false);
         }
 
         using var http = deps.HttpHandler is { } h
             ? new HttpClient(h, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan }
             : new HttpClient(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All }, disposeHandler: true) { Timeout = Timeout.InfiniteTimeSpan };
         var probe = await PortalClient.ProbeAsync(context, http, timeout, ct).ConfigureAwait(false);
-        return new DoctorCheck("portal", "integrations", probe.Status, probe.Summary, probe.Detail, probe.NextStep);
+        return (new DoctorCheck("portal", "integrations", probe.Status, probe.Summary, probe.Detail, probe.NextStep), true);
     }
 
     private static async Task<DoctorCheck> CheckTrivyAsync(
@@ -1267,7 +1270,7 @@ internal static class DoctorCommand
         ];
     }
 
-    private static string FormatFullText(string target, string overallStatus, bool networkChecked, IReadOnlyList<DoctorCheck> checks, bool useColor)
+    private static string FormatFullText(string target, string overallStatus, bool networkChecked, bool portalMode, IReadOnlyList<DoctorCheck> checks, bool useColor)
     {
         var sb = new StringBuilder();
         var logo = RenderLogoLines(useColor);
@@ -1277,13 +1280,13 @@ internal static class DoctorCommand
             "warn" => "1;33",
             _ => "1;31",
         };
-        var modeText = networkChecked ? "offline + network" : "offline (use --network to probe endpoints)";
+        var modeText = portalMode ? "portal" : networkChecked ? "offline + network" : "offline (use --network to probe endpoints)";
         var headerLines = new[]
         {
             $"{Paint(ToolInfo.Name, "1;36", useColor)} {Paint("doctor", "1", useColor)} {Paint($"({ToolInfo.Version})", "2", useColor)}",
             Paint("NuGet & npm dependency security preflight", "2", useColor),
             $"{Paint("Target:", "2", useColor)} {TerminalText.Sanitize(target)}",
-            $"{Paint("Mode:", "2", useColor)}   {Paint(modeText, networkChecked ? "36" : "2", useColor)}",
+            $"{Paint("Mode:", "2", useColor)}   {Paint(modeText, portalMode || networkChecked ? "36" : "2", useColor)}",
             $"{Paint("Status:", "2", useColor)} {Paint(overallStatus, statusCode, useColor)}",
             "",
         };

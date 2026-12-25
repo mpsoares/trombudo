@@ -341,6 +341,8 @@ tromba doctor . --json
 tromba doctor --trivy
 ```
 
+The header shows `Mode: portal` when a scan with these settings would use the [Tromba Portal](#tromba-portal), even if the portal cannot be reached right now. The **portal** line then says what is wrong.
+
 `tromba doctor` checks:
 
 - **target** — path exists and is a directory or supported manifest.
