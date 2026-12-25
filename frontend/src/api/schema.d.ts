@@ -2499,6 +2499,7 @@ export interface components {
             /** Format: date-time */
             reviewedAt: null | string;
             reviewComment: null | string;
+            requestedFromBranch: null | string;
         };
         /** @enum {unknown} */
         FindingType: "Vulnerability" | "License";
@@ -4075,6 +4076,7 @@ export interface components {
             reviewedAt: null | string;
             reviewComment: null | string;
             evaluation?: null | components["schemas"]["SuppressionEvaluation"];
+            requestedFromBranch?: null | string;
             vexKind?: null | string;
         };
         /** @enum {unknown} */

@@ -133,6 +133,76 @@ public sealed class SuppressionApprovalTests(WebApplicationFactory<Program> root
         Assert.Equal(1, await DbAsync(db => db.OutboxMessages.CountAsync(m => m.EventType == DomainEventTypes.SuppressionRequested)));
     }
 
+    [Fact]
+    public async Task ARequestFromARuleFile_ShowsItsBranch_AndTheClientThatSentIt()
+    {
+        await Scan(false, [Vulnerability()], Rule() with { Author = "ciso@example.test" }, branch: "feature/a");
+
+        var request = await Request();
+        Assert.Equal(("ciso@example.test", "feature/a"), (request.RequestedBy, request.RequestedFromBranch));
+        var audit = await DbAsync(db => db.AuditLogs.AsNoTracking().SingleAsync(a => a.Action == "Suppression.ImportedFromCli"));
+        Assert.NotEqual("ciso@example.test", audit.Actor);
+        Assert.Contains("ciso@example.test", audit.DetailsJson);
+        var message = await DbAsync(db => db.OutboxMessages.AsNoTracking().SingleAsync(m => m.EventType == DomainEventTypes.SuppressionRequested));
+        Assert.Contains("feature/a", message.PayloadJson);
+
+        var register = await (await Send(HttpMethod.Get, "reports/suppressions/register?format=csv")).Content.ReadAsStringAsync();
+        Assert.Contains("ciso@example.test (unverified, from branch feature/a)", register);
+
+        await Approve(SuppressionTargetType.Cve, "CVE-2099-0001");
+        Assert.Null(await DbAsync(db => db.Suppressions.Where(s => s.TargetValue == "CVE-2099-0001").Select(s => s.RequestedFromBranch).SingleAsync()));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AProtectedBranch_ReplacesTheWaitingRequestOfAnotherBranch(bool components)
+    {
+        await Scan(components, [Vulnerability()]);
+        await Scan(components, [Vulnerability()], Rule() with { Justification = "Written on the branch" }, branch: "feature/a");
+        var old = await Request();
+        await Scan(components, [Vulnerability()], Rule() with { Justification = "Changed on another branch" }, branch: "feature/b");
+        Assert.Equal(old.Id, (await Request()).Id);
+
+        await Scan(components, [Vulnerability()], Rule());
+
+        var request = await Request();
+        Assert.Equal((Rule().Justification, "main", SuppressionStatus.Pending), (request.Justification, request.RequestedFromBranch, request.Status));
+        // An auditor who still has the old text open must not approve the new one with it.
+        await Call(HttpMethod.Post, $"suppressions/{old.Id}/review", new ReviewSuppressionRequest(SuppressionReviewDecision.Approve, "ok"), HttpStatusCode.NotFound);
+        Assert.True(await DbAsync(db => db.AuditLogs.AnyAsync(a => a.Action == "Suppression.Replaced" && a.EntityId == old.Id.ToString())));
+
+        await Scan(components, [Vulnerability()], Rule() with { Justification = "Written on the branch" }, branch: "feature/a");
+        Assert.Equal(request.Id, (await Request()).Id);
+    }
+
+    [Fact]
+    public async Task AProtectedBranchWithTheSameRule_KeepsTheRequest()
+    {
+        await Scan(false, [Vulnerability()], Rule(), branch: "feature/a");
+        var old = await Request();
+        await Scan(false, [Vulnerability()], Rule());
+
+        var request = await Request();
+        Assert.Equal((old.Id, "main"), (request.Id, request.RequestedFromBranch));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AProtectedBranch_ReplacesNoDecisionAndNoRequestMadeInThePortal(bool approved)
+    {
+        await Scan(false, [Vulnerability()]);
+        if (approved) await Approve(SuppressionTargetType.Cve, Cve);
+        else await Call(HttpMethod.Post, "suppressions/request", new CreateSuppressionRequest(await DbAsync(db => db.Projects.Select(p => (Guid?)p.Id).SingleAsync()),
+            SuppressionTargetType.Cve, Cve, SuppressionReasonType.Temporary, "Asked in the portal", expiry), HttpStatusCode.Created);
+        var old = await Request();
+
+        await Scan(false, [Vulnerability()], Rule());
+
+        Assert.Equal((old.Id, old.Justification), ((await Request()).Id, (await Request()).Justification));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -381,6 +451,8 @@ public sealed class SuppressionApprovalTests(WebApplicationFactory<Program> root
 
     private static ScanFindingInput Vulnerability(bool suppressed = false, string[]? aliases = null) =>
         new("npm", "lib", "1.0.0", FindingType.Vulnerability, Cve, FindingSeverity.High, IsSuppressed: suppressed, Aliases: aliases);
+
+    private Task<Suppression> Request() => DbAsync(db => db.Suppressions.AsNoTracking().SingleAsync());
 
     private ScanLocalSuppressionInput Rule() =>
         new(SuppressionTargetType.Cve, Cve, "Temporary", "Accepted by the repository", expiry);

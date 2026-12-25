@@ -10,6 +10,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { GATE_NOTE, RuleStatusChips, UNMATCHED_NOTE, VexKindChip } from '@/features/suppressions/SuppressionTaxonomy'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { formatDateTime, toLocalDateTimeInputValue, toNumber } from '@/lib/format'
+import { Requester, UNVERIFIED_NOTE } from './Requester'
 
 type SuppressionResponse = components['schemas']['SuppressionResponse']
 type SuppressionReviewDecision = components['schemas']['SuppressionReviewDecision']
@@ -107,7 +108,7 @@ export function ReviewSuppressionModal({
               <Badge variant="outline">{suppression.projectSlug ?? 'Global'}</Badge>
             </div>
             <p className="text-muted-foreground">
-              Requested by <strong className="text-foreground">{suppression.requestedBy}</strong> •{' '}
+              Requested by <Requester request={suppression} /> •{' '}
               {suppression.targetType} • {suppression.reasonType}{' '}
               <VexKindChip vexKind={suppression.vexKind} />
             </p>
@@ -116,6 +117,7 @@ export function ReviewSuppressionModal({
             <p className="text-muted-foreground">
               Requested expiry: {formatDateTime(suppression.expiresAt)}
             </p>
+            {suppression.requestedFromBranch != null && <p className="text-muted-foreground">{UNVERIFIED_NOTE}</p>}
           </div>
 
           {decision === 'Approve' && suppression.evaluation?.overridesPolicyGate && (

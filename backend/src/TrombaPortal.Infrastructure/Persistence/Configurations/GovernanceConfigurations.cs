@@ -41,6 +41,7 @@ public sealed class SuppressionConfiguration : IEntityTypeConfiguration<Suppress
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
         builder.Property(x => x.ExpiresAt).IsRequired();
         builder.Property(x => x.RequestedBy).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.RequestedFromBranch).HasMaxLength(200);
         builder.Property(x => x.ReviewedBy).HasMaxLength(200);
         builder.Property(x => x.ReviewComment).HasMaxLength(1000);
 

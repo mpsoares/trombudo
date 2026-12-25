@@ -23,6 +23,18 @@ public sealed class Suppression
     public SuppressionStatus Status { get; set; }
     public DateTimeOffset ExpiresAt { get; set; }
     public string RequestedBy { get; set; } = string.Empty;
+    /// <summary>
+    /// The branch whose rule file asked for this, empty when it was not recorded. Its <see cref="RequestedBy"/> is then only what the
+    /// file says. Null when a signed-in user asked in the portal.
+    /// </summary>
+    public string? RequestedFromBranch { get; set; }
+    /// <summary>Who asked, for text a person reads. Says so when the name is not verified.</summary>
+    public string Requester => RequestedFromBranch switch
+    {
+        null => RequestedBy,
+        "" => $"{RequestedBy} (unverified, from a rule file)",
+        var branch => $"{RequestedBy} (unverified, from branch {branch})"
+    };
     public string? ReviewedBy { get; set; }
     public DateTimeOffset? ReviewedAt { get; set; }
     public string? ReviewComment { get; set; }

@@ -1079,7 +1079,7 @@ public sealed class ScanIngestionService(
         // scan of a protected branch may carry rules that are gone.
         if (localSuppressionInputs.Count > 0 && (shouldUpdateBaseline || !isProtectedBranch))
         {
-            await ImportLocalSuppressionsAsPendingAsync(project, localSuppressionInputs, branch, now, ct);
+            await ImportLocalSuppressionsAsPendingAsync(project, localSuppressionInputs, branch, isProtectedBranch, actor, now, ct);
         }
 
         var summary = BuildSummary(dedupedPackages, dedupedFindings.Values, newFindingsCount, resolvedFindingsCount, unconfirmedFindingsCount);
@@ -1311,6 +1311,8 @@ public sealed class ScanIngestionService(
         Project project,
         IReadOnlyList<ScanLocalSuppressionInput> localSuppressions,
         string branch,
+        bool isProtectedBranch,
+        string actor,
         DateTimeOffset now,
         CancellationToken ct)
     {
@@ -1320,12 +1322,14 @@ public sealed class ScanIngestionService(
                 (s.ProjectId == project.Id || s.ProjectId == null)
                 && (s.Status == SuppressionStatus.Pending || s.Status == SuppressionStatus.Approved)
                 && s.ExpiresAt > now)
-            .Select(s => new { s.TargetType, s.TargetValue })
             .ToListAsync(ct);
 
-        var existingKeys = existing
-            .Select(s => (s.TargetType, s.TargetValue.Trim().ToUpperInvariant()))
-            .ToHashSet();
+        // The rule of a protected branch is the one that counts, so it takes the place of a request still waiting from another branch.
+        bool CanReplace(Suppression s) => isProtectedBranch && s.Status == SuppressionStatus.Pending && s.ProjectId == project.Id
+            && s.RequestedFromBranch is { } from && !project.IsProtectedBranch(from);
+
+        var existingByKey = existing.ToLookup(s => (s.TargetType, s.TargetValue.Trim().ToUpperInvariant()));
+        var handledKeys = new HashSet<(SuppressionTargetType, string)>();
 
         var rejected = await db.Suppressions
             .AsNoTracking()
@@ -1356,7 +1360,8 @@ public sealed class ScanIngestionService(
             }
 
             var dedupKey = (local.TargetType, target.ToUpperInvariant());
-            if (!existingKeys.Add(dedupKey))
+            var waiting = existingByKey[dedupKey].ToList();
+            if (!handledKeys.Add(dedupKey) || !waiting.All(CanReplace))
             {
                 continue;
             }
@@ -1366,24 +1371,80 @@ public sealed class ScanIngestionService(
                 : local.Author.Trim();
             if (requestedBy.Length > 200) requestedBy = requestedBy[..200];
 
+            var reason = ResolveReason(local);
+            var same = waiting.FirstOrDefault(s => s.ReasonType == reason && s.Justification == justification && s.RequestedBy == requestedBy
+                && (s.ExpiresAt - local.ExpiresAt.Value).Duration() < TimeSpan.FromSeconds(1));
+            if (same is not null)
+            {
+                await db.Suppressions.Where(s => s.Id == same.Id && s.Status == SuppressionStatus.Pending)
+                    .ExecuteUpdateAsync(u => u.SetProperty(s => s.RequestedFromBranch, branch), ct);
+                continue;
+            }
+
+            var id = Guid.NewGuid();
+            var replacedAll = true;
+            foreach (var old in waiting)
+            {
+                // A new request rather than a changed one, so nobody approves text they have not seen. Skip one being reviewed right now.
+                var removed = await db.Database.ExecuteSqlAsync($"""
+                    DELETE FROM suppressions WHERE "Id" IN (
+                        SELECT "Id" FROM suppressions WHERE "Id" = {old.Id} AND "Status" = 'Pending' FOR UPDATE SKIP LOCKED)
+                    """, ct);
+                if (removed == 0)
+                {
+                    replacedAll = false;
+                    continue;
+                }
+
+                db.AuditLogs.Add(new AuditLog
+                {
+                    Id = Guid.NewGuid(),
+                    Actor = actor,
+                    Action = "Suppression.Replaced",
+                    EntityType = "Suppression",
+                    EntityId = old.Id.ToString(),
+                    DetailsJson = JsonSerializer.Serialize(new
+                    {
+                        old.ProjectId,
+                        ProjectSlug = project.Slug,
+                        old.TargetType,
+                        old.TargetValue,
+                        old.RequestedBy,
+                        old.RequestedFromBranch,
+                        old.ReasonType,
+                        old.Justification,
+                        old.ExpiresAt,
+                        ReplacedBy = id,
+                        Branch = branch
+                    }, SummaryJsonOptions),
+                    Timestamp = now
+                });
+            }
+
+            if (!replacedAll)
+            {
+                continue;
+            }
+
             var sup = new Suppression
             {
-                Id = Guid.NewGuid(),
+                Id = id,
                 ProjectId = project.Id,
                 TargetType = local.TargetType,
                 TargetValue = target,
-                ReasonType = ResolveReason(local),
+                ReasonType = reason,
                 Justification = justification,
                 Status = SuppressionStatus.Pending,
                 ExpiresAt = local.ExpiresAt.Value,
-                RequestedBy = requestedBy
+                RequestedBy = requestedBy,
+                RequestedFromBranch = branch
             };
 
             db.Suppressions.Add(sup);
             db.AuditLogs.Add(new AuditLog
             {
                 Id = Guid.NewGuid(),
-                Actor = requestedBy,
+                Actor = actor, // The name in the file is only a claim.
                 Action = "Suppression.ImportedFromCli",
                 EntityType = "Suppression",
                 EntityId = sup.Id.ToString(),
@@ -1392,6 +1453,7 @@ public sealed class ScanIngestionService(
                     sup.ProjectId,
                     ProjectSlug = project.Slug,
                     Branch = branch,
+                    sup.RequestedBy,
                     sup.TargetType,
                     sup.TargetValue,
                     sup.ReasonType,
@@ -1416,7 +1478,8 @@ public sealed class ScanIngestionService(
                     sup.ReasonType,
                     sup.Justification,
                     sup.ExpiresAt,
-                    sup.RequestedBy
+                    sup.RequestedBy,
+                    sup.RequestedFromBranch
                 }, SummaryJsonOptions),
                 CreatedAt = now,
                 NextAttemptAt = now
