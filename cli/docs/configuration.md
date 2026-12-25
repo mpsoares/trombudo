@@ -292,6 +292,22 @@ With a portal, only suppressions approved there hide a vulnerability from the bu
 
 If the portal cannot be reached, the cached policy decides. Without a cached policy the repository's own rules apply, and the CLI warns when they hid a finding. With `--portal-strict` it exits 2 instead.
 
+### Compare the repository with the portal (`tromba sync`)
+
+```shell
+tromba sync .          # what did the portal decide?
+tromba sync . --push   # also request the rules it does not know
+```
+
+`tromba sync` shows, for each rule in `.tromba/suppressions.yaml` and each license exception with an expiry date, whether the portal **approved** or **rejected** it, whether it is **waiting** for an auditor, or **not requested** yet. It also:
+
+* writes the portal's license rules, approved suppressions, package decisions and identified licenses to `.tromba/portal-policy.yaml`. The file is for reading: scans ask the portal and never use it, so editing it changes nothing. Commit it to follow decisions in pull requests, or ignore it. Do not commit it to a public repository, because it lists the vulnerabilities you accepted and why;
+* refreshes the copy in the user cache that scans use when the portal cannot be reached.
+
+`--push` sends the rules as requests from the current branch, without a scan. They count once an auditor approves them. Unlike a scan, it also requests rules that match no finding. While a request waits, a change to its rule does not reach the auditor. A rejected rule is sent again only after you change its reason or expiry date. License rules and overrides are set only in the portal.
+
+It uses the same portal options and environment variables as a scan. It exits 0 whatever the portal decided, and 2 when it could not ask the portal; the file then stays as it was.
+
 For a first upload with a **global key**, run `tromba scan . --portal-project shop-api --portal-create-project`. The CLI prints the project link on stderr when the portal confirms creation. An existing project accepts an authorized scan as usual. Remove the flag or unset the variable after onboarding. Both boolean environment variables accept `1`, `true`, `yes` or `on` (case-insensitive). Repository config cannot enable creation.
 
 ## Managed Trivy integration

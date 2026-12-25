@@ -27,6 +27,8 @@ internal static class HelpText
           tromba doctor [target] [--trivy] [--network] [--json]
                                              check repo, config, inventories, baseline, cache, Trivy & optional network
                                              reachability without running a scan (see 'tromba doctor --help')
+          tromba sync [target] [--push]      copy the portal's decisions to .tromba/portal-policy.yaml and compare the
+                                             repository's rules with them; --push requests the rules (see 'tromba sync --help')
           tromba update                      check for a newer release and print the upgrade command for this install
                                              (queries api.github.com; never downloads or replaces anything)
           tromba cache info|clean [--expired-only] [--cache-dir <path>] [--format table|json]
