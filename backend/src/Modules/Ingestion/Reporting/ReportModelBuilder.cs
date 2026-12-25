@@ -192,7 +192,7 @@ public static class ReportModelBuilder
             SuppressionTaxonomy.ToVexKind(s.ReasonType),
             s.Justification,
             s.Status.ToString(),
-            s.RequestedBy,
+            s.Requester,
             s.ReviewedBy,
             s.ExpiresAt)).ToList();
 

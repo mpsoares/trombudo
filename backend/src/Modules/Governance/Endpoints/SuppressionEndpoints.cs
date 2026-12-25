@@ -266,7 +266,8 @@ internal static class SuppressionEndpoints
             s.ReviewedBy,
             s.ReviewedAt,
             s.ReviewComment,
-            evaluation);
+            evaluation,
+            s.RequestedFromBranch);
 
     private static async Task<IResult> CreateAsync(
         CreateSuppressionRequest request,
@@ -581,13 +582,13 @@ internal static class SuppressionEndpoints
         var waiting = await db.Suppressions.AsNoTracking()
             .Where(s => s.Status == SuppressionStatus.Pending && s.ExpiresAt > now && s.ProjectId == request.ProjectId
                 && s.TargetType == request.TargetType && s.TargetValue.ToUpper() == target)
-            .Select(s => new { s.RequestedBy })
+            .Select(s => new Suppression { RequestedBy = s.RequestedBy, RequestedFromBranch = s.RequestedFromBranch })
             .FirstOrDefaultAsync(ct);
         if (waiting is not null)
         {
             return Results.Problem(
                 title: "Suppression already requested",
-                detail: $"A request for '{request.TargetValue.Trim()}' by {waiting.RequestedBy} is already waiting for review.",
+                detail: $"A request for '{request.TargetValue.Trim()}' by {waiting.Requester} is already waiting for review.",
                 statusCode: StatusCodes.Status409Conflict);
         }
 
@@ -793,6 +794,7 @@ internal static class SuppressionEndpoints
                     entity.TargetType,
                     entity.TargetValue,
                     entity.RequestedBy,
+                    entity.RequestedFromBranch,
                     entity.Status,
                     entity.ExpiresAt,
                     entity.ReviewComment

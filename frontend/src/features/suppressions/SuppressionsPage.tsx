@@ -16,6 +16,7 @@ import { RuleStatusChips, VexKindChip } from '@/features/suppressions/Suppressio
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { formatDateTime, suppressionStatusBadgeClass, toNumber } from '@/lib/format'
+import { Requester } from './Requester'
 
 type SuppressionResponse = components['schemas']['SuppressionResponse']
 type SuppressionReviewDecision = components['schemas']['SuppressionReviewDecision']
@@ -266,7 +267,7 @@ export function SuppressionsPage() {
                       <TableCell className="max-w-sm">
                         <div className="space-y-0.5">
                           <p className="text-xs font-medium">
-                            {req.requestedBy}{' '}
+                            <Requester request={req} className="font-medium" />{' '}
                             <span className="text-muted-foreground">• {req.reasonType}</span>{' '}
                             <VexKindChip vexKind={req.vexKind} />
                           </p>

@@ -407,7 +407,7 @@ public static class ComplianceReportEndpoints
                 s.ReasonType,
                 s.Justification,
                 s.Status,
-                s.RequestedBy,
+                s.Requester,
                 s.ReviewedBy,
                 s.ReviewedAt,
                 s.ReviewComment,

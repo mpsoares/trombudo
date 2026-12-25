@@ -9,6 +9,8 @@ namespace TrombaPortal.Infrastructure.Governance;
 /// the next scan applies an approved rule.
 /// </summary>
 /// <param name="ProjectId">Null for a rule that applies to every project.</param>
+/// <param name="RequestedBy">Not verified when <paramref name="RequestedFromBranch"/> is set: the name comes from a rule file.</param>
+/// <param name="RequestedFromBranch">The branch whose rule file asked for this, empty if unknown. Null for a request made in the portal.</param>
 /// <param name="IsExpired">The expiry has passed, so an approval is no longer in effect and a request was not answered in time.</param>
 public sealed record FindingSuppression(
     Guid Id,
@@ -22,7 +24,8 @@ public sealed record FindingSuppression(
     string RequestedBy,
     string? ReviewedBy,
     DateTimeOffset? ReviewedAt,
-    string? ReviewComment);
+    string? ReviewComment,
+    string? RequestedFromBranch);
 
 /// <summary>Finds the rule to show for a finding, with the matching rules of <see cref="SuppressionRuleEvaluator"/>.</summary>
 public sealed class FindingSuppressionLookup
@@ -56,7 +59,7 @@ public sealed class FindingSuppressionLookup
         string ecosystem, string packageName, string packageVersion) =>
         Find(projectId, type, externalId, aliases, ecosystem, packageName, packageVersion) is not { } rule ? null : new FindingSuppression(
             rule.Id, rule.ProjectId, rule.TargetType, rule.TargetValue, rule.ReasonType, rule.Status, rule.ExpiresAt,
-            rule.ExpiresAt <= now, rule.RequestedBy, rule.ReviewedBy, rule.ReviewedAt, rule.ReviewComment);
+            rule.ExpiresAt <= now, rule.RequestedBy, rule.ReviewedBy, rule.ReviewedAt, rule.ReviewComment, rule.RequestedFromBranch);
 
     /// <summary>The rule behind <see cref="Get"/>, for callers that need all of it.</summary>
     public Suppression? Find(

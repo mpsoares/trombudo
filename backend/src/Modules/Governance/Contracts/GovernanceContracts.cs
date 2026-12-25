@@ -91,6 +91,8 @@ public sealed record ReviewSuppressionsRequest(
     SuppressionReviewDecision? Decision,
     string? Comment = null);
 
+/// <param name="RequestedBy">Not verified when <paramref name="RequestedFromBranch"/> is set: the name comes from a rule file.</param>
+/// <param name="RequestedFromBranch">The branch whose rule file asked for this, empty if unknown. Null for a request made in the portal.</param>
 public sealed record SuppressionResponse(
     Guid Id,
     Guid? ProjectId,
@@ -105,7 +107,8 @@ public sealed record SuppressionResponse(
     string? ReviewedBy,
     DateTimeOffset? ReviewedAt,
     string? ReviewComment,
-    SuppressionEvaluation? Evaluation = null)
+    SuppressionEvaluation? Evaluation = null,
+    string? RequestedFromBranch = null)
 {
     /// <summary>The Tromba CLI VEX kind for <see cref="ReasonType"/>: false-positive, not-affected, mitigated or risk-accepted.</summary>
     public string VexKind => SuppressionTaxonomy.ToVexKind(ReasonType);

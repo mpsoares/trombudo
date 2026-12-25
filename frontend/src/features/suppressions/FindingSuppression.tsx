@@ -1,6 +1,7 @@
 import type { components } from '@/api/schema'
 import { Badge } from '@/components/ui/badge'
 import { formatDateShort, suppressionStatusBadgeClass } from '@/lib/format'
+import { Requester } from './Requester'
 
 type Finding = Pick<components['schemas']['FindingListItem'], 'status' | 'suppression'>
 
@@ -59,7 +60,7 @@ export function SuppressionSection({ finding }: { finding: Finding }) {
         </p>
       )}
       <p className="text-xs text-muted-foreground">
-        Requested by {suppression.requestedBy} for <span className="font-mono">{suppression.targetValue}</span>{' '}
+        Requested by <Requester request={suppression} className="font-normal" /> for <span className="font-mono">{suppression.targetValue}</span>{' '}
         in {suppression.projectId ? 'this project' : 'every project'}.
       </p>
     </section>

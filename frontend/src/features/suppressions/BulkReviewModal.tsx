@@ -8,6 +8,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { GATE_NOTE, RuleStatusChips } from '@/features/suppressions/SuppressionTaxonomy'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { formatDateTime } from '@/lib/format'
+import { Requester } from './Requester'
 
 type SuppressionResponse = components['schemas']['SuppressionResponse']
 type SuppressionReviewDecision = components['schemas']['SuppressionReviewDecision']
@@ -73,13 +74,18 @@ export function BulkReviewModal({ requests, decision, onClose, onReviewed }: Bul
                 <Badge variant={r.projectSlug ? 'outline' : 'secondary'}>{r.projectSlug ?? 'Global'}</Badge>
               </div>
               <p className="text-muted-foreground">
-                {r.requestedBy} • {r.reasonType} • until {formatDateTime(r.expiresAt)}
+                <Requester request={r} className="font-normal" /> • {r.reasonType} • until {formatDateTime(r.expiresAt)}
               </p>
               <p>{r.justification}</p>
               <RuleStatusChips suppression={r} />
             </li>
           ))}
         </ul>}
+        {requests.some((r) => r.requestedFromBranch != null) && (
+          <p className="text-xs text-muted-foreground">
+            Unverified names come from rule files in the repositories. An approval applies to every branch of the project.
+          </p>
+        )}
 
         {approving && lapsed.length > 0 && (
           <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
