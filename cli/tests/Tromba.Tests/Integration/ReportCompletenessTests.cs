@@ -95,6 +95,45 @@ public sealed class ReportCompletenessTests
         Assert.DoesNotContain("...and", md, StringComparison.Ordinal);
     }
 
+    private static async Task<string> FixCommands(string relationship, string lockfile, string? alias, params string[] folders)
+    {
+        var r = await LargeReport();
+        r.Findings = [new Finding
+        {
+            Package = new() { Name = "large", ResolvedVersion = "1.0.0", Ecosystem = "npm", LocalAlias = alias },
+            Severity = SeverityInfo.Unknown, Advisory = new() { Id = "ADV-1" }, DependencyContext = new() { Relationship = relationship },
+            RecommendedFix = "1.0.1", IsFixable = true,
+            Locations = [.. folders.Select(f => new FindingLocation
+            {
+                ProjectPath = $"{f}/package.json", InventoryPath = $"{f}/{lockfile}", Context = ".", DependencyContext = relationship,
+            })],
+        }];
+        return string.Join('\n', ActionPlan.Build(r).Items.Single().FixCommands);
+    }
+
+    [Theory]
+    [InlineData("package-lock.json", "npm --prefix \"one\" update large", "npm --prefix \"two\" update large")]
+    [InlineData("pnpm-lock.yaml", "pnpm --dir \"one\" update --recursive large", "pnpm --dir \"two\" update --recursive large")]
+    [InlineData("yarn.lock", "cd \"one\" && yarn up -R large", "cd \"two\" && yarn up -R large")]
+    public async Task Transitive_fix_commands_cover_every_folder(string lockfile, string one, string two)
+    {
+        var commands = await FixCommands("transitive", lockfile, null, "one", "two");
+        Assert.Contains(one, commands, StringComparison.Ordinal);
+        Assert.Contains(two, commands, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("direct", "package-lock.json")]
+    [InlineData("transitive", "package-lock.json")]
+    [InlineData("direct", "yarn.lock")]
+    [InlineData("transitive", "pnpm-lock.yaml")]
+    public async Task Fix_commands_cannot_run_code_from_a_scanned_repository(string relationship, string lockfile)
+    {
+        var commands = await FixCommands(relationship, lockfile, "x;calc&", "a$(calc)`id`\"b");
+        Assert.DoesNotMatch("[$`;]", commands);
+        Assert.DoesNotContain("calc&", commands, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Pull_request_comment_stays_short()
     {

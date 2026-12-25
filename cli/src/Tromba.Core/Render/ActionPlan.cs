@@ -190,7 +190,6 @@ public sealed class ActionPlan
     {
         var name = TerminalText.Sanitize(g.Name);
         var target = TerminalText.Sanitize(g.TargetFix!);
-        static string Q(string s) => TerminalText.Sanitize(s).Replace("\"", "", StringComparison.Ordinal);
         var cmds = new List<string>();
         var centralFiles = new SortedSet<string>(StringComparer.Ordinal);
         var addTo = new List<string>();
@@ -262,6 +261,17 @@ public sealed class ActionPlan
         return (cmds, $"Transitive NuGet dependency. Prefer upgrading the parent package that pulls in {name}; otherwise pin {name} >= {target} as shown and re-run dotnet restore.");
     }
 
+    /// <summary>
+    /// A path for use inside double quotes. Folder names come from the scanned repository and the commands are pasted into a shell, so the
+    /// characters that end the quotes or run code there are left out.
+    /// </summary>
+    private static string Q(string path) => string.Concat(TerminalText.Sanitize(path).Where(c => c is not ('"' or '$' or '`')));
+
+    /// <summary>An alias is written without quotes, so only the characters npm allows in a package name pass.</summary>
+    private static bool IsPlainAlias(string? alias) => alias is { Length: > 0 }
+        && (alias[0] == '@' || char.IsAsciiLetterOrDigit(alias[0]))
+        && alias.All(c => char.IsAsciiLetterOrDigit(c) || c is '@' or '/' or '.' or '_' or '~' or '-');
+
     private static string InventoryKind(string inventoryPath)
     {
         var p = inventoryPath.Replace('\\', '/');
@@ -284,7 +294,6 @@ public sealed class ActionPlan
         }
 
         target = TerminalText.Sanitize(target);
-        static string Q(string s) => TerminalText.Sanitize(s).Replace("\"", "", StringComparison.Ordinal);
         static string Dir(string projectPath)
         {
             var p = projectPath.Replace('\\', '/');
@@ -314,19 +323,18 @@ public sealed class ActionPlan
             return (direct, upType == "major" ? guidance + " Review release notes for breaking API changes before merging." : guidance);
         }
 
-        var spec = g.LocalAlias is { Length: > 0 } alias ? $"{TerminalText.Sanitize(alias)}@npm:{name}@{target}" : $"{name}@{target}";
+        var spec = IsPlainAlias(g.LocalAlias) ? $"{g.LocalAlias}@npm:{name}@{target}" : $"{name}@{target}";
         var kinds = g.Findings.SelectMany(f => f.Locations).Select(l => InventoryKind(l.InventoryPath)).ToHashSet(StringComparer.Ordinal);
+        var folders = projects.Select(p => Dir(p.ProjectPath)).DefaultIfEmpty(".").Distinct(StringComparer.Ordinal).ToList();
         if (kinds.Count == 1 && kinds.Single() is "pnpm-lock.yaml" or "yarn.lock")
         {
             var pnpm = kinds.Single() == "pnpm-lock.yaml";
-            var dir = projects.Count > 0 ? Dir(projects[0].ProjectPath) : ".";
-            var cd = dir == "." ? "" : $"cd \"{Q(dir)}\" && ";
             if (g.Relationship == DependencyRelationships.Transitive)
             {
                 return pnpm
-                    ? ([$"{cd}pnpm update --recursive {name}", $"// Or force it in package.json \"pnpm\": {{ \"overrides\": {{ \"{name}\": \">={target}\" }} }} then run: pnpm install"],
+                    ? ([.. folders.Select(d => $"pnpm {(d is "." ? "" : $"--dir \"{Q(d)}\" ")}update --recursive {name}"), $"// Or force it in package.json \"pnpm\": {{ \"overrides\": {{ \"{name}\": \">={target}\" }} }} then run: pnpm install"],
                         $"Transitive pnpm dependency. Update the parent dependency or add a pnpm override >= {target} and regenerate pnpm-lock.yaml.")
-                    : ([$"{cd}yarn up -R {name}   # Yarn Berry; classic: yarn upgrade {name}", $"// Or force it in package.json \"resolutions\": {{ \"{name}\": \"^{target}\" }} then run: yarn install"],
+                    : ([.. folders.Select(d => $"{(d is "." ? "" : $"cd \"{Q(d)}\" && ")}yarn up -R {name}   # Yarn Berry; classic: yarn upgrade {name}"), $"// Or force it in package.json \"resolutions\": {{ \"{name}\": \"^{target}\" }} then run: yarn install"],
                         $"Transitive yarn dependency. Update the parent dependency or add a resolutions entry >= {target} and regenerate yarn.lock.");
             }
 
@@ -343,10 +351,9 @@ public sealed class ActionPlan
 
         if (g.Relationship == DependencyRelationships.Transitive)
         {
-            var dir = projects.Count > 0 ? Dir(projects[0].ProjectPath) : ".";
             return (
             [
-                $"cd \"{Q(dir)}\" && npm update {name}",
+                .. folders.Select(d => $"npm {(d is "." ? "" : $"--prefix \"{Q(d)}\" ")}update {name}"),
                 $"// Or pin in package.json \"overrides\": {{ \"{name}\": \">={target}\" }} then run: npm install",
             ], $"Transitive npm dependency. Update parent dependency or add an npm override >= {target} and regenerate package-lock.json.");
         }
