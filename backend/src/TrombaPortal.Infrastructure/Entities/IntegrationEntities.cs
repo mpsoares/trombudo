@@ -6,6 +6,7 @@ public static class DomainEventTypes
     public const string IncidentAlert = "IncidentAlert";
     public const string NewCriticalFinding = "NewCriticalFinding";
     public const string EpssSpike = "EpssSpike";
+    public const string KnownExploited = "KnownExploited";
     public const string SuppressionRequested = "SuppressionRequested";
     public const string SuppressionExpiringSoon = "SuppressionExpiringSoon";
     public const string WeeklyExecutiveDigest = "WeeklyExecutiveDigest";

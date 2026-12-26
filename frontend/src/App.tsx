@@ -9,6 +9,7 @@ import { DependencySprawlPage } from '@/features/upgrades/DependencySprawlPage'
 import { UpgradeCampaignsPage } from '@/features/upgrades/UpgradeCampaignsPage'
 import { AppShell } from '@/components/layout/AppShell'
 import { AuditLogsPage } from '@/features/audit/AuditLogsPage'
+import { CompliancePage } from '@/features/compliance/CompliancePage'
 import { ExecutiveDashboardPage } from '@/features/dashboard/ExecutiveDashboardPage'
 import { GlobalFindingsPage } from '@/features/findings/GlobalFindingsPage'
 import { LicensesPage } from '@/features/licenses/LicensesPage'
@@ -71,6 +72,8 @@ function ActivePage() {
       return <SuppressionsPage />
     case 'audit':
       return <AuditLogsPage />
+    case 'compliance':
+      return <CompliancePage />
     case 'notifications':
       return <NotificationsPage />
     case 'not-found':

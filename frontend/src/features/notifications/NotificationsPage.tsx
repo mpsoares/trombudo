@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { CalendarClock, ShieldAlert, Siren, Timer, TrendingUp, type LucideIcon } from 'lucide-react'
+import { CalendarClock, Flame, ShieldAlert, Siren, Timer, TrendingUp, type LucideIcon } from 'lucide-react'
 import type { components } from '@/api/schema'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { useAuth } from '@/lib/auth-context'
 import { formatDateTime, formatGrade, toNumber } from '@/lib/format'
 import { Link } from '@/lib/router'
 import { isUnread, useNotifications, useReadUntil } from './useNotifications'
@@ -30,6 +31,11 @@ const KINDS: Record<Notification['kind'], { icon: LucideIcon; one: (subject: str
     one: (s) => `${s} has a high chance of being exploited (EPSS)`,
     many: (n) => `${n} findings have a high chance of being exploited (EPSS)`,
   },
+  KnownExploited: {
+    icon: Flame,
+    one: (s) => `${s} is known to be exploited (CISA KEV)`,
+    many: (n) => `Vulnerabilities known to be exploited (CISA KEV): ${n}`,
+  },
   SuppressionRequested: {
     icon: ShieldAlert,
     one: (s) => `Suppression request to review: ${s}`,
@@ -43,9 +49,11 @@ const KINDS: Record<Notification['kind'], { icon: LucideIcon; one: (subject: str
   WeeklyExecutiveDigest: { icon: CalendarClock, one: () => 'Executive digest', many: () => 'Executive digest' },
 }
 
-function target(item: Notification): string {
+function target(item: Notification, isAuditor: boolean): string {
   if (item.kind === 'WeeklyExecutiveDigest') return '/dashboard'
   if (item.kind === 'SuppressionRequested' || item.kind === 'SuppressionExpiringSoon') return '/suppressions'
+  if (item.kind === 'KnownExploited' && isAuditor) return item.projectId ? `/compliance?project=${item.projectId}` : '/compliance'
+  if (!item.projectId) return '/findings?isKev=true'
   return item.findingId ? `/findings?finding=${item.findingId}` : `/projects/${item.projectId}?tab=findings`
 }
 
@@ -63,6 +71,7 @@ function DigestFigures({ digest }: { digest: NonNullable<Notification['digest']>
 
 export function NotificationsPage() {
   const query = useNotifications()
+  const { isAuditor } = useAuth()
   const [readUntil, setReadUntil] = useReadUntil()
   // What was unread on arrival stays marked as new while the page is open.
   const [readOnArrival] = useState(readUntil)
@@ -97,8 +106,8 @@ export function NotificationsPage() {
                 <li key={item.id} className="flex items-start gap-3 py-3">
                   <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
                   <div className="min-w-0 flex-1 space-y-0.5 [overflow-wrap:anywhere]">
-                    <Link to={target(item)} className="text-sm font-medium hover:underline">
-                      {count === 1 ? one(item.subject ?? '') : many(count)}
+                    <Link to={target(item, isAuditor)} className="text-sm font-medium hover:underline">
+                      {item.subject || item.digest ? one(item.subject ?? '') : many(count)}
                     </Link>
                     {item.digest && <DigestFigures digest={item.digest} />}
                     <p className="text-xs text-muted-foreground">

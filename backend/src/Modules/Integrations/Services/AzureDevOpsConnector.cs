@@ -61,7 +61,7 @@ public sealed class AzureDevOpsConnector(
             await CreateIncidentTicketAsync(message, ct);
             return;
         }
-        if (message.EventType is not (DomainEventTypes.NewCriticalFinding or DomainEventTypes.EpssSpike))
+        if (message.EventType is not (DomainEventTypes.NewCriticalFinding or DomainEventTypes.EpssSpike or DomainEventTypes.KnownExploited))
         {
             return;
         }
@@ -95,7 +95,7 @@ public sealed class AzureDevOpsConnector(
         }
 
         var qualifies = finding.Severity >= config.AutoCreateMinSeverity
-            || (config.AutoCreateOnKev && finding.IsKev)
+            || (config.AutoCreateOnKev && (finding.IsKev || message.EventType == DomainEventTypes.KnownExploited))
             || (finding.EpssScore is not null && finding.EpssScore.Value >= config.AutoCreateEpssThreshold);
 
         if (!qualifies)

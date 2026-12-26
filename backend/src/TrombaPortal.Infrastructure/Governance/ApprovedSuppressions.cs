@@ -48,14 +48,12 @@ public sealed class ApprovedSuppressions
         Guid projectId, FindingType type, string externalId, IReadOnlyCollection<string> aliases, Package package, string? license,
         DateTimeOffset? at = null)
     {
-        if (!byProject.TryGetValue(projectId, out var project))
-            byProject[projectId] = project = new(approvals.Where(s => s.ProjectId is null || s.ProjectId == projectId), policies, projectId);
+        var project = ForProject(projectId);
         bool InEffect(Suppression s) => at is null || (s.ExpiresAt > at && (s.ReviewedAt is null || s.ReviewedAt <= at));
 
         // Each of these covers the finding by itself.
-        var periods = project.Packages[package.Name]
-            .Where(r => SuppressionRuleEvaluator.MatchesPackage(r.Target, package.Ecosystem, package.Name, package.Version)).Select(r => r.Rule)
-            .Concat(type == FindingType.License ? [] : aliases.Prepend(externalId).SelectMany(id => project.Advisories[id]))
+        var periods = ByPackage(project, package)
+            .Concat(type == FindingType.License ? [] : ByAdvisory(project, externalId, aliases))
             .Where(InEffect).Select(s => (Since: s.ReviewedAt, Until: s.ExpiresAt)).ToList();
 
         if (type == FindingType.License && project.Licenses.Count > 0 && externalId != PackagePermission.DeniedPackageExternalId)
@@ -82,6 +80,26 @@ public sealed class ApprovedSuppressions
 
         return periods.Count == 0 ? null : (periods.Min(p => p.Since), periods.Max(p => p.Until));
     }
+
+    /// <summary>An approval that covers the vulnerability, to show why it is suppressed. The one that lasts longest when there are several.</summary>
+    public Suppression? FindForVulnerability(Guid projectId, string externalId, IReadOnlyCollection<string> aliases, Package package)
+    {
+        var project = ForProject(projectId);
+        return ByPackage(project, package).Concat(ByAdvisory(project, externalId, aliases)).MaxBy(s => s.ExpiresAt);
+    }
+
+    private ProjectApprovals ForProject(Guid projectId)
+    {
+        if (!byProject.TryGetValue(projectId, out var project))
+            byProject[projectId] = project = new(approvals.Where(s => s.ProjectId is null || s.ProjectId == projectId), policies, projectId);
+        return project;
+    }
+
+    private static IEnumerable<Suppression> ByPackage(ProjectApprovals project, Package package) => project.Packages[package.Name]
+        .Where(r => SuppressionRuleEvaluator.MatchesPackage(r.Target, package.Ecosystem, package.Name, package.Version)).Select(r => r.Rule);
+
+    private static IEnumerable<Suppression> ByAdvisory(ProjectApprovals project, string externalId, IReadOnlyCollection<string> aliases) =>
+        aliases.Prepend(externalId).SelectMany(id => project.Advisories[id]);
 
     /// <summary>
     /// Opens suppressed findings that no approval covers any more. Never suppresses one. Call it after the change that may have

@@ -46,7 +46,7 @@ internal static class NotificationEndpoints
             ) e
             LEFT JOIN projects p ON p."Id" = e."ProjectId"
             LEFT JOIN findings f ON f."Id" = (e."PayloadJson"->>'findingId')::uuid
-                AND e."EventType" IN ('SlaAtRisk', 'SlaBreached', 'NewCriticalFinding', 'EpssSpike')
+                AND e."EventType" IN ('SlaAtRisk', 'SlaBreached', 'NewCriticalFinding', 'EpssSpike', 'KnownExploited')
             LEFT JOIN suppressions s ON s."Id" = (e."PayloadJson"->>'suppressionId')::uuid AND s."ExpiresAt" > {now}
                 AND (e."EventType" = 'SuppressionRequested' AND s."Status" = 'Pending' AND {reviews}
                      OR e."EventType" = 'SuppressionExpiringSoon' AND s."Status" = 'Approved'
@@ -68,6 +68,11 @@ internal static class NotificationEndpoints
             .OrderByDescending(m => m.CreatedAt).Take(Limit)
             .Select(m => new { m.Id, m.CreatedAt, m.PayloadJson }).ToListAsync(ct);
 
+        // The first check for exploited vulnerabilities sums up all projects, so it belongs to no finding.
+        var firstRun = await db.OutboxMessages.AsNoTracking()
+            .Where(m => m.DeduplicationKey == ExploitationSignal.FirstRunKey && m.CreatedAt >= since)
+            .Select(m => new { m.Id, m.CreatedAt, m.PayloadJson }).ToListAsync(ct);
+
         var items = entries
             .Select(e => new NotificationItem(
                 $"{e.EventType}:{e.ProjectId?.ToString() ?? "global"}:{e.Day:yyyyMMdd}", Enum.Parse<NotificationKind>(e.EventType),
@@ -76,6 +81,10 @@ internal static class NotificationEndpoints
             .Concat(digests.Select(d => new NotificationItem(
                 d.Id.ToString(), NotificationKind.WeeklyExecutiveDigest, d.CreatedAt, null, null, 1, null, null,
                 JsonSerializer.Deserialize<ExecutiveDigestSnapshot>(d.PayloadJson, JsonSerializerOptions.Web))))
+            .Concat(firstRun
+                .Select(f => new NotificationItem(f.Id.ToString(), NotificationKind.KnownExploited, f.CreatedAt, null, null,
+                    JsonSerializer.Deserialize<JsonElement>(f.PayloadJson).GetProperty("count").GetInt32(), null, null, null))
+                .Where(i => i.Count > 0))
             .OrderByDescending(i => i.OccurredAt).Take(Limit).ToArray();
         return Results.Ok(items);
     }

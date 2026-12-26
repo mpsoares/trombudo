@@ -17,6 +17,7 @@ import {
   LayoutDashboard,
   ListChecks,
   PackageSearch,
+  Scale,
   Settings,
   ShieldAlert,
   UserCheck,
@@ -125,6 +126,13 @@ const GOVERNANCE_NAV: NavItem[] = [
     icon: ShieldAlert,
   },
   {
+    label: 'Compliance',
+    to: '/compliance',
+    match: (r) => r.page === 'compliance',
+    icon: Scale,
+    auditorOnly: true,
+  },
+  {
     label: 'Audit Logs',
     to: '/audit',
     match: (r) => r.page === 'audit',
@@ -161,6 +169,7 @@ const PAGE_TITLES: Record<AppRoute['page'], string> = {
   'sla-settings': 'SLA Policies',
   suppressions: 'Suppressions',
   audit: 'Audit Logs',
+  compliance: 'Compliance',
   notifications: 'Notifications',
   'not-found': 'Page not found',
 }
@@ -176,6 +185,7 @@ const FINDING_PAGES = new Set<AppRoute['page']>([
   'projects',
   'project-detail',
   'packages',
+  'compliance',
 ])
 
 const DEV_ROLES: DevRole[] = ['Dev', 'Auditor', 'Admin']

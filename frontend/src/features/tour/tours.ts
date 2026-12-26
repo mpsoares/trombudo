@@ -2,6 +2,7 @@ import type { AppRoute } from '@/lib/router'
 import type { Tour, TourStep } from './tour-types.ts'
 import { adminTours } from '../admin/admin.tour.ts'
 import { auditTour } from '../audit/audit.tour.ts'
+import { complianceTour } from '../compliance/compliance.tour.ts'
 import { dashboardTour } from '../dashboard/dashboard.tour.ts'
 import { findingsTour } from '../findings/findings.tour.ts'
 import { warRoomTour } from '../findings/war-room.tour.ts'
@@ -44,6 +45,7 @@ const PAGE_TOURS: Record<Exclude<AppRoute['page'], 'admin'>, Tour | null> = {
   'sla-settings': slaSettingsTour,
   suppressions: suppressionsTour,
   audit: auditTour,
+  compliance: withBanner(complianceTour),
   notifications: notificationsTour,
 }
 

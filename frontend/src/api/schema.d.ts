@@ -986,6 +986,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/exploitation-signals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Vulnerabilities of projects that are known to be exploited, newest first. */
+        get: operations["GetExploitationSignals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/teams": {
         parameters: {
             query?: never;
@@ -2397,6 +2414,41 @@ export interface components {
             staleProjectsCount: number | string;
             topQuickWin: null | string;
         };
+        ExploitationSignalItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string;
+            projectName: string;
+            advisoryId: string;
+            source: string;
+            /** Format: date-time */
+            raisedAt: string;
+            isInitial: boolean;
+            findings: components["schemas"]["ExploitedFinding"][];
+        };
+        ExploitationSignalPage: {
+            items: components["schemas"]["ExploitationSignalItem"][];
+            /** Format: int32 */
+            totalCount: number | string;
+            /** Format: int32 */
+            page: number | string;
+            /** Format: int32 */
+            pageSize: number | string;
+        };
+        ExploitedFinding: {
+            /** Format: uuid */
+            findingId: string;
+            externalId: string;
+            ecosystem: string;
+            packageName: string;
+            packageVersion: string;
+            severity: components["schemas"]["FindingSeverity"];
+            status: components["schemas"]["FindingStatus"];
+            reachability: null | components["schemas"]["ReachabilityStatus"];
+            suppressionReason: null | components["schemas"]["SuppressionReasonType"];
+            suppressionJustification: null | string;
+        };
         FindingComponentDetailRef: {
             /** Format: uuid */
             id: string;
@@ -2967,7 +3019,7 @@ export interface components {
             digest: null | components["schemas"]["ExecutiveDigestSnapshot"];
         };
         /** @enum {unknown} */
-        NotificationKind: "SlaAtRisk" | "SlaBreached" | "NewCriticalFinding" | "EpssSpike" | "SuppressionRequested" | "SuppressionExpiringSoon" | "WeeklyExecutiveDigest";
+        NotificationKind: "SlaAtRisk" | "SlaBreached" | "NewCriticalFinding" | "EpssSpike" | "KnownExploited" | "SuppressionRequested" | "SuppressionExpiringSoon" | "WeeklyExecutiveDigest";
         OrgLicenseSummaryItem: {
             spdxId: string;
             /** Format: int32 */
@@ -7989,6 +8041,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActiveScanRunResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetExploitationSignals: {
+        parameters: {
+            query?: {
+                projectId?: string;
+                page?: number | string;
+                pageSize?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExploitationSignalPage"];
                 };
             };
             /** @description Unauthorized */

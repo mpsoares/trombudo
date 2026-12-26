@@ -64,6 +64,7 @@ public static class ScanningModule
     {
         endpoints.MapActiveScanningEndpoints();
         endpoints.MapPackageHealthEndpoints();
+        endpoints.MapExploitationSignals();
         return endpoints;
     }
 }

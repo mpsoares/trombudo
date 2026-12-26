@@ -158,6 +158,7 @@ public enum NotificationKind
     SlaBreached,
     NewCriticalFinding,
     EpssSpike,
+    KnownExploited,
     SuppressionRequested,
     SuppressionExpiringSoon,
     WeeklyExecutiveDigest
@@ -166,6 +167,7 @@ public enum NotificationKind
 /// <summary>
 /// Events of one kind, project and UTC day. <c>Subject</c> is the advisory or suppression target, and is only set when
 /// <c>Count</c> is 1. <c>FindingId</c> likewise, for a finding.
+/// The first check for exploited vulnerabilities is one entry for all projects, without either.
 /// </summary>
 public sealed record NotificationItem(
     string Id,
