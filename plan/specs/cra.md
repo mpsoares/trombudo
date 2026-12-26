@@ -2,7 +2,7 @@
 
 Status: planned
 Scope: `[backend]` `[frontend]` `[docs]`
-Depends on: the owner's answers in section 13
+Depends on: nothing for `CRA-02`; the owner's answers in section 13 for the later tasks
 Locks: `migrations`, `openapi-client` (each task claims them when it starts)
 Contract impact: none. A release created from a pipeline would be a new CLI-facing endpoint and is left out (section 11).
 
@@ -37,7 +37,9 @@ The portal supports this work. It does not make a company compliant, gives no le
 | Affected users have to be informed, in proportion to the risk (G219 to G221). The maintainer of the component has to be told, unless already aware or no longer there (G222 to G225). | Each is a step of the case, with a date or a reason why not. |
 | Fixes may be limited to the newest version if users get it for free and without additional costs (G129 to G131). Each substantially modified version declares its own support period (G128). | A release has a support end date and a mark for a substantial modification. |
 | An SBOM covers at least the top-level dependencies, in a common machine-readable format (Annex I Part II (1)). | A release keeps its SBOM. |
-| Technical documentation is kept for 10 years, or for the support period if that is longer (Art. 13(13)). | Section 3.3, rule 6. |
+| Technical documentation is kept for 10 years, or for the support period if that is longer (Art. 13(13)). | Section 3.3, rule 7. |
+
+Two of these points need a lawyer before `CRA-03` starts: from when the 14 days count if the maintainer of a component had a fix before the company knew of the attack, and which versions that were sold before 2026-09-11 a company has to record.
 
 ## 2. Scope
 
@@ -60,13 +62,14 @@ Each task is useful without the next one.
 
 ### 3.1 Signals (`CRA-02`)
 
-1. A signal is raised once for each project and advisory that is in the KEV catalogue while the project has an open or suppressed vulnerability finding for it. Different IDs of one advisory (`Finding.Aliases`) count as one.
+1. A signal is raised once for each project and advisory that is in the KEV catalogue while the project has an open or suppressed vulnerability finding for it. Different IDs of one advisory count as one. `Finding.Aliases` is filled by CI scans only, so the step also uses the CVE and GHSA of the advisory data of the same run.
 2. The check compares findings with stored signals at the end of each `ActiveScan` run. It does not depend on who set `IsKev`, so a flag that came with a CI scan is covered too.
 3. A suppressed finding raises a signal as well. It shows the reason of the suppression, because "not reachable" is an answer that the assessment needs.
 4. A signal never disappears because the finding was resolved or the catalogue changed.
 5. A finding whose `NewCriticalFinding` event already said that it is exploited gets a signal but no second notification.
 6. The first run after the upgrade stores all existing matches and records one event with their number, not one for each.
 7. The event uses the Azure DevOps route and automatic ticket of `NewCriticalFinding`, and creates no second ticket for a finding that has one.
+8. **Limit until `CRA-04`:** signals cover the current inventory of active projects. A version that was sold and contains something else, or an archived project, is not covered.
 
 ### 3.2 Products and cases (`CRA-03`)
 
@@ -78,8 +81,8 @@ Each task is useful without the next one.
 6. Deadlines, computed from the stored times and never stored themselves:
    * early warning: `AwareAt` + 24 hours
    * notification: `AwareAt` + 72 hours
-   * final report, vulnerability: `MeasureAvailableAt` + 14 days. Without that time the portal shows "waiting for a fix or mitigation", not "on time"
-   * final report, severe incident: one calendar month after the 72-hour notification was submitted
+   * final report, vulnerability: `MeasureAvailableAt` + 14 days. This is the time when users of *the company's own product* can get a fix or a mitigation. A person records it, and it is never taken from `FixedVersion`, which is about the component. Without it the portal shows "waiting for a fix or mitigation", not "on time". If it is earlier than `AwareAt`, the portal shows a warning and no deadline
+   * final report, severe incident: one calendar month after the 72-hour notification was submitted, and "waiting for the notification" before that
 7. A step is done when a person records the time of submission and the reference from the [reporting platform of ENISA](https://www.enisa.europa.eu/topics/product-security/single-reporting-platform-srp). The platform has no interface for programs yet. A late step stays marked as late.
 8. The portal prepares the text of each step from the field list that ENISA publishes: product, version, CVE, components, summary, measures. Missing required fields are named. It never fills in a guess.
 9. Four more steps have a date or a reason why not: users informed, maintainer informed, fix shared with the maintainer, fixed vulnerability published.
@@ -88,14 +91,15 @@ Each task is useful without the next one.
 
 ### 3.3 Releases (`CRA-04`)
 
-1. A release belongs to one product and has a version that is unique in it, a release date, a support end date and a mark for a substantial modification. For each project of the product it freezes the current baseline.
-2. The request names the scan that the person saw for each project. If the baseline has moved since, the answer is `409`. A failed or missing baseline is refused. A partial one needs `acceptPartial: true`, and the release says so permanently.
-3. Freezing stores the packages as rows and the SBOM in CycloneDX as a document with its SHA-256. Both are in PostgreSQL, not in the reports folder, so that a backup of the database contains them. Neither changes afterwards.
-4. The SBOM contains no vulnerabilities. They change, and the SBOM of a version does not.
-5. `ActiveScan` checks the packages of releases too, also of archived projects and after the end of support. Matches are stored for the release. They create no project findings, no SLA and no tickets, but they do raise signals. A signal lists the affected releases.
-6. A release is kept until the later of 10 years after its release date and its support end date. Until then neither the release, nor its product, nor a project in it can be deleted (`409`). Archiving stays possible. A case is kept as long as its product, and at least 10 years after it was closed.
-7. A release created by mistake can be withdrawn with a reason. It stays visible, marked as withdrawn, and is still kept.
-8. A support end date less than five years after the release needs a reason (Art. 13(8)). Nothing is refused, because a shorter expected use is allowed.
+1. A release belongs to one product and has a version that is unique in it, a release date, a support end date and a mark for a substantial modification. For each project of the product it freezes either the current baseline or an uploaded SBOM.
+2. **Uploaded SBOM:** for versions that were sold earlier, and for a fix from an older branch. It takes the formats of the SBOM import (`SbomParser`), and changes neither the baseline nor the findings of the project.
+3. **Baseline:** the request names the scan that the person saw for each project. If the baseline has moved since, the answer is `409`. A failed or missing baseline is refused. A partial one needs `acceptPartial: true`, and the release says so permanently.
+4. Freezing stores the packages as rows, and the SBOM that the portal writes from them in CycloneDX as a document with its SHA-256. For an upload it also stores the SHA-256 and name of the file, but not the file, which may contain vulnerabilities. Both are in PostgreSQL, not in the reports folder, so that a backup of the database contains them. Neither changes afterwards.
+5. The SBOM contains no vulnerabilities. They change, and the SBOM of a version does not.
+6. `ActiveScan` checks the packages of releases too, also of archived projects and after the end of support. Matches are stored for the release. They create no project findings, no SLA and no tickets, but they do raise signals. A signal lists the affected releases.
+7. A release is kept until the later of 10 years after its release date and its support end date. Until then neither the release, nor its product, nor a project in it can be deleted (`409`). Archiving stays possible. A case is kept as long as its product, and at least 10 years after it was closed.
+8. A release created by mistake can be withdrawn with a reason. It stays visible, marked as withdrawn, and is still kept.
+9. A support end date less than five years after the release needs a reason (Art. 13(8)). Nothing is refused, because a shorter expected use is allowed.
 
 ### 3.4 Evidence report (`CRA-05`)
 
@@ -114,7 +118,7 @@ EF migrations, one per task.
 | `cra_case_steps` | `CRA-03` | `CaseId`, `Step`, `DoneAt` (null), `Reference` (null), `NotDoneReason` (null), `Text` (null). Primary key (`CaseId`, `Step`) |
 | `cra_case_events` | `CRA-03` | `Id`, `CaseId`, `At`, `By`, `Action`, `DetailsJson`. Only added to |
 | `releases` | `CRA-04` | `Id`, `ProductId` (`Restrict`), `Version`, `ReleasedAt`, `SupportEndsAt`, `SupportReason` (null), `IsSubstantialModification`, `WithdrawnAt` (null), `WithdrawnReason` (null), `CreatedBy`, `CreatedAt`. Unique (`ProductId`, `Version`) |
-| `release_projects` | `CRA-04` | `ReleaseId`, `ProjectId` (`Restrict`), `ScanId`, `CommitSha`, `IsPartial`, `SbomJson`, `SbomSha256`. Primary key (`ReleaseId`, `ProjectId`) |
+| `release_projects` | `CRA-04` | `ReleaseId`, `ProjectId` (`Restrict`), `ScanId` (null for an upload), `CommitSha` (null), `UploadSha256` (null), `UploadFileName` (null), `IsPartial`, `SbomJson`, `SbomSha256`. Primary key (`ReleaseId`, `ProjectId`) |
 | `release_packages` | `CRA-04` | `ReleaseId`, `ProjectId`, `PackageId` (FK), `IsTransitive`, `IsDev`, `License`. Index on `PackageId` |
 | `release_findings` | `CRA-04` | `ReleaseId`, `PackageId`, `AdvisoryId`, `Severity`, `IsKev`, `FixedVersion`, `FirstSeenAt`, `LastSeenAt`. Primary key (`ReleaseId`, `PackageId`, `AdvisoryId`) |
 
@@ -133,10 +137,10 @@ Errors are `ProblemDetails`. Dates without a time zone are refused.
 | `POST /api/v1/cra-cases` | `RequireAuditor` | `201`; `409` if the product has an open case for this advisory |
 | `PUT /api/v1/cra-cases/{id}/decision`, `PUT .../steps/{step}`, `POST .../close`, `POST .../reopen` | `RequireAuditor` | `200`; `400` for a missing reason or time; `409` for an old `version` |
 | `GET /api/v1/cra-cases/{id}/steps/{step}/draft` | `RequireAuditor` | `200` with the prepared text and the missing fields |
-| `GET /api/v1/products/{id}/releases` | `RequireDev` | `200` |
-| `POST /api/v1/products/{id}/releases` | `RequireAdmin` | `201`; `409` for a used version or a moved baseline; `422` for a failed or missing baseline |
+| `GET /api/v1/products/{id}/releases` | `RequireAuditor` | `200` |
+| `POST /api/v1/products/{id}/releases` | `RequireAdmin` | Multipart, with a scan ID or a file for each project. `201`; `400` for a file that cannot be read; `409` for a used version or a moved baseline; `422` for a failed or missing baseline |
 | `POST /api/v1/releases/{id}/withdraw` | `RequireAdmin` | `200` |
-| `GET /api/v1/releases/{id}/sbom/{projectId}` | `RequireDev` | `200`, the stored bytes, with the SHA-256 as `ETag` |
+| `GET /api/v1/releases/{id}/sbom/{projectId}` | `RequireAuditor` | `200`, the stored bytes, with the SHA-256 as `ETag` |
 
 ## 6. Background Jobs
 
@@ -149,7 +153,7 @@ Errors are `ProblemDetails`. Dates without a time zone are refused.
 * A case shows the next deadline first, as time left and as date with time zone. State is written out, not shown by color alone.
 * The decision form shows what the portal knows beside it: where the package is used, reachability, suppressions, affected releases. It says that a KEV entry alone does not make a case reportable.
 * An empty *Products* tab explains in two sentences who needs this. A company that sells no software can ignore the page.
-* The notification for a signal is visible to every role, like a critical finding. Notifications about cases go to Auditor and Admin, and name neither the product nor the vulnerability.
+* The notification for a signal is visible to every role, like a critical finding. It opens the finding for a Dev, and the signal for Auditor and Admin. Notifications about cases go to Auditor and Admin, and name neither the product nor the vulnerability.
 * A page tour step for each new section (`page-tours.md`).
 
 ## 8. Audit, Security & Observability
@@ -176,7 +180,7 @@ Errors are `ProblemDetails`. Dates without a time zone are refused.
 `CRA-03`, `CraCaseTests`:
 
 6. The deadlines are right across a change to summer time, a leap day and the end of a month.
-7. Without `MeasureAvailableAt` the final report of a vulnerability has no deadline and is not shown as done or on time.
+7. Without `MeasureAvailableAt` the final report of a vulnerability has no deadline and is not shown as done or on time. With a time before `AwareAt` there is a warning and no deadline.
 8. `NotReportable` without a reason, and `AwareAt` in the future, get `400`.
 9. A Dev gets `403` for each case endpoint. The outbox, the audit log and the notifications contain neither title nor text of a case.
 10. Two people who change one case at the same time: the second gets `409`.
@@ -189,10 +193,11 @@ Errors are `ProblemDetails`. Dates without a time zone are refused.
 14. The same holds for an archived project and after the end of support.
 15. Deleting a project, product or release that has to be kept gets `409`, and nothing is deleted.
 16. A baseline that moved gets `409`, a failed one `422`, a partial one works only with `acceptPartial`.
+17. A release from an uploaded SBOM changes neither the baseline nor the findings, and its stored SBOM contains no vulnerabilities even if the file did.
 
 `CRA-05`, `CraReportTests`:
 
-17. The report has every release and case of the period, and names what the portal does not contain.
+18. The report has every release and case of the period, and names what the portal does not contain.
 
 ## 11. Out of Scope / Follow-ups
 
@@ -211,7 +216,7 @@ No second module is planned. Signals, releases and the evidence report serve the
 
 | Rule | Applies to | The portal helps with | Missing |
 | :--- | :--- | :--- | :--- |
-| [NIS2](https://www.springlex.eu/en/packages/nis2/nis2-directive/article-23/), Directive (EU) 2022/2555, with [Regulation (EU) 2024/2690](https://www.springlex.eu/en/packages/nis2/cmsi-regulation/article-1/) for cloud, data centre, managed service and other digital providers | Operators of important services, not products | Which components are in use, how fast they are patched, and documented reasons for not patching (annex, 6.6) | Its incident reports (24 hours, 72 hours, one month) concern the operation of a service. They belong in an incident tool |
+| [NIS2](https://www.springlex.eu/en/packages/nis2/nis2-directive/article-23/), Directive (EU) 2022/2555, with [Regulation (EU) 2024/2690](https://www.springlex.eu/en/packages/nis2/cmsi-regulation/article-1/) for cloud, data centre, managed service and other digital providers | Operators of important services, not products | Which components are in use, how fast they are patched, and documented reasons for not patching (annex, 6.6). Not read: annex 6.10 on vulnerability handling, to be checked first | Its incident reports (24 hours, 72 hours, one month) concern the operation of a service. They belong in an incident tool |
 | [DORA](https://www.springlex.eu/en/packages/dora/rts-rmf-regulation/article-10/), Delegated Regulation (EU) 2024/1774, Article 10 | Banks, insurers and other financial companies, since 2025-01-17. Their suppliers get it through contracts | Tracking third-party and open source libraries, scans at least weekly for critical functions, recording vulnerabilities until solved, deadlines for patches. **The closest fit today** | A mark for critical or important functions. The criticality tier of a project could serve |
 | Product Liability, [Directive (EU) 2024/2853](https://single-market-economy.ec.europa.eu/single-market/goods/free-movement-sectors/liability-defective-products_en) | Products sold from 2026-12-09, software included | Proof of what a version contained and when a vulnerability was handled | Releases (`CRA-04`). Claims are possible for 10 years, for some injuries [25](https://www.mhc.ie/mhcapsule/latest/application-of-limitation-periods-under-the-pld), so a company may want to keep more than the CRA asks for |
 
