@@ -42,7 +42,7 @@ The portal supports this work. It does not make a company compliant, gives no le
 | An SBOM covers at least the top-level dependencies, in a common machine-readable format (Annex I Part II (1)). | A release keeps its SBOM. |
 | Technical documentation is kept for 10 years, or for the support period if that is longer (Art. 13(13)). | Section 3.3, rule 7. |
 
-Two points need a lawyer. Neither decides how `CRA-03` is built: from when the 14 days count if the maintainer of a component had a fix before the company knew of the attack, (the portal shows a warning and no deadline, section 3.2 rule 6), and which versions that were sold before 2026-09-11 a company has to record (`CRA-04`).
+Two points need a lawyer. Neither decides how `CRA-03` is built: from when the 14 days count if the maintainer of a component had a fix before the company knew of the attack (the portal shows a warning and no deadline, section 3.2 rule 6), and which versions that were sold before 2026-09-11 a company has to record (`CRA-04`).
 
 ## 2. Scope
 
@@ -254,6 +254,13 @@ A lawyer has to answer whether Tromba itself is a product under the CRA. The por
 * `ExploitationSignalRecorder` raises one signal for each ID that is in the catalogue. An advisory with two listed CVEs gives two signals. If a scan sets `IsKev` and the catalogue has none of the IDs, the signal gets the CVE, or else the ID of the finding.
 * The event type is `KnownExploited`. The rule of the generated column `outbox_messages."Destination"` had to change, so `BackgroundJobs.sql` drops and rebuilds that column when it does not know the type. Whoever adds the next event type has to change the check there.
 * Findings that a CI scan reported first can now get an automatic ticket when they are exploited. Before, only findings of the active scan did.
-* `/compliance` has the signals only. Tabs come with `CRA-03`, and so do the metrics of section 8.
 
-Not built: `CRA-03` to `CRA-05`.
+**`CRA-03`** (2026-12-26), as in section 3.2, with these choices:
+
+* The clock (`CraClock`), the fields of the reports (`CraReport`) and the rule for unassessed signals (`SignalAssessment`) are in `TrombaPortal.Infrastructure/Governance`, because the modules do not reference each other.
+* `Voluntary` shows the same steps as optional, without deadlines, and closes at once.
+* A recorded step can be taken back with a reason. The time of a fix, or the notification of an incident, cannot be taken back while the final report that counts from it is recorded.
+* The draft offers the required fields of the glossary and the optional ones that belong to them. The form of ENISA has more optional fields, so the page links to the glossary.
+* The steps of a case were not tried on the real platform of ENISA, and no reminder was sent through a real mail service.
+
+Not built: `CRA-04` and `CRA-05`.

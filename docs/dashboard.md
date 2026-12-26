@@ -50,11 +50,12 @@ The bell in the header shows how many notifications are unread. It opens `/notif
 | High chance of being exploited (EPSS) | An active scan sees a high first score or a sharp rise | The finding, or the project's findings |
 | Suppression request to review | Until it is decided or lapses. Auditors and Admins only | [Suppressions](suppression-review.md) |
 | Suppression expires soon | First day of the expiry warning, until the approval is extended or ends | Suppressions |
+| A legal deadline is near or has passed | A [case](cra.md#get-reminded) has a report due, until it is recorded. Auditors and Admins only | The case |
 | Executive digest | Each recorded snapshot, with its figures | The dashboard |
 
 Events of the same kind, project and UTC day are one entry with a count. Archived projects are left out. If the portal was down for a whole UTC day, overdue findings are listed again. Opening the page marks everything listed as read. That is remembered per user in the browser, so another browser starts unread.
 
-Notifications exist only in the portal: no email or chat message is sent. A critical finding that a CI scan reports first creates no notification unless it is known to be exploited, and neither does the decision on a suppression request. The API is `GET /api/v1/notifications`.
+Notifications exist only in the portal, except legal deadlines, which also go to the [e-mail contacts](email.md). A critical finding that a CI scan reports first creates no notification unless it is known to be exploited, and neither does the decision on a suppression request. The API is `GET /api/v1/notifications`.
 
 ## Record an executive digest
 

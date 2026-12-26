@@ -59,5 +59,9 @@ export function tourFor(route: AppRoute): Tour | null {
 export function tourKey(route: AppRoute, search: string): string {
   if (route.page === 'admin') return `admin.${route.section}`
   if (route.page === 'project-detail') return `project-detail.${new URLSearchParams(search).get('tab') ?? 'overview'}`
+  if (route.page === 'compliance') {
+    const params = new URLSearchParams(search)
+    return `compliance.${params.has('case') ? 'case' : (params.get('tab') ?? 'signals')}`
+  }
   return route.page
 }

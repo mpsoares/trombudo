@@ -112,7 +112,7 @@ The tenant admin tool has a button for it. By hand:
 
 ## Remove a company
 
-This cannot be undone. Make a backup first, unless the company wants all its data deleted.
+This cannot be undone. Make a backup first, unless the company wants all its data deleted. Its [cases about exploited vulnerabilities](../../docs/cra.md#keep-the-records) go too. An authority may ask for them later, so the company should copy what it has to keep.
 
 The tenant admin tool has a button for it, once the company is suspended. It does steps 1 and 2; steps 3 and 4 stay with you, and so do the backups in the tool. By hand:
 

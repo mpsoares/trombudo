@@ -1662,6 +1662,183 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListProducts"];
+        put?: never;
+        post: operations["CreateProduct"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/products/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetProduct"];
+        put: operations["UpdateProduct"];
+        post?: never;
+        delete: operations["DeleteProduct"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cra-cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Open cases by their next deadline, or closed ones, newest first. */
+        get: operations["ListCraCases"];
+        put?: never;
+        post: operations["OpenCraCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cra-cases/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetCraCase"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cra-cases/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["DecideCraCase"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cra-cases/{id}/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["UpdateCraCaseDetails"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cra-cases/{id}/measure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["RecordCraMeasure"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cra-cases/{id}/steps/{step}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["RecordCraStep"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cra-cases/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CloseCraCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cra-cases/{id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReopenCraCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cra-cases/{id}/steps/{step}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetCraDraft"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/package-health/settings": {
         parameters: {
             query?: never;
@@ -2138,6 +2315,10 @@ export interface components {
             currentPassword: null | string;
             newPassword: null | string;
         };
+        CloseCraCaseRequest: {
+            /** Format: int32 */
+            version: number | string;
+        };
         /** @enum {unknown} */
         ComponentClassification: "Production" | "Test" | "DevOnly";
         ComponentFindingCounts: {
@@ -2174,6 +2355,125 @@ export interface components {
         };
         /** @enum {unknown} */
         ComponentStatus: "Active" | "Removed";
+        CraCaseItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            number: number | string;
+            /** Format: uuid */
+            productId: string;
+            productName: string;
+            kind: components["schemas"]["CraCaseKind"];
+            title: string;
+            advisoryId: null | string;
+            status: components["schemas"]["CraCaseStatus"];
+            decision: null | components["schemas"]["CraDecision"];
+            /** Format: date-time */
+            openedAt: string;
+            /** Format: date-time */
+            closedAt: null | string;
+            next: null | components["schemas"]["CraDeadlineResponse"];
+        };
+        /** @enum {unknown} */
+        CraCaseKind: "ExploitedVulnerability" | "SevereIncident";
+        CraCasePage: {
+            items: components["schemas"]["CraCaseItem"][];
+            /** Format: int32 */
+            totalCount: number | string;
+            /** Format: int32 */
+            page: number | string;
+            /** Format: int32 */
+            pageSize: number | string;
+        };
+        CraCaseResponse: {
+            /** Format: uuid */
+            id: string;
+            /** Format: int32 */
+            number: number | string;
+            /** Format: uuid */
+            productId: string;
+            productName: string;
+            productScope: components["schemas"]["ProductScope"];
+            kind: components["schemas"]["CraCaseKind"];
+            title: string;
+            advisoryId: null | string;
+            status: components["schemas"]["CraCaseStatus"];
+            decision: null | components["schemas"]["CraDecision"];
+            decisionReason: null | components["schemas"]["CraNotReportableReason"];
+            decisionNote: null | string;
+            /** Format: date-time */
+            awareAt: null | string;
+            /** Format: date-time */
+            measureAvailableAt: null | string;
+            /** Format: date-time */
+            openedAt: string;
+            /** Format: date-time */
+            closedAt: null | string;
+            /** Format: int32 */
+            version: number | string;
+            next: null | components["schemas"]["CraDeadlineResponse"];
+            steps: components["schemas"]["CraStepResponse"][];
+            findings: components["schemas"]["ExploitedFinding"][];
+            history: components["schemas"]["CraEventResponse"][];
+        };
+        /** @enum {unknown} */
+        CraCaseStatus: "Assessing" | "Decided" | "Closed" | null;
+        CraChange: {
+            field: string;
+            from: null | string;
+            to: null | string;
+        };
+        CraDeadlineResponse: {
+            step: components["schemas"]["CraStep"];
+            state: components["schemas"]["CraStepState"];
+            /** Format: date-time */
+            deadline: string;
+        };
+        /** @enum {unknown} */
+        CraDecision: "Reportable" | "Voluntary" | "NotReportable" | null;
+        CraDraftResponse: {
+            step: components["schemas"]["CraStep"];
+            source: string;
+            fields: components["schemas"]["CraReportField"][];
+            text: string;
+        };
+        CraEventResponse: {
+            /** Format: date-time */
+            at: string;
+            by: string;
+            action: string;
+            reason: null | string;
+            changes: components["schemas"]["CraChange"][];
+        };
+        /** @enum {unknown} */
+        CraField: "NotificationType" | "Title" | "Summary" | "Manufacturer" | "MemberStates" | "ProductName" | "ProductVersion" | "ComponentName" | "CveId" | "AwareAt" | "MaliciousActs" | "GeneralInformation" | "InitialAssessment" | "Sensitivity" | "MeasuresTaken" | "UserMeasures" | "MeasureAvailableAt" | "UpdateDetails" | "OngoingMitigation" | "Severity" | "Impact" | "RootCause" | "MaliciousActor";
+        /** @enum {unknown} */
+        CraNotReportableReason: "NotExploitedInProduct" | "CodeNotReachable" | "KnownBefore" | "ProductOutOfScope" | "Other" | null;
+        CraReportField: {
+            field: components["schemas"]["CraField"];
+            label: string;
+            isTyped: boolean;
+            isRequired: boolean;
+            /** Format: int32 */
+            maxLength: null | number | string;
+            value: null | string;
+            isMissing: boolean;
+        };
+        /** @enum {unknown} */
+        CraStep: "EarlyWarning" | "Notification" | "FinalReport" | "UsersInformed" | "MaintainerInformed" | "FixShared" | "VulnerabilityPublished";
+        CraStepResponse: {
+            step: components["schemas"]["CraStep"];
+            state: components["schemas"]["CraStepState"];
+            /** Format: date-time */
+            deadline: null | string;
+            /** Format: date-time */
+            doneAt: null | string;
+            reference: null | string;
+            notDoneReason: null | string;
+            text: null | string;
+        };
+        /** @enum {unknown} */
+        CraStepState: "Open" | "Overdue" | "Done" | "DoneLate" | "NotNeeded" | "Optional" | "WaitingForMeasure" | "WaitingForNotification" | "CheckMeasureTime";
         CreateAdminUserRequest: {
             email: null | string;
             displayName: null | string;
@@ -2393,6 +2693,15 @@ export interface components {
             /** Format: int32 */
             total: number | string;
         };
+        DecideCraCaseRequest: {
+            /** Format: int32 */
+            version: number | string;
+            decision: components["schemas"]["CraDecision"];
+            reason?: null | components["schemas"]["CraNotReportableReason"];
+            note?: null | string;
+            awareAt?: null | string;
+            changeReason?: null | string;
+        };
         /**
          * @default Production
          * @enum {unknown}
@@ -2461,6 +2770,8 @@ export interface components {
             failed: number | string;
             lastError: null | string;
         };
+        /** @enum {unknown} */
+        EuMemberState: "AT" | "BE" | "BG" | "CY" | "CZ" | "DE" | "DK" | "EE" | "ES" | "FI" | "FR" | "GR" | "HR" | "HU" | "IE" | "IT" | "LT" | "LU" | "LV" | "MT" | "NL" | "PL" | "PT" | "RO" | "SE" | "SI" | "SK";
         ExecutiveDigestSettingsResponse: {
             enabled: boolean;
             dayOfWeek: components["schemas"]["DayOfWeek"];
@@ -2513,7 +2824,9 @@ export interface components {
             /** Format: date-time */
             raisedAt: string;
             isInitial: boolean;
+            isUnassessed: boolean;
             findings: components["schemas"]["ExploitedFinding"][];
+            products: components["schemas"]["SignalProduct"][];
         };
         ExploitationSignalPage: {
             items: components["schemas"]["ExploitationSignalItem"][];
@@ -2527,6 +2840,9 @@ export interface components {
         ExploitedFinding: {
             /** Format: uuid */
             findingId: string;
+            /** Format: uuid */
+            projectId: string;
+            projectName: string;
             externalId: string;
             ecosystem: string;
             packageName: string;
@@ -3105,9 +3421,18 @@ export interface components {
             findingId: null | string;
             subject: null | string;
             digest: null | components["schemas"]["ExecutiveDigestSnapshot"];
+            /** Format: uuid */
+            caseId?: null | string;
         };
         /** @enum {unknown} */
-        NotificationKind: "SlaAtRisk" | "SlaBreached" | "NewCriticalFinding" | "EpssSpike" | "KnownExploited" | "SuppressionRequested" | "SuppressionExpiringSoon" | "WeeklyExecutiveDigest";
+        NotificationKind: "SlaAtRisk" | "SlaBreached" | "NewCriticalFinding" | "EpssSpike" | "KnownExploited" | "SuppressionRequested" | "SuppressionExpiringSoon" | "WeeklyExecutiveDigest" | "CraDeadlineNear" | "CraDeadlinePassed";
+        OpenCraCaseRequest: {
+            /** Format: uuid */
+            productId: string;
+            kind: components["schemas"]["CraCaseKind"];
+            title: null | string;
+            advisoryId?: null | string;
+        };
         OrgLicenseSummaryItem: {
             spdxId: string;
             /** Format: int32 */
@@ -3426,6 +3751,32 @@ export interface components {
             detail?: null | string;
             instance?: null | string;
         };
+        ProductProjectResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            isArchived: boolean;
+        };
+        ProductResponse: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            manufacturer: string;
+            scope: components["schemas"]["ProductScope"];
+            scopeReason: null | string;
+            memberStates: components["schemas"]["EuMemberState"][];
+            projects: components["schemas"]["ProductProjectResponse"][];
+            /** Format: int32 */
+            openCases: number | string;
+            /** Format: int32 */
+            cases: number | string;
+            /** Format: int32 */
+            version: number | string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        /** @enum {unknown} */
+        ProductScope: "Undecided" | "InScope" | "OutOfScope";
         ProjectAssessment: {
             status: null | components["schemas"]["AssessmentStatus"];
             reportView: null | string;
@@ -3691,6 +4042,26 @@ export interface components {
             /** Format: date-time */
             timestampUtc: string;
         };
+        RecordCraMeasureRequest: {
+            /** Format: int32 */
+            version: number | string;
+            measureAvailableAt: null | string;
+            changeReason?: null | string;
+        };
+        RecordCraStepRequest: {
+            /** Format: int32 */
+            version: number | string;
+            doneAt?: null | string;
+            reference?: null | string;
+            notDoneReason?: null | string;
+            text?: null | string;
+            changeReason?: null | string;
+        };
+        ReopenCraCaseRequest: {
+            /** Format: int32 */
+            version: number | string;
+            reason: null | string;
+        };
         ReportArtifactPageResponse: {
             items: components["schemas"]["ReportArtifactResponse"][];
             /** Format: int32 */
@@ -3830,6 +4201,16 @@ export interface components {
             ids: string[];
             decision: null | components["schemas"]["SuppressionReviewDecision"];
             comment?: null | string;
+        };
+        SaveProductRequest: {
+            name: null | string;
+            manufacturer: null | string;
+            scope: components["schemas"]["ProductScope"];
+            scopeReason: null | string;
+            memberStates: null | components["schemas"]["EuMemberState"][];
+            projectIds: null | string[];
+            /** Format: int32 */
+            version?: null | number | string;
         };
         SbomImportCounts: {
             /** Format: int32 */
@@ -4083,6 +4464,17 @@ export interface components {
             classification: null | components["schemas"]["ComponentClassification"];
             reason: null | string;
         };
+        SignalProduct: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            scope: components["schemas"]["ProductScope"];
+            /** Format: uuid */
+            caseId: null | string;
+            /** Format: int32 */
+            caseNumber: null | number | string;
+            caseStatus: null | components["schemas"]["CraCaseStatus"];
+        };
         SimulateLicensePolicyRequest: {
             spdxId: string;
             /** Format: uuid */
@@ -4327,6 +4719,14 @@ export interface components {
             gitHubToken?: null | string;
             /** @default false */
             clearSavedToken: boolean;
+        };
+        UpdateCraCaseDetailsRequest: {
+            /** Format: int32 */
+            version: number | string;
+            title?: null | string;
+            fields?: null | {
+                [key: string]: string;
+            };
         };
         UpdateExecutiveDigestSettingsRequest: {
             enabled: boolean;
@@ -5450,6 +5850,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -8155,6 +8564,7 @@ export interface operations {
         parameters: {
             query?: {
                 projectId?: string;
+                unassessed?: boolean;
                 page?: number | string;
                 pageSize?: number | string;
             };
@@ -10082,6 +10492,638 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ListProducts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductResponse"][];
+                };
+            };
+        };
+    };
+    CreateProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveProductRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdateProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveProductRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    DeleteProduct: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ListCraCases: {
+        parameters: {
+            query?: {
+                closed?: boolean;
+                page?: number | string;
+                pageSize?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CraCasePage"];
+                };
+            };
+        };
+    };
+    OpenCraCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenCraCaseRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CraCaseResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetCraCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CraCaseResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    DecideCraCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideCraCaseRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CraCaseResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdateCraCaseDetails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCraCaseDetailsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CraCaseResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    RecordCraMeasure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordCraMeasureRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CraCaseResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    RecordCraStep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                step: components["schemas"]["CraStep"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordCraStepRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CraCaseResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CloseCraCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseCraCaseRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CraCaseResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ReopenCraCase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReopenCraCaseRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CraCaseResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetCraDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                step: components["schemas"]["CraStep"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CraDraftResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

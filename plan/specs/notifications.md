@@ -27,7 +27,8 @@ Show the events the portal already records to the people who can act on them, an
 5. `SuppressionRequested` is returned only to Auditors and Admins, and only while the request can still be reviewed. `SuppressionExpiringSoon` is returned only while the approval is in effect and was not extended since.
 6. Events of archived projects are left out. Events without a project (digest, global suppressions) are kept.
 7. `IncidentTicket` is not a notification: the person who approved it already sees the outcome.
-8. The response never carries the stored payload, which can hold routing data and justification text.
+8. `CraDeadlineNear` and `CraDeadlinePassed` (`cra.md`) are returned only to Auditors and Admins, one for each case and step, and only while that deadline still counts. `subject` holds the number of the case and the step.
+9. The response never carries the stored payload, which can hold routing data and justification text.
 
 ## 4. Data Model
 
@@ -35,7 +36,7 @@ No change. Entries are derived from `outbox_messages` on each request.
 
 ## 5. Endpoints
 
-`GET /api/v1/notifications` (`RequireDev`): `200` with `NotificationItem[]` (`id`, `kind`, `occurredAt`, `projectId`, `projectName`, `count`, `findingId`, `subject`, `digest`). `findingId` and `subject` are set when the entry is about one finding or suppression. `digest` is set for `WeeklyExecutiveDigest` only.
+`GET /api/v1/notifications` (`RequireDev`): `200` with `NotificationItem[]` (`id`, `kind`, `occurredAt`, `projectId`, `projectName`, `count`, `findingId`, `subject`, `digest`, `caseId`). `findingId` and `subject` are set when the entry is about one finding or suppression. `digest` is set for `WeeklyExecutiveDigest` only.
 
 ## 6. Background Jobs
 

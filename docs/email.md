@@ -1,6 +1,6 @@
 # E-mail reminders
 
-The portal can e-mail named contacts when a legal deadline is near, for example the 24 hours of the [EU Cyber Resilience Act](cra.md). **The reminders themselves start in a later version**, when the portal can record cases with deadlines (`CRA-03` in the [plan](../plan/specs/cra.md)). You can prepare now: set up the mail server, add contacts and send a test.
+The portal e-mails named contacts when a legal deadline of the [EU Cyber Resilience Act](cra.md#get-reminded) is near or has passed. Set up the mail server, add contacts and send a test before you need it.
 
 ## Set up the mail server
 

@@ -19,11 +19,70 @@ If [automatic work items](background-jobs.md#configure-azure-devops) are on and 
 
 The portal looks at the end of each active scan, every 6 hours by default. There is no e-mail about new entries, so look at the bell. [E-mail reminders](email.md) are for deadlines, which come later.
 
+## Add your products
+
+The obligations count per product, not per repository. An Admin opens the tab **Products** and adds what the company sells: name, manufacturer, the projects it is built from, the EU countries where it is available, and whether the Act covers it. **In scope** and **Out of scope** need a reason. A product that is not decided is treated as in scope.
+
+A company that sells no software can leave the list empty. A project in a product cannot be deleted, and neither can a product with a case. Archive a project instead.
+
+## Assess a vulnerability
+
+An entry in **Exploited vulnerabilities** is *not assessed* while a product in scope has no case for it, or while its project is in no product. One case does not cover another CVE of the same advisory.
+
+1. Choose **Open a case** beside the entry. For an attack that no list knows of, or a severe incident, open one by hand in the tab **Cases**.
+2. Choose **Decide**. Beside the form is what the portal knows: where the package is used, its reachability and why it was suppressed. It cannot see whether someone attacked you.
+
+| Decision | Needs | Effect |
+| :--- | :--- | :--- |
+| Has to be reported | The time when the company became aware, which is when it was reasonably certain | The deadlines start |
+| Reported voluntarily | Nothing | No deadline. The platform of ENISA takes no voluntary reports yet |
+| Does not have to be reported | A reason and an explanation | The case can be closed |
+
+Only Auditors and Admins see cases.
+
+## Meet the deadlines
+
+| Report | Due |
+| :--- | :--- |
+| Early warning | 24 hours after the company became aware |
+| 72-hour notification | 72 hours after the company became aware |
+| Final report, vulnerability | 14 days after users of **your** product can get a fix or mitigation. Record that time with **Record the fix date** |
+| Final report, severe incident | One month after the 72-hour notification was sent |
+
+1. Choose **Prepare the text**. The portal fills in what it knows and names each required field that is missing. What you type is kept for the later reports.
+2. Copy the fields into the [reporting platform of ENISA](https://portal.cra-srp.enisa.europa.eu/). The portal cannot send them, because the platform has no interface for programs.
+3. Choose **Record**, and enter the time, the reference of the platform and the text you sent.
+
+The other steps are to tell your users, and for a vulnerability also the maintainer of the component, to share your fix with the maintainer, and to publish the fixed vulnerability. Each needs a date or a reason why not. A case that has to be reported closes when every step has one.
+
+- **The platform has its own counter**, which can differ from the portal. It counts 48 hours for the notification after the early warning was sent. Follow the earlier of the two.
+- **If the fix is older than the time you became aware**, the portal shows a warning and no deadline. Ask a lawyer from when the 14 days count.
+- **An authority can ask for a report in between** (Article 14(6)). The portal has no step for it.
+- **Corrections** of a time or a recorded step need a reason. The history of the case keeps the old value.
+- **Two people at once:** the second one is told that the case has changed, and nothing is overwritten.
+
+## Get reminded
+
+When half of the time is over, 4 hours before the end of the first 24 hours, and when a deadline has passed, Auditors and Admins get a [notification](dashboard.md#follow-notifications), and the contacts get an [e-mail](email.md). Both name only the number of the case and the step. The check runs every 15 minutes. It stops when the step is recorded, and starts again when the deadline moves.
+
+## Keep the records
+
+Cases are in the database of the portal and are not deleted. If a company is [removed](../deploy/helm/OPERATIONS.md#remove-a-company), its cases go with it, so copy what you need first.
+
 ## What is not covered yet
 
 - Versions you sold earlier, if the current code no longer contains the package, and archived projects.
-- Recording the assessment, the deadlines and the report. Plan: [`plan/specs/cra.md`](../plan/specs/cra.md).
+- A report with all cases as evidence. Plan: [`plan/specs/cra.md`](../plan/specs/cra.md).
 
 ## API
 
-`GET /api/v1/exploitation-signals` (Auditor, Admin) returns the entries, newest first. Optional: `projectId`, `page`, `pageSize` (at most 100).
+All endpoints are for Auditors and Admins. Only an Admin can change products.
+
+| Endpoint | Purpose |
+| :--- | :--- |
+| `GET /api/v1/exploitation-signals` | The entries, newest first. Optional: `projectId`, `unassessed`, `page`, `pageSize` (at most 100) |
+| `/api/v1/products` | `GET`, `POST`, and `GET`, `PUT`, `DELETE` with `/{id}` |
+| `GET` and `POST /api/v1/cra-cases` | List open cases by deadline (`closed=true` for closed ones), or open a case |
+| `/api/v1/cra-cases/{id}` | `GET`, `PUT` on `/decision`, `/details`, `/measure`, `/steps/{step}`, `POST` on `/close`, `/reopen`, and `GET /steps/{step}/draft` |
+
+A change sends the `version` that was read. Times need a time zone, such as `2026-12-01T10:00:00Z`.

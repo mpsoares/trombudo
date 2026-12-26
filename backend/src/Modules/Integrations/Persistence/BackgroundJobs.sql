@@ -24,7 +24,7 @@ DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_attribute a JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
                WHERE a.attrelid = 'outbox_messages'::regclass AND a.attname = 'Destination'
-                   AND pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%EmailReminder%') THEN
+                   AND pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%CraDeadline%') THEN
         ALTER TABLE outbox_messages DROP COLUMN "Destination";
     END IF;
 END $$;
@@ -33,7 +33,7 @@ ALTER TABLE outbox_messages
         CASE WHEN "EventType" IN ('NewCriticalFinding', 'EpssSpike', 'KnownExploited') AND "PayloadJson"->>'destination' = 'Portal' THEN 'Portal'
              WHEN "EventType" IN ('IncidentTicket', 'NewCriticalFinding', 'EpssSpike', 'KnownExploited') THEN 'AzureDevOps'
              WHEN "EventType" IN ('SlaAtRisk', 'SlaBreached', 'SuppressionRequested', 'SuppressionExpiringSoon',
-                                   'WeeklyExecutiveDigest', 'SystemAdvisoryMatched') THEN 'Portal'
+                                   'WeeklyExecutiveDigest', 'SystemAdvisoryMatched', 'CraDeadline') THEN 'Portal'
              WHEN "EventType" = 'EmailReminder' THEN 'Email'
              ELSE 'Unsupported' END
     ) STORED,

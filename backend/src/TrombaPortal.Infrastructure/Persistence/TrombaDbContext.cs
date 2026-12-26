@@ -17,6 +17,11 @@ public sealed class TrombaDbContext(DbContextOptions<TrombaDbContext> options) :
     public DbSet<Finding> Findings => Set<Finding>();
     public DbSet<ExploitationSignal> ExploitationSignals => Set<ExploitationSignal>();
     public DbSet<EmailContact> EmailContacts => Set<EmailContact>();
+    public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductProject> ProductProjects => Set<ProductProject>();
+    public DbSet<CraCase> CraCases => Set<CraCase>();
+    public DbSet<CraCaseStep> CraCaseSteps => Set<CraCaseStep>();
+    public DbSet<CraCaseEvent> CraCaseEvents => Set<CraCaseEvent>();
     public DbSet<LicensePolicy> LicensePolicies => Set<LicensePolicy>();
     public DbSet<LicenseIdentificationRule> LicenseIdentificationRules => Set<LicenseIdentificationRule>();
     public DbSet<PackageDecision> PackageDecisions => Set<PackageDecision>();

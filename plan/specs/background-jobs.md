@@ -24,6 +24,7 @@ Define a lightweight, reliable background execution model in .NET 10 using nativ
 | `OutboxDispatcher` | `30s` | `Enabled`, `PollSeconds`, `BatchSize`, `MaxAttempts` | no | Delivers pending work-item events to **Azure DevOps** and reminders by **e-mail** (`plan/specs/email.md`) independently (one row per destination, retry-safe, per-batch claim with `SKIP LOCKED`). |
 | `ReportsDigest` | `168h` (weekly), **disabled by default** | `Enabled`, `IntervalHours` | yes | Generates scheduled executive digests/reports and persists them for portal access. |
 | `SlaAlerts` | `5m` | `Enabled`, `IntervalMinutes` | no | Added by `SLA-03`: records `SlaAtRisk` / `SlaBreached` portal events once per finding, state and UTC day (see `docs/sla-engine.md`). |
+| `CraDeadlines` | `15m` | `Enabled`, `IntervalMinutes` | yes | Added by `CRA-03`: records `CraDeadline` events and queues the e-mails about them (`cra.md` section 6). |
 | `ReportGenerator` | `15s` poll (also woken when an artifact is queued) | `Enabled`, `PollSeconds` | yes | Added by `REP-01`: renders queued `ReportArtifacts` (`plan/specs/reporting.md`). |
 | `ReportCleanup` | `24h` | `Enabled`, `IntervalHours` | yes | Added by `REP-01`: deletes expired artifact files, then marks rows `Expired`. |
 | `PackageHealthSync` | `6h` | `Enabled`, `IntervalHours`, `RunOnStartup`, `RefreshHours`, `ErrorRetryHours`, `MaxNamesPerRun`, `MaxConcurrency`, `NpmMaxBytes` | yes | Added by `PH-01`: refreshes public nuget.org/npm metadata and offline typosquat checks into `package_health` (`plan/specs/package-health.md`). |
@@ -47,7 +48,8 @@ Every `pg_try_advisory_lock` key the portal uses. A new job or serialized operat
 | `728391051` | Azure DevOps manual/queued work item creation (`AzureDevOpsConnector.AcquireAsync`) | `AdvisoryLockKeys.AzureDevOpsWorkItem` (`AzureDevOpsConnector.AdvisoryLockKey`) |
 | `728391052` | `LicenseEvaluation` (`SBOM-03`, `plan/specs/sbom-import.md`) | `AdvisoryLockKeys.LicenseEvaluation` (`LicenseEvaluationCoordinator.AdvisoryLockKey`) |
 | `728391053` | `PackageHealthSync` | `PackageHealthSyncService.AdvisoryLockKey` |
-| `728391054` | next free | — |
+| `728391054` | `CraDeadlines` | `AdvisoryLockKeys.CraDeadlines` (`PortalJobs.cs`) |
+| `728391055` | next free | — |
 
 ## 4. Configuration (`appsettings.json`)
 
@@ -61,6 +63,7 @@ Defaults as shipped in `backend/src/TrombaPortal.Api/appsettings.json`:
     "OutboxDispatcher": { "Enabled": true, "PollSeconds": 30, "BatchSize": 20, "MaxAttempts": 5 },
     "ReportsDigest": { "Enabled": false, "IntervalHours": 168 },
     "SlaAlerts": { "Enabled": true, "IntervalMinutes": 5 },
+    "CraDeadlines": { "Enabled": true, "IntervalMinutes": 15 },
     "ReportGenerator": { "Enabled": true, "PollSeconds": 15 },
     "ReportCleanup": { "Enabled": true, "IntervalHours": 24 },
     "PackageHealthSync": { "Enabled": true, "IntervalHours": 6, "RunOnStartup": false, "RefreshHours": 24, "ErrorRetryHours": 6, "MaxNamesPerRun": 2000, "MaxConcurrency": 4, "NpmMaxBytes": 67108864 }
