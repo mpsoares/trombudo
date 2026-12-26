@@ -21,7 +21,15 @@ python deploy/minikube/uat.py open
 | A company | `https://<name>.uat.localhost` |
 | Dashboard | `https://tromba-telemetry.localhost` |
 
-The browser warns about the certificate of each address. The tool and the dashboard ask for a name and a password: the name is `admin`, and this shows the password:
+The browser warns about the certificate until this computer trusts it. Run this once, compare the fingerprint in the dialog of Windows, and restart the browser:
+
+```powershell
+python deploy/minikube/uat.py trust
+```
+
+It is one certificate for exactly these addresses, valid for two years, and trusted for your Windows user only. It is no certificate authority, so its key is of no use for other sites. To stop trusting it: `certutil -user -delstore Root <fingerprint>`.
+
+The tool and the dashboard ask for a name and a password: the name is `admin`, and this shows the password:
 
 ```powershell
 python deploy/minikube/uat.py sign-in
@@ -47,9 +55,9 @@ It is the Aspire dashboard of `docs/monitoring.md`. It keeps the last entries in
 ## Not as in a real environment
 
 - **The tool has an address.** In a real environment it has none, and only `kubectl port-forward` reaches it. That works here too: `kubectl --context minikube -n tromba-operator port-forward deployment/tromba-operator 8090:8080`, then `http://localhost:8090`.
-- **Certificates.** They are not trusted, and the Tromba CLI will probably refuse them. The database connection is encrypted, but the server is not checked (`sslMode: Require`).
+- **The certificate** is self-signed. As in a real environment, the ingress uses one certificate for all companies. The database connection is encrypted, but the server is not checked (`sslMode: Require`).
 - **PostgreSQL** runs in the cluster, without automatic backups. As on a managed server, the account of the tool is not a superuser.
 - **The disk** with the backups is not encrypted, and there is one node only.
-- `minikube delete` deletes everything, also the backups in the tool.
+- `minikube delete` deletes everything, also the backups in the tool and the certificate. Afterwards remove the old certificate as above, and run `trust` again.
 
 The tests `tenant_admin.py` and `manage_companies.py` in `deploy/helm/tests` need the namespace of the tool for themselves, and refuse to run here. Use a kind cluster for them.

@@ -3,6 +3,7 @@
 
     python deploy/minikube/uat.py up 0.0.1        build this checkout as version 0.0.1 and install it
     python deploy/minikube/uat.py open            make it reachable, until Ctrl+C
+    python deploy/minikube/uat.py trust           let this Windows user trust the certificate of all addresses
     python deploy/minikube/uat.py sign-in         show the password of the admin tool and the dashboard
     python deploy/minikube/uat.py password acme   show the first password of the Admin of acme
 """
@@ -22,6 +23,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 REPOSITORY = HERE.parent.parent
 HELM_CHARTS = REPOSITORY / "deploy" / "helm"
 TOOL = "tromba-operator"
+WEB_CERTIFICATE = "uat-ingress/web"
 OPENSSL = shutil.which("openssl") or r"C:\Program Files\Git\usr\bin\openssl.exe"
 # Always named: the current context of this computer can be a real cluster.
 KUBECTL = ["kubectl", "--context", "minikube"]
@@ -30,7 +32,8 @@ Telemetry:  https://tromba-telemetry.localhost
 Companies:  https://<name>.uat.localhost
 
 The first two ask for the name admin and the password from: python deploy/minikube/uat.py sign-in
-The browser warns about the certificate. Ctrl+C ends this."""
+The browser warns about the certificate until you run: python deploy/minikube/uat.py trust
+Ctrl+C ends this."""
 
 
 def run(*command, stdin=None, may_fail=False, show=False):
@@ -60,6 +63,54 @@ def keep_secret(namespace, name, make, kind="Opaque"):
 def password_file():
     """What nginx compares with. It never gets the password itself."""
     return {"htpasswd": "admin:" + run(OPENSSL, "passwd", "-6", "-stdin", stdin=secret(TOOL, "sign-in-password", "password") + "\n").stdout}
+
+
+def web_certificate():
+    """For the addresses below only. It is no certificate authority, so whoever gets its key cannot vouch for other sites."""
+    with tempfile.TemporaryDirectory() as folder:
+        folder = pathlib.Path(folder)
+        (folder / "conf").write_text("""[req]
+distinguished_name = name
+x509_extensions = extensions
+prompt = no
+[name]
+CN = Tromba UAT in minikube
+[extensions]
+basicConstraints = critical, CA:FALSE
+keyUsage = critical, digitalSignature
+extendedKeyUsage = serverAuth
+subjectAltName = DNS:*.uat.localhost, DNS:tromba-admin.localhost, DNS:tromba-telemetry.localhost
+""")
+        run(OPENSSL, "req", "-x509", "-newkey", "rsa:2048", "-sha256", "-nodes", "-days", "730", "-config", str(folder / "conf"),
+            "-keyout", str(folder / "tls.key"), "-out", str(folder / "tls.crt"))
+        return {"tls.key": (folder / "tls.key").read_text(), "tls.crt": (folder / "tls.crt").read_text()}
+
+
+def serve_certificate():
+    """The ingress uses it for every address without a certificate of its own, as in a real environment.
+
+    It is a setting of minikube, because minikube overwrites a change of the deployment at its next start."""
+    controller = ("-n", "ingress-nginx", "get", "deployment/ingress-nginx-controller", "-o", "jsonpath={.spec.template.spec.containers[0].args}")
+    if f"--default-ssl-certificate={WEB_CERTIFICATE}" in kubectl(*controller).stdout:
+        return
+    run("minikube", "-p", "minikube", "addons", "configure", "ingress", stdin=WEB_CERTIFICATE + "\n")
+    run("minikube", "-p", "minikube", "addons", "enable", "ingress")
+    if f"--default-ssl-certificate={WEB_CERTIFICATE}" not in kubectl(*controller).stdout:
+        sys.exit("minikube did not give the certificate to the ingress.")
+    kubectl("-n", "ingress-nginx", "rollout", "status", "deployment/ingress-nginx-controller", "--timeout=3m")
+
+
+def trust():
+    crt = secret("uat-ingress", "web", "tls.crt")
+    if not crt:
+        sys.exit("There is no certificate yet. Run uat.py up first.")
+    with tempfile.TemporaryDirectory() as folder:
+        file = pathlib.Path(folder) / "uat.crt"
+        file.write_text(crt)
+        print(run(OPENSSL, "x509", "-in", str(file), "-noout", "-subject", "-enddate", "-fingerprint", "-sha1", "-ext", "subjectAltName").stdout)
+        print("Windows now asks whether to trust it. Compare the fingerprint.")
+        run("certutil", "-user", "-addstore", "Root", str(file), show=True)
+    print("\nRestart the browser.")
 
 
 def certificate():
@@ -98,7 +149,7 @@ def up(version):
     build(version)
 
     print("Installing the database server and the telemetry dashboard")
-    for namespace in ("uat-database", "uat-telemetry", TOOL):
+    for namespace in ("uat-database", "uat-telemetry", "uat-ingress", TOOL):
         if kubectl("get", "namespace", namespace, may_fail=True).returncode:
             kubectl("create", "namespace", namespace)
         kubectl("label", "--overwrite", "namespace", namespace, "pod-security.kubernetes.io/enforce=restricted")
@@ -108,6 +159,8 @@ def up(version):
     keep_secret(TOOL, "sign-in-password", lambda: {"password": secrets.token_urlsafe(18)})
     for namespace in (TOOL, "uat-telemetry"):
         keep_secret(namespace, "sign-in", password_file)
+    keep_secret("uat-ingress", "web", web_certificate, "kubernetes.io/tls")
+    serve_certificate()
     kubectl("apply", "-f", str(HERE / "services.yaml"))
     kubectl("-n", "uat-database", "rollout", "status", "statefulset/postgres", "--timeout=5m")
     kubectl("-n", "uat-telemetry", "rollout", "status", "deployment/dashboard", "--timeout=5m")
@@ -147,6 +200,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("up").add_argument("version")
     commands.add_parser("open")
+    commands.add_parser("trust")
     commands.add_parser("sign-in")
     commands.add_parser("password").add_argument("company")
     args = parser.parse_args()
@@ -154,6 +208,8 @@ def main():
         up(args.version)
     elif args.command == "open":
         open_ports()
+    elif args.command == "trust":
+        trust()
     elif args.command == "sign-in":
         print(secret(TOOL, "sign-in-password", "password") or "Run uat.py up first.")
     else:
