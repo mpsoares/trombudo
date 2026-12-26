@@ -2128,7 +2128,7 @@ export interface components {
             spdxId: string;
             /** Format: uuid */
             projectId: null | string;
-            decision: components["schemas"]["LicenseDecision"];
+            decision: null | components["schemas"]["LicenseDecision"];
         };
         CreateProjectGroupRequest: {
             slug: string;
@@ -4203,7 +4203,7 @@ export interface components {
             staleDaysThreshold: number | string;
         };
         UpdateLicensePolicyRequest: {
-            decision: components["schemas"]["LicenseDecision"];
+            decision: null | components["schemas"]["LicenseDecision"];
         };
         UpdatePackageHealthSettingsRequest: {
             enabled: boolean;

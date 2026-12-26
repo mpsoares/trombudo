@@ -156,6 +156,11 @@ internal static class LicensePolicyEndpoints
             : Results.Ok(item);
     }
 
+    private const string DecisionError = "Decision must be Approved, ReviewRequired or Denied.";
+
+    // Approved is the enum's default, so a request without a decision must not pass as one.
+    private static bool IsDecision(LicenseDecision? decision) => decision is { } value && Enum.IsDefined(value);
+
     private static async Task<IResult> CreateAsync(
         CreateLicensePolicyRequest request,
         ClaimsPrincipal user,
@@ -172,6 +177,11 @@ internal static class LicensePolicyEndpoints
         else if (request.SpdxId.Trim().Length > 100)
         {
             errors[nameof(request.SpdxId)] = ["SpdxId must be 100 characters or fewer."];
+        }
+
+        if (!IsDecision(request.Decision))
+        {
+            errors[nameof(request.Decision)] = [DecisionError];
         }
 
         string? projectSlug = null;
@@ -219,7 +229,7 @@ internal static class LicensePolicyEndpoints
             Id = Guid.NewGuid(),
             SpdxId = spdxId,
             ProjectId = request.ProjectId,
-            Decision = request.Decision,
+            Decision = request.Decision!.Value,
             UpdatedBy = actor,
             UpdatedAt = now
         };
@@ -276,6 +286,11 @@ internal static class LicensePolicyEndpoints
         ILicenseEvaluationNotifier? licenseEvaluationNotifier = null,
         CancellationToken ct = default)
     {
+        if (!IsDecision(request.Decision))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { [nameof(request.Decision)] = [DecisionError] });
+        }
+
         var entity = await db.LicensePolicies
             .Include(p => p.Project)
             .FirstOrDefaultAsync(p => p.Id == id, ct);
@@ -288,7 +303,7 @@ internal static class LicensePolicyEndpoints
         var previousDecision = entity.Decision;
         var now = DateTimeOffset.UtcNow;
 
-        entity.Decision = request.Decision;
+        entity.Decision = request.Decision!.Value;
         entity.UpdatedBy = AuditLogger.GetActor(user);
         entity.UpdatedAt = now;
 

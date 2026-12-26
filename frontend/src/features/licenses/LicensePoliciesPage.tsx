@@ -31,7 +31,7 @@ export function LicensePoliciesPage() {
   const [createOpen, setCreateOpen] = useState(false)
   const [newSpdxId, setNewSpdxId] = useState('')
   const [newProjectId, setNewProjectId] = useState('')
-  const [newDecision, setNewDecision] = useState<LicenseDecision>('Approved')
+  const [newDecision, setNewDecision] = useState<LicenseDecision | ''>('')
   const [formError, setFormError] = useState<string | null>(null)
   const [draft, setDraft] = useState<PolicyDraft | null>(null)
 
@@ -294,7 +294,7 @@ export function LicensePoliciesPage() {
             setCreateOpen(false)
             setNewSpdxId('')
             setNewProjectId('')
-            setNewDecision('Approved')
+            setNewDecision('')
           }}
         />
       )}
@@ -310,6 +310,10 @@ export function LicensePoliciesPage() {
             e.preventDefault()
             if (!newSpdxId.trim()) {
               setFormError('SPDX ID is required.')
+              return
+            }
+            if (!newDecision) {
+              setFormError('Choose a decision.')
               return
             }
             setFormError(null)
@@ -359,9 +363,13 @@ export function LicensePoliciesPage() {
             </label>
             <Select
               id="policy-decision"
+              required
               value={newDecision}
               onChange={(e) => setNewDecision(e.target.value as LicenseDecision)}
             >
+              <option value="" disabled>
+                Choose a decision
+              </option>
               <option value="Approved">Approved</option>
               <option value="ReviewRequired">ReviewRequired</option>
               <option value="Denied">Denied</option>

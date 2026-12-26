@@ -21,6 +21,49 @@ public sealed class GovernanceEndpointsTests(WebApplicationFactory<Program> fact
         Converters = { new JsonStringEnumConverter() }
     };
 
+    /// <summary>GOV-09: a policy without a decision must not allow the license, and an unknown number is not a decision.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData(""", "decision": null""")]
+    [InlineData(""", "decision": 7""")]
+    public async Task ALicensePolicyWithoutAValidDecision_IsRefused_AndChangesNothing(string decision)
+    {
+        using var client = factory.CreateClient();
+        var actor = "gov09-auditor@company.test";
+        var spdxId = $"LicenseRef-{Guid.NewGuid():N}";
+        async Task<HttpResponseMessage> Send(HttpMethod method, string path, string body)
+        {
+            using var request = new HttpRequestMessage(method, path) { Content = new StringContent(body, System.Text.Encoding.UTF8, "application/json") };
+            request.Headers.Add(AuthHeaders.DevRole, AuthRoles.Auditor);
+            return await client.SendAsync(request);
+        }
+
+        var created = await Send(HttpMethod.Post, "/api/v1/license-policies", $$"""{ "spdxId": "{{spdxId}}", "projectId": null{{decision}} }""");
+        var valid = await SendJsonAsync(client, HttpMethod.Post, "/api/v1/license-policies",
+            new CreateLicensePolicyRequest(spdxId, null, LicenseDecision.Denied), AuthRoles.Auditor, actor);
+        try
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, created.StatusCode);
+            Assert.Contains("Decision", await created.Content.ReadAsStringAsync());
+            // 409 here would mean that the refused request was saved after all.
+            Assert.Equal(HttpStatusCode.Created, valid.StatusCode);
+            var policy = await valid.Content.ReadFromJsonAsync<LicensePolicyResponse>(JsonOptions);
+
+            var updated = await Send(HttpMethod.Put, $"/api/v1/license-policies/{policy!.Id}", $$"""{ "unused": 0{{decision}} }""");
+
+            Assert.Equal(HttpStatusCode.BadRequest, updated.StatusCode);
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            Assert.Equal(LicenseDecision.Denied, (await db.LicensePolicies.SingleAsync(p => p.SpdxId == spdxId)).Decision);
+        }
+        finally
+        {
+            using var scope = factory.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            await db.LicensePolicies.Where(p => p.SpdxId == spdxId).ExecuteDeleteAsync();
+        }
+    }
+
     [Fact]
     public async Task SimulateLicensePolicy_ValidatesAccessScopeAndAction()
     {

@@ -13,10 +13,10 @@ public sealed record GovernancePagedResponse<T>(
 public sealed record CreateLicensePolicyRequest(
     string SpdxId,
     Guid? ProjectId,
-    LicenseDecision Decision);
+    LicenseDecision? Decision);
 
 public sealed record UpdateLicensePolicyRequest(
-    LicenseDecision Decision);
+    LicenseDecision? Decision);
 
 public sealed record LicensePolicyResponse(
     Guid Id,
