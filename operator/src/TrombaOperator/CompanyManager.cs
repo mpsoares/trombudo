@@ -11,6 +11,10 @@ public sealed record CreateCompanyRequest(string Name, string? Hostname, string 
 /// <param name="AdminPassword">First password of the first Admin. Missing when an earlier attempt created it already.</param>
 public sealed record CreateCompanyResponse(Operation Operation, string? AdminPassword);
 
+/// <param name="Name">The name again, typed by the owner.</param>
+/// <param name="SkipBackup">Delete the company without a last backup.</param>
+public sealed record RemoveCompanyRequest(string Name, bool SkipBackup);
+
 /// <summary>Something that the owner can read and act on.</summary>
 public sealed class ManagementException(int status, string message, Exception? inner = null) : Exception(message, inner)
 {
@@ -19,13 +23,18 @@ public sealed class ManagementException(int status, string message, Exception? i
     public static ManagementException Conflict(string message) => new(StatusCodes.Status409Conflict, message);
 }
 
-/// <summary>Creates, suspends and resumes companies. Specification: plan/specs/tenant-admin.md, sections 4 and 7.</summary>
+/// <summary>Creates, changes and removes companies. Specification: plan/specs/tenant-admin.md, sections 4 and 7.</summary>
 public sealed partial class CompanyManager(ManagementSettings settings, ICluster cluster, CompanyReader reader, ICompanyDatabases databases,
-    IHistory history, IHelm helm, IHostApplicationLifetime lifetime, ILogger<CompanyManager> logger, PortalRelease portal)
+    IHistory history, IHelm helm, BackupStore backups, IHostApplicationLifetime lifetime, ILogger<CompanyManager> logger, PortalRelease portal)
 {
     public const string CreatedByLabel = "app.kubernetes.io/managed-by";
     public const string CreatedBy = "tromba-operator";
     private const string Release = "tromba";
+    private const string MaintenancePod = "maintenance-0";
+    private const string MaintenanceContainer = "maintenance";
+    // Prints an empty line every second, because networks cut off a connection that is silent for some minutes.
+    private const string BackupScript = "sh /scripts/backup.sh > /backup/checksum & while kill -0 $! 2>/dev/null; do echo; sleep 1; done; wait $! && cat /backup/checksum && wc -c < /backup/backup.tar";
+    private const int PartInMegabytes = 16;
     private const string SecretName = "tromba-portal";
     private const string PasswordAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 
@@ -36,6 +45,14 @@ public sealed partial class CompanyManager(ManagementSettings settings, ICluster
     /// <summary>Repeated until it works. The list of companies does not need it.</summary>
     public async Task PrepareAsync(CancellationToken ct)
     {
+        try
+        {
+            backups.DeleteUnfinished();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            logger.LogWarning(ex, "Unfinished backups could not be deleted");
+        }
         for (; ; await Task.Delay(TimeSpan.FromSeconds(10), ct))
         {
             try
@@ -66,6 +83,9 @@ public sealed partial class CompanyManager(ManagementSettings settings, ICluster
         var existing = (await cluster.NamespacesAsync(ct)).FirstOrDefault(n => n.Metadata.Name == ns);
         if (existing is null)
         {
+            // Both would share a folder, and the new company could be restored from the data of the old one.
+            if (backups.ListOf(name).Count > 0)
+                throw ManagementException.Conflict($"There are backups of a removed company {name}. Delete them first, or choose another name.");
             await RefuseOldDatabaseAsync(database, ct);
         }
         else
@@ -73,13 +93,15 @@ public sealed partial class CompanyManager(ManagementSettings settings, ICluster
             if (existing.Metadata.DeletionTimestamp is not null) throw ManagementException.Conflict($"The namespace {ns} is still being removed.");
             if (existing.Metadata.Labels?.TryGetValue(CreatedByLabel, out var by) != true || by != CreatedBy)
                 throw ManagementException.Conflict($"The namespace {ns} exists already, and this tool did not create it.");
-            if ((await history.OfAsync(name, ct)).Any(o => o.Result == OperationResult.Succeeded)) throw AlreadyExists();
+            // A removed company of the same name does not count.
+            if ((await history.OfAsync(name, ct)).TakeWhile(o => o is not { Action: CompanyAction.Remove, Result: OperationResult.Succeeded }).Any(o => o.Result == OperationResult.Succeeded))
+                throw AlreadyExists();
         }
 
         ManagementException AlreadyExists() => ManagementException.Conflict($"The company {name} exists already.");
         string? shown = null;
         var password = "";
-        var operation = await StartAsync(name, ns, CompanyAction.Create, portal.Version, ct, async stop =>
+        var operation = await StartAsync(name, ns, CompanyAction.Create, portal.Version, ct, async (_, stop) =>
         {
             if (existing is null) await cluster.CreateNamespaceAsync(ns, stop);
             await cluster.OpenAsync(ns, stop);
@@ -114,10 +136,78 @@ public sealed partial class CompanyManager(ManagementSettings settings, ICluster
 
     public Task<Operation> ResumeAsync(string name, CancellationToken ct) => SwitchAsync(name, suspend: false, ct);
 
-    private async Task<Operation> SwitchAsync(string name, bool suspend, CancellationToken ct)
+    private Task<Operation> SwitchAsync(string name, bool suspend, CancellationToken ct) => ChangeAsync(name,
+        suspend ? CompanyAction.Suspend : CompanyAction.Resume, (company, last) =>
+        {
+            // After an attempt that did not finish, the same action has to be possible again.
+            if (company.State == CompanyState.Suspended == suspend && !Unfinished(last))
+                throw ManagementException.Conflict($"The company {name} is {(suspend ? "already" : "not")} suspended.");
+        }, async (installed, stop) =>
+        {
+            installed.Stored.Values["suspended"] = suspend;
+            await ApplyAsync(installed, wait: !suspend, stop);
+            if (suspend) await WaitUntilGoneAsync(installed.Namespace, "backend", stop);
+        }, ct);
+
+    public Task<Operation> BackUpAsync(string name, CancellationToken ct) =>
+        ChangeAsync(name, CompanyAction.Backup, (_, _) => { }, SaveBackupAsync, ct);
+
+    public Task<Operation> UpgradeAsync(string name, CancellationToken ct) => ChangeAsync(name, CompanyAction.Upgrade, (company, last) =>
+        {
+            var repeated = last is { Action: CompanyAction.Upgrade } && Unfinished(last) && company.VersionStatus == VersionStatus.Current;
+            if (company.VersionStatus != VersionStatus.Behind && !repeated)
+                throw ManagementException.Conflict(company.VersionStatus switch
+                {
+                    VersionStatus.Current => $"The company {name} has the version of this tool already.",
+                    VersionStatus.Ahead => $"The company {name} is newer than this tool. Upgrade the tool first.",
+                    _ => $"The version of {name} or of this tool is not a full release such as 1.4.0, so they cannot be compared.",
+                });
+        }, async (installed, stop) =>
+        {
+            // In a repeated attempt the database may be migrated already. The backup from before that is the one that counts.
+            if (installed.Version != portal.Version) await SaveBackupAsync(installed, stop);
+            installed.Stored.Set("image", "tag", portal.Version);
+            await helm.ApplyAsync(installed.Namespace, installed.Release, portal.Chart, installed.Stored.Values, installed.OperationId, wait: true, stop);
+        }, ct);
+
+    public Task<Operation> RemoveAsync(string name, RemoveCompanyRequest request, CancellationToken ct)
+    {
+        if (request.Name != name) throw new ManagementException(StatusCodes.Status400BadRequest, "The typed name is not the name of the company.");
+        return ChangeAsync(name, CompanyAction.Remove, (company, _) =>
+        {
+            if (company.State != CompanyState.Suspended) throw ManagementException.Conflict($"Suspend the company {name} first.");
+        }, async (installed, stop) =>
+        {
+            // The namespace is deleted last. Until then the company stays in the list, and the same request continues.
+            var hasData = installed.Database is null || await databases.HasDatabaseAsync(installed.Database, stop);
+            if (hasData && !request.SkipBackup) await SaveBackupAsync(installed, stop);
+            if (installed.Database is not null) await databases.DropAsync(installed.Database, stop);
+            await cluster.DeleteNamespaceAsync(installed.Namespace, stop);
+            await WaitAsync(async () => (await cluster.NamespacesAsync(stop)).All(n => n.Metadata.Name != installed.Namespace),
+                TimeSpan.FromMinutes(5), "The cluster is still deleting the namespace.", stop);
+        }, ct, async (installed, stop) =>
+        {
+            if (installed.Stored.Value("postgresql", "enabled") == "true") return;
+            // Anything else could be shared with somebody.
+            var expected = installed.Namespace.Replace('-', '_');
+            if (installed.Database != expected || installed.Stored.Value("database", "user") != expected)
+                throw ManagementException.Conflict($"The company {name} does not use the database and user {expected} on the server of this tool. Remove it by hand, as the guide describes.");
+            if (await databases.OthersOfAsync(expected, stop) is { Count: > 0 } others)
+                throw ManagementException.Conflict($"The database user {expected} has other databases: {string.Join(", ", others)}. Delete them first.");
+        });
+    }
+
+    /// <param name="Version">The version that runs, not the one that a stopped upgrade wanted.</param>
+    /// <param name="Database">Its database on the server of this tool. Null when it has one in the cluster or on another server.</param>
+    private sealed record Installed(string Name, string Namespace, string Release, string? Version, StoredRelease Stored, string? Database, long OperationId);
+
+    /// <summary>What all changes of an installed company have in common.</summary>
+    /// <param name="allow">Refuses, by an exception, what the state of the company does not allow.</param>
+    /// <param name="check">Refuses what can only be seen with access to the company.</param>
+    private async Task<Operation> ChangeAsync(string name, CompanyAction action, Action<Company, Operation?> allow,
+        Func<Installed, CancellationToken, Task> finish, CancellationToken ct, Func<Installed, CancellationToken, Task>? check = null)
     {
         await CheckReadyAsync(ct);
-        var action = suspend ? CompanyAction.Suspend : CompanyAction.Resume;
         var company = (await reader.ListAsync(ct)).Companies.FirstOrDefault(c => c.Name == name)
             ?? throw new ManagementException(StatusCodes.Status404NotFound, $"There is no company {name}.");
         switch (company.State)
@@ -127,42 +217,149 @@ public sealed partial class CompanyManager(ManagementSettings settings, ICluster
             case CompanyState.Removing or CompanyState.Unreachable or CompanyState.Incomplete:
                 throw ManagementException.Conflict($"The company {name} is not in a state that can be changed.");
         }
-        // After an attempt that did not finish, the same action has to be possible again.
-        if (company.State == CompanyState.Suspended == suspend
-            && (await history.OfAsync(name, ct)).FirstOrDefault() is not { Result: OperationResult.Failed or OperationResult.Interrupted } last)
-            throw ManagementException.Conflict($"The company {name} is {(suspend ? "already" : "not")} suspended.");
+        var operations = await history.OfAsync(name, ct);
+        allow(company, operations.FirstOrDefault());
 
         var ns = company.Namespace;
         var backend = (await cluster.ReadAsync(ns, ct)).Deployments.First(d => d.Metadata.Name == "backend");
         if (backend.Metadata.Labels?.TryGetValue(CompanyReader.ReleaseLabel, out var release) != true || release is null)
             throw ManagementException.Conflict($"The company {name} was not installed with Helm.");
 
-        return await StartAsync(name, ns, action, company.Version, ct, async stop =>
+        Installed? installed = null;
+        return await StartAsync(name, ns, action, action == CompanyAction.Upgrade ? portal.Version : company.Version, ct, async (id, stop) =>
         {
             await cluster.OpenAsync(ns, stop);
             var revisions = await cluster.RevisionsAsync(ns, release, stop);
             if (!IsInstalled(revisions)) throw ManagementException.Conflict($"The installation of {name} is not finished yet.");
+            // Its own chart and values, because this tool may be newer than the company. A stopped upgrade can have left a revision that never
+            // ran, or run without finishing it: what counts is the version of the API, because that one has migrated the database.
+            var stored = revisions.Reverse().Select(r => new StoredRelease(r.Data)).FirstOrDefault(r => r.Value("image", "tag") == company.Version)
+                ?? throw ManagementException.Conflict($"Helm does not know the version {company.Version} that {name} runs. Correct it by hand first.");
             // The company can still be visible, for example after an operation that was interrupted.
-            if (new StoredRelease(revisions[^1].Data).Values["operatorAccess"]?.GetValue<bool>() == false)
+            if (stored.Values["operatorAccess"]?.GetValue<bool>() == false)
                 throw ManagementException.Conflict($"The company {name} was installed with operatorAccess switched off.");
+
+            var ownServer = stored.Value("postgresql", "enabled") != "true" && stored.Value("database", "host") == settings.Host
+                && (stored.Value("database", "port") ?? "5432") == settings.Port.ToString();
+            installed = new(name, ns, release, company.Version, stored, ownServer ? stored.Value("database", "name") ?? "" : null, id);
+            // Suspending stays possible, because only a suspended company can be removed.
+            if (action is CompanyAction.Resume or CompanyAction.Backup or CompanyAction.Upgrade && installed.Database is { Length: > 0 } database
+                && !await databases.HasDatabaseAsync(database, stop))
+                throw ManagementException.Conflict($"The database {database} is gone. If the company {name} is half removed, remove it again.");
+            if (check is not null) await check(installed, stop);
+
+            SettleMaintenance(company, action, stored, revisions, operations);
             await ClearInterruptedAsync(ns, release, stop);
-        }, async (id, stop) =>
+        }, (_, stop) => finish(installed!, stop));
+    }
+
+    private static bool Unfinished(Operation? last) => last is { Result: OperationResult.Failed or OperationResult.Interrupted };
+
+    /// <summary>
+    /// Switches off a maintenance pod that an interrupted operation left on, and leaves one alone that the owner switched on: they may be in the
+    /// middle of a restore, and switching it off deletes the files in it. Which one it is, only the newest release says.
+    /// </summary>
+    private static void SettleMaintenance(Company company, CompanyAction action, StoredRelease stored, IReadOnlyList<ReleaseRevision> revisions,
+        IReadOnlyList<Operation> operations)
+    {
+        var newest = new StoredRelease(revisions[^1].Data);
+        if (!company.Maintenance && newest.Value("maintenance", "enabled") != "true") return;
+        var by = IsOwn(revisions) ? operations.FirstOrDefault(o => revisions[^1].ToolRun!.Split('.')[0] == o.Id.ToString()) : null;
+        if (by is { Action: CompanyAction.Backup or CompanyAction.Upgrade or CompanyAction.Remove }) stored.Set("maintenance", "enabled", false);
+        else if (action is not (CompanyAction.Suspend or CompanyAction.Resume))
+            throw ManagementException.Conflict($"The maintenance pod of {company.Name} is on. Finish the work with it, and switch it off first.");
+        else stored.Set("maintenance", "enabled", true);
+    }
+
+    /// <summary>Whether this tool wrote the newest revision. A later change by hand inherits the label, but then the revision before has it too.</summary>
+    private static bool IsOwn(IReadOnlyList<ReleaseRevision> revisions) =>
+        revisions[^1].ToolRun is { } run && revisions.SkipLast(1).All(r => r.ToolRun != run);
+
+    private async Task ApplyAsync(Installed installed, bool wait, CancellationToken ct)
+    {
+        var chart = Directory.CreateTempSubdirectory("chart-");
+        try
         {
-            // With its own chart and values, because this tool may be newer than the company.
-            var stored = new StoredRelease((await cluster.RevisionsAsync(ns, release, stop))[^1].Data);
-            stored.Values["suspended"] = suspend;
-            var chart = Directory.CreateTempSubdirectory("chart-");
-            try
+            installed.Stored.WriteChart(chart.FullName);
+            await helm.ApplyAsync(installed.Namespace, installed.Release, chart.FullName, installed.Stored.Values, installed.OperationId, wait, ct);
+        }
+        finally
+        {
+            chart.Delete(recursive: true);
+        }
+    }
+
+    /// <summary>Does what the operations guide describes: a pod with the scripts of the company's own version, for as long as it takes.</summary>
+    private async Task SaveBackupAsync(Installed installed, CancellationToken ct)
+    {
+        var ns = installed.Namespace;
+        installed.Stored.Set("maintenance", "enabled", true);
+        try
+        {
+            // Not with the wait of Helm, which would also wait for an API that is not healthy.
+            await ApplyAsync(installed, wait: false, ct);
+            await WaitAsync(async () => (await cluster.ReadAsync(ns, ct)).Pods.Any(p => p.Metadata.Name == MaintenancePod
+                && p.Metadata.DeletionTimestamp is null && p.Status?.ContainerStatuses is [{ Ready: true }]),
+                TimeSpan.FromMinutes(5), "The maintenance pod did not start.", ct);
+
+            using var printed = new MemoryStream();
+            await cluster.ExecAsync(ns, MaintenancePod, MaintenanceContainer, ["sh", "-c", BackupScript], printed, ct);
+            // The checksum, the name of the file, and its size.
+            if (Encoding.UTF8.GetString(printed.ToArray()).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) is not [var checksum, _, var size])
+                throw new InvalidOperationException("The backup script did not say what it wrote.");
+            await backups.SaveAsync(installed.Name, installed.Version, async file =>
             {
-                stored.WriteChart(chart.FullName);
-                await helm.ApplyAsync(ns, release, chart.FullName, stored.Values, id, wait: !suspend, stop);
-            }
-            finally
+                await CopyAsync(ns, long.Parse(size), file, ct);
+                return checksum;
+            });
+        }
+        catch (Exception) when (!ct.IsCancellationRequested)
+        {
+            try { await SwitchMaintenanceOffAsync(installed, ct); }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
             {
-                chart.Delete(recursive: true);
+                // The first error is the one that the owner has to see. The next operation switches the pod off.
+                logger.LogWarning(ex, "The maintenance pod of {Company} could not be switched off", installed.Name);
             }
-            if (suspend) await WaitUntilStoppedAsync(ns, stop);
-        });
+            throw;
+        }
+        await SwitchMaintenanceOffAsync(installed, ct);
+    }
+
+    /// <summary>In parts, because a cluster cuts off a connection that carries much more than this. That happens to kubectl too.</summary>
+    private async Task CopyAsync(string ns, long size, Stream file, CancellationToken ct)
+    {
+        const int part = PartInMegabytes * 1024 * 1024;
+        using var buffer = new MemoryStream(part);
+        for (long done = 0; done < size; done += buffer.Length)
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                buffer.SetLength(0);
+                Exception? error = null;
+                try
+                {
+                    await cluster.ExecAsync(ns, MaintenancePod, MaintenanceContainer,
+                        ["dd", "if=/backup/backup.tar", "bs=1M", $"skip={done / 1024 / 1024}", $"count={PartInMegabytes}"], buffer, ct);
+                }
+                catch (Exception ex) when (!ct.IsCancellationRequested)
+                {
+                    error = ex;
+                }
+                if (error is null && buffer.Length == Math.Min(part, size - done)) break;
+                if (attempt == 5) throw error ?? new IOException("The backup could not be copied: the connection to the cluster is cut off again and again.");
+                await Task.Delay(TimeSpan.FromMilliseconds(200 * attempt), ct);
+            }
+            buffer.Position = 0;
+            await buffer.CopyToAsync(file, ct);
+        }
+    }
+
+    private async Task SwitchMaintenanceOffAsync(Installed installed, CancellationToken ct)
+    {
+        installed.Stored.Set("maintenance", "enabled", false);
+        await ApplyAsync(installed, wait: false, ct);
+        await WaitUntilGoneAsync(installed.Namespace, "maintenance", ct);
     }
 
     private async Task CheckReadyAsync(CancellationToken ct)
@@ -188,26 +385,24 @@ public sealed partial class CompanyManager(ManagementSettings settings, ICluster
     {
         var revisions = await cluster.RevisionsAsync(ns, release, ct);
         if (revisions.Count == 0 || !revisions[^1].IsPending) return;
-        // A later change by hand inherits the label, but then the revision before has it too.
-        var latest = revisions[^1];
-        if (latest.OperationId is null || revisions.SkipLast(1).Any(r => r.OperationId == latest.OperationId))
+        if (!IsOwn(revisions))
             throw ManagementException.Conflict("Somebody else is changing this company with Helm, or was interrupted while doing so.");
-        await cluster.DeleteSecretAsync(ns, latest.SecretName, ct);
+        await cluster.DeleteSecretAsync(ns, revisions[^1].SecretName, ct);
     }
 
-    private async Task WaitUntilStoppedAsync(string ns, CancellationToken ct)
+    private Task WaitUntilGoneAsync(string ns, string component, CancellationToken ct) => WaitAsync(
+        async () => !(await cluster.ReadAsync(ns, ct)).Pods.Any(p => CompanyReader.Component(p) == component),
+        TimeSpan.FromMinutes(2), $"The {component} pod did not stop within two minutes.", ct);
+
+    private static async Task WaitAsync(Func<Task<bool>> done, TimeSpan limit, string otherwise, CancellationToken ct)
     {
-        for (var attempt = 0; attempt < 60; attempt++)
-        {
-            if (!(await cluster.ReadAsync(ns, ct)).Pods.Any(p => CompanyReader.Component(p) == "backend")) return;
-            await Task.Delay(TimeSpan.FromSeconds(2), ct);
-        }
-        throw new TimeoutException("The API did not stop within two minutes.");
+        for (var until = DateTime.UtcNow + limit; !await done(); await Task.Delay(TimeSpan.FromSeconds(1), ct))
+            if (DateTime.UtcNow > until) throw new TimeoutException(otherwise);
     }
 
     /// <summary>Runs the first part now, so that the caller sees its errors, and the long part in the background.</summary>
     private async Task<Operation> StartAsync(string company, string ns, CompanyAction action, string? version, CancellationToken ct,
-        Func<CancellationToken, Task> begin, Func<long, CancellationToken, Task> finish)
+        Func<long, CancellationToken, Task> begin, Func<long, CancellationToken, Task> finish)
     {
         Operation operation;
         try
@@ -222,7 +417,7 @@ public sealed partial class CompanyManager(ManagementSettings settings, ICluster
         var stop = lifetime.ApplicationStopping;
         try
         {
-            await begin(stop);
+            await begin(operation.Id, stop);
         }
         catch (Exception ex) when (!stop.IsCancellationRequested)
         {
@@ -293,7 +488,11 @@ public sealed partial class CompanyManager(ManagementSettings settings, ICluster
         Part("maintenance")["enabled"] = false;
         values["database"] = new JsonObject
         {
-            ["host"] = settings.Host, ["port"] = settings.Port, ["name"] = database, ["user"] = database, ["sslMode"] = settings.SslMode,
+            ["host"] = settings.Host,
+            ["port"] = settings.Port,
+            ["name"] = database,
+            ["user"] = database,
+            ["sslMode"] = settings.SslMode,
         };
         return values;
 

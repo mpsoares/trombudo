@@ -5,6 +5,23 @@
 {{- if and $db.host (not (and $db.user $db.secretName)) }}
 {{- fail "database.host needs database.user and database.secretName" }}
 {{- end }}
+{{- if $db.host }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: backups
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.backups.className }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.backups.size }}
+---
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -36,6 +53,7 @@ spec:
         runAsNonRoot: true
         runAsUser: 1654
         runAsGroup: 1654
+        fsGroup: 1654
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -73,6 +91,8 @@ spec:
               {{- /* A company gets its images from where this tool came from, unless its values say something else. */}}
               {{- $image := dict "registry" .Values.image.registry "pullPolicy" .Values.image.pullPolicy }}
               value: {{ mustMergeOverwrite (dict "image" $image) (deepCopy .Values.companies.values) | toJson | quote }}
+            - name: BACKUP_FOLDER
+              value: /backups
             # Helm keeps its files here.
             - name: HOME
               value: /tmp
@@ -97,6 +117,15 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            {{- if $db.host }}
+            - name: backups
+              mountPath: /backups
+            {{- end }}
       volumes:
         - name: tmp
           emptyDir: {}
+        {{- if $db.host }}
+        - name: backups
+          persistentVolumeClaim:
+            claimName: backups
+        {{- end }}

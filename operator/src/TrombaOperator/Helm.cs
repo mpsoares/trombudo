@@ -7,8 +7,8 @@ using System.Text.Json.Nodes;
 namespace TrombaOperator;
 
 /// <summary>One revision of a Helm release. Helm keeps it in a Secret, together with its chart and values.</summary>
-/// <param name="OperationId">The operation of this tool that wrote it. Later revisions inherit it.</param>
-public sealed record ReleaseRevision(string SecretName, int Revision, string Status, string? OperationId, byte[] Data)
+/// <param name="ToolRun">The run of Helm by this tool that wrote it. Later revisions inherit it.</param>
+public sealed record ReleaseRevision(string SecretName, int Revision, string Status, string? ToolRun, byte[] Data)
 {
     public bool IsPending => Status.StartsWith("pending-", StringComparison.Ordinal);
 }
@@ -25,14 +25,15 @@ public sealed class HelmException(string message) : Exception(message);
 
 public sealed class HelmCli : IHelm
 {
-    public const string OperationLabel = "tromba-operation";
+    public const string RunLabel = "tromba-operation";
+    private static int runs;
 
     public async Task ApplyAsync(string companyNamespace, string release, string chart, JsonObject values, long operationId, bool wait,
         CancellationToken ct)
     {
         var start = new ProcessStartInfo("helm") { RedirectStandardInput = true, RedirectStandardError = true, RedirectStandardOutput = true };
         string[] arguments = ["upgrade", "--install", release, chart, "--namespace", companyNamespace, "--reset-values", "--values", "-",
-            "--labels", $"{OperationLabel}={operationId}", "--timeout", "6m", .. wait ? ["--wait"] : Array.Empty<string>()];
+            "--labels", $"{RunLabel}={operationId}.{Interlocked.Increment(ref runs)}", "--timeout", "6m", .. wait ? ["--wait"] : Array.Empty<string>()];
         foreach (var argument in arguments) start.ArgumentList.Add(argument);
 
         using var process = Process.Start(start)!;
@@ -59,6 +60,15 @@ public sealed class StoredRelease
     private readonly JsonObject chart;
 
     public JsonObject Values { get; }
+
+    /// <summary>The value at this path, or null when the company was installed without it.</summary>
+    public string? Value(string part, string name) => (Values[part] as JsonObject)?[name]?.ToString();
+
+    public void Set(string part, string name, JsonNode value)
+    {
+        if (Values[part] is not JsonObject) Values[part] = new JsonObject();
+        Values[part]![name] = value;
+    }
 
     public StoredRelease(byte[] data)
     {

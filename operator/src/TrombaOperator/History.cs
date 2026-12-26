@@ -4,7 +4,7 @@ using Npgsql;
 namespace TrombaOperator;
 
 [JsonConverter(typeof(JsonStringEnumConverter<CompanyAction>))]
-public enum CompanyAction { Create, Suspend, Resume }
+public enum CompanyAction { Create, Suspend, Resume, Backup, Upgrade, Remove }
 
 [JsonConverter(typeof(JsonStringEnumConverter<OperationResult>))]
 public enum OperationResult { Running, Succeeded, Failed, Interrupted }

@@ -80,8 +80,44 @@ public sealed class KubernetesCluster(IKubernetes client) : ICluster
         }
     });
 
-    public Task CloseAsync(string companyNamespace, CancellationToken ct) => Explain(() =>
-        client.RbacAuthorizationV1.DeleteNamespacedRoleBindingAsync(CompanyRole, companyNamespace, cancellationToken: ct));
+    public Task CloseAsync(string companyNamespace, CancellationToken ct) => Explain(async () =>
+    {
+        try
+        {
+            await client.RbacAuthorizationV1.DeleteNamespacedRoleBindingAsync(CompanyRole, companyNamespace, cancellationToken: ct);
+        }
+        catch (HttpOperationException ex) when (ex.Response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden)
+        {
+            // Gone together with the namespace. Without the binding, the account may not even ask for it.
+        }
+    });
+
+    public Task DeleteNamespaceAsync(string companyNamespace, CancellationToken ct) => Explain(() =>
+        client.CoreV1.DeleteNamespaceAsync(companyNamespace, cancellationToken: ct));
+
+    public Task ExecAsync(string companyNamespace, string pod, string container, IEnumerable<string> command, Stream output,
+        CancellationToken ct) => Explain(async () =>
+    {
+        var errors = "";
+        int exit;
+        try
+        {
+            exit = await client.NamespacedPodExecAsync(pod, companyNamespace, container, command, tty: false, async (_, stdout, stderr) =>
+            {
+                // Both at once: a command that fills one of them would wait forever otherwise.
+                using var reader = new StreamReader(stderr);
+                var reading = reader.ReadToEndAsync(ct);
+                await stdout.CopyToAsync(output, ct);
+                errors = (await reading).Trim();
+            }, ct);
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or System.Net.WebSockets.WebSocketException or IOException)
+        {
+            // Without the last message, which has the exit code.
+            throw new ManagementException(StatusCodes.Status502BadGateway, "The connection to the cluster was cut off during a command.");
+        }
+        if (exit != 0) throw new ManagementException(StatusCodes.Status502BadGateway, errors.Length > 0 ? errors : $"The command ended with {exit}.");
+    });
 
     public async Task<IDictionary<string, byte[]>?> SecretAsync(string companyNamespace, string name, CancellationToken ct)
     {
@@ -105,7 +141,7 @@ public sealed class KubernetesCluster(IKubernetes client) : ICluster
     {
         var secrets = await client.CoreV1.ListNamespacedSecretAsync(companyNamespace, labelSelector: $"owner=helm,name={release}", cancellationToken: ct);
         return [.. secrets.Items.Select(s => new ReleaseRevision(s.Metadata.Name, int.Parse(s.Metadata.Labels["version"]), s.Metadata.Labels["status"],
-            s.Metadata.Labels.TryGetValue(HelmCli.OperationLabel, out var id) ? id : null, s.Data["release"])).OrderBy(r => r.Revision)];
+            s.Metadata.Labels.TryGetValue(HelmCli.RunLabel, out var id) ? id : null, s.Data["release"])).OrderBy(r => r.Revision)];
     }
 
     // The label keeps every pod of a company from taking over its node.
