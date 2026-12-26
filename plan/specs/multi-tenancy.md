@@ -2,7 +2,7 @@
 
 Status: partial
 Scope: `[infra]` `[backend]` `[docs]`
-Depends on: `TENANT-ISO`
+Depends on: `TENANT-ISO`, `TENANT-OPS`
 Locks: none
 Contract impact: none
 
@@ -55,7 +55,7 @@ Reconsider A when one of these is true:
 
 * **Allowed:** `deploy/**`, `.github/workflows/release-images.yml`, the small backend changes in section 5, `docs/**`, `plan/**`.
 * **Forbidden:** `cli/**`, the UAT compose file and its volumes, a `TenantId` column.
-* **Non-goals:** a customer portal or billing, a view across companies, self-service sign-up, business units inside one company (`ProjectGroups` cover those today).
+* **Non-goals:** billing, a view across the findings of companies, self-service sign-up, business units inside one company (`ProjectGroups` cover those today).
 
 ## 4. Rules
 
@@ -75,11 +75,19 @@ Each line is a task of its own.
 | :--- | :--- | :--- |
 | **MT-02** Release images build | `[infra]` | The API image builds in `release-images.yml`. Before, it used the repository root as context, while `backend/Dockerfile` copies `Directory.Build.props` and `src/`, which exist only under `backend/`. |
 | **MT-03** Correct address behind HTTPS | `[backend]` | The onboarding commands use `Portal:PublicUrl`. Before, they were built from the request, and nginx replaces `X-Forwarded-Proto` with its own scheme, so behind an HTTPS proxy they told pipelines to send the API key to an `http://` address. The origin check accepts the public address without a second setting. |
-| **MT-04** Production installation | `[infra]` `[docs]` | One set of files under `deploy/` installs a company from parameters: name, hostname, database, secrets. It meets section 4 and refuses to start with a missing secret. |
+| **MT-04** Production installation | `[infra]` `[docs]` | One Helm chart under `deploy/helm/` installs a company into its own Kubernetes namespace from one values file: name, hostname, database and the names of its secrets. It meets section 4 and refuses to install with a missing value. Nothing is done by hand after the install, so `MT-07` can do the same later. |
 | **MT-05** Isolation test | `[infra]` | CI starts two installations from `MT-04` and proves section 8. |
-| **MT-06** Operations guide | `[docs]` | How to add a company, upgrade all of them in stages, back up, restore one, and remove one with its data. |
+| **MT-06** Operations guide | `[docs]` | For the operator: how to add a company, upgrade all of them in stages, back up, restore one, and remove one with its data. |
 
-`MT-02` and `MT-03` come first; `MT-04` builds on both, and `MT-05` on `MT-04`.
+`MT-02` and `MT-03` come first; `MT-04` builds on both, `MT-05` on `MT-04`, and `MT-07` on all of them.
+
+### 5.1 Tenant admin interface (`MT-07`)
+
+The owner wants this later (`TENANT-OPS`). It needs a spec of its own, which confirms or changes these proposals:
+
+* It is a separate application for the operator, not a page in a company's portal. It holds rights to create installations, and no company's `Admin` may reach those rights.
+* It installs, upgrades, suspends and removes companies with the chart of `MT-04`, and lists them with their version and health.
+* It does not read a company's projects, findings or reports.
 
 ## 6. Data Model, Endpoints, Background Jobs and UI
 
@@ -109,10 +117,7 @@ A new operations page and its line in `docs/README.md` (`MT-06`), `plan/ARCHITEC
 
 ## 10. Open Questions
 
-1. **Who runs the installations:** you for all companies, or each company itself? It decides how much of `MT-06` is written for a customer.
-2. **Where they run:** Docker Compose on a server, or Kubernetes? It decides the format of `MT-04`.
-
-Neither changes section 2.
+For `MT-04`: whether PostgreSQL is a managed service or runs in the cluster, and which ingress and secret store the cluster has.
 
 ## 11. Out of Scope / Follow-ups
 
@@ -121,4 +126,4 @@ Neither changes section 2.
 
 ## 12. As Built
 
-`MT-02` and `MT-03`. `Cors:AllowedOrigins` is no longer needed for the portal's own address when `Portal:PublicUrl` is set. `MT-04` to `MT-06` are open.
+`MT-02` and `MT-03`. `Cors:AllowedOrigins` is no longer needed for the portal's own address when `Portal:PublicUrl` is set. `MT-04` to `MT-07` are open.
