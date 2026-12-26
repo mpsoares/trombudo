@@ -131,9 +131,12 @@ export function CompliancePage() {
 
   return (
     <div className="space-y-6">
-      <EmailWarning link={auth.isAdmin && (
-        <Link to="/admin/integrations" className="text-primary hover:underline">Open the e-mail contacts</Link>
-      )} />
+      <EmailWarning link={
+        <>
+          <p>No reminders are sent yet. They start when the portal can record cases with deadlines.</p>
+          {auth.isAdmin && <Link to="/admin/integrations" className="text-primary hover:underline">Open the e-mail contacts</Link>}
+        </>
+      } />
       <Card data-tour="compliance.signals">
         <CardHeader>
           <CardTitle className="text-base">Exploited vulnerabilities</CardTitle>

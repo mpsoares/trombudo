@@ -50,6 +50,8 @@ Auditors and Admins see a warning on **Governance → Compliance**, and Admins a
 
 The portal tries again for about a day, first after a minute and later every hour. If the server refuses a recipient or a message for good, it gives up at once. Afterwards an Admin can send the mail again under **Operations → Outbox Dead Letters**, see [background jobs](background-jobs.md#diagnose-and-retry-delivery).
 
+**If the address was wrong,** remove the contact and add it again. The new contact gets only later reminders, so tell that person about the current deadline yourself. Then choose **Retry** for the old mail: it is not sent, because its contact is gone, and the warning disappears. Otherwise the warning stays for up to 30 days.
+
 In rare cases, for example when the portal stops in the middle of sending, a mail arrives twice.
 
 **A suspended company and a portal that is down send nothing, but legal deadlines go on.** Do not rely on e-mail alone.
