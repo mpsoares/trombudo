@@ -6,11 +6,13 @@
 
 | Lock | Owner | Task / Branch |
 | :--- | :--- | :--- |
-| `migrations` (`TrombaDbContextModelSnapshot.cs`) | — | — |
-| `openapi-client` (`frontend/src/api/schema.d.ts`) | — | — |
+| `migrations` (`TrombaDbContextModelSnapshot.cs`) | `claude` | `CRA-03` / `feat/cra-03-products-cases` |
+| `openapi-client` (`frontend/src/api/schema.d.ts`) | `claude` | `CRA-03` / `feat/cra-03-products-cases` |
 | `cli-flags` (`cli/`: `ArgParser`, `CliApp`, options, env vars) | — | — |
 | `portal-contract` (`cli/` `PortalClient` + backend scan/policy/reachability DTOs) | — | — |
 | `report-schema` (`cli/`: JSON/SARIF schema and models) | — | — |
+| `route:/compliance` | `claude` | `CRA-03` / `feat/cra-03-products-cases` |
+| `route:/admin` | `claude` | `CRA-03` / `feat/cra-03-products-cases` |
 
 Ad hoc `route:<path>` locks (for example `route:/admin`) are added as rows here when claimed and removed when released (`plan/WORKFLOW.md`, section 2).
 
@@ -125,7 +127,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **MT-13** | `[x]` | `[infra]` `[docs]` | `feat/mt-13-uat-certificate` | `claude` | `deploy/minikube/README.md` | One certificate for all addresses of the UAT environment, that the computer can trust (`UAT-K8S`) |
 | **CRA-01** | `[x]` | `[docs]` | `docs/cra-01-spec` | `claude` | `cra.md` | The spec is written and the owner answered its questions (`CRA`) |
 | **CRA-02** | `[x]` | `[backend]` `[frontend]` | `feat/cra-02-exploitation-signals` | `claude` | `cra.md` §3.1 | A known finding that becomes exploited raises one signal and one notification |
-| **CRA-03** | `[ ]` | `[backend]` `[frontend]` | — | — | `cra.md` §3.2 | After `CRA-02`: products, and cases with the deadlines for reporting |
+| **CRA-03** | `[~]` | `[backend]` `[frontend]` | `feat/cra-03-products-cases` | `claude` | `cra.md` §3.2 | After `CRA-02`: products, and cases with the deadlines for reporting |
 | **CRA-04** | `[ ]` | `[backend]` `[frontend]` | — | — | `cra.md` §3.3 | After `CRA-03`: a release keeps its SBOM and support end date, and is checked for new vulnerabilities |
 | **CRA-05** | `[ ]` | `[backend]` `[frontend]` | — | — | `cra.md` §3.4 | After `CRA-04`: an evidence report per product |
 | **NTF-02** | `[x]` | `[backend]` `[frontend]` `[infra]` | `feat/ntf-02-email` | `claude` | `email.md` | E-mail to named contacts: sending, contacts, test e-mail and visible failures. The reminders come with `CRA-03` |
