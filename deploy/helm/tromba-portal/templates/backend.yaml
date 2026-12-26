@@ -37,7 +37,7 @@ metadata:
   labels: {{- include "tromba.labels" . | nindent 4 }}
 spec:
   # Exactly one: keys and reports are files, and the policy cache and the queue of manual jobs are in memory.
-  replicas: 1
+  replicas: {{ .Values.suspended | ternary 0 1 }}
   strategy:
     type: Recreate
   selector:

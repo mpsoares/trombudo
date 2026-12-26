@@ -112,7 +112,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **MT-03** | `[x]` | `[backend]` | `fix/mt-03-portal-address` | `claude` | `multi-tenancy.md` §5 | Behind an HTTPS proxy, onboarding commands and the origin check use `Portal:PublicUrl` |
 | **MT-04** | `[x]` | `[infra]` `[docs]` | `feat/mt-04-helm-chart` | `claude` | `multi-tenancy.md` §4, §5 | After `MT-02` and `MT-03`: a Helm chart installs one company into its own Kubernetes namespace from one values file, in `Production` and without `Dev` auth |
 | **MT-05** | `[x]` | `[infra]` | `test/mt-05-isolation` | `claude` | `multi-tenancy.md` §8 | After `MT-04`: CI runs two installations side by side and proves they share nothing |
-| **MT-06** | `[ ]` | `[docs]` | — | — | `multi-tenancy.md` §5 | After `MT-04`: a guide to add, upgrade, back up, restore and remove a company |
+| **MT-06** | `[x]` | `[infra]` `[docs]` | `docs/mt-06-operations` | `claude` | `multi-tenancy.md` §5 | After `MT-04`: a guide to add, upgrade, back up, restore and remove a company |
 | **MT-07** | `[ ]` | `[backend]` `[frontend]` `[infra]` | — | — | `multi-tenancy.md` §5.1 | After `MT-04` to `MT-06`; needs a spec (`WORKFLOW` §3): a tenant admin interface where the operator creates, upgrades, suspends and removes companies |
 
 ## Completed Milestones (Summary)

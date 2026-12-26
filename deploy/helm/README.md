@@ -2,6 +2,8 @@
 
 The chart `tromba-portal` installs the portal for **one company**. Each company gets its own namespace, hostname, database, secrets and volumes (why: `plan/specs/multi-tenancy.md`). It needs Helm 3 or later, an ingress controller, and a storage class for `ReadWriteOnce` volumes.
 
+To back up, upgrade, restore, suspend or remove a company, see [OPERATIONS.md](OPERATIONS.md).
+
 ## Add a company
 
 The example uses the company `acme`.
@@ -83,7 +85,7 @@ Install with `image.tag: dev`, `hostname: acme.tromba.test` and `postgresql.enab
 
 ## Isolation test
 
-`tests/isolation.py` installs two companies next to each other and checks that neither sees or changes anything of the other. CI runs it. To run it on minikube, after loading the images as above:
+`tests/isolation.py` installs two companies next to each other and checks that neither sees or changes anything of the other. Then it deletes one of them completely and restores it from a backup. CI runs it. To run it on minikube, after loading the images as above:
 
 ```sh
 python deploy/helm/tests/isolation.py --context minikube --tag dev

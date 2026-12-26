@@ -77,7 +77,7 @@ Each line is a task of its own.
 | **MT-03** Correct address behind HTTPS | `[backend]` | The onboarding commands use `Portal:PublicUrl`. Before, they were built from the request, and nginx replaces `X-Forwarded-Proto` with its own scheme, so behind an HTTPS proxy they told pipelines to send the API key to an `http://` address. The origin check accepts the public address without a second setting. |
 | **MT-04** Production installation | `[infra]` `[docs]` | One Helm chart under `deploy/helm/` installs a company into its own Kubernetes namespace from one values file: name, hostname, database and the names of its secrets. It meets section 4 and refuses to install with a missing value. Nothing is done by hand after the install, so `MT-07` can do the same later. |
 | **MT-05** Isolation test | `[infra]` | CI starts two installations from `MT-04` and proves section 8. |
-| **MT-06** Operations guide | `[docs]` | For the operator: how to add a company, upgrade all of them in stages, back up, restore one, and remove one with its data. |
+| **MT-06** Operations guide | `[infra]` `[docs]` | For the operator: how to add a company, upgrade all of them in stages, back up, restore one, and remove one with its data. |
 
 `MT-02` and `MT-03` come first; `MT-04` builds on both, `MT-05` on `MT-04`, and `MT-07` on all of them.
 
@@ -113,7 +113,7 @@ With two installations X and Y running side by side from the same images:
 
 ## 9. Docs to Update
 
-A new operations page and its line in `docs/README.md` (`MT-06`), `plan/ARCHITECTURE.md` (`MT-04`).
+`deploy/helm/OPERATIONS.md` (`MT-06`), `plan/ARCHITECTURE.md` (`MT-04`).
 
 ## 10. Open Questions
 
@@ -126,8 +126,10 @@ Which ingress controller and secret store the production cluster has. The chart 
 
 ## 12. As Built
 
-`MT-02` and `MT-03`. `Cors:AllowedOrigins` is no longer needed for the portal's own address when `Portal:PublicUrl` is set. `MT-06` and `MT-07` are open.
+`MT-02` and `MT-03`. `Cors:AllowedOrigins` is no longer needed for the portal's own address when `Portal:PublicUrl` is set. `MT-07` is open.
 
 `MT-04`: the chart `deploy/helm/tromba-portal`, with its guide in `deploy/helm/README.md`. PostgreSQL is a managed server by default and can run in the namespace for demos (`TENANT-DB`). Tried by hand on minikube with several companies side by side: section 8 points 1, 2 and 7.
 
-`MT-05`: `deploy/helm/tests/isolation.py` installs two companies on one PostgreSQL server, prepared with the SQL of the guide, and checks section 8 except point 6 (restore), which is left to `MT-06`. `.github/workflows/isolation.yml` runs it for changes to the backend, the chart or the web server. It covers what the API shows and does not test Entra ID or a public ingress.
+`MT-05`: `deploy/helm/tests/isolation.py` installs two companies on one PostgreSQL server, prepared with the SQL of the guide, and checks section 8. `.github/workflows/isolation.yml` runs it for changes to the backend, the chart or the web server. It covers what the API shows and does not test Entra ID or a public ingress.
+
+`MT-06`: `deploy/helm/OPERATIONS.md`. The chart got `suspended`, which stops the API, and `maintenance.enabled`, a pod with `backup.sh` and `restore.sh`. A restore needs an empty database and moves existing files aside, so it cannot overwrite anything. The isolation test removes a company completely and restores it (section 8 point 6). Backups are started by hand; a schedule is left open.

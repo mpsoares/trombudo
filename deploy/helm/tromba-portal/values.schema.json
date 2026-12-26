@@ -22,6 +22,8 @@
         "sslMode": { "enum": ["Require", "VerifyCA", "VerifyFull"] }
       }
     },
+    "suspended": { "type": "boolean" },
+    "maintenance": { "type": "object", "properties": { "enabled": { "type": "boolean" } } },
     "extraEnv": { "type": "object", "additionalProperties": { "type": "string" } }
   }
 }

@@ -1,0 +1,123 @@
+# Operating Tromba Portal for several companies
+
+For the person who runs the installations. Adding a company is described in the [install guide](README.md).
+
+The examples use the company `acme` with its values file `acme.yaml`. Each `kubectl` and `helm` command is one line, so it works in PowerShell and in a Linux shell. On Windows, use PowerShell and not Git Bash, which changes paths such as `/scripts`. **Check first that `kubectl config current-context` names the right cluster.**
+
+In this guide, *apply* means this command, with the options that a step adds at the end:
+
+```sh
+helm upgrade --install tromba deploy/helm/tromba-portal -n acme -f acme.yaml --wait --timeout 6m
+```
+
+Options given with `--set` last until the next *apply* without them.
+
+## Back up one company
+
+A backup holds the database, the encryption keys and the reports. The database alone is not enough: without the keys, the saved Azure DevOps and GitHub tokens cannot be read and everybody has to sign in again. The portal keeps running meanwhile.
+
+1. *Apply* with `--set maintenance.enabled=true`. This starts a pod with the backup scripts.
+2. Create the backup. The command prints a checksum.
+
+   ```sh
+   kubectl -n acme exec maintenance-0 -- sh /scripts/backup.sh
+   ```
+
+3. Copy it to your computer, and compare the checksum with `Get-FileHash acme-backup.tar` or `sha256sum acme-backup.tar`. A copy can be cut off without an error.
+
+   ```sh
+   kubectl -n acme cp maintenance-0:/backup/backup.tar acme-backup.tar
+   ```
+
+4. *Apply* without the option. The pod goes away, and the backup in it too.
+
+Store the file encrypted and only where you may keep data of this company. Whoever has it can read the findings and the saved tokens.
+
+Nothing makes these backups by itself. For daily backups, switch on the automatic backups of the managed PostgreSQL server, and snapshots of the volume `portal-data` in every namespace. How to use them for one company is described [below](#from-an-automatic-backup-of-the-server). Make a backup as above before each upgrade and before you remove a company.
+
+## Upgrade all companies
+
+1. Read the release notes, and back up every company that you are about to upgrade.
+2. Set the new `image.tag` for one company, best a test company of your own, and *apply*.
+3. Check it: the pods are ready, you can sign in, a pipeline can upload a scan, and the job list in the Admin console shows no failures.
+4. Continue with a few companies, then with the rest.
+
+Each company is unavailable for a moment, while the new version migrates its database.
+
+**Going back:** do not use `helm rollback` or an older `image.tag` alone. The database is already migrated, and an older version may not work with it. Restore the backup from before the upgrade together with the old `image.tag`.
+
+## Restore one company
+
+A restore deletes nothing. It works only on an empty database, and moves files that exist aside. Other companies are not affected. Whatever happened after the backup is missing afterwards. In particular:
+
+- API keys that were revoked, users that were disabled and passwords that were changed since then are **valid again as they were**. Repeat these changes at once.
+- Messages that were waiting at the time of the backup can be sent a second time, and the portal does not know tickets that were created later.
+
+1. **If the company still exists**, stop its API: *apply* with `--set suspended=true --set maintenance.enabled=true`. Then keep the old database under another name, and create an empty one, as the admin of the PostgreSQL server:
+
+   ```sql
+   ALTER DATABASE acme RENAME TO acme_old;
+   CREATE DATABASE acme OWNER acme;
+   REVOKE ALL ON DATABASE acme FROM PUBLIC;
+   ```
+
+   **If everything is gone**, follow steps 1 to 3 of the install guide. Then *apply* with the same two options, so that the API does not start on the empty database.
+
+   In both cases, use the `image.tag` that the company had at the time of the backup. The backup contains it: `tar -xOf acme-backup.tar portal-version`.
+
+2. Copy the backup into the pod, and restore it:
+
+   ```sh
+   kubectl -n acme cp acme-backup.tar maintenance-0:/backup/backup.tar
+   kubectl -n acme exec maintenance-0 -- sh /scripts/restore.sh
+   ```
+
+   A damaged backup is refused before anything changes.
+
+3. *Apply* without the options. Sign in, and look at a project and a report.
+4. When all is well, delete what was kept: the database `acme_old`, and the folder `before-restore-...` in the volume. With `maintenance.enabled=true`, `kubectl -n acme exec maintenance-0 -- ls /data` shows the folder.
+
+Try this once with a test company before you need it.
+
+### From an automatic backup of the server
+
+A managed service usually restores the whole server as a new one, next to the old. Take the one company out of it, and leave the others alone:
+
+1. Restore the server at the provider, to the time you need. Note its address.
+2. *Apply* with `--set suspended=true --set maintenance.enabled=true --set database.host=<address of the restored server>`. The API has to stay suspended: it must never run on that server.
+3. If the volume `portal-data` is lost too, bring back its snapshot first, under the same name. It has to be as new as the database or newer, because the keys of a later day include the earlier ones.
+4. Back up the company as described above, steps 2 and 3. This takes the old database from the restored server, and the keys from the volume.
+5. *Apply* with `--set suspended=true --set maintenance.enabled=true`, without the other address, and restore the file as described above.
+6. Delete the restored server.
+
+## Suspend a company
+
+*Apply* with `--set suspended=true`, or set `suspended: true` in the values file so that it lasts. The API stops, and with it sign-in, uploads and all background jobs. The page itself still loads and shows errors, and pipelines cannot reach the portal. The data stays. *Apply* with `suspended: false` to continue.
+
+## Change a password
+
+- **Database:** change it on the PostgreSQL server and in the Secret `tromba-portal`, then run `kubectl -n acme rollout restart deployment/backend`.
+- **First Admin:** `bootstrap-admin-password` is used only while no Admin exists. Later changes are made in the portal.
+
+## Remove a company
+
+This cannot be undone. Make a backup first, unless the company wants all its data deleted.
+
+1. Delete the installation with its volumes and secrets. Read the name twice.
+
+   ```sh
+   helm uninstall tromba -n acme
+   kubectl delete namespace acme
+   ```
+
+   Whether the disks are deleted too depends on the storage class. With the reclaim policy `Retain` they stay, and have to be deleted at the cloud provider.
+
+2. Delete the database, as the admin of the PostgreSQL server:
+
+   ```sql
+   DROP DATABASE acme;
+   DROP ROLE acme;
+   ```
+
+3. Remove its DNS name, its certificate and its values file.
+4. Automatic backups of the server, volume snapshots and copied backup files still contain the data. Delete them, or tell the company when they expire.
