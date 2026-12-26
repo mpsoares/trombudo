@@ -42,6 +42,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `plan/specs/scan-comparison.md` — Stored finding lists per scan, and naming what a pull request scan adds or resolves (`ING-06`).
 * `plan/specs/notifications.md` — In-app list of the events the portal records (`NTF-01`).
 * `plan/specs/page-tours.md` — A tour that explains every section of the open page (`UX-01`).
+* `plan/specs/multi-tenancy.md` — Separate companies: one installation and database each, compared with shared models (`MT-01`).
 * `plan/specs/_TEMPLATE.md` — Template for new specs.
 
 ## Active & Next Tasks
@@ -101,6 +102,16 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **GOV-06** | `[x]` | `[backend]` | `fix/gov-06-reopen-when-approval-ends` | `claude` | `docs/suppression-review.md` | A finding opens as soon as its approval ends, without waiting for a scan of its folder; approving one of two denied licenses no longer lifts the finding in SBOM projects |
 | **SLA-05** | `[x]` | `[backend]` `[frontend]` | `fix/sla-05-pause-for-any-advisory-id` | `claude` | `docs/sla-engine.md` | An approval for any ID of an advisory pauses the SLA clock and shows on the finding, in reports and in the register; a license clock pauses only when the whole license is approved |
 | **UX-01** | `[x]` | `[frontend]` `[infra]` `[docs]` | `feat/ux-tour-page-tours` | `claude` | `page-tours.md` | **Tour this page** explains every section of the open page to the current role; CI fails when a step and its section no longer match |
+| **GOV-09** | `[ ]` | `[backend]` | — | — | `docs/license-compliance.md` | Creating or changing a license policy without a valid `decision` is refused with a `400`; today a missing one is stored as `Approved` (`GOV-03` fixed the same for suppression reviews) |
+| **GOV-10** | `[ ]` | `[backend]` `[frontend]` | — | — | — | Needs a spec (`WORKFLOW` §3): an Auditor exports the register of package decisions, license policies and identification rules, with who decided, when and why, complete for the chosen filters |
+| **ADO-03** | `[ ]` | `[backend]` | — | — | `docs/background-jobs.md` | War room tickets state the earliest SLA deadline of the findings they cover, as tickets for findings already do (`ADO-01`) |
+| **CLI-10** | `[ ]` | `[backend]` `[frontend]` `[cli]` | — | — | `DECISIONS.md` `PORTAL-WINS` | Needs an owner decision, then a spec: whether the portal also sets `exclude_packages`, `exclude_paths`, `fail_on`, baselines and Trivy suppressions, which `PORTAL-WINS` leaves local |
+| **MT-01** | `[x]` | `[docs]` | `docs/open-gaps` | `claude` | `multi-tenancy.md` | The isolation model for separate companies is chosen and recorded (`TENANT-ISO`) |
+| **MT-02** | `[ ]` | `[infra]` | — | — | `multi-tenancy.md` §5 | The API release image builds in `release-images.yml` |
+| **MT-03** | `[ ]` | `[backend]` | — | — | `multi-tenancy.md` §5 | Behind an HTTPS proxy, onboarding commands and the origin check use `Portal:PublicUrl` |
+| **MT-04** | `[ ]` | `[infra]` `[docs]` | — | — | `multi-tenancy.md` §4, §5 | After `MT-02` and `MT-03`: files under `deploy/` install one company from parameters, in `Production` and without `Dev` auth. Needs the answers to §10 |
+| **MT-05** | `[ ]` | `[infra]` | — | — | `multi-tenancy.md` §8 | After `MT-04`: CI runs two installations side by side and proves they share nothing |
+| **MT-06** | `[ ]` | `[docs]` | — | — | `multi-tenancy.md` §5 | After `MT-04`: a guide to add, upgrade, back up, restore and remove a company |
 
 ## Completed Milestones (Summary)
 
