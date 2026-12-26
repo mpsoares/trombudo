@@ -42,6 +42,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `plan/specs/scan-comparison.md` — Stored finding lists per scan, and naming what a pull request scan adds or resolves (`ING-06`).
 * `plan/specs/notifications.md` — In-app list of the events the portal records (`NTF-01`).
 * `plan/specs/page-tours.md` — A tour that explains every section of the open page (`UX-01`).
+* `plan/specs/multi-tenancy.md` — Separate companies: one installation and database each, compared with shared models (`MT-01`).
 * `plan/specs/_TEMPLATE.md` — Template for new specs.
 
 ## Active & Next Tasks
@@ -105,6 +106,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **GOV-10** | `[ ]` | `[backend]` `[frontend]` | — | — | — | Needs a spec (`WORKFLOW` §3): an Auditor exports the register of package decisions, license policies and identification rules, with who decided, when and why, complete for the chosen filters |
 | **ADO-03** | `[ ]` | `[backend]` | — | — | `docs/background-jobs.md` | War room tickets state the earliest SLA deadline of the findings they cover, as tickets for findings already do (`ADO-01`) |
 | **CLI-10** | `[ ]` | `[backend]` `[frontend]` `[cli]` | — | — | `DECISIONS.md` `PORTAL-WINS` | Needs an owner decision, then a spec: whether the portal also sets `exclude_packages`, `exclude_paths`, `fail_on`, baselines and Trivy suppressions, which `PORTAL-WINS` leaves local |
+| **MT-01** | `[ ]` | `[infra]` `[backend]` `[docs]` | — | — | `multi-tenancy.md` | The owner approves the isolation model in section 2; then it is recorded in `DECISIONS.md` and the spec's tasks get their own rows |
 
 ## Completed Milestones (Summary)
 
