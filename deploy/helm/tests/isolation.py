@@ -95,6 +95,7 @@ class Company:
 
     def install(self, **state):
         kubectl(self.namespace, "create", "namespace", self.namespace)
+        kubectl(self.namespace, "label", "namespace", self.namespace, "pod-security.kubernetes.io/enforce=restricted")
         create_secret(self.namespace, "tromba-portal", {
             "database-password": self.database_password,
             "bootstrap-admin-password": self.admin_password,
@@ -255,7 +256,7 @@ def administer(*statements):
 def create_database(company):
     """Runs the SQL of the install guide."""
     block = re.search(r"```sql\n(.+?)```", GUIDE.read_text(encoding="utf-8"), re.DOTALL).group(1)
-    sql = block.replace("acme", company.database).replace("<password>", company.database_password.replace("'", "''"))
+    sql = block.replace("company_acme", company.database).replace("<password>", company.database_password.replace("'", "''"))
     result = kubectl(f"{args.prefix}-db", "exec", "-i", "postgres", "--",
                      "psql", "-U", "cloudadmin", "-d", "postgres", "-v", "ON_ERROR_STOP=1", stdin=sql)
     check(f"the SQL of the guide gives {company.name} a database without a warning", result.stderr.strip(), "")

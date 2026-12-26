@@ -43,6 +43,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `plan/specs/notifications.md` — In-app list of the events the portal records (`NTF-01`).
 * `plan/specs/page-tours.md` — A tour that explains every section of the open page (`UX-01`).
 * `plan/specs/multi-tenancy.md` — Separate companies: one installation and database each, compared with shared models (`MT-01`).
+* `plan/specs/tenant-admin.md` — Tenant admin interface: one tool for the operator to create, upgrade, suspend and remove companies (`MT-07`).
 * `plan/specs/_TEMPLATE.md` — Template for new specs.
 
 ## Active & Next Tasks
@@ -113,7 +114,11 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **MT-04** | `[x]` | `[infra]` `[docs]` | `feat/mt-04-helm-chart` | `claude` | `multi-tenancy.md` §4, §5 | After `MT-02` and `MT-03`: a Helm chart installs one company into its own Kubernetes namespace from one values file, in `Production` and without `Dev` auth |
 | **MT-05** | `[x]` | `[infra]` | `test/mt-05-isolation` | `claude` | `multi-tenancy.md` §8 | After `MT-04`: CI runs two installations side by side and proves they share nothing |
 | **MT-06** | `[x]` | `[infra]` `[docs]` | `docs/mt-06-operations` | `claude` | `multi-tenancy.md` §5 | After `MT-04`: a guide to add, upgrade, back up, restore and remove a company |
-| **MT-07** | `[ ]` | `[backend]` `[frontend]` `[infra]` | — | — | `multi-tenancy.md` §5.1 | After `MT-04` to `MT-06`; needs a spec (`WORKFLOW` §3): a tenant admin interface where the operator creates, upgrades, suspends and removes companies |
+| **MT-07** | `[x]` | `[docs]` | `docs/mt-07-spec` | `claude` | `tenant-admin.md` | The design of the tenant admin tool is written and its open questions are answered (`TENANT-ADMIN`) |
+| **MT-08** | `[x]` | `[infra]` `[docs]` | `docs/mt-07-spec` | `claude` | `tenant-admin.md` §4, §9 | The guides give every company its final names: namespace `company-<name>`, database `company_<name>` |
+| **MT-09** | `[ ]` | `[backend]` `[frontend]` `[infra]` | — | — | `tenant-admin.md` §9 | Later (`TENANT-ADMIN`): a read-only tool in the cluster lists the companies with version and state |
+| **MT-10** | `[ ]` | `[backend]` `[frontend]` `[infra]` | — | — | `tenant-admin.md` §9 | After `MT-09`, later (`TENANT-ADMIN`): the tool creates, suspends and resumes companies and keeps a history |
+| **MT-11** | `[ ]` | `[backend]` `[frontend]` `[infra]` | — | — | `tenant-admin.md` §9 | After `MT-10`, later (`TENANT-ADMIN`): the tool backs up, upgrades and removes companies |
 
 ## Completed Milestones (Summary)
 

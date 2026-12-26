@@ -83,11 +83,7 @@ Each line is a task of its own.
 
 ### 5.1 Tenant admin interface (`MT-07`)
 
-The owner wants this later (`TENANT-OPS`). It needs a spec of its own, which confirms or changes these proposals:
-
-* It is a separate application for the operator, not a page in a company's portal. It holds rights to create installations, and no company's `Admin` may reach those rights.
-* It installs, upgrades, suspends and removes companies with the chart of `MT-04`, and lists them with their version and health.
-* It does not read a company's projects, findings or reports.
+The owner wants this later (`TENANT-OPS`). Its spec is `plan/specs/tenant-admin.md`.
 
 ## 6. Data Model, Endpoints, Background Jobs and UI
 
