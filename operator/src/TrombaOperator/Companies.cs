@@ -115,7 +115,8 @@ public sealed class CompanyReader(ICluster cluster, TimeProvider clock, ILogger<
             Address = host is null ? null : $"https://{host}",
             Version = version,
             VersionStatus = Compare(version, portalVersion),
-            Maintenance = objects.Pods.Any(p => Component(p) == "maintenance"),
+            // One that is stopping was switched off already.
+            Maintenance = objects.Pods.Any(p => Component(p) == "maintenance" && p.Metadata.DeletionTimestamp is null),
             Problems = objects.Deployments.SelectMany(ProblemsOf).Concat(objects.Pods.SelectMany(ProblemsOf)).Distinct().ToList(),
         };
     }

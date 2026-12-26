@@ -267,12 +267,13 @@ def verify_backup_and_upgrade(tool, x, y, z):
     check("changed nothing", (manifest(x) == before, installed(x), len(tool.backups(name))), (True, old, 1))
 
     print("\nA restore by hand after the failed upgrade")
-    maintenance = lambda on: run("helm", "--kube-context", args.context, "-n", x.namespace, "upgrade", "tromba", str(isolation.CHART), "--reuse-values",
-                                 "--set", f"maintenance.enabled={on}", "--wait")
-    maintenance("true")
+    maintenance = lambda on, *options: run("helm", "--kube-context", args.context, "-n", x.namespace, "upgrade", "tromba", str(isolation.CHART), "--reuse-values",
+                                        "--set", f"maintenance.enabled={on}", *options)
+    maintenance("true", "--wait")
     status, reason = tool.do("upgrade", name)
     check("the tool refuses an upgrade meanwhile", (status, "maintenance pod" in (reason or "")), (409, True))
     check("the pod of the owner still runs", kubectl(x.namespace, "get", "pod", "maintenance-0", "-o", "jsonpath={.status.phase}").stdout, "Running")
+    # Without waiting: the pod needs up to 30 seconds to stop, and must not be in the way of the upgrade meanwhile.
     maintenance("false")
 
     print("\nAn upgrade")

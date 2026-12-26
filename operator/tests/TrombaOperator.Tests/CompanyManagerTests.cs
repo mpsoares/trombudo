@@ -372,6 +372,16 @@ public sealed class CompanyManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task AMaintenancePodThatTheOwnerSwitchedOff_IsNotInTheWayWhileItStops()
+    {
+        Install("1.3.0");
+        var stopping = FakeCluster.Pod("maintenance");
+        stopping.Metadata.DeletionTimestamp = DateTime.UtcNow;
+        (await cluster.ReadAsync(Ns, default)).Pods.Add(stopping);
+        Assert.Null((await RunAsync(manager.UpgradeAsync("acme", default))).Error);
+    }
+
+    [Fact]
     public async Task AMaintenancePodThatAStoppedBackupLeft_IsSwitchedOff()
     {
         Install("1.4.0");
