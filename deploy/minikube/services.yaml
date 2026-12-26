@@ -98,6 +98,9 @@ spec:
           env:
             # The page has no sign-in and shows the logs of all companies, so only kubectl port-forward reaches it.
             - { name: ASPNETCORE_URLS, value: "http://127.0.0.1:18888" }
+            # Otherwise a web page that is open in the same browser could read it, with a name that points to this computer.
+            # The last one is what the portals send to.
+            - { name: AllowedHosts, value: "localhost;127.0.0.1;dashboard.uat-telemetry.svc.cluster.local" }
             - { name: ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS, value: "true" }
             - { name: DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS, value: "true" }
             - { name: DOTNET_DASHBOARD_OTLP_ENDPOINT_URL, value: "http://+:18889" }

@@ -34,11 +34,11 @@ Keep the numbers below `1.0.0`, so that a real release counts as newer.
 
 ## Dashboard
 
-It is the Aspire dashboard of `docs/monitoring.md`. It keeps the last entries in memory, and a restart empties it. Every company has the same name in it, `tromba-portal-api`, with a random number. Open an entry to see its company under `service.namespace`. The tenant admin tool sends nothing to it.
+It is the Aspire dashboard of `docs/monitoring.md`. It keeps the last entries in memory, and a restart empties it. Every company has the same name in it, `tromba-portal-api`, with a random number. Open an entry to see its company under `service.namespace`. Metrics are shown for all companies together only: choose `tromba-portal-api (application)`. The tenant admin tool sends nothing to it.
 
 ## Not as in a real environment
 
-- **Certificates.** The browser warns about the certificate of a company, and the Tromba CLI refuses it. The database connection is encrypted, but the server is not checked (`sslMode: Require`).
+- **Certificates.** The browser warns about the certificate of a company, and the Tromba CLI will probably refuse it. The database connection is encrypted, but the server is not checked (`sslMode: Require`).
 - **PostgreSQL** runs in the cluster, without automatic backups. As on a managed server, the account of the tool is not a superuser.
 - **The disk** with the backups is not encrypted, and there is one node only.
 - `minikube delete` deletes everything, also the backups in the tool.
