@@ -27,7 +27,7 @@ The browser warns about the certificate until this computer trusts it. Run this 
 python deploy/minikube/uat.py trust
 ```
 
-It is one certificate for exactly these addresses, valid for two years, and trusted for your Windows user only. It is no certificate authority, so its key is of no use for other sites. To stop trusting it: `certutil -user -delstore Root <fingerprint>`.
+It is one certificate for exactly these addresses, valid for two years, and trusted for your Windows user only. It is no certificate authority, so its key is of no use for other sites. Edge, Chrome and the Tromba CLI accept it then, so scans can be uploaded to a company with `TROMBA_PORTAL_URL=https://<name>.uat.localhost`. To stop trusting it: `certutil -user -delstore Root <fingerprint>`.
 
 The tool and the dashboard ask for a name and a password: the name is `admin`, and this shows the password:
 
