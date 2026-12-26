@@ -147,6 +147,8 @@ For this the tool needs an account on the managed PostgreSQL server that may cre
 
 ## Demo, testing and development
 
+To try everything together, with the tenant admin tool and several companies, use the [UAT environment in minikube](../minikube/README.md). This section is about one portal alone.
+
 `postgresql.enabled: true` runs PostgreSQL in the namespace instead. It has no backups, no failover and no TLS, so do not keep a company's data in it. Leave out `database.host`, skip step 1, and add a `postgres-superuser-password` to the Secret. The database password is only read on the first start with an empty volume.
 
 On minikube, with images built from this repository:

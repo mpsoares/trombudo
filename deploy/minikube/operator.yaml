@@ -1,0 +1,19 @@
+# Values of the chart tromba-operator. uat.py adds the version.
+image: &image
+  # Not the real registry, so that these builds are never taken for a release.
+  registry: tromba-uat
+  pullPolicy: Never
+database:
+  host: postgres.uat-database.svc.cluster.local
+  user: cloudadmin
+  secretName: database
+  # The certificate is made on this computer, and the chart cannot load its authority.
+  sslMode: Require
+companies:
+  # Browsers send every name that ends in .localhost to this computer.
+  domain: uat.localhost
+  values:
+    image: *image
+    ingress:
+      className: nginx
+    otlpEndpoint: http://dashboard.uat-telemetry.svc.cluster.local:18889
