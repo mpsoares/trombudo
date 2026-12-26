@@ -2,7 +2,7 @@
 
 Status: planned
 Scope: `[infra]` `[backend]` `[docs]`
-Depends on: the owner approving section 2 (then recorded in `plan/DECISIONS.md`)
+Depends on: `TENANT-ISO`
 Locks: none
 Contract impact: none
 
@@ -12,9 +12,9 @@ Contract impact: none
 
 Several companies can use Tromba Portal, and no company can see, change or influence anything of another: not through the UI, the API, a pipeline key, a background job, a cache, a report file, a ticket or an operator's mistake in one query. This is settled now, before the first customer has data.
 
-## 2. Decision to Approve
+## 2. Decision (`TENANT-ISO`, approved 2026-12-26)
 
-**Proposed: model A. Each company gets its own installation with its own database. The application stays single-tenant.**
+**Model A. Each company gets its own installation with its own database. The application stays single-tenant.**
 
 | | A. Installation per company | B. Shared app, database per company | C. Shared tables with `TenantId` |
 | :--- | :--- | :--- | :--- |
@@ -69,7 +69,7 @@ Reconsider A when one of these is true:
 
 ## 5. Work
 
-Each line is a task of its own. The rows are created after section 2 is approved, because they depend on it.
+Each line is a task of its own.
 
 | Task | Scope | Done when |
 | :--- | :--- | :--- |
@@ -79,7 +79,7 @@ Each line is a task of its own. The rows are created after section 2 is approved
 | **MT-05** Isolation test | `[infra]` | CI starts two installations from `MT-04` and proves section 8. |
 | **MT-06** Operations guide | `[docs]` | How to add a company, upgrade all of them in stages, back up, restore one, and remove one with its data. |
 
-`MT-02` and `MT-03` are worth doing whichever model is chosen.
+`MT-02` and `MT-03` come first; `MT-04` builds on both, and `MT-05` on `MT-04`.
 
 ## 6. Data Model, Endpoints, Background Jobs and UI
 
@@ -105,7 +105,7 @@ With two installations X and Y running side by side from the same images:
 
 ## 9. Docs to Update
 
-A new operations page and its line in `docs/README.md` (`MT-06`), `plan/ARCHITECTURE.md` sections 1 and 5, `plan/DECISIONS.md`.
+A new operations page and its line in `docs/README.md` (`MT-06`), `plan/ARCHITECTURE.md` (`MT-04`).
 
 ## 10. Open Questions
 
