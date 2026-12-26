@@ -6,6 +6,17 @@
     "image": {
       "type": "object",
       "properties": { "tag": { "type": "string", "minLength": 1 } }
+    },
+    "database": {
+      "type": "object",
+      "properties": { "sslMode": { "enum": ["Require", "VerifyCA", "VerifyFull"] } }
+    },
+    "companies": {
+      "type": "object",
+      "properties": {
+        "domain": { "type": "string", "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+)?$" },
+        "values": { "type": "object" }
+      }
     }
   }
 }

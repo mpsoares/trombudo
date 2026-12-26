@@ -59,7 +59,8 @@ maintenance:
   # Not older than the PostgreSQL server.
   image: postgres:17-alpine
 
-# Lets the tenant admin tool (chart tromba-operator) see the version and state of this company, not its data.
+# Lets the tenant admin tool (chart tromba-operator) see the version and state of this company. When false, the tool leaves
+# the company alone.
 operatorAccess: true
 
 resources:

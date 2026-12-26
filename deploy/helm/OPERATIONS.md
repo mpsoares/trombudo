@@ -1,6 +1,6 @@
 # Operating Tromba Portal for several companies
 
-For the person who runs the installations. Adding a company is described in the [install guide](README.md), and so is a page that [shows all companies](README.md#see-all-companies).
+For the person who runs the installations. Adding a company is described in the [install guide](README.md), and so is the [tenant admin tool](README.md#the-tenant-admin-tool), which shows all companies and can create, suspend and resume them.
 
 The examples use the company `acme`: namespace `company-acme`, database `company_acme`, values file `acme.yaml`. Each `kubectl` and `helm` command is one line, so it works in PowerShell and in a Linux shell. On Windows, use PowerShell and not Git Bash, which changes paths such as `/scripts`. **Check first that `kubectl config current-context` names the right cluster.**
 
@@ -11,6 +11,8 @@ helm upgrade --install tromba deploy/helm/tromba-portal -n company-acme -f acme.
 ```
 
 Options given with `--set` last until the next *apply* without them.
+
+A company that the tenant admin tool created has no values file. Get it before the first *apply*: `helm get values tromba -n company-acme -o yaml`, saved as `acme.yaml`.
 
 ## Back up one company
 
@@ -91,6 +93,8 @@ A managed service usually restores the whole server as a new one, next to the ol
 6. Delete the restored server.
 
 ## Suspend a company
+
+The tenant admin tool has a button for it. By hand:
 
 *Apply* with `--set suspended=true`, or set `suspended: true` in the values file so that it lasts. The API stops, and with it sign-in, uploads and all background jobs. The page itself still loads and shows errors, and pipelines cannot reach the portal. The data stays. *Apply* with `suspended: false` to continue.
 

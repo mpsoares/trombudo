@@ -32,7 +32,7 @@ jobs:
         run: |
           docker build -t ghcr.io/mpsoares/tromba-portal-api:test backend
           docker build -t ghcr.io/mpsoares/tromba-portal-web:test --build-arg VITE_ENABLE_DEV_AUTH=false frontend
-          docker build -t ghcr.io/mpsoares/tromba-operator:test operator
+          docker build -t ghcr.io/mpsoares/tromba-operator:test --build-context charts=deploy/helm operator
       # kind, kubectl and helm are part of the runner image.
       - name: Start a cluster
         run: |
@@ -42,3 +42,5 @@ jobs:
         run: python3 deploy/helm/tests/isolation.py --context kind-isolation --tag test
       - name: Install the tenant admin tool and check what it shows and may do
         run: python3 deploy/helm/tests/tenant_admin.py --context kind-isolation --tag test
+      - name: Let the tool create companies and compare them
+        run: python3 deploy/helm/tests/manage_companies.py --context kind-isolation --tag test

@@ -39,6 +39,22 @@ public sealed class ApiTests(WebApplicationFactory<Program> root) : IClassFixtur
         Assert.Equal(expected, (await Client().SendAsync(request)).StatusCode);
     }
 
+    [Theory]
+    [InlineData(null, HttpStatusCode.Forbidden)]
+    [InlineData("https://evil.example", HttpStatusCode.Forbidden)]
+    [InlineData("null", HttpStatusCode.Forbidden)]
+    [InlineData("http://localhost:9999", HttpStatusCode.Forbidden)]
+    [InlineData("http://localhost:8080", HttpStatusCode.Conflict)] // Passes, and then this tool turns out to show companies only.
+    public async Task AChange_IsAcceptedOnlyFromItsOwnPage(string? origin, HttpStatusCode expected)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/companies/acme/suspend");
+        request.Headers.Host = "localhost:8080";
+        if (origin is not null) request.Headers.Add("Origin", origin);
+        var response = await Client().SendAsync(request);
+        Assert.Equal(expected, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
     /// <summary>The page is generated from this file. After a change, run the tests with UPDATE_OPENAPI=1, then `npm run gen:api`.</summary>
     [Fact]
     public async Task TheContractOfThePage_IsCurrent()

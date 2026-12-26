@@ -1,6 +1,10 @@
 {{- if ne .Release.Namespace "tromba-operator" }}
 {{- fail "install the operator in the namespace tromba-operator: the companies give access to that one" }}
 {{- end }}
+{{- $db := .Values.database }}
+{{- if and $db.host (not (and $db.user $db.secretName)) }}
+{{- fail "database.host needs database.user and database.secretName" }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -10,7 +14,10 @@ metadata:
     app.kubernetes.io/instance: {{ .Release.Name }}
     app.kubernetes.io/managed-by: {{ .Release.Service }}
 spec:
+  # Never two at a time: a new one marks the operations of the old one as interrupted.
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: tromba-operator
@@ -46,6 +53,30 @@ spec:
             # Its files would need a writable file system.
             - name: DOTNET_EnableDiagnostics
               value: "0"
+            {{- if $db.host }}
+            - name: DATABASE_HOST
+              value: {{ $db.host | quote }}
+            - name: DATABASE_PORT
+              value: {{ $db.port | quote }}
+            - name: DATABASE_USER
+              value: {{ $db.user | quote }}
+            - name: DATABASE_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $db.secretName }}
+                  key: database-admin-password
+            - name: DATABASE_SSL_MODE
+              value: {{ $db.sslMode }}
+            - name: COMPANY_DOMAIN
+              value: {{ .Values.companies.domain | quote }}
+            - name: COMPANY_VALUES
+              {{- /* A company gets its images from where this tool came from, unless its values say something else. */}}
+              {{- $image := dict "registry" .Values.image.registry "pullPolicy" .Values.image.pullPolicy }}
+              value: {{ mustMergeOverwrite (dict "image" $image) (deepCopy .Values.companies.values) | toJson | quote }}
+            # Helm keeps its files here.
+            - name: HOME
+              value: /tmp
+            {{- end }}
           # There is no containerPort and no Service on purpose: it listens on 127.0.0.1 only, also for the kubelet.
           readinessProbe: &probe
             exec:
@@ -63,3 +94,9 @@ spec:
             initialDelaySeconds: 15
             failureThreshold: 6
           resources: {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

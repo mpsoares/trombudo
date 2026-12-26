@@ -1,9 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
-import { api, type CompaniesResponse, type Company } from '@/api/client'
+import { useState } from 'react'
+import { api, read, type CompaniesResponse, type Company } from '@/api/client'
 import { Badge, type BadgeProps } from '@/components/badge'
 import { Button } from '@/components/button'
+import { CompanyActions, describe, hasFailed, isRunning } from '@/CompanyActions'
+import { CreateCompanyDialog } from '@/CreateCompanyDialog'
 
 const REFRESH_MS = 15_000
+const REFRESH_WHILE_RUNNING_MS = 3_000
 
 const states: Record<Company['state'], { label: string; variant: BadgeProps['variant']; hint?: string }> = {
   Running: { label: 'Running', variant: 'secondary' },
@@ -29,16 +33,13 @@ const versions: Record<Company['versionStatus'], string | null> = {
 export function CompaniesPage() {
   const { data, error, isPending, isFetching, dataUpdatedAt, refetch } = useQuery({
     queryKey: ['companies'],
-    queryFn: async () => {
-      const { data, response } = await api.GET('/api/companies').catch(() => {
-        throw new Error('The tool did not answer. Check that kubectl port-forward is still running.')
-      })
-      if (!data) throw new Error(`The tool answered with an error (${response.status}). Its log says more.`)
-      return data
-    },
-    refetchInterval: REFRESH_MS,
+    queryFn: () => read(api.GET('/api/companies')),
+    refetchInterval: ({ state }) => (state.data?.companies.some(isRunning) ? REFRESH_WHILE_RUNNING_MS : REFRESH_MS),
     retry: false,
   })
+  // An empty name adds a new company. Any other finishes one that was started.
+  const [creating, setCreating] = useState<string>()
+  const management = data?.management
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-8">
@@ -52,6 +53,11 @@ export function CompaniesPage() {
           <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
             Refresh
           </Button>
+          {management && (
+            <Button size="sm" onClick={() => setCreating('')} disabled={!!management.problem}>
+              Add company
+            </Button>
+          )}
         </div>
       </header>
 
@@ -61,21 +67,37 @@ export function CompaniesPage() {
           {data && ' What you see below is from the last successful refresh.'}
         </p>
       )}
+      {management?.problem && (
+        <p role="alert" className="rounded-md border border-destructive p-3 text-sm break-words">
+          Companies cannot be changed at the moment. {management.problem}
+        </p>
+      )}
       {isPending && <p className="text-sm text-muted-foreground">Loading companies…</p>}
-      {data && <Companies {...data} />}
+      {data && <Companies {...data} onFinish={setCreating} />}
+      {creating !== undefined && (
+        <CreateCompanyDialog domain={management?.domain} unfinished={creating || undefined} onClose={() => setCreating(undefined)} />
+      )}
     </div>
   )
 }
 
-function Companies({ companies, portalVersion, canCompareVersions }: CompaniesResponse) {
+type OnFinish = (name: string) => void
+
+function Companies({ companies, portalVersion, canCompareVersions, management, onFinish }: CompaniesResponse & { onFinish: OnFinish }) {
   const count = (test: (c: Company) => boolean) => companies.filter(test).length
-  const attention = count((c) => states[c.state].variant === 'destructive' || c.problems.length > 0)
+  const attention = count((c) => !isRunning(c) && (states[c.state].variant === 'destructive' || c.problems.length > 0 || hasFailed(c)))
   const behind = count((c) => c.versionStatus === 'Behind')
 
   if (companies.length === 0) {
     return (
       <p className="rounded-md border p-6 text-sm text-muted-foreground">
-        No companies yet. The install guide describes how to add one. Its namespace has to start with <code>company-</code>.
+        {management ? (
+          'No companies yet. Add the first one with the button above.'
+        ) : (
+          <>
+            No companies yet. The install guide describes how to add one. Its namespace has to start with <code>company-</code>.
+          </>
+        )}
       </p>
     )
   }
@@ -90,15 +112,18 @@ function Companies({ companies, portalVersion, canCompareVersions }: CompaniesRe
       </p>
       <ul className="divide-y rounded-md border">
         {companies.map((company) => (
-          <CompanyRow key={company.namespace} company={company} />
+          <CompanyRow key={company.namespace} company={company} manage={!!management && !management.problem} onFinish={onFinish} />
         ))}
       </ul>
     </>
   )
 }
 
-function CompanyRow({ company }: { company: Company }) {
-  const state = states[company.state]
+function CompanyRow({ company, manage, onFinish }: { company: Company; manage: boolean; onFinish: OnFinish }) {
+  // While the tool works on it, a missing or starting pod is no fault.
+  const state = isRunning(company)
+    ? { label: describe(company.lastOperation!), variant: 'outline' as const, hint: 'This page follows it.' }
+    : states[company.state]
   const versionNote = company.version && versions[company.versionStatus]
 
   return (
@@ -134,6 +159,7 @@ function CompanyRow({ company }: { company: Company }) {
           ))}
         </ul>
       )}
+      {manage && <CompanyActions company={company} onFinish={() => onFinish(company.name)} />}
     </li>
   )
 }
