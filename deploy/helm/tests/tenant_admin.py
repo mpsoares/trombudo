@@ -66,7 +66,11 @@ def install_company(name, wait=True, **values):
     keys = ("database-password", "bootstrap-admin-password", "postgres-superuser-password")
     kubectl(namespace, "create", "secret", "generic", "tromba-portal",
             *(f"--from-literal={key}=Aa1!{secrets.token_urlsafe(18)}" for key in keys))
-    helm(namespace, "tromba", "tromba-portal", {
+    apply_company(name, wait, **values)
+
+
+def apply_company(name, wait=True, **values):
+    helm(PREFIX + name, "tromba", "tromba-portal", {
         "hostname": f"{name}.optest.test",
         "image": {"tag": args.tag, "pullPolicy": "Never"},
         "secretName": "tromba-portal",
@@ -78,6 +82,12 @@ def install_company(name, wait=True, **values):
             "BackgroundJobs__PackageHealthSync__Enabled": "false",
         },
     } | values, *(["--wait", "--timeout", "4m"] if wait else []))
+
+
+def install_suspended_company(name):
+    # It has to run first: many clusters create a volume only for the first pod that uses it, and the install waits for the volume.
+    install_company(name)
+    apply_company(name, suspended=True)
 
 
 def install_tool():
@@ -157,7 +167,7 @@ def main():
             jobs = [
                 pool.submit(install_tool),
                 pool.submit(install_company, "running"),
-                pool.submit(install_company, "suspended", suspended=True),
+                pool.submit(install_suspended_company, "suspended"),
                 pool.submit(install_company, "broken", wait=False, image={"tag": "does-not-exist", "pullPolicy": "Never"}),
                 pool.submit(install_company, "hidden", wait=False, operatorAccess=False),
                 pool.submit(create_namespace, PREFIX + "empty"),
