@@ -116,9 +116,9 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **MT-06** | `[x]` | `[infra]` `[docs]` | `docs/mt-06-operations` | `claude` | `multi-tenancy.md` §5 | After `MT-04`: a guide to add, upgrade, back up, restore and remove a company |
 | **MT-07** | `[x]` | `[docs]` | `docs/mt-07-spec` | `claude` | `tenant-admin.md` | The design of the tenant admin tool is written and its open questions are answered (`TENANT-ADMIN`) |
 | **MT-08** | `[x]` | `[infra]` `[docs]` | `docs/mt-07-spec` | `claude` | `tenant-admin.md` §4, §9 | The guides give every company its final names: namespace `company-<name>`, database `company_<name>` |
-| **MT-09** | `[ ]` | `[backend]` `[frontend]` `[infra]` | — | — | `tenant-admin.md` §9 | Later (`TENANT-ADMIN`): a read-only tool in the cluster lists the companies with version and state |
-| **MT-10** | `[ ]` | `[backend]` `[frontend]` `[infra]` | — | — | `tenant-admin.md` §9 | After `MT-09`, later (`TENANT-ADMIN`): the tool creates, suspends and resumes companies and keeps a history |
-| **MT-11** | `[ ]` | `[backend]` `[frontend]` `[infra]` | — | — | `tenant-admin.md` §9 | After `MT-10`, later (`TENANT-ADMIN`): the tool backs up, upgrades and removes companies |
+| **MT-09** | `[x]` | `[operator]` `[infra]` `[docs]` | `feat/mt-09-tenant-admin` | `claude` | `tenant-admin.md` §9, §14 | A private, read-only tool in the cluster lists the companies with version, state and problems |
+| **MT-10** | `[ ]` | `[operator]` `[infra]` | — | — | `tenant-admin.md` §9 | After `MT-09` (`TENANT-NOW`): the tool creates, suspends and resumes companies and keeps a history |
+| **MT-11** | `[ ]` | `[operator]` `[infra]` | — | — | `tenant-admin.md` §9 | After `MT-10` (`TENANT-NOW`): the tool backs up, upgrades and removes companies |
 
 ## Completed Milestones (Summary)
 

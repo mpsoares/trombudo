@@ -21,6 +21,7 @@ appsettings.Development.local.json
 node_modules/
 frontend/dist/
 frontend/dist-ssr/
+operator/web/dist/
 *.local
 npm-debug.log*
 yarn-debug.log*

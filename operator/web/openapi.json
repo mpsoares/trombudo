@@ -1,0 +1,188 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "TrombaOperator | v1",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "http://localhost/"
+    }
+  ],
+  "paths": {
+    "/api/companies": {
+      "get": {
+        "tags": [
+          "TrombaOperator"
+        ],
+        "operationId": "GetCompanies",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompaniesResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CompaniesResponse": {
+        "required": [
+          "portalVersion",
+          "canCompareVersions",
+          "companies"
+        ],
+        "type": "object",
+        "properties": {
+          "portalVersion": {
+            "type": "string"
+          },
+          "canCompareVersions": {
+            "type": "boolean"
+          },
+          "companies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Company"
+            }
+          }
+        }
+      },
+      "Company": {
+        "required": [
+          "name",
+          "namespace",
+          "createdAt",
+          "state",
+          "address",
+          "version",
+          "versionStatus",
+          "maintenance",
+          "problems"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "state": {
+            "$ref": "#/components/schemas/CompanyState"
+          },
+          "address": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "versionStatus": {
+            "$ref": "#/components/schemas/VersionStatus"
+          },
+          "maintenance": {
+            "type": "boolean"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CompanyState": {
+        "enum": [
+          "Running",
+          "NotReady",
+          "Suspended",
+          "Incomplete",
+          "Removing",
+          "NoAccess",
+          "Unreachable"
+        ]
+      },
+      "ProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "VersionStatus": {
+        "enum": [
+          "Current",
+          "Behind",
+          "Ahead",
+          "Unknown"
+        ]
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "TrombaOperator"
+    }
+  ]
+}

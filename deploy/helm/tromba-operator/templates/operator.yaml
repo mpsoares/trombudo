@@ -1,0 +1,65 @@
+{{- if ne .Release.Namespace "tromba-operator" }}
+{{- fail "install the operator in the namespace tromba-operator: the companies give access to that one" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tromba-operator
+  labels: &labels
+    app.kubernetes.io/name: tromba-operator
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tromba-operator
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      serviceAccountName: tromba-operator
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: operator
+          image: {{ .Values.image.registry }}/tromba-operator:{{ .Values.image.tag }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          env:
+            - name: PORTAL_VERSION
+              value: {{ .Values.image.tag | quote }}
+            # Its files would need a writable file system.
+            - name: DOTNET_EnableDiagnostics
+              value: "0"
+          # There is no containerPort and no Service on purpose: it listens on 127.0.0.1 only, also for the kubelet.
+          readinessProbe: &probe
+            exec:
+              command:
+                - bash
+                - -c
+                - >-
+                  exec 3<>/dev/tcp/127.0.0.1/8080 &&
+                  printf 'GET /healthz HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3 &&
+                  read -r _ status _ <&3 && [ "$status" = 200 ]
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            <<: *probe
+            initialDelaySeconds: 15
+            failureThreshold: 6
+          resources: {{- toYaml .Values.resources | nindent 12 }}

@@ -1,0 +1,13 @@
+# Installed once per cluster, in the namespace tromba-operator. See ../README.md.
+
+image:
+  registry: ghcr.io/mpsoares
+  # The version of the tool is also the portal version that it compares companies with.
+  tag: ""
+  pullPolicy: IfNotPresent
+  # Names of existing registry secrets.
+  pullSecrets: []
+
+resources:
+  requests: { cpu: 10m, memory: 96Mi }
+  limits: { memory: 256Mi }

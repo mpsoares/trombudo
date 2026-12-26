@@ -1,4 +1,4 @@
-name: Release Portal Images
+name: Release Portal Images and Charts
 
 on:
   push:
@@ -14,6 +14,10 @@ on:
       - "backend/Directory.Build.props"
       - "frontend/Dockerfile"
       - "frontend/package-lock.json"
+      - "operator/Dockerfile"
+      - "operator/**/*.csproj"
+      - "operator/web/package-lock.json"
+      - "deploy/helm/*/**"
   workflow_dispatch:
     inputs:
       ref_tag:
@@ -44,6 +48,9 @@ jobs:
             dockerfile: frontend/Dockerfile
             build_args: |
               VITE_ENABLE_DEV_AUTH=false
+          - image: tromba-operator
+            context: operator
+            dockerfile: operator/Dockerfile
 
     steps:
       - name: Checkout
@@ -85,3 +92,26 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  # The charts get the version of the images, so a company can later be installed again exactly as it was.
+  charts:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package
+        run: |
+          version=0.0.0-test
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then version="${GITHUB_REF_NAME#v}"; fi
+          for chart in tromba-portal tromba-operator; do
+            helm package "deploy/helm/$chart" --version "$version" --app-version "$version" --destination charts
+          done
+      - name: Publish
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+          for chart in charts/*.tgz; do
+            helm push "$chart" "oci://ghcr.io/$GITHUB_REPOSITORY_OWNER/charts"
+          done
