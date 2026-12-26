@@ -108,7 +108,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **CLI-10** | `[ ]` | `[backend]` `[frontend]` `[cli]` | — | — | `DECISIONS.md` `PORTAL-WINS` | Needs an owner decision, then a spec: whether the portal also sets `exclude_packages`, `exclude_paths`, `fail_on`, baselines and Trivy suppressions, which `PORTAL-WINS` leaves local |
 | **MT-01** | `[x]` | `[docs]` | `docs/open-gaps` | `claude` | `multi-tenancy.md` | The isolation model for separate companies is chosen and recorded (`TENANT-ISO`) |
 | **MT-02** | `[x]` | `[infra]` | `fix/mt-02-release-images` | `claude` | `multi-tenancy.md` §5 | The API release image builds in `release-images.yml` |
-| **MT-03** | `[ ]` | `[backend]` | — | — | `multi-tenancy.md` §5 | Behind an HTTPS proxy, onboarding commands and the origin check use `Portal:PublicUrl` |
+| **MT-03** | `[x]` | `[backend]` | `fix/mt-03-portal-address` | `claude` | `multi-tenancy.md` §5 | Behind an HTTPS proxy, onboarding commands and the origin check use `Portal:PublicUrl` |
 | **MT-04** | `[ ]` | `[infra]` `[docs]` | — | — | `multi-tenancy.md` §4, §5 | After `MT-02` and `MT-03`: files under `deploy/` install one company from parameters, in `Production` and without `Dev` auth. Needs the answers to §10 |
 | **MT-05** | `[ ]` | `[infra]` | — | — | `multi-tenancy.md` §8 | After `MT-04`: CI runs two installations side by side and proves they share nothing |
 | **MT-06** | `[ ]` | `[docs]` | — | — | `multi-tenancy.md` §5 | After `MT-04`: a guide to add, upgrade, back up, restore and remove a company |

@@ -1,6 +1,6 @@
 # Multi-tenancy: separate companies (`MT-01`)
 
-Status: planned
+Status: partial
 Scope: `[infra]` `[backend]` `[docs]`
 Depends on: `TENANT-ISO`
 Locks: none
@@ -73,8 +73,8 @@ Each line is a task of its own.
 
 | Task | Scope | Done when |
 | :--- | :--- | :--- |
-| **MT-02** Release images build | `[infra]` | The API image builds in `release-images.yml`. Today it uses the repository root as context, while `backend/Dockerfile` copies `Directory.Build.props` and `src/`, which exist only under `backend/`. |
-| **MT-03** Correct address behind HTTPS | `[backend]` `[frontend]` | The onboarding commands use `Portal:PublicUrl`. Today they are built from the request, and nginx replaces `X-Forwarded-Proto` with its own scheme, so behind an HTTPS proxy they tell pipelines to send the API key to an `http://` address. The origin check accepts the public address without a second setting. |
+| **MT-02** Release images build | `[infra]` | The API image builds in `release-images.yml`. Before, it used the repository root as context, while `backend/Dockerfile` copies `Directory.Build.props` and `src/`, which exist only under `backend/`. |
+| **MT-03** Correct address behind HTTPS | `[backend]` | The onboarding commands use `Portal:PublicUrl`. Before, they were built from the request, and nginx replaces `X-Forwarded-Proto` with its own scheme, so behind an HTTPS proxy they told pipelines to send the API key to an `http://` address. The origin check accepts the public address without a second setting. |
 | **MT-04** Production installation | `[infra]` `[docs]` | One set of files under `deploy/` installs a company from parameters: name, hostname, database, secrets. It meets section 4 and refuses to start with a missing secret. |
 | **MT-05** Isolation test | `[infra]` | CI starts two installations from `MT-04` and proves section 8. |
 | **MT-06** Operations guide | `[docs]` | How to add a company, upgrade all of them in stages, back up, restore one, and remove one with its data. |
@@ -89,7 +89,7 @@ No table, endpoint, job or screen is added. Background jobs run per installation
 
 * Secrets of an installation come from the environment or a secret store, never from the repository or an image.
 * An `Admin` stays an administrator of one company. The operator who installs the portal needs no account in it after the first Admin exists.
-* Sibling hostnames under one domain count as the same site, so `SameSite=Lax` does not separate them. The `Origin` check in `SessionCsrfMiddleware` does, and `Cors:AllowedOrigins` must list only the installation's own address.
+* Sibling hostnames under one domain count as the same site, so `SameSite=Lax` does not separate them. The `Origin` check in `SessionCsrfMiddleware` does, so `Portal:PublicUrl` and `Cors:AllowedOrigins` must hold only the installation's own address.
 
 ## 8. Acceptance Criteria
 
@@ -121,4 +121,4 @@ Neither changes section 2.
 
 ## 12. As Built
 
-Not started.
+`MT-02` and `MT-03`. `Cors:AllowedOrigins` is no longer needed for the portal's own address when `Portal:PublicUrl` is set. `MT-04` to `MT-06` are open.

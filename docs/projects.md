@@ -7,7 +7,7 @@ A project holds a repository's scan history, current package inventory (SBOM) an
 1. Open **Projects** (`/projects`) as an Admin. If you want a group, choose **Product Groups** and create it with a unique slug, name and optional description.
 2. Choose **New Project**. Enter a unique slug such as `shop-api`, a display name and the actual default branch. The portal trims and lowercases slugs. The edit form keeps the slug fixed.
 3. Assign a group, owner team, owner email, repository URL and tags as needed. Choose Tier 1 (Critical), Tier 2 (Standard) or Tier 3 (Low). The tier affects [SLA policy selection](sla-engine.md).
-4. Check the [protected branches](protected-branches.md) before the first upload. Open **Settings & Onboarding** for CLI, Azure Pipelines and GitHub Actions snippets. Configure a [project-scoped key](scan-upload.md) in CI.
+4. Check the [protected branches](protected-branches.md) before the first upload. Open **Settings & Onboarding** for CLI, Azure Pipelines and GitHub Actions snippets. They use the address in `PORTAL_PUBLIC_URL`. Set it when the portal is behind an HTTPS proxy: without it they show the address the backend sees, which can be `http://` and would send the API key unencrypted. Configure a [project-scoped key](scan-upload.md) in CI.
 5. Scan the default branch. Open `/projects/{id}` and check the commit under **Scan History & Diffs**, then verify the expected packages and findings. A recent scan on a feature branch can leave the current inventory unchanged.
 
 ## Find and compare scans

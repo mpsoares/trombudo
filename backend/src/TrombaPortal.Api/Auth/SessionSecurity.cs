@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using TrombaPortal.Infrastructure;
 using TrombaPortal.Infrastructure.Security;
 
 namespace TrombaPortal.Api.Auth;
@@ -36,8 +37,8 @@ public static class OriginPolicy
         !(HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method) || HttpMethods.IsTrace(method));
 
     /// <summary>
-    /// Allowed when the origin is the portal itself or listed in <c>Cors:AllowedOrigins</c> (which the SPA origin must be anyway).
-    /// The explicit list matters behind a proxy that drops the port from <c>Host</c>.
+    /// Allowed when the origin is the portal itself or one of <see cref="ConfiguredOrigins"/>. They matter behind a proxy
+    /// that ends HTTPS or drops the port from <c>Host</c>.
     /// </summary>
     public static bool IsAllowed(HttpRequest request, string origin, IEnumerable<string> allowedOrigins)
     {
@@ -72,8 +73,12 @@ public static class OriginPolicy
             : null;
     }
 
+    /// <summary><c>Cors:AllowedOrigins</c> and the portal's public address.</summary>
     public static string[] ConfiguredOrigins(IConfiguration configuration) =>
-        configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+    [
+        .. configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [],
+        .. PortalAddress.From(configuration) is { } address ? [address] : Array.Empty<string>()
+    ];
 
     private static string Normalize(Uri uri) => $"{uri.Scheme}://{uri.Authority}".ToLowerInvariant();
 }

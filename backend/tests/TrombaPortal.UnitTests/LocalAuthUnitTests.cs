@@ -175,6 +175,23 @@ public sealed class LocalAuthUnitTests
     }
 
     [Theory]
+    [InlineData("https://portal.test", true)]
+    [InlineData("https://portal.test/tromba/", true)]
+    [InlineData("ftp://portal.test", false)]
+    [InlineData("https://user:secret@portal.test", false)]
+    [InlineData("", false)]
+    public void OriginPolicy_AllowsThePublicAddress_BehindAnHttpsProxy(string publicUrl, bool allowed)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Portal:PublicUrl"] = publicUrl }).Build();
+        // The proxy ends HTTPS, so the portal itself sees http.
+        var request = Request("http", "portal.test");
+
+        Assert.Equal(allowed, OriginPolicy.IsAllowed(request, "https://portal.test", OriginPolicy.ConfiguredOrigins(configuration)));
+        Assert.False(OriginPolicy.IsAllowed(request, "https://other.test", OriginPolicy.ConfiguredOrigins(configuration)));
+    }
+
+    [Theory]
     [InlineData("GET", false)]
     [InlineData("HEAD", false)]
     [InlineData("OPTIONS", false)]

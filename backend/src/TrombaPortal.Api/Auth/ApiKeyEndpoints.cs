@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using TrombaPortal.Infrastructure;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
@@ -258,6 +259,7 @@ public static class ApiKeyEndpoints
         Guid id,
         HttpContext httpContext,
         TrombaDbContext db,
+        IConfiguration configuration,
         CancellationToken ct = default)
     {
         var project = await db.Projects.AsNoTracking()
@@ -270,7 +272,7 @@ public static class ApiKeyEndpoints
             return Results.Problem(title: "Project not found", detail: $"Project '{id}' was not found.", statusCode: StatusCodes.Status404NotFound);
         }
 
-        var portalUrl = $"{httpContext.Request.Scheme}://{httpContext.Request.Host}";
+        var portalUrl = PortalAddress.From(configuration) ?? $"{httpContext.Request.Scheme}://{httpContext.Request.Host}";
 
         var cli = $"tromba scan . --portal-url {portalUrl} --api-key $TROMBA_API_KEY --portal-project {project.Slug} --portal-default-branch {project.DefaultBranch} --no-tui";
 

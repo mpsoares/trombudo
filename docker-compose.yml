@@ -55,7 +55,8 @@ services:
       Auth__BootstrapAdminPassword: ${AUTH_BOOTSTRAP_ADMIN_PASSWORD:-}
       Cors__AllowedOrigins__0: http://localhost:${FRONTEND_PORT:-5173}
       Cors__AllowedOrigins__1: http://127.0.0.1:${FRONTEND_PORT:-5173}
-      # Address people open the portal at. Work items link to it; left empty, they carry no link.
+      # Address people open the portal at. Onboarding commands and work item links use it, and the origin check accepts it.
+      # Left empty, commands use the address of the request and work items carry no link.
       Portal__PublicUrl: ${PORTAL_PUBLIC_URL:-}
       Scanning__EnableBackgroundWorker: ${SCANNING_ENABLE_WORKER:-false}
       Integrations__EnableOutboxWorker: ${INTEGRATIONS_ENABLE_OUTBOX_WORKER:-true}
