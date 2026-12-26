@@ -195,6 +195,43 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.ToTable("executive_digest_settings", (string)null);
                 });
 
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ExploitationSignal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AdvisoryId")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.PrimitiveCollection<string[]>("Ids")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<bool>("IsInitial")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("RaisedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId", "AdvisoryId")
+                        .IsUnique();
+
+                    b.ToTable("exploitation_signals", (string)null);
+                });
+
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.Finding", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1935,6 +1972,17 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Navigation("LastSeenScan");
 
                     b.Navigation("Package");
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ExploitationSignal", b =>
+                {
+                    b.HasOne("TrombaPortal.Infrastructure.Entities.Project", "Project")
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Project");
                 });
 
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.Finding", b =>

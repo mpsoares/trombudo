@@ -155,7 +155,8 @@ public sealed partial class AdvisoryFeedsTests
         Assert.Equal(4, await db.Scans.CountAsync(s => s.Source == ScanSource.ActiveScan));
         Assert.Single(await db.OutboxMessages.Where(m => m.EventType == DomainEventTypes.WeeklyExecutiveDigest).ToListAsync());
         var after = await admin.GetFromJsonAsync<JsonElement>(Jobs);
-        Assert.Equal(1, after.GetProperty("outbox").GetProperty("pending").GetInt32());
+        // The digest and the first check for exploited vulnerabilities.
+        Assert.Equal(2, after.GetProperty("outbox").GetProperty("pending").GetInt32());
 
         void Enable(IWebHostBuilder b) => b.UseSetting("BackgroundJobs:FeedSync:Enabled", "true")
             .UseSetting("BackgroundJobs:ActiveScan:Enabled", "true");

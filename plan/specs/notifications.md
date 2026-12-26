@@ -66,7 +66,7 @@ Read-only. Nothing is audited.
 
 ## 11. Out of Scope / Follow-ups
 
-* Only the active scan emits `NewCriticalFinding`. A critical finding first reported by a CI scan creates no entry.
+* Only the active scan emits `NewCriticalFinding`. A critical finding first reported by a CI scan creates no entry, unless it is known to be exploited (`KnownExploited`, `cra.md` section 3.1).
 * A repeat is recognised by the event of the day before. After a full UTC day without the job, overdue findings are listed again.
 * The requester gets no entry when a suppression is approved or rejected.
 

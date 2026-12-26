@@ -20,6 +20,7 @@ export type AppRoute =
   | { page: 'sla-settings' }
   | { page: 'suppressions' }
   | { page: 'audit' }
+  | { page: 'compliance' }
   | { page: 'notifications' }
   | { page: 'not-found' }
 
@@ -69,6 +70,7 @@ export function parseRoute(pathname: string): AppRoute {
   if (clean === '/audit') {
     return { page: 'audit' }
   }
+  if (clean === '/compliance') return { page: 'compliance' }
   if (clean === '/notifications') return { page: 'notifications' }
   return { page: 'not-found' }
 }

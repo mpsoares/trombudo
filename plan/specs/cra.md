@@ -1,6 +1,6 @@
 # Cyber Resilience Act (`CRA-01`)
 
-Status: planned
+Status: partial
 Scope: `[backend]` `[frontend]` `[docs]`
 Depends on: decision `CRA`. `CRA-03` is not used for real before `NTF-02` (e-mail)
 Locks: `migrations`, `openapi-client` (each task claims them when it starts)
@@ -67,8 +67,8 @@ Each task is useful without the next one.
 3. A suppressed finding raises a signal as well. It shows the reason of the suppression, because "not reachable" is an answer that the assessment needs.
 4. A signal never disappears because the finding was resolved or the catalogue changed.
 5. A finding whose `NewCriticalFinding` event already said that it is exploited gets a signal but no second notification.
-6. The first run after the upgrade stores all existing matches and records one event with their number, not one for each.
-7. The event uses the Azure DevOps route and automatic ticket of `NewCriticalFinding`, and creates no second ticket for a finding that has one.
+6. The first run after the upgrade stores all existing matches and records one event with their number, not one for each. The event is recorded even for zero matches, because later runs recognise by it that they are not the first. It never creates a ticket.
+7. The event uses the Azure DevOps route and automatic ticket of `NewCriticalFinding`, and creates no second ticket for a finding that has one. If all findings of a signal are suppressed, there is a notification but no ticket, because someone accepted them.
 8. **Limit until `CRA-04`:** signals cover the current inventory of active projects. A version that was sold and contains something else, or an archived project, is not covered.
 
 ### 3.2 Products and cases (`CRA-03`)
@@ -111,7 +111,7 @@ EF migrations, one per task.
 
 | Table | Task | Columns |
 | :--- | :--- | :--- |
-| `exploitation_signals` | `CRA-02` | `Id`, `ProjectId` (FK), `AdvisoryId` (text, the CVE if there is one), `Source` (`CisaKev`), `RaisedAt`, `IsInitial` (bool). Unique (`ProjectId`, `AdvisoryId`) |
+| `exploitation_signals` | `CRA-02` | `Id`, `ProjectId` (FK), `AdvisoryId` (text, the CVE if there is one), `Ids` (text[], every known ID of the advisory), `Source` (`CisaKev`), `RaisedAt`, `IsInitial` (bool). Unique (`ProjectId`, `AdvisoryId`) |
 | `products` | `CRA-03` | `Id`, `Name` (unique, ignoring case), `Manufacturer`, `Scope`, `ScopeReason`, `MemberStates` (text[]), `CreatedAt` |
 | `product_projects` | `CRA-03` | `ProductId`, `ProjectId`. Primary key on both, `Restrict` on the project |
 | `cra_cases` | `CRA-03` | `Id`, `ProductId`, `Kind`, `Title`, `AdvisoryId` (null), `Status`, `Decision` (null), `DecisionReason` (null), `DecisionNote` (null), `AwareAt` (null), `MeasureAvailableAt` (null), `OpenedAt`, `ClosedAt` (null), `Version` (concurrency) |
@@ -130,7 +130,7 @@ Errors are `ProblemDetails`. Dates without a time zone are refused.
 
 | Endpoint | Policy | Answer |
 | :--- | :--- | :--- |
-| `GET /api/v1/exploitation-signals` | `RequireAuditor` | `200`, paged, newest first; filter by project and by "without a case" |
+| `GET /api/v1/exploitation-signals` | `RequireAuditor` | `200`, paged, newest first; filter by project. `CRA-03` adds "without a case" |
 | `GET /api/v1/products`, `GET /api/v1/products/{id}` | `RequireAuditor` | `200` |
 | `POST /api/v1/products`, `PUT` and `DELETE /api/v1/products/{id}` | `RequireAdmin` | `201`, `200`, `204`; `409` for a used name, or for deleting what has to be kept |
 | `GET /api/v1/cra-cases`, `GET /api/v1/cra-cases/{id}` | `RequireAuditor` | `200` with the deadlines and their state |
@@ -242,4 +242,11 @@ A lawyer has to answer whether Tromba itself is a product under the CRA. The por
 
 ## 14. As Built
 
-Not built yet.
+**`CRA-02`** (2026-12-26), as in section 3.1, with these choices:
+
+* `ExploitationSignalRecorder` raises one signal for each ID that is in the catalogue. An advisory with two listed CVEs gives two signals. If a scan sets `IsKev` and the catalogue has none of the IDs, the signal gets the CVE, or else the ID of the finding.
+* The event type is `KnownExploited`. The rule of the generated column `outbox_messages."Destination"` had to change, so `BackgroundJobs.sql` drops and rebuilds that column when it does not know the type. Whoever adds the next event type has to change the check there.
+* Findings that a CI scan reported first can now get an automatic ticket when they are exploited. Before, only findings of the active scan did.
+* `/compliance` has the signals only. Tabs come with `CRA-03`, and so do the metrics of section 8.
+
+Not built: `CRA-03` to `CRA-05`.

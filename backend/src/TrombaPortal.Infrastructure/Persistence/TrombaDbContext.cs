@@ -15,6 +15,7 @@ public sealed class TrombaDbContext(DbContextOptions<TrombaDbContext> options) :
     public DbSet<ProjectDependency> ProjectDependencies => Set<ProjectDependency>();
     public DbSet<LicenseText> LicenseTexts => Set<LicenseText>();
     public DbSet<Finding> Findings => Set<Finding>();
+    public DbSet<ExploitationSignal> ExploitationSignals => Set<ExploitationSignal>();
     public DbSet<LicensePolicy> LicensePolicies => Set<LicensePolicy>();
     public DbSet<LicenseIdentificationRule> LicenseIdentificationRules => Set<LicenseIdentificationRule>();
     public DbSet<PackageDecision> PackageDecisions => Set<PackageDecision>();

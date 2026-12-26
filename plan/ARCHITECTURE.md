@@ -73,6 +73,7 @@ Design Phase 0 migrations to support Phase 2 Active Scanning without breaking re
 - **`Findings`**: `Id (uuid)`, `ProjectId (fk)`, `PackageId (fk)`, `Type (Vulnerability|License)`, `ExternalId (CVE/GHSA/SPDX)`, `Severity`, `FixedVersion`, `EpssScore (nullable)`, `IsKev (bool)`, `Status (Open|Suppressed|Resolved)`, `FirstSeenAt`, `LastSeenAt`, `WorkItemId (nullable)`.
   - *Unique Index:* `(ProjectId, PackageId, ExternalId)` — guarantees deduplication across scans.
 - **`LicensePolicies`**: `Id (uuid)`, `SpdxId`, `ProjectId (nullable = global)`, `Decision (Approved|ReviewRequired|Denied)`, `UpdatedBy`, `UpdatedAt`.
+- **`ExploitationSignals`**: `Id (uuid)`, `ProjectId (fk)`, `AdvisoryId`, `Ids (text[])`, `Source (CisaKev)`, `RaisedAt`, `IsInitial`. Unique (`ProjectId`, `AdvisoryId`). Written by `ActiveScan` only (`plan/specs/cra.md`)
 - **`Suppressions`**: `Id (uuid)`, `ProjectId (nullable = global)`, `TargetType (Cve|Package|License)`, `TargetValue`, `ReasonType (FalsePositive|NotExploitable|Mitigated|Temporary)`, `Justification`, `Status (Pending|Approved|Rejected|Expired)`, `ExpiresAt (required)`, `RequestedBy`, `ReviewedBy`, `ReviewedAt`.
 - **`AuditLogs`** (Append-only): `Id (uuid)`, `Actor`, `Action`, `EntityType`, `EntityId`, `DetailsJson`, `Timestamp`.
 

@@ -19,10 +19,19 @@ CREATE INDEX IF NOT EXISTS ix_job_runs_name_started ON job_runs ("JobName", "Sta
 
 -- Existing producers supply one event type per route and keep writing through TrombaDbContext.
 -- The database supplies routing and identity for both existing rows and new transactions.
+-- An existing column keeps its old rule, so it is dropped when it does not know the newest event type, and built again below.
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_attribute a JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+               WHERE a.attrelid = 'outbox_messages'::regclass AND a.attname = 'Destination'
+                   AND pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%KnownExploited%') THEN
+        ALTER TABLE outbox_messages DROP COLUMN "Destination";
+    END IF;
+END $$;
 ALTER TABLE outbox_messages
     ADD COLUMN IF NOT EXISTS "Destination" text GENERATED ALWAYS AS (
-        CASE WHEN "EventType" IN ('NewCriticalFinding', 'EpssSpike') AND "PayloadJson"->>'destination' = 'Portal' THEN 'Portal'
-             WHEN "EventType" IN ('IncidentTicket', 'NewCriticalFinding', 'EpssSpike') THEN 'AzureDevOps'
+        CASE WHEN "EventType" IN ('NewCriticalFinding', 'EpssSpike', 'KnownExploited') AND "PayloadJson"->>'destination' = 'Portal' THEN 'Portal'
+             WHEN "EventType" IN ('IncidentTicket', 'NewCriticalFinding', 'EpssSpike', 'KnownExploited') THEN 'AzureDevOps'
              WHEN "EventType" IN ('SlaAtRisk', 'SlaBreached', 'SuppressionRequested', 'SuppressionExpiringSoon',
                                    'WeeklyExecutiveDigest', 'SystemAdvisoryMatched') THEN 'Portal'
              ELSE 'Unsupported' END

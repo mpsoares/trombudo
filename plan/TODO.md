@@ -123,7 +123,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **MT-12** | `[x]` | `[infra]` `[docs]` | `feat/mt-12-minikube-uat` | `claude` | `deploy/minikube/README.md` | A UAT environment in minikube with a database server, the tenant admin tool and a telemetry dashboard, both with an address behind a password (`UAT-K8S`) |
 | **MT-13** | `[x]` | `[infra]` `[docs]` | `feat/mt-13-uat-certificate` | `claude` | `deploy/minikube/README.md` | One certificate for all addresses of the UAT environment, that the computer can trust (`UAT-K8S`) |
 | **CRA-01** | `[x]` | `[docs]` | `docs/cra-01-spec` | `claude` | `cra.md` | The spec is written and the owner answered its questions (`CRA`) |
-| **CRA-02** | `[ ]` | `[backend]` `[frontend]` | — | — | `cra.md` §3.1 | A known finding that becomes exploited raises one signal and one notification |
+| **CRA-02** | `[x]` | `[backend]` `[frontend]` | `feat/cra-02-exploitation-signals` | `claude` | `cra.md` §3.1 | A known finding that becomes exploited raises one signal and one notification |
 | **CRA-03** | `[ ]` | `[backend]` `[frontend]` | — | — | `cra.md` §3.2 | After `CRA-02`: products, and cases with the deadlines for reporting |
 | **CRA-04** | `[ ]` | `[backend]` `[frontend]` | — | — | `cra.md` §3.3 | After `CRA-03`: a release keeps its SBOM and support end date, and is checked for new vulnerabilities |
 | **CRA-05** | `[ ]` | `[backend]` `[frontend]` | — | — | `cra.md` §3.4 | After `CRA-04`: an evidence report per product |

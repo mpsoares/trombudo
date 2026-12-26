@@ -41,6 +41,8 @@ public sealed class ActiveScanCoordinator(
         var updatedFindingsTotal = 0;
         var outboxEventsTotal = 0;
         var projectsScanned = 0;
+        var knownAdvisories = new Dictionary<Guid, IReadOnlyList<FeedAdvisory>>();
+        HashSet<string> knownExploited = [];
 
         Guid? last = null;
         while (true)
@@ -56,6 +58,8 @@ public sealed class ActiveScanCoordinator(
                 .Select(d => new FeedPackageQuery(d.PackageId, d.Package.Ecosystem, d.Package.Name, d.Package.Version))
                 .ToArray();
             var (osvResults, kevCves, epssScores) = await feeds.LoadAsync(packages, ct);
+            foreach (var (packageId, found) in osvResults.Where(r => r.Value.Count > 0)) knownAdvisories[packageId] = found;
+            knownExploited = kevCves;
 
             var routes = await AzureDevOpsConnector.RoutesAsync(db, ids, ct);
             var depsByProject = dependencies.GroupBy(d => d.ProjectId).ToList();
@@ -216,7 +220,7 @@ public sealed class ActiveScanCoordinator(
                                 {
                                     Id = Guid.NewGuid(),
                                     EventType = DomainEventTypes.NewCriticalFinding,
-                                    DeduplicationKey = $"NewCriticalFinding:{finding.Id:N}",
+                                    DeduplicationKey = ExploitationSignalRecorder.NewFindingKey(finding.Id),
                                     ProjectId = projectId,
                                     PayloadJson = JsonSerializer.Serialize(new
                                     {
@@ -307,6 +311,8 @@ public sealed class ActiveScanCoordinator(
             await SlaRecorder.SaveAsync(db, now, ct);
             db.ChangeTracker.Clear();
         }
+
+        outboxEventsTotal += await ExploitationSignalRecorder.RaiseAsync(db, knownExploited, knownAdvisories, now, ct);
 
         // Enqueue daily reminders for approved suppressions expiring soon.
         var expiryHorizon = now.AddDays(Math.Max(1, opts.SuppressionExpiryNoticeDays));

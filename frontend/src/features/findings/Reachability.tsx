@@ -5,7 +5,7 @@ import { Select } from '@/components/ui/select'
 type FindingReachability = components['schemas']['FindingReachability']
 type ReachabilityStatus = components['schemas']['ReachabilityStatus']
 
-const LABELS: Record<ReachabilityStatus, string> = {
+export const REACHABILITY_LABELS: Record<ReachabilityStatus, string> = {
   Reachable: 'Reachable',
   PackageReachable: 'Package reachable',
   Unknown: 'Reachability unknown',
@@ -54,7 +54,7 @@ export function ReachabilityBadge({ reachability, isKev }: { reachability?: Find
       className={STYLES[reachability.status]}
       title={`${MEANINGS[reachability.status]}${keepsAlerting ? ' This is a CISA KEV finding, so it stays in SLA tracking and alerts regardless.' : ''}`}
     >
-      {LABELS[reachability.status]}
+      {REACHABILITY_LABELS[reachability.status]}
     </Badge>
   )
 }
