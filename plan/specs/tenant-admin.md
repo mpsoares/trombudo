@@ -150,10 +150,11 @@ None. The owner answered on 2026-12-26 (`TENANT-ADMIN`): private access through 
 `MT-11`: back up, upgrade and remove.
 
 * **Rights.** Deleting the namespace and running commands in a pod belong to `tromba-company`, so they apply only in one company and only during an operation. The policy allows commands only in the pod `maintenance-0`. Reading logs and deleting volumes stay refused.
-* **Backup.** The tool does what the guide describes: it switches on the maintenance pod with the chart and values of the company, runs `backup.sh`, copies the file, and switches the pod off again. When the pod was on already, it refuses, because the owner may be in the middle of a restore.
+* **Backup.** The tool does what the guide describes: it switches on the maintenance pod with the chart and values of the company, runs `backup.sh`, copies the file, and switches the pod off again. A pod that the owner switched on is left alone, and backup, upgrade and removal are refused meanwhile, because the owner may be in the middle of a restore. The newest Helm release says who switched it on.
 * **Copying in parts of 16 MB.** Kubernetes cut off a copy of 900 MB after about 70 MB, for `kubectl` too. Each part is checked by its size and repeated up to five times, and the whole file by its checksum before it counts as a backup. Tried with 900 MB: the tool used 100 MB of memory.
 * **After a stopped upgrade** the tool goes by the version that the API really has, because that one has migrated the database. No later action brings the old version back, and a repeated upgrade makes no second backup, which would push out the one from before.
-* **Remove** deletes the database, then its user, then the namespace. The namespace comes last because the list is read from it: until then the company is visible and the same request continues. It refuses before anything is gone when the database is not `company_<name>` on the server of the tool, or when the user has other databases, such as one that a restore set aside.
+* **Remove** deletes the database, then its user, then the namespace. The namespace comes last because the list is read from it: until then the company is visible, the same request continues, and it cannot be resumed, backed up or upgraded without its database. It refuses before anything is gone when the database is not `company_<name>` on the server of the tool, or when the user has other databases, such as one that a restore set aside.
+* The backups can be downloaded while the database server is away.
 * A new company cannot get the name of a removed one while there are backups of that one.
 * `manage_companies.py` covers criteria 3 (upgrade), 4, 5 and 8 on a cluster, and restores a removed company from its last backup with the steps of the guide.
 

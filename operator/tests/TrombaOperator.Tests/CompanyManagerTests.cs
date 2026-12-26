@@ -346,14 +346,54 @@ public sealed class CompanyManagerTests : IDisposable
         Assert.Equal(["1.3.0 False"], server.Runs);
     }
 
-    [Fact]
-    public async Task AMaintenancePodOfTheOwner_IsLeftAlone()
+    private const string MaintenanceOn = ""","maintenance":{"enabled":true}""";
+
+    /// <summary>The usual reason for a restore by hand is an upgrade that failed.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("inherited")]
+    [InlineData("suspended by the tool")]
+    public async Task AMaintenancePodOfTheOwner_IsLeftAlone(string? how)
     {
-        Install("1.3.0");
+        Install("1.3.0", suspended: true);
+        await EndAsync(CompanyAction.Upgrade, "failed");
+        await EndAsync(CompanyAction.Suspend, "failed");
+        cluster.Revisions[Ns] = [Revision(1, "superseded", "1.1", "1.3.0"),
+            Revision(2, "deployed", how switch { null => null, "inherited" => "1.1", _ => "2.1" }, "1.3.0", MaintenanceOn
+                + ""","database":{"host":"db.example","name":"company_acme","user":"company_acme"}""")];
+        server.Databases["company_acme"] = "x";
         (await cluster.ReadAsync(Ns, default)).Pods.Add(FakeCluster.Pod("maintenance"));
-        Assert.Contains("maintenance pod", (await RefusedAsync(() => manager.BackUpAsync("acme", default))).Message);
-        Assert.Contains("maintenance pod", (await RefusedAsync(() => manager.UpgradeAsync("acme", default))).Message);
-        Assert.Empty(cluster.Steps);
+        foreach (var change in new Func<Task>[] { () => manager.BackUpAsync("acme", default), () => manager.UpgradeAsync("acme", default),
+            () => manager.RemoveAsync("acme", new("acme", true), default) })
+            Assert.Contains("maintenance pod", (await RefusedAsync(change)).Message);
+        Assert.Empty(server.Runs);
+        await RunAsync(manager.ResumeAsync("acme", default));
+        Assert.Equal(["1.3.0 True"], server.Runs);
+    }
+
+    [Fact]
+    public async Task AMaintenancePodThatAStoppedBackupLeft_IsSwitchedOff()
+    {
+        Install("1.4.0");
+        await EndAsync(CompanyAction.Backup, "stopped");
+        cluster.Revisions[Ns] = [Revision(1, "superseded"), Revision(2, "deployed", "1.1", "1.4.0", MaintenanceOn)];
+        (await cluster.ReadAsync(Ns, default)).Pods.Add(FakeCluster.Pod("maintenance"));
+        await RunAsync(manager.SuspendAsync("acme", default));
+        Assert.Equal(["1.4.0 False"], server.Runs);
+    }
+
+    [Fact]
+    public async Task WhatAStoppedToolLeftOnTheVolume_IsHandled()
+    {
+        await SaveAsync("x");
+        await SaveAsync("y");
+        File.WriteAllText(Path.Combine(folder.FullName, "acme", "z.tar.partial"), "data");
+        backups.DeleteUnfinished();
+        Assert.Empty(folder.EnumerateFiles("*.partial", SearchOption.AllDirectories));
+        // A damaged description must not hide the backup, nor break the list.
+        File.WriteAllText(Path.ChangeExtension(backups.PathOf("acme", backups.ListOf("acme")[0].Id)!, ".json"), "");
+        Assert.Equal(["unknown", backups.ListOf("acme")[1].Sha256], backups.ListOf("acme").Select(b => b.Sha256));
+        Assert.Equal(["acme"], backups.Companies());
     }
 
     [Theory]
@@ -378,7 +418,8 @@ public sealed class CompanyManagerTests : IDisposable
         InstallOwn();
         cluster.FailAt = step;
         Assert.Equal($"{step} failed", (await RunAsync(manager.RemoveAsync("acme", new("acme", false), default))).Error);
-        if (!backsUpAgain)
+        // More than once, because a refusal is saved in the history too.
+        for (var i = 0; i < 2 && !backsUpAgain; i++)
             Assert.Contains("half removed", (await RefusedAsync(() => manager.ResumeAsync("acme", default))).Message);
         cluster.Steps.Clear();
         Assert.Null((await RunAsync(manager.RemoveAsync("acme", new("acme", false), default))).Error);

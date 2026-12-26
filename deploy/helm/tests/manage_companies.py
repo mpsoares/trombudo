@@ -266,6 +266,15 @@ def verify_backup_and_upgrade(tool, x, y, z):
     check("fails, and says why", (result, "not permitted to log in" in (error or "")), ("Failed", True))
     check("changed nothing", (manifest(x) == before, installed(x), len(tool.backups(name))), (True, old, 1))
 
+    print("\nA restore by hand after the failed upgrade")
+    maintenance = lambda on: run("helm", "--kube-context", args.context, "-n", x.namespace, "upgrade", "tromba", str(isolation.CHART), "--reuse-values",
+                                 "--set", f"maintenance.enabled={on}", "--wait")
+    maintenance("true")
+    status, reason = tool.do("upgrade", name)
+    check("the tool refuses an upgrade meanwhile", (status, "maintenance pod" in (reason or "")), (409, True))
+    check("the pod of the owner still runs", kubectl(x.namespace, "get", "pod", "maintenance-0", "-o", "jsonpath={.status.phase}").stdout, "Running")
+    maintenance("false")
+
     print("\nAn upgrade")
     x.connect()
     projects = x.everything_settled()["projects"]
@@ -387,6 +396,15 @@ def verify_refusals(tool, x):
     check("a company cannot open the history", "permission denied for database" in connect.stderr, True)
 
 
+def verify_backups_without_the_server(tool, x):
+    print("\nWhile the database server is away")
+    name = short("x")
+    kubectl(f"{PREFIX}-db", "delete", "pod", "postgres", "--force", "--grace-period=0")
+    wait_for("the tool sees it", lambda: tool.call("GET", "")[1]["management"].get("problem"), 90)
+    backup = tool.backups(name)[0]
+    check("a backup can still be downloaded", hashlib.sha256(tool.download(name, backup["id"])).hexdigest(), backup["sha256"])
+
+
 def verify_secrecy(tool, companies):
     print("\nPasswords")
     texts = {
@@ -430,6 +448,7 @@ def main():
         verify_backup_and_upgrade(tool, x, y, z)
         verify_removing(tool, x, y)
         verify_secrecy(tool, (x, z))
+        verify_backups_without_the_server(tool, x)
     finally:
         for tunnel in (x.tunnel, y.tunnel, tool.tunnel):
             if tunnel:

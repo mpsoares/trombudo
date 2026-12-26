@@ -22,11 +22,32 @@ public sealed partial class BackupStore(string folder, TimeProvider clock)
     public IReadOnlyList<Backup> ListOf(string company)
     {
         if (!CompanyName().IsMatch(company) || !Directory.Exists(Path.Combine(folder, company))) return [];
-        return [.. new DirectoryInfo(Path.Combine(folder, company)).EnumerateFiles("*.tar").Select(file =>
+        return [.. new DirectoryInfo(Path.Combine(folder, company)).EnumerateFiles("*.tar").Select(Read).OfType<Backup>()
+            .OrderByDescending(b => b.Id, StringComparer.Ordinal)];
+    }
+
+    private static Backup? Read(FileInfo file)
+    {
+        Details? details = null;
+        try
         {
-            var details = JsonSerializer.Deserialize<Details>(File.ReadAllText(Path.ChangeExtension(file.FullName, ".json")))!;
-            return new Backup(Path.GetFileNameWithoutExtension(file.Name), details.CreatedAt, details.Version, file.Length, details.Sha256);
-        }).OrderByDescending(b => b.Id, StringComparer.Ordinal)];
+            details = JsonSerializer.Deserialize<Details>(File.ReadAllText(Path.ChangeExtension(file.FullName, ".json")));
+        }
+        catch (Exception ex) when (ex is IOException or JsonException)
+        {
+            // The backup itself can still be good, so it stays in the list.
+        }
+        file.Refresh();
+        // Null when somebody deletes it at this moment.
+        return !file.Exists ? null : new(Path.GetFileNameWithoutExtension(file.Name), details?.CreatedAt ?? file.LastWriteTimeUtc,
+            details?.Version, file.Length, details?.Sha256 ?? "unknown");
+    }
+
+    /// <summary>What a stopped tool left behind. It holds data, and no list shows it.</summary>
+    public void DeleteUnfinished()
+    {
+        if (!Directory.Exists(folder)) return;
+        foreach (var file in Directory.EnumerateFiles(folder, "*.partial", SearchOption.AllDirectories)) File.Delete(file);
     }
 
     /// <param name="copy">Writes the backup, and returns the checksum that its source had.</param>

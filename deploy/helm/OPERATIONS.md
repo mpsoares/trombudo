@@ -59,7 +59,7 @@ A restore deletes nothing. It works only on an empty database, and moves files t
 - API keys that were revoked, users that were disabled and passwords that were changed since then are **valid again as they were**. Repeat these changes at once.
 - Messages that were waiting at the time of the backup can be sent a second time, and the portal does not know tickets that were created later.
 
-A backup from the tenant admin tool is downloaded on its page. Do not use the buttons of the tool for this company until the restore is finished.
+A backup from the tenant admin tool is downloaded on its page. While the maintenance pod is on, the tool refuses to back up, upgrade or remove this company.
 
 1. **If the company still exists**, stop its API: *apply* with `--set suspended=true --set maintenance.enabled=true`. Then keep the old database under another name, and create an empty one, as the admin of the PostgreSQL server:
 

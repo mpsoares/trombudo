@@ -25,7 +25,18 @@ export const hasFailed = (company: Company) => ['Failed', 'Interrupted'].include
 
 type Action = 'suspend' | 'resume' | 'backup' | 'upgrade' | 'remove'
 
-export function CompanyActions({ company, portalVersion, onFinish }: { company: Company; portalVersion: string; onFinish: () => void }) {
+/** @param manage False while the database server does not answer. The backups are needed most at that moment, so they stay. */
+export function CompanyActions({
+  company,
+  manage,
+  portalVersion,
+  onFinish,
+}: {
+  company: Company
+  manage: boolean
+  portalVersion: string
+  onFinish: () => void
+}) {
   const [asking, setAsking] = useState<Action>()
   const [showDetails, setShowDetails] = useState(false)
   const last = company.lastOperation
@@ -53,12 +64,13 @@ export function CompanyActions({ company, portalVersion, onFinish }: { company: 
         </div>
       )}
       <div className="flex flex-wrap gap-2">
-        {again === 'Create' && (
+        {manage && again === 'Create' && (
           <Button size="sm" onClick={onFinish}>
             Finish creating
           </Button>
         )}
-        {settled &&
+        {manage &&
+          settled &&
           !isRunning(company) &&
           offered.map(
             ([action, label, shown]) =>
@@ -68,9 +80,9 @@ export function CompanyActions({ company, portalVersion, onFinish }: { company: 
                 </Button>
               ),
           )}
-        {last && (
+        {(last || !manage) && (
           <Button size="sm" variant="ghost" aria-expanded={showDetails} onClick={() => setShowDetails(!showDetails)}>
-            {showDetails ? 'Hide backups and history' : 'Show backups and history'}
+            {showDetails ? 'Hide' : 'Show'} backups{manage && ' and history'}
           </Button>
         )}
       </div>
@@ -80,10 +92,12 @@ export function CompanyActions({ company, portalVersion, onFinish }: { company: 
             <h3 className="font-medium">Backups</h3>
             <Backups name={company.name} version={`${last?.id} ${last?.result}`} />
           </section>
-          <section className="space-y-2">
-            <h3 className="font-medium">History</h3>
-            <History name={company.name} lastId={last?.id} lastResult={last?.result} />
-          </section>
+          {manage && (
+            <section className="space-y-2">
+              <h3 className="font-medium">History</h3>
+              <History name={company.name} lastId={last?.id} lastResult={last?.result} />
+            </section>
+          )}
         </div>
       )}
       {asking && <ConfirmDialog company={company} action={asking} portalVersion={portalVersion} onClose={() => setAsking(undefined)} />}

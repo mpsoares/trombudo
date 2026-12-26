@@ -127,7 +127,7 @@ function Companies({ companies, portalVersion, canCompareVersions, management, o
       </p>
       <ul className="divide-y rounded-md border">
         {companies.map((company) => (
-          <CompanyRow key={company.namespace} company={company} manage={!!management && !management.problem} portalVersion={portalVersion} onFinish={onFinish} />
+          <CompanyRow key={company.namespace} company={company} management={management} portalVersion={portalVersion} onFinish={onFinish} />
         ))}
       </ul>
     </>
@@ -136,12 +136,12 @@ function Companies({ companies, portalVersion, canCompareVersions, management, o
 
 function CompanyRow({
   company,
-  manage,
+  management,
   portalVersion,
   onFinish,
 }: {
   company: Company
-  manage: boolean
+  management: CompaniesResponse['management']
   portalVersion: string
   onFinish: OnFinish
 }) {
@@ -184,7 +184,14 @@ function CompanyRow({
           ))}
         </ul>
       )}
-      {manage && <CompanyActions company={company} portalVersion={portalVersion} onFinish={() => onFinish(company.name)} />}
+      {management && (
+        <CompanyActions
+          company={company}
+          manage={!management.problem}
+          portalVersion={portalVersion}
+          onFinish={() => onFinish(company.name)}
+        />
+      )}
     </li>
   )
 }
