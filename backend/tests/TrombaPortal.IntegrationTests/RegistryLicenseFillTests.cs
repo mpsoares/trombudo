@@ -181,8 +181,8 @@ public sealed class RegistryLicenseFillTests(WebApplicationFactory<Program> root
             var pObjNpm = new Package { Id = Guid.NewGuid(), Ecosystem = "npm", Name = "obj-license-npm", Version = "1.0.0", License = null };
 
             // The CLI sends the word UNKNOWN when it finds no license.
-            var pUnknown = new Package { Id = Guid.NewGuid(), Ecosystem = "nuget", Name = "Unknown.NuGet", Version = "1.0.0", License = "UNKNOWN" };
-            var pUnknown2 = new Package { Id = Guid.NewGuid(), Ecosystem = "nuget", Name = "Unknown.NuGet", Version = "2.0.0", License = "UNKNOWN" };
+            var pUnknown = new Package { Id = Guid.NewGuid(), Ecosystem = "nuget", Name = "Unknown.NuGet", Version = "1.0.0", License = "UNKNOWN", IdentifiedLicense = "LicenseRef-Rule" };
+            var pUnknown2 = new Package { Id = Guid.NewGuid(), Ecosystem = "nuget", Name = "Unknown.NuGet", Version = "2.0.0", License = "UNKNOWN", IdentifiedLicense = "LicenseRef-Rule" };
 
             db.Projects.Add(project);
             db.Scans.Add(scan);
@@ -238,6 +238,9 @@ public sealed class RegistryLicenseFillTests(WebApplicationFactory<Program> root
             var unknown = await db.Packages.AsNoTracking().Where(p => p.Name == "Unknown.NuGet").OrderBy(p => p.Version).ToListAsync();
             Assert.Equal(("MIT", "registry"), (unknown[0].License, unknown[0].LicenseSource));
             Assert.Equal(("UNKNOWN", null), (unknown[1].License, unknown[1].LicenseSource));
+            // A registry license beats an identification rule; without one the rule stays.
+            Assert.Null(unknown[0].IdentifiedLicense);
+            Assert.Equal("LicenseRef-Rule", unknown[1].IdentifiedLicense);
 
             var existingNuget = await db.Packages.AsNoTracking().SingleAsync(p => p.Name == "Existing.NuGet");
             Assert.Equal("Apache-2.0", existingNuget.License);
