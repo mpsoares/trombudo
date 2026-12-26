@@ -41,6 +41,10 @@ spec:
   template:
     metadata:
       labels: *labels
+      {{- if .Values.ingress.host }}
+      annotations:
+        checksum/sign-in: {{ include "operator.nginx" .Values.ingress | sha256sum }}
+      {{- end }}
     spec:
       serviceAccountName: tromba-operator
       {{- with .Values.image.pullSecrets }}
@@ -121,7 +125,40 @@ spec:
             - name: backups
               mountPath: /backups
             {{- end }}
+        {{- if .Values.ingress.host }}
+        - name: sign-in
+          image: {{ .Values.ingress.image }}
+          command: [nginx, -c, /config/nginx.conf, -g, "daemon off;"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          readinessProbe:
+            tcpSocket: { port: 8081 }
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
+          volumeMounts:
+            - { name: sign-in-config, mountPath: /config }
+            - { name: sign-in, mountPath: /sign-in }
+            - { name: sign-in-tmp, mountPath: /tmp }
+            # Kubernetes puts the token of the tool into every container that has nothing mounted here.
+            - { name: no-token, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true }
+        {{- end }}
       volumes:
+        {{- with .Values.ingress }}
+        {{- if .host }}
+        - name: sign-in-config
+          configMap: { name: sign-in }
+        - name: sign-in
+          secret: { secretName: {{ .signInSecretName }}, defaultMode: 0440 }
+        - name: sign-in-tmp
+          emptyDir: {}
+        - name: no-token
+          emptyDir: {}
+        {{- end }}
+        {{- end }}
         - name: tmp
           emptyDir: {}
         {{- if $db.host }}

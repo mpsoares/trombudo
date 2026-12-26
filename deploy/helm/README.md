@@ -80,13 +80,15 @@ kubectl label namespace tromba-operator pod-security.kubernetes.io/enforce=restr
 helm upgrade --install tromba-operator deploy/helm/tromba-operator -n tromba-operator --set-string image.tag=1.0.0 --wait
 ```
 
-It has no sign-in and no address. To open it, run this command, keep it running, and go to `http://localhost:8080`:
+It has no sign-in and, unless you set one for testing, no address. To open it, run this command, keep it running, and go to `http://localhost:8080`:
 
 ```sh
 kubectl -n tromba-operator port-forward deployment/tromba-operator 8080
 ```
 
 Whoever may forward ports in the namespace `tromba-operator` can use the page, so give that right to nobody else.
+
+For testing only, `ingress.host` with `ingress.signInSecretName` gives the page an address with one shared password. The [UAT environment](../minikube/README.md) uses it. Leave both empty in a real environment.
 
 - **Version.** The tool compares companies with its own version, so upgrade it first. A tag that is not a release, such as `dev`, cannot be compared.
 - **Access.** The chart of each company lets the tool list its deployments, pods and ingresses. Installed as above, it changes nothing and cannot read passwords, logs or data. `operatorAccess: false` hides one company, which it then shows as *No access*. A namespace without an installed portal looks the same.
@@ -146,6 +148,8 @@ For this the tool needs an account on the managed PostgreSQL server that may cre
 - **Uninstall.** `helm uninstall` keeps the volumes, and the same install command picks them up again. Deleting the volume `portal-data` makes the stored Azure DevOps and GitHub tokens unreadable, also in a restored database.
 
 ## Demo, testing and development
+
+To try everything together, with the tenant admin tool and several companies, use the [UAT environment in minikube](../minikube/README.md). This section is about one portal alone.
 
 `postgresql.enabled: true` runs PostgreSQL in the namespace instead. It has no backups, no failover and no TLS, so do not keep a company's data in it. Leave out `database.host`, skip step 1, and add a `postgres-superuser-password` to the Secret. The database password is only read on the first start with an empty volume.
 

@@ -33,6 +33,17 @@ backups:
   className: ""
   size: 20Gi
 
+# An address for the tool, for testing only. Leave it empty in a real environment and use kubectl port-forward: whoever
+# opens the tool can remove companies, and this protects it with one shared password.
+ingress:
+  host: ""
+  className: ""
+  # Existing TLS secret. Empty uses the default certificate of the ingress controller.
+  tlsSecretName: ""
+  # Name of an existing Secret in this namespace. Its key htpasswd holds the names and password hashes of who may sign in.
+  signInSecretName: ""
+  image: nginxinc/nginx-unprivileged:1.29-alpine
+
 resources:
   requests: { cpu: 10m, memory: 128Mi }
   # Helm runs in the same container.

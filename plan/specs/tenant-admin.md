@@ -29,6 +29,8 @@ The owner manages all companies in one place, without typing commands: who is in
 
 **Chosen: B (`TENANT-ADMIN`).** The owner opens it with `kubectl port-forward`, so whoever cannot reach the cluster cannot reach the tool. It has no public hostname and therefore no sign-in of its own in the first version. Because other pods in the cluster must not reach it either, it listens on `127.0.0.1` inside its pod only.
 
+For testing, the chart can give it an address with a password in front (`UAT-K8S`, section 7). This is off unless `ingress.host` is set, and a real environment does not use it.
+
 ## 4. Rules
 
 1. The tool acts only on namespaces that start with `company-`. The cluster enforces this (section 7), not only the code.
@@ -80,6 +82,7 @@ The rights below are those of the finished tool. Without a database server it ha
 Tried on minikube with a trial service account on 2026-12-26: with the rights below it installed and backed up a company with the unchanged chart. It was refused a namespace with another name, deleting a system namespace, reading secrets elsewhere, and giving itself rights elsewhere or a stronger role.
 
 * The tool listens on `127.0.0.1` in its pod and has no Service. Tried as well: `kubectl port-forward` reaches such a pod, and another pod gets `Connection refused`. This does not depend on network policies. The kubelet cannot reach it either, so its probes are commands and not HTTP requests.
+* With `ingress.host` set, for testing only, an nginx in the same pod is the way in. The tool still listens on `127.0.0.1` only. The nginx asks for a password on every path, refuses requests from other web pages, and holds only the hash of the password, not the token of the service account. The chart does not install without that Secret. One shared password does not say who did what, and nothing limits how often someone may guess, so this is not a sign-in for a real environment.
 * The service account may, in the whole cluster, only list, create and delete namespaces and create role bindings to one role, `tromba-company`. That role holds what the chart needs, and applies only in namespaces where the tool has bound it.
 * A `ValidatingAdmissionPolicy` (Kubernetes 1.30 or later) refuses every change by this account outside `company-*`. It also refuses a company namespace without the `restricted` pod security standard, so the tool cannot start a pod that takes over a node.
 * The account on the PostgreSQL server may create databases and roles, and is not a superuser. **This right cannot be limited to companies.** Whoever takes over the tool can reach every company's database. That is the reason for no public address, and for keeping the tool small.

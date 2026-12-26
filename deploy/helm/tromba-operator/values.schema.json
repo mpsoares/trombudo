@@ -11,6 +11,10 @@
       "type": "object",
       "properties": { "sslMode": { "enum": ["Require", "VerifyCA", "VerifyFull"] } }
     },
+    "ingress": {
+      "type": "object",
+      "properties": { "host": { "type": "string", "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+)?$" } }
+    },
     "companies": {
       "type": "object",
       "properties": {

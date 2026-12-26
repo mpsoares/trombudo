@@ -56,7 +56,8 @@ Tromba Portal is a **Modular Monolith** designed for low operational overhead to
 ├── operator/                           # Tenant admin tool: API and page in one image, private, shares no code with the portal (plan/specs/tenant-admin.md)
 └── deploy/
     ├── helm/tromba-portal/             # Helm chart: one company per namespace (guide: deploy/helm/README.md)
-    └── helm/tromba-operator/           # Helm chart: the tenant admin tool, once per cluster
+    ├── helm/tromba-operator/           # Helm chart: the tenant admin tool, once per cluster
+    └── minikube/                       # UAT environment on one computer: database server, tool, companies, telemetry
 ```
 
 ## 3. Core Database Schema (PostgreSQL)
