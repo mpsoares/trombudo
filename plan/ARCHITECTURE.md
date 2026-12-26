@@ -29,7 +29,7 @@ Tromba Portal is a **Modular Monolith** designed for low operational overhead to
 │   ├── specs/              # Topic specs (Status: planned|partial|built|cut); new ones from specs/_TEMPLATE.md
 │   └── archive/            # Superseded plans and drafts (read-only history)
 ├── docs/                   # User/operator pages for shipped behavior (index: docs/README.md)
-├── .github/workflows/      # ci.yml (Portal build/test/compose), cli-ci.yml (cli/ only), isolation.yml (two companies on Kubernetes), release-images.yml
+├── .github/workflows/      # ci.yml (Portal build/test/compose), cli-ci.yml (cli/ only), isolation.yml (two companies and the tenant admin tool on Kubernetes), release-images.yml
 ├── cli/                    # Tromba CLI, one-way pull of mpsoares/tromba (plan/specs/cli-embedding.md); never referenced by backend/ or frontend/
 ├── contracts/              # Diff notes for Portal/CLI contract changes
 ├── docker-compose.yml
@@ -53,8 +53,10 @@ Tromba Portal is a **Modular Monolith** designed for low operational overhead to
 │   │   ├── components/                 # shadcn/ui & shared components
 │   │   ├── features/                   # projects, findings, licenses, suppressions, audit, sla, reports, integrations, auth, admin
 │   │   └── lib/                        # auth, query client, utils
+├── operator/                           # Tenant admin tool: API and page in one image, private, shares no code with the portal (plan/specs/tenant-admin.md)
 └── deploy/
-    └── helm/tromba-portal/             # Helm chart: one company per namespace (guide: deploy/helm/README.md)
+    ├── helm/tromba-portal/             # Helm chart: one company per namespace (guide: deploy/helm/README.md)
+    └── helm/tromba-operator/           # Helm chart: the tenant admin tool, once per cluster
 ```
 
 ## 3. Core Database Schema (PostgreSQL)

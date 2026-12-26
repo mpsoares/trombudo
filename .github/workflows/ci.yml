@@ -60,6 +60,30 @@ jobs:
         env:
           VITE_ENABLE_DEV_AUTH: "false"
 
+  operator:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: operator
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: operator/web/package-lock.json
+      - run: dotnet test -c Release
+      - name: Build the page from the current contract
+        working-directory: operator/web
+        run: |
+          npm ci
+          npm run gen:api
+          git diff --exit-code -- src/api
+          npm run build
+
   compose:
     runs-on: ubuntu-latest
     steps:
@@ -78,6 +102,8 @@ jobs:
             helm lint --strict "$CHART" -f "$values"
             helm template tromba "$CHART" -f "$values" > /dev/null
           done
+          helm lint --strict deploy/helm/tromba-operator -n tromba-operator --set image.tag=1.0.0
+          helm template tromba-operator deploy/helm/tromba-operator -n tromba-operator --set image.tag=1.0.0 > /dev/null
       - name: Refuse incomplete or unsafe values
         run: |
           refuse() {

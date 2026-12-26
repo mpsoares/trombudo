@@ -1,6 +1,6 @@
 # Operating Tromba Portal for several companies
 
-For the person who runs the installations. Adding a company is described in the [install guide](README.md).
+For the person who runs the installations. Adding a company is described in the [install guide](README.md), and so is a page that [shows all companies](README.md#see-all-companies).
 
 The examples use the company `acme`: namespace `company-acme`, database `company_acme`, values file `acme.yaml`. Each `kubectl` and `helm` command is one line, so it works in PowerShell and in a Linux shell. On Windows, use PowerShell and not Git Bash, which changes paths such as `/scripts`. **Check first that `kubectl config current-context` names the right cluster.**
 

@@ -1,8 +1,8 @@
 # Tenant admin interface (`MT-07`)
 
 Status: partial
-Scope: `[backend]` `[frontend]` `[infra]` `[docs]`
-Depends on: `TENANT-ISO`, `TENANT-OPS`, `TENANT-DB`, `TENANT-ADMIN`; `MT-04` to `MT-06`
+Scope: `[operator]` `[infra]` `[docs]`
+Depends on: `TENANT-ISO`, `TENANT-OPS`, `TENANT-DB`, `TENANT-ADMIN`, `TENANT-NOW`; `MT-04` to `MT-06`
 Locks: none
 Contract impact: none
 
@@ -49,9 +49,13 @@ What exists in the cluster is the truth. There is no table of companies that cou
 
 | Shown | Read from |
 | :--- | :--- |
-| Company, hostname, suspended | Namespaces `company-*` and the values of their Helm release |
-| Version, last change, failed or unfinished | The Helm release |
-| Running, not ready, restarting | The Deployments and their pods |
+| Company | Namespaces `company-*` |
+| Address | The Ingress |
+| Version, suspended | The Deployment `backend`: its image tag, and no replicas |
+| Running, not ready, problems | The Deployments and their pods |
+| Last change, failed or unfinished (from `MT-10`) | The Helm release |
+
+Helm keeps its releases in Secrets, and Kubernetes cannot allow reading only those. So the read-only tool of `MT-09` does not use them, and cannot read a password either. The tool does not call `/readyz`: the network policy admits only the web pod to the API, and the readiness of the Deployment already comes from there.
 
 A history of operations is the only own data: table `operations` in a database `tromba_operator` on the same PostgreSQL server, with company, action, portal version, start, end, result and error text. It holds no secret. It survives the removal of a company.
 
@@ -69,6 +73,8 @@ In the tool, not in the portal:
 Actions answer `202` with the operation, and the page follows it. Errors are `ProblemDetails`. Every request needs the `Host` `localhost` or `127.0.0.1`, and every change a matching `Origin`. Without this, any web page that the owner has open could send commands through the forwarded port. These headers do not stop another pod, which can send any value; listening on `127.0.0.1` does.
 
 ## 7. Security
+
+The rights below are those of the finished tool. `MT-09` has far fewer (section 14).
 
 Tried on minikube with a trial service account on 2026-12-26: with the rights below it installed and backed up a company with the unchanged chart. It was refused a namespace with another name, deleting a system namespace, reading secrets elsewhere, and giving itself rights elsewhere or a stronger role.
 
@@ -89,8 +95,8 @@ Each one is useful by itself, and the guide keeps working next to it.
 | Task | Contents |
 | :--- | :--- |
 | **MT-08** Names | Guide only: a company gets the namespace `company-<name>` with the `restricted` label, and the database `company_<name>`. Needed before the first real company, whenever the tool is built, because a namespace and a database cannot simply be renamed later. |
-| **MT-09** See | `operator/`, its image and chart with the rights of section 7, publishing the portal chart, the list and details. Read only. |
-| **MT-10** Create | Create, suspend, resume, and the history. |
+| **MT-09** See | `operator/`, its image and chart with rights to read only, publishing the portal chart, the list and details. Read only. |
+| **MT-10** Create | Create, suspend, resume, and the history. The rights of section 7 and the admission policy. |
 | **MT-11** Change and remove | Backup, upgrade, remove. |
 
 ## 10. Docs to Update
@@ -114,8 +120,17 @@ Restore from the tool, scheduled backups, object storage, a public address with 
 
 ## 13. Open Questions
 
-None. The owner answered on 2026-12-26 (`TENANT-ADMIN`): private access through `kubectl`, one shared domain, and `MT-08` now with the tool later.
+None. The owner answered on 2026-12-26 (`TENANT-ADMIN`): private access through `kubectl`, and one shared domain. The tool is built now (`TENANT-NOW`).
 
 ## 14. As Built
 
-`MT-08`: the guides use the names of rule 3, and the isolation test runs its companies with the `restricted` label. The tool itself (`MT-09` to `MT-11`) is not built.
+`MT-08`: the guides use the names of rule 3, and the isolation test runs its companies with the `restricted` label. 
+
+`MT-09`: `operator/` (API and page in one image) and the chart `deploy/helm/tromba-operator`.
+
+* One endpoint, `GET /api/companies`, and one page that refreshes every 15 seconds. There are no details beside the table yet, because without a history the table already shows everything.
+* The account may list namespaces in the whole cluster. The portal chart lets it list deployments, pods and ingresses in the namespace of its company (`operatorAccess`, on by default). It can read no Secret and no log, and change nothing. When the portal is not installed yet, the tool therefore shows *No access*.
+* `deploy/helm/tests/tenant_admin.py` checks this on a cluster with companies in five states, and CI runs it. It covers criterion 6 for `Host` and for other pods; `Origin` follows with the first change that the tool can make.
+* A release publishes both charts to `oci://ghcr.io/<owner>/charts` with the version of the images. This has not run yet, because there was no release since.
+
+`MT-10` and `MT-11` are not built. The trial in section 7 was made before the portal chart created a Role and a RoleBinding for this tool. `MT-10` has to add those to the rights of the account and repeat the trial, or install companies with `operatorAccess: false`.

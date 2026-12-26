@@ -6,7 +6,7 @@ To back up, upgrade, restore, suspend or remove a company, see [OPERATIONS.md](O
 
 ## Add a company
 
-The example uses the company `acme`. The short name has small letters, digits and hyphens, starts with a letter, and gives all other names. Keep to them: a namespace or database cannot simply be renamed later, and the planned tenant admin tool finds companies by them.
+The example uses the company `acme`. The short name has small letters, digits and hyphens, starts with a letter, and gives all other names. Keep to them: a namespace or database cannot simply be renamed later, and the [tenant admin tool](#see-all-companies) finds companies by them.
 
 | | Name | For `acme` |
 | :--- | :--- | :--- |
@@ -68,6 +68,27 @@ The same command upgrades the company after a change of `image.tag`. The API sto
 
 All settings are described in [`values.yaml`](tromba-portal/values.yaml). The install is refused when a required value is missing, when TLS to a managed database is switched off, and when `extraEnv` tries to change sign-in, the address or the database.
 
+## See all companies
+
+The chart `tromba-operator` installs a small tool, once per cluster. Its page lists every namespace that starts with `company-`, with the address, version, state and problems of the portal in it. It changes nothing.
+
+```sh
+kubectl create namespace tromba-operator
+kubectl label namespace tromba-operator pod-security.kubernetes.io/enforce=restricted
+helm upgrade --install tromba-operator deploy/helm/tromba-operator -n tromba-operator --set-string image.tag=1.0.0 --wait
+```
+
+It has no sign-in and no address. To open it, run this command, keep it running, and go to `http://localhost:8080`:
+
+```sh
+kubectl -n tromba-operator port-forward deployment/tromba-operator 8080
+```
+
+Whoever may forward ports in the namespace `tromba-operator` can see the page, so give that right to nobody else.
+
+- **Version.** The tool compares companies with its own version, so upgrade it first. A tag that is not a release, such as `dev`, cannot be compared.
+- **Access.** The chart of each company lets the tool list its deployments, pods and ingresses. It cannot read passwords, logs or data. `operatorAccess: false` keeps it out of one company, which it then shows as *No access*. A namespace without an installed portal looks the same.
+
 ## Good to know
 
 - **Database TLS.** `database.sslMode` is `VerifyFull`: the certificate has to be valid for `database.host` and issued by a public authority. `Require` encrypts without checking the server. Use it only on a network that you trust. The chart cannot load a private certificate authority yet.
@@ -93,7 +114,7 @@ Load a changed image under a new tag; the old one stays in use otherwise.
 
 Install with `image.tag: dev`, `hostname: acme.tromba.test` and `postgresql.enabled: true`. With the Docker driver on Windows or macOS, run `minikube tunnel` and point `acme.tromba.test` to `127.0.0.1` in the hosts file. The browser warns about the certificate, because the ingress controller uses its own.
 
-## Isolation test
+## Cluster tests
 
 `tests/isolation.py` installs two companies next to each other and checks that neither sees or changes anything of the other. Then it deletes one of them completely and restores it from a backup. CI runs it. To run it on minikube, after loading the images as above:
 
@@ -102,3 +123,5 @@ python deploy/helm/tests/isolation.py --context minikube --tag dev
 ```
 
 It accepts only a kind or minikube context, creates three namespaces that start with `isolation-`, and deletes them at the end.
+
+`tests/tenant_admin.py` installs the tenant admin tool next to companies in different states, and checks what it shows and that its account may do nothing else. Build its image with `docker build -t ghcr.io/mpsoares/tromba-operator:dev operator`, load it, and use the same options. It creates namespaces that start with `company-optest-` and the namespace `tromba-operator`, and deletes them at the end.

@@ -70,7 +70,7 @@ Stopping before Done is fine; leave the repo in a state the next agent can resum
 
 ## 7. Monorepo Scopes & Contracts
 
-* **Portal work** touches `backend/**`, `frontend/**`, `deploy/**`. **CLI work** touches `cli/**`. A task that needs both is two tasks with a shared `portal-contract` lock, or one task that holds it.
+* **Portal work** touches `backend/**`, `frontend/**`, `operator/**`, `deploy/**`. **CLI work** touches `cli/**`. A task that needs both is two tasks with a shared `portal-contract` lock, or one task that holds it.
 * `cli/` is a one-way pull of `mpsoares/tromba` (`plan/specs/cli-embedding.md`). Do not open upstream pull requests from here, and do not edit files under `cli/` just to match upstream formatting.
 * A change to any surface listed in `contracts/README.md` (today: `POST /api/v1/scans`, `GET /api/v1/policy`, `POST /api/v1/projects/{slug}/reachability`, `cli/schemas/*.json`) needs a short note in `contracts/` (what changed, which side, compatibility). Adding a new CLI-facing endpoint is itself a contract change: add its row to that table in the same PR. Prefer optional fields and tolerant readers; keep the CLI's offline and fallback behavior working.
 * Before pushing CLI changes, run the CLI verification commands in `AGENTS.md` (the same build and test that `cli-ci.yml` runs).
