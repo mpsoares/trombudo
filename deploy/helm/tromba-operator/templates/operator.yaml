@@ -143,6 +143,8 @@ spec:
             - { name: sign-in-config, mountPath: /config }
             - { name: sign-in, mountPath: /sign-in }
             - { name: sign-in-tmp, mountPath: /tmp }
+            # Kubernetes puts the token of the tool into every container that has nothing mounted here.
+            - { name: no-token, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true }
         {{- end }}
       volumes:
         {{- with .Values.ingress }}
@@ -152,6 +154,8 @@ spec:
         - name: sign-in
           secret: { secretName: {{ .signInSecretName }}, defaultMode: 0440 }
         - name: sign-in-tmp
+          emptyDir: {}
+        - name: no-token
           emptyDir: {}
         {{- end }}
         {{- end }}
