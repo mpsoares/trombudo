@@ -14,6 +14,7 @@ public sealed class OutboxDispatcherService(
     TrombaDbContext db,
     JobRunner jobs,
     AzureDevOpsConnector azure,
+    EmailReminders email,
     IOptions<IntegrationsOptions> options,
     ILogger<OutboxDispatcherService> logger)
 {
@@ -70,13 +71,15 @@ public sealed class OutboxDispatcherService(
                 FOR UPDATE SKIP LOCKED
             )
             UPDATE outbox_messages AS m SET "Status" = 'Processing',
-                "MaxAttempts" = CASE WHEN m."AttemptCount" = 0 THEN {Math.Max(1, options.Value.MaxAttempts)}
-                                     ELSE m."MaxAttempts" END
+                "MaxAttempts" = CASE WHEN m."AttemptCount" > 0 THEN m."MaxAttempts"
+                                     WHEN m."Destination" = 'Email' THEN {EmailReminders.MaxAttempts}
+                                     ELSE {Math.Max(1, options.Value.MaxAttempts)} END
             FROM due WHERE m."Id" = due."Id" RETURNING m."Id", m."Destination", m."MaxAttempts", m."TraceParent"
             """).ToListAsync(ct);
 
         var dispatched = 0;
         var failed = 0;
+        EmailException? mailServerFailure = null;
         foreach (var claim in claims)
         {
             var id = claim.Id;
@@ -105,11 +108,17 @@ public sealed class OutboxDispatcherService(
 
             try
             {
+                string? note = null;
                 await using var gate = claim.Destination == "AzureDevOps" ? await azure.AcquireAsync(ct) : null;
                 switch (claim.Destination)
                 {
                     case "AzureDevOps":
                         await azure.HandleAsync(message, ct);
+                        break;
+                    case "Email":
+                        // One dead mail server costs one timeout per batch and not one per contact.
+                        if (mailServerFailure is not null) throw mailServerFailure;
+                        if (!await email.SendAsync(message, ct)) note = "No longer needed";
                         break;
                     case "Portal":
                         break;
@@ -120,7 +129,7 @@ public sealed class OutboxDispatcherService(
                 await using var tx = await db.Database.BeginTransactionAsync(ct);
                 await db.SaveChangesAsync(ct);
                 await db.Database.ExecuteSqlAsync($"""
-                    UPDATE outbox_messages SET "Status" = 'Sent', "ProcessedAt" = now(), "LastError" = NULL
+                    UPDATE outbox_messages SET "Status" = 'Sent', "ProcessedAt" = now(), "LastError" = {note}
                     WHERE "Id" = {id}
                     """, ct);
                 await tx.CommitAsync(ct);
@@ -132,11 +141,13 @@ public sealed class OutboxDispatcherService(
                 // Never flush a failed handler's tracked changes alongside the next delivery.
                 db.ChangeTracker.Clear();
                 var attempts = message.AttemptCount + 1;
-                var terminal = attempts >= claim.MaxAttempts || ex is NotSupportedException;
+                if (ex is EmailException { IsServer: true } serverFailure) mailServerFailure = serverFailure;
+                var terminal = attempts >= claim.MaxAttempts || ex is NotSupportedException or EmailException { IsPermanent: true };
                 var next = terminal ? DateTimeOffset.UtcNow
                     : DateTimeOffset.UtcNow.AddSeconds(Math.Min(3600, 30 * Math.Pow(2, attempts)));
                 var (reason, metricReason) = ex switch
                 {
+                    EmailException => (ex.Message, "email"),
                     HttpRequestException { StatusCode: { } status } => ($"HTTP {(int)status}", "http"),
                     HttpRequestException => ("Network failure", "network"),
                     OperationCanceledException => ("Delivery timed out", "timeout"),

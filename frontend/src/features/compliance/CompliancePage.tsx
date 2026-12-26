@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { EmailWarning } from '@/features/integrations/EmailWarning'
 import { REACHABILITY_LABELS } from '@/features/findings/Reachability'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
@@ -129,23 +130,31 @@ export function CompliancePage() {
   }
 
   return (
-    <Card data-tour="compliance.signals">
-      <CardHeader>
-        <CardTitle className="text-base">Exploited vulnerabilities</CardTitle>
-        <CardDescription>
-          Vulnerabilities of your projects that the US agency CISA lists as exploited somewhere. That is a reason to check
-          whether your own product was attacked. It is not proof, and does not by itself have to be reported to an authority.
-        </CardDescription>
-        {projectId && (
-          <p className="text-sm">
-            One project only.{' '}
-            <button type="button" className="text-primary hover:underline" onClick={() => setProjectId(null)}>Show all projects</button>
-          </p>
-        )}
-      </CardHeader>
-      <CardContent>
-        <Signals key={projectId} projectId={projectId} />
-      </CardContent>
-    </Card>
+    <div className="space-y-6">
+      <EmailWarning link={
+        <>
+          <p>No reminders are sent yet. They start when the portal can record cases with deadlines.</p>
+          {auth.isAdmin && <Link to="/admin/integrations" className="text-primary hover:underline">Open the e-mail contacts</Link>}
+        </>
+      } />
+      <Card data-tour="compliance.signals">
+        <CardHeader>
+          <CardTitle className="text-base">Exploited vulnerabilities</CardTitle>
+          <CardDescription>
+            Vulnerabilities of your projects that the US agency CISA lists as exploited somewhere. That is a reason to check
+            whether your own product was attacked. It is not proof, and does not by itself have to be reported to an authority.
+          </CardDescription>
+          {projectId && (
+            <p className="text-sm">
+              One project only.{' '}
+              <button type="button" className="text-primary hover:underline" onClick={() => setProjectId(null)}>Show all projects</button>
+            </p>
+          )}
+        </CardHeader>
+        <CardContent>
+          <Signals key={projectId} projectId={projectId} />
+        </CardContent>
+      </Card>
+    </div>
   )
 }

@@ -38,7 +38,7 @@ All companies share one domain. Create once a DNS entry `*.portal.example` that 
      --from-file=database-password --from-file=bootstrap-admin-password
    ```
 
-   The label makes Kubernetes refuse pods with more rights than the portal needs. A line break at the end of a file becomes part of the password. The Admin password needs 12 to 128 characters. An optional `github-token` is used for GitHub advisories.
+   The label makes Kubernetes refuse pods with more rights than the portal needs. A line break at the end of a file becomes part of the password. The Admin password needs 12 to 128 characters. An optional `github-token` is used for GitHub advisories, and `smtp-password` for [e-mail](#e-mail).
 
 3. **Values.** Create `acme.yaml`. It holds no passwords, so it can be kept in a private repository:
 
@@ -69,6 +69,29 @@ All companies share one domain. Create once a DNS entry `*.portal.example` that 
 The same command upgrades the company after a change of `image.tag`. The API stops for a moment, because the old one ends before the new one migrates the database. A change to a Secret is picked up after `kubectl -n company-acme rollout restart deployment/backend`.
 
 All settings are described in [`values.yaml`](tromba-portal/values.yaml). The install is refused when a required value is missing, when TLS to a managed database is switched off, and when `extraEnv` tries to change sign-in, the address or the database.
+
+## E-mail
+
+The portal can [e-mail reminders](../../docs/email.md) about legal deadlines. One mail service can send for all companies. Add it to the values of the company:
+
+```yaml
+email:
+  host: smtp.example.com
+  from: tromba@portal.example
+  userName: tromba   # leave out for a server that knows the sender by its network
+```
+
+With a user name, the Secret also needs the password. Put it in a file named `smtp-password`, without a line break at the end:
+
+```sh
+kubectl -n company-acme create secret generic tromba-portal --from-file=smtp-password --dry-run=client -o yaml \
+  | kubectl apply --server-side --field-manager=smtp -f -
+kubectl -n company-acme rollout restart deployment/backend
+```
+
+This adds the key and leaves the other passwords as they are.
+
+**With the tenant admin tool:** put `email` into `companies.values` and every new company gets it. The tool does not know the password, so add it to each new company with the commands above. Until then the portal works, and shows that e-mail is not set up correctly. A company that exists already keeps its values, also in an upgrade: get its values file as described [below](#manage-companies), add `email`, and apply it.
 
 ## The tenant admin tool
 

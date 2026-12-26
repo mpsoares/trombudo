@@ -16,7 +16,7 @@ Show the events the portal already records to the people who can act on them, an
 
 * **Allowed:** `backend/src/Modules/Integrations/**`, the app shell, a `/notifications` page, the digest card's labels.
 * **Forbidden:** event producers, outbox routing and delivery.
-* **Non-goals:** e-mail, chat or push delivery; per-user subscriptions.
+* **Non-goals:** e-mail (see `plan/specs/email.md`, `NTF-02`), chat or push delivery; per-user subscriptions.
 
 ## 3. Rules
 

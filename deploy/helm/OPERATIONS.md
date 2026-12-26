@@ -102,11 +102,12 @@ A managed service usually restores the whole server as a new one, next to the ol
 
 The tenant admin tool has a button for it. By hand:
 
-*Apply* with `--set suspended=true`, or set `suspended: true` in the values file so that it lasts. The API stops, and with it sign-in, uploads and all background jobs. The page itself still loads and shows errors, and pipelines cannot reach the portal. The data stays. *Apply* with `suspended: false` to continue.
+*Apply* with `--set suspended=true`, or set `suspended: true` in the values file so that it lasts. The API stops, and with it sign-in, uploads and all background jobs. No e-mail reminders go out, but the legal deadlines of the company go on. The page itself still loads and shows errors, and pipelines cannot reach the portal. The data stays. *Apply* with `suspended: false` to continue.
 
 ## Change a password
 
 - **Database:** change it on the PostgreSQL server and in the Secret `tromba-portal`, then run `kubectl -n company-acme rollout restart deployment/backend`.
+- **Mail server:** add the new password as described in [E-mail](README.md#e-mail).
 - **First Admin:** `bootstrap-admin-password` is used only while no Admin exists. Later changes are made in the portal.
 
 ## Remove a company

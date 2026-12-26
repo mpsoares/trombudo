@@ -45,6 +45,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `plan/specs/multi-tenancy.md` — Separate companies: one installation and database each, compared with shared models (`MT-01`).
 * `plan/specs/tenant-admin.md` — Tenant admin interface: one tool for the operator to create, upgrade, suspend and remove companies (`MT-07`).
 * `plan/specs/cra.md` — EU Cyber Resilience Act: signals for exploited vulnerabilities, cases with legal deadlines, releases with a kept SBOM (`CRA-01`).
+* `plan/specs/email.md` — E-mail reminders about legal deadlines to named contacts (`NTF-02`).
 * `plan/specs/_TEMPLATE.md` — Template for new specs.
 
 ## Active & Next Tasks
@@ -127,7 +128,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **CRA-03** | `[ ]` | `[backend]` `[frontend]` | — | — | `cra.md` §3.2 | After `CRA-02`: products, and cases with the deadlines for reporting |
 | **CRA-04** | `[ ]` | `[backend]` `[frontend]` | — | — | `cra.md` §3.3 | After `CRA-03`: a release keeps its SBOM and support end date, and is checked for new vulnerabilities |
 | **CRA-05** | `[ ]` | `[backend]` `[frontend]` | — | — | `cra.md` §3.4 | After `CRA-04`: an evidence report per product |
-| **NTF-02** | `[ ]` | `[backend]` `[frontend]` `[infra]` | — | — | `cra.md` §13 | Needs a spec (`WORKFLOW` §3): the portal e-mails named contacts about deadlines of cases, without details of the vulnerability. Before `CRA-03` is used for real |
+| **NTF-02** | `[x]` | `[backend]` `[frontend]` `[infra]` | `feat/ntf-02-email` | `claude` | `email.md` | E-mail to named contacts: sending, contacts, test e-mail and visible failures. The reminders come with `CRA-03` |
 
 ## Completed Milestones (Summary)
 

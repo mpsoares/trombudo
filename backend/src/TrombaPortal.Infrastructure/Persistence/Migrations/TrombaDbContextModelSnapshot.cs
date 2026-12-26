@@ -159,6 +159,33 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.ToTable("component_dependencies", (string)null);
                 });
 
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.EmailContact", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Address")
+                        .IsUnique();
+
+                    b.ToTable("email_contacts", (string)null);
+                });
+
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ExecutiveDigestSettings", b =>
                 {
                     b.Property<Guid>("Id")

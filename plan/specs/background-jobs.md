@@ -21,7 +21,7 @@ Define a lightweight, reliable background execution model in .NET 10 using nativ
 | :--- | :--- | :--- | :--- | :--- |
 | `FeedSync` | `6h`, runs on startup | `Enabled`, `IntervalHours`, `RunOnStartup` | yes | Refreshes local/DB caches of **OSV/GHSA**, **CISA KEV**, and **FIRST EPSS**; then runs `ActiveScan` (trigger `PostFeedSync`) when it ran and `ActiveScan` is enabled. |
 | `ActiveScan` | `6h` (and after `FeedSync`; also queued after an SBOM import that moved a baseline) | `Enabled`, `IntervalHours`, `RunOnStartup`, `ProjectBatchSize` | yes | Re-evaluates stored protected-branch `ProjectDependencies` against current feeds; updates findings and risk enrichment. |
-| `OutboxDispatcher` | `30s` | `Enabled`, `PollSeconds`, `BatchSize`, `MaxAttempts` | no | Delivers pending work-item events to **Azure DevOps** independently (one row per destination, retry-safe, per-batch claim with `SKIP LOCKED`). |
+| `OutboxDispatcher` | `30s` | `Enabled`, `PollSeconds`, `BatchSize`, `MaxAttempts` | no | Delivers pending work-item events to **Azure DevOps** and reminders by **e-mail** (`plan/specs/email.md`) independently (one row per destination, retry-safe, per-batch claim with `SKIP LOCKED`). |
 | `ReportsDigest` | `168h` (weekly), **disabled by default** | `Enabled`, `IntervalHours` | yes | Generates scheduled executive digests/reports and persists them for portal access. |
 | `SlaAlerts` | `5m` | `Enabled`, `IntervalMinutes` | no | Added by `SLA-03`: records `SlaAtRisk` / `SlaBreached` portal events once per finding, state and UTC day (see `docs/sla-engine.md`). |
 | `ReportGenerator` | `15s` poll (also woken when an artifact is queued) | `Enabled`, `PollSeconds` | yes | Added by `REP-01`: renders queued `ReportArtifacts` (`plan/specs/reporting.md`). |

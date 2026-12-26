@@ -235,7 +235,7 @@ The owner decided on 2026-12-26 (`CRA` in `plan/DECISIONS.md`):
 
 1. A product can cover several projects. One product often comes from several repositories, and changing this later means converting records that must not change.
 2. Only Auditor and Admin see cases, because a case describes a hole that is open and being used.
-3. Deadlines reach named contacts by e-mail. The portal sends no e-mail today, so this is a task of its own (`NTF-02`), needed before `CRA-03` is used for real. It needs a short spec first.
+3. Deadlines reach named contacts by e-mail. The portal sends no e-mail today, so this is a task of its own (`NTF-02`), needed before `CRA-03` is used for real. Spec: `plan/specs/email.md`.
 4. Cases cover severe incidents as well, opened by hand only.
 
 A lawyer has to answer whether Tromba itself is a product under the CRA. The portal is used in a browser, so on its own it is probably not. The CLI is installed by the customer. If it is sold, it may be one, together with the portal functions that it needs (G21).
