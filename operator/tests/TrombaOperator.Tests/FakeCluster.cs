@@ -1,4 +1,5 @@
 using k8s.Models;
+using Xunit;
 
 namespace TrombaOperator.Tests;
 
@@ -20,6 +21,66 @@ internal sealed class FakeCluster : ICluster
 
     public Task<CompanyObjects> ReadAsync(string companyNamespace, CancellationToken ct) => namespaces[companyNamespace].Read();
 
+    // What the operator changes. A step named in FailAt fails once.
+    public string? FailAt;
+    public bool Confined = true;
+    public readonly List<string> Steps = [];
+    public readonly Dictionary<string, IDictionary<string, byte[]>> Secrets = [];
+    public readonly Dictionary<string, List<ReleaseRevision>> Revisions = [];
+
+    public void Step(string name)
+    {
+        if (FailAt == name)
+        {
+            FailAt = null;
+            throw new InvalidOperationException($"{name} failed");
+        }
+        Steps.Add(name);
+    }
+
+    public FakeCluster Label(string name, string key, string value)
+    {
+        (namespaces[name].Namespace.Metadata.Labels ??= new Dictionary<string, string>())[key] = value;
+        return this;
+    }
+
+    public Task<bool> IsConfinedAsync(CancellationToken ct) => Task.FromResult(Confined);
+
+    public Task CreateNamespaceAsync(string companyNamespace, CancellationToken ct)
+    {
+        Step("namespace");
+        if (namespaces.ContainsKey(companyNamespace)) throw new InvalidOperationException("The namespace exists.");
+        With(companyNamespace, () => throw new UnauthorizedAccessException());
+        Label(companyNamespace, CompanyManager.CreatedByLabel, CompanyManager.CreatedBy);
+        return Task.CompletedTask;
+    }
+
+    public Task OpenAsync(string companyNamespace, CancellationToken ct)
+    {
+        Step("open");
+        return Task.CompletedTask;
+    }
+
+    public Task<IDictionary<string, byte[]>?> SecretAsync(string companyNamespace, string name, CancellationToken ct) =>
+        Task.FromResult(Secrets.GetValueOrDefault(companyNamespace));
+
+    public Task CreateSecretAsync(string companyNamespace, string name, IDictionary<string, string> values, CancellationToken ct)
+    {
+        Step("secret");
+        Secrets.Add(companyNamespace, values.ToDictionary(v => v.Key, v => System.Text.Encoding.UTF8.GetBytes(v.Value)));
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteSecretAsync(string companyNamespace, string name, CancellationToken ct)
+    {
+        Step("clear");
+        Assert.Equal(1, Revisions[companyNamespace].RemoveAll(r => r.SecretName == name));
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<ReleaseRevision>> RevisionsAsync(string companyNamespace, string release, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<ReleaseRevision>>([.. Revisions.GetValueOrDefault(companyNamespace) ?? []]);
+
     public static CompanyObjects Installed(string tag = "1.4.0") => new(
         [Deployment("backend", $"ghcr.io/example/tromba-portal-api:{tag}"), Deployment("web", $"ghcr.io/example/tromba-portal-web:{tag}")],
         [Pod("backend"), Pod("web")],
@@ -33,7 +94,7 @@ internal sealed class FakeCluster : ICluster
 
     private static V1Deployment Deployment(string name, string image) => new()
     {
-        Metadata = new() { Name = name, Generation = 1 },
+        Metadata = new() { Name = name, Generation = 1, Labels = new Dictionary<string, string> { [CompanyReader.ReleaseLabel] = "tromba" } },
         Spec = new() { Replicas = 1, Template = new() { Spec = new() { Containers = [new() { Name = name, Image = image }] } } },
         Status = new() { ObservedGeneration = 1, UpdatedReplicas = 1, ReadyReplicas = 1 },
     };

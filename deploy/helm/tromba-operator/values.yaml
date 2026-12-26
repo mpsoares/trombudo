@@ -2,12 +2,32 @@
 
 image:
   registry: ghcr.io/mpsoares
-  # The version of the tool is also the portal version that it compares companies with.
+  # The version of the tool is also the portal version that it installs and compares companies with.
   tag: ""
   pullPolicy: IfNotPresent
   # Names of existing registry secrets.
   pullSecrets: []
 
+# The PostgreSQL server of the companies. Without a host the tool only shows companies. With one it can also create,
+# suspend and resume them, and gets the rights for that.
+database:
+  host: ""
+  port: 5432
+  # May create databases and roles. It is not a superuser.
+  user: ""
+  # VerifyFull checks that the server is the right one. The companies get the same setting.
+  sslMode: VerifyFull
+  # Name of an existing Secret in this namespace with the key database-admin-password.
+  secretName: ""
+
+companies:
+  # A new company gets the address <name>.<domain>, unless another one is given.
+  domain: ""
+  # Values of the chart tromba-portal for every new company, for example ingress, storage or extraEnv.
+  # The tool sets the address, the image tag, the Secret, the first Admin and the database itself.
+  values: {}
+
 resources:
-  requests: { cpu: 10m, memory: 96Mi }
-  limits: { memory: 256Mi }
+  requests: { cpu: 10m, memory: 128Mi }
+  # Helm runs in the same container.
+  limits: { memory: 512Mi }

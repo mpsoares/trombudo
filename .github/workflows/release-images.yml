@@ -51,6 +51,8 @@ jobs:
           - image: tromba-operator
             context: operator
             dockerfile: operator/Dockerfile
+            build_contexts: |
+              charts=deploy/helm
 
     steps:
       - name: Checkout
@@ -86,7 +88,11 @@ jobs:
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
-          build-args: ${{ matrix.build_args }}
+          build-contexts: ${{ matrix.build_contexts }}
+          # Only the operator uses the version, for the portal chart inside it.
+          build-args: |
+            VERSION=${{ startsWith(github.ref, 'refs/tags/v') && steps.meta.outputs.version || '0.0.0-test' }}
+            ${{ matrix.build_args }}
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

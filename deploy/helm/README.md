@@ -6,7 +6,9 @@ To back up, upgrade, restore, suspend or remove a company, see [OPERATIONS.md](O
 
 ## Add a company
 
-The example uses the company `acme`. The short name has small letters, digits and hyphens, starts with a letter, and gives all other names. Keep to them: a namespace or database cannot simply be renamed later, and the [tenant admin tool](#see-all-companies) finds companies by them.
+The [tenant admin tool](#the-tenant-admin-tool) can do steps 1 to 4 for you. This section is the way without it.
+
+The example uses the company `acme`. The short name has 2 to 30 small letters, digits and hyphens, starts with a letter, does not end with a hyphen, and gives all other names. Keep to them: a namespace or database cannot simply be renamed later, and the tool finds companies by them.
 
 | | Name | For `acme` |
 | :--- | :--- | :--- |
@@ -68,9 +70,9 @@ The same command upgrades the company after a change of `image.tag`. The API sto
 
 All settings are described in [`values.yaml`](tromba-portal/values.yaml). The install is refused when a required value is missing, when TLS to a managed database is switched off, and when `extraEnv` tries to change sign-in, the address or the database.
 
-## See all companies
+## The tenant admin tool
 
-The chart `tromba-operator` installs a small tool, once per cluster. Its page lists every namespace that starts with `company-`, with the address, version, state and problems of the portal in it. It changes nothing.
+The chart `tromba-operator` installs a small tool, once per cluster. Its page lists every namespace that starts with `company-`, with the address, version, state and problems of the portal in it. With [access to the database server](#create-suspend-and-resume-companies) it also creates, suspends and resumes companies. It needs Kubernetes 1.30 or later.
 
 ```sh
 kubectl create namespace tromba-operator
@@ -84,10 +86,49 @@ It has no sign-in and no address. To open it, run this command, keep it running,
 kubectl -n tromba-operator port-forward deployment/tromba-operator 8080
 ```
 
-Whoever may forward ports in the namespace `tromba-operator` can see the page, so give that right to nobody else.
+Whoever may forward ports in the namespace `tromba-operator` can use the page, so give that right to nobody else.
 
 - **Version.** The tool compares companies with its own version, so upgrade it first. A tag that is not a release, such as `dev`, cannot be compared.
-- **Access.** The chart of each company lets the tool list its deployments, pods and ingresses. It cannot read passwords, logs or data. `operatorAccess: false` keeps it out of one company, which it then shows as *No access*. A namespace without an installed portal looks the same.
+- **Access.** The chart of each company lets the tool list its deployments, pods and ingresses. Installed as above, it changes nothing and cannot read passwords, logs or data. `operatorAccess: false` hides one company, which it then shows as *No access*. A namespace without an installed portal looks the same.
+
+### Create, suspend and resume companies
+
+For this the tool needs an account on the managed PostgreSQL server that may create databases and users (`CREATEDB CREATEROLE`), and is not a superuser.
+
+**Think about this first.** With this account and its rights in the cluster, whoever takes over the tool can reach the data of every company. That is why it has no address and no way in but `kubectl`.
+
+1. Create the Secret with the password of that account. Use a file, as for a company:
+
+   ```sh
+   kubectl -n tromba-operator create secret generic database --from-file=database-admin-password
+   ```
+
+2. Create `operator.yaml`, and install the tool with `-f operator.yaml` instead of `--set-string`:
+
+   ```yaml
+   image:
+     tag: "1.0.0"
+   database:
+     host: postgres.example.com
+     user: cloudadmin
+     secretName: database
+   companies:
+     domain: portal.example
+     # Any value of the chart tromba-portal, for every new company.
+     values:
+       ingress:
+         className: nginx
+   ```
+
+*Add company* then asks for the short name and the email of the first Admin, and does the rest. It shows the first password of that Admin **once**. Later only the Secret `tromba-portal` in the namespace of the company has it, under `bootstrap-admin-password`.
+
+- **When something fails,** the page shows the reason. *Finish creating* continues where it stopped, and makes nothing twice.
+- **Old data.** The tool refuses a name whose database or database user is still there from a removed company. The new company would get the old data otherwise.
+- **Values file.** A company from the tool has none. Before you change it by hand, get it: `helm get values tromba -n company-acme -o yaml`, and save the output as `acme.yaml`.
+- **Suspend and resume** keep the version of the company, also when the tool is newer. They work for companies that you installed by hand too. Set `suspended` in their values file as well, or the next change by hand undoes it.
+- **Limits.** The cluster refuses every change of the tool outside namespaces that start with `company-` and have the label from step 2 above. `operatorAccess: false` makes the tool leave a company alone, but the cluster does not enforce that.
+- **History.** The tool keeps it in the database `tromba_operator` on the same server. It holds no passwords.
+- **Private registry.** The tool does not copy registry secrets. Create the one named in `companies.values.image.pullSecrets` in the namespace of the new company, and then use *Finish creating*.
 
 ## Good to know
 
@@ -124,4 +165,10 @@ python deploy/helm/tests/isolation.py --context minikube --tag dev
 
 It accepts only a kind or minikube context, creates three namespaces that start with `isolation-`, and deletes them at the end.
 
-`tests/tenant_admin.py` installs the tenant admin tool next to companies in different states, and checks what it shows and that its account may do nothing else. Build its image with `docker build -t ghcr.io/mpsoares/tromba-operator:dev operator`, load it, and use the same options. It creates namespaces that start with `company-optest-` and the namespace `tromba-operator`, and deletes them at the end.
+`tests/tenant_admin.py` installs the tenant admin tool next to companies in different states, and checks what it shows and that its account may do nothing else. `tests/manage_companies.py` lets the tool create two companies, compares them with the checks of `isolation.py`, interrupts the tool while it works, and tries what the cluster has to refuse. Both use the same options, and need the image of the tool:
+
+```sh
+docker build -t ghcr.io/mpsoares/tromba-operator:dev --build-context charts=deploy/helm operator
+```
+
+They create namespaces that start with `company-optest-` and `company-mgtest-`, and the namespace `tromba-operator`, and delete them at the end.

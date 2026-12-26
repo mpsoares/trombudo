@@ -12,11 +12,18 @@ public enum VersionStatus { Current, Behind, Ahead, Unknown }
 /// <param name="Version">Image tag of the API.</param>
 /// <param name="Maintenance">The pod for backup and restore is switched on.</param>
 /// <param name="Problems">What keeps pods from working, in words.</param>
+/// <param name="LastOperation">What the tool did last with this company.</param>
 public sealed record Company(string Name, string Namespace, DateTimeOffset? CreatedAt, CompanyState State, string? Address,
-    string? Version, VersionStatus VersionStatus, bool Maintenance, IReadOnlyList<string> Problems);
+    string? Version, VersionStatus VersionStatus, bool Maintenance, IReadOnlyList<string> Problems, Operation? LastOperation = null);
+
+/// <param name="Domain">A new company gets an address under it, unless another one is given.</param>
+/// <param name="Problem">Why the tool cannot change companies at the moment.</param>
+public sealed record ManagementStatus(string? Domain, string? Problem);
 
 /// <param name="CanCompareVersions">False when the tool itself is not a release, for example with the tag latest.</param>
-public sealed record CompaniesResponse(string PortalVersion, bool CanCompareVersions, IReadOnlyList<Company> Companies);
+/// <param name="Management">Missing when the tool was installed to show companies only.</param>
+public sealed record CompaniesResponse(string PortalVersion, bool CanCompareVersions, IReadOnlyList<Company> Companies,
+    ManagementStatus? Management = null);
 
 public sealed record CompanyObjects(IList<V1Deployment> Deployments, IList<V1Pod> Pods, IList<V1Ingress> Ingresses);
 
@@ -26,11 +33,29 @@ public interface ICluster
 
     /// <exception cref="UnauthorizedAccessException">The company does not let the operator look into its namespace.</exception>
     Task<CompanyObjects> ReadAsync(string companyNamespace, CancellationToken ct);
+
+    /// <summary>The cluster itself refuses changes outside the companies.</summary>
+    Task<bool> IsConfinedAsync(CancellationToken ct);
+
+    Task CreateNamespaceAsync(string companyNamespace, CancellationToken ct);
+
+    /// <summary>Lets the operator into the namespace of a company, and waits until that is in force.</summary>
+    Task OpenAsync(string companyNamespace, CancellationToken ct);
+
+    Task<IDictionary<string, byte[]>?> SecretAsync(string companyNamespace, string name, CancellationToken ct);
+
+    Task CreateSecretAsync(string companyNamespace, string name, IDictionary<string, string> values, CancellationToken ct);
+
+    Task DeleteSecretAsync(string companyNamespace, string name, CancellationToken ct);
+
+    /// <summary>Oldest first.</summary>
+    Task<IReadOnlyList<ReleaseRevision>> RevisionsAsync(string companyNamespace, string release, CancellationToken ct);
 }
 
 public sealed class CompanyReader(ICluster cluster, TimeProvider clock, ILogger<CompanyReader> logger, string portalVersion)
 {
     public const string Prefix = "company-";
+    public const string ReleaseLabel = "app.kubernetes.io/instance";
     private const string ComponentLabel = "app.kubernetes.io/component";
     private static readonly TimeSpan CompanyTimeout = TimeSpan.FromSeconds(5);
 
@@ -113,7 +138,7 @@ public sealed class CompanyReader(ICluster cluster, TimeProvider clock, ILogger<
         }
     }
 
-    private static string? Component(V1Pod pod) => pod.Metadata.Labels?.TryGetValue(ComponentLabel, out var value) == true ? value : null;
+    public static string? Component(V1Pod pod) => pod.Metadata.Labels?.TryGetValue(ComponentLabel, out var value) == true ? value : null;
 
     private static string? Tag(string image)
     {

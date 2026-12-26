@@ -103,7 +103,9 @@ jobs:
             helm template tromba "$CHART" -f "$values" > /dev/null
           done
           helm lint --strict deploy/helm/tromba-operator -n tromba-operator --set image.tag=1.0.0
-          helm template tromba-operator deploy/helm/tromba-operator -n tromba-operator --set image.tag=1.0.0 > /dev/null
+          helm template tromba-operator deploy/helm/tromba-operator -n tromba-operator --set image.tag=1.0.0 --kube-version 1.30.0 > /dev/null
+          helm template tromba-operator deploy/helm/tromba-operator -n tromba-operator --set image.tag=1.0.0 --kube-version 1.30.0 \
+            --set database.host=postgres.example.com,database.user=cloudadmin,database.secretName=database > /dev/null
       - name: Refuse incomplete or unsafe values
         run: |
           refuse() {

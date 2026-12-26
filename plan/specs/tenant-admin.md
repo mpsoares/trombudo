@@ -33,8 +33,8 @@ The owner manages all companies in one place, without typing commands: who is in
 
 1. The tool acts only on namespaces that start with `company-`. The cluster enforces this (section 7), not only the code.
 2. One version of the tool installs one version of the portal, with the chart of the same release. *Upgrade* brings a company to that version. So the owner upgrades the tool first, and then one company after the other.
-   **Every other action keeps the chart version and the `image.tag` that the company has.** Otherwise suspending an older company would half upgrade it. For this, each release publishes its chart next to the images, with the same version.
-3. A company has a short name: `^[a-z][a-z0-9-]{1,29}$`. It gives the namespace `company-<name>`, the database and its user `company_<name>` with `_` for `-`, and by default the hostname `<name>.<base domain>`. It cannot be changed later.
+   **Every other action keeps the chart version and the `image.tag` that the company has.** Otherwise suspending an older company would half upgrade it. The chart for this comes from the Helm release of the company, which holds it completely.
+3. A company has a short name: `^[a-z][a-z0-9-]{0,28}[a-z0-9]$`. It gives the namespace `company-<name>`, the database and its user `company_<name>` with `_` for `-`, and by default the hostname `<name>.<base domain>`. It cannot be changed later.
 4. One operation at a time per company. A second one gets a `409`.
 5. An upgrade makes a backup first and does not start when that fails. A failed upgrade stays visible as failed. The tool never rolls back by itself, because the database may already be migrated.
 6. Only a suspended company can be removed. The owner types its name, and a last backup is made unless the owner declines it.
@@ -65,7 +65,7 @@ Backups are written to a volume of the tool, one folder per company, and can be 
 
 In the tool, not in the portal:
 
-* `GET /api/companies`, `GET /api/companies/{name}`: list and details with the history.
+* `GET /api/companies`: the list with the last operation of each. `GET /api/companies/{name}/operations`: the history of one.
 * `POST /api/companies`: name, hostname, email of the first Admin.
 * `POST /api/companies/{name}/upgrade`, `/suspend`, `/resume`, `/backup`; `GET .../backups/{id}`.
 * `DELETE /api/companies/{name}`: repeats the name in the body.
@@ -74,7 +74,7 @@ Actions answer `202` with the operation, and the page follows it. Errors are `Pr
 
 ## 7. Security
 
-The rights below are those of the finished tool. `MT-09` has far fewer (section 14).
+The rights below are those of the finished tool. Without a database server it has far fewer (section 14).
 
 Tried on minikube with a trial service account on 2026-12-26: with the rights below it installed and backed up a company with the unchanged chart. It was refused a namespace with another name, deleting a system namespace, reading secrets elsewhere, and giving itself rights elsewhere or a stronger role.
 
@@ -133,4 +133,16 @@ None. The owner answered on 2026-12-26 (`TENANT-ADMIN`): private access through 
 * `deploy/helm/tests/tenant_admin.py` checks this on a cluster with companies in five states, and CI runs it. It covers criterion 6 for `Host` and for other pods; `Origin` follows with the first change that the tool can make.
 * A release publishes both charts to `oci://ghcr.io/<owner>/charts` with the version of the images. This has not run yet, because there was no release since.
 
-`MT-10` and `MT-11` are not built. The trial in section 7 was made before the portal chart created a Role and a RoleBinding for this tool. `MT-10` has to add those to the rights of the account and repeat the trial, or install companies with `operatorAccess: false`.
+`MT-10`: create, suspend, resume and the history.
+
+* **Off by default.** Only `database.host` in the chart of the tool switches it on, together with the rights of section 7 and the admission policy. Otherwise the tool stays as in `MT-09`.
+* The rights are smaller than in section 7: no deleting of namespaces, no commands in pods, no logs, and no deleting of volumes. `MT-11` adds what it needs. They include Roles and RoleBindings, because the portal chart has one of each for this tool.
+* Kubernetes rights alone do not confine the account: without the policy it can let itself into `kube-system` and read the Secrets there. That was tried. So the tool asks the cluster before every change to create a namespace with a foreign name, as a dry run, and does nothing unless that is refused.
+* The policy also requires the `restricted` label for changes in a namespace, not only when it is created.
+* Creating refuses a name whose database or user exists without its company, and a namespace that the tool did not create.
+* Helm writes the number of the operation into its release. A `pending-` state is cleared only when it has the number of an operation of this tool; otherwise somebody may be working on the company by hand.
+* The database server gets the password as a SCRAM verifier, because many servers log `CREATE ROLE`.
+* The tool image contains Helm and the portal chart of the same release.
+* `deploy/helm/tests/manage_companies.py` covers criteria 1, 2, 3 (creating), 6, 7 and 8 (suspending) on a cluster, and CI runs it. The unit tests repeat creating after a failure in every step.
+
+`operatorAccess: false` is a rule in the code of the tool, not in the cluster. `MT-11` is not built.

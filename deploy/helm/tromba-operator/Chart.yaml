@@ -1,5 +1,7 @@
 apiVersion: v2
 name: tromba-operator
-description: Private tool that shows all companies of a cluster that use Tromba Portal
+description: Private tool that shows and manages all companies of a cluster that use Tromba Portal
 type: application
 version: 0.1.0
+# The first version with ValidatingAdmissionPolicy.
+kubeVersion: ">=1.30.0-0"
