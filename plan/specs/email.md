@@ -1,8 +1,8 @@
 # E-mail to Named Contacts (`NTF-02`)
 
-Status: planned
+Status: built
 Scope: `[backend]` `[frontend]` `[infra]`
-Depends on: decision `CRA`, `CRA-02` (Compliance page). One mail service for all companies is assumed, see section 13
+Depends on: decisions `CRA` and `EMAIL`, `CRA-02` (Compliance page)
 Locks: `migrations`, `openapi-client`, `route:/admin`, `route:/compliance`
 Contract impact: none. The endpoints are read by the portal UI only.
 
@@ -26,6 +26,7 @@ A legal deadline of 24 hours can start on a Friday evening, when nobody looks at
 2. Admins change the list. Every contact gets every reminder.
 3. An address is stored trimmed and in lower case, and occurs once. Exactly one address per contact. Line breaks and lists of addresses are refused.
 4. At most 20 contacts.
+5. While e-mail is off, an event queues nothing. While the settings are invalid it does, because they can be corrected within the day.
 
 ### 3.2 Sending
 
@@ -33,7 +34,7 @@ A legal deadline of 24 hours can start on a Friday evening, when nobody looks at
 2. The row holds the ID of the contact, not the address. The address is looked up when the mail is sent. A contact who was removed gets nothing more.
 3. Just before sending, the source of the event builds the text or says that it is no longer needed, for example because the step was done meanwhile. Then nothing is sent, and the row ends as `Sent` with the note `No longer needed`.
 4. A row of the destination `Email` gets 30 attempts. With waits of at most one hour, that covers about 24 hours without a mail server. Other destinations keep their number.
-5. If the server refuses a recipient or the message for good (SMTP 5xx after sign-in), the row becomes a dead letter at once. A refused sign-in is retried, because somebody can correct the password.
+5. If the server refuses a recipient or the message for good (SMTP 5xx after sign-in), the row becomes a dead letter at once. A refused sign-in or sender is retried, because somebody can correct the setting.
 6. One attempt takes at most 15 seconds. After a failure to connect or sign in, the other e-mails of the same batch wait for their next attempt without a new connection, so that a dead mail server does not hold up Azure DevOps.
 7. A crash between sending and saving can send a mail twice. That is accepted: twice is better than never. Both have the same `Message-ID`, made from the ID of the row.
 8. "Sent" means that the mail server took the mail. The portal cannot see whether it arrived or was read, and the page says so.
@@ -42,13 +43,14 @@ A legal deadline of 24 hours can start on a Friday evening, when nobody looks at
 
 1. Plain text in English: what kind of deadline it is, the neutral number of the case, the deadline as date and time in UTC, and a link made from `Portal:PublicUrl`.
 2. It never contains a CVE or package, a project or product, a severity, or anything that a person typed, including the title of a case. The mail travels through other systems, and the hole may still be open.
-3. Without a valid `Portal:PublicUrl` the mail has no link and says to open the portal.
-4. The deadline is always the full date and time, never "in 4 hours", because a mail can arrive late.
+3. `EmailReminder`, the type that the source fills, has no place for such details. The Integrations module writes the text.
+4. Without a valid `Portal:PublicUrl` the mail has no link and says to open the portal.
+5. The deadline is always the full date and time, never "in 4 hours", because a mail can arrive late.
 
 ### 3.4 Connection
 
 1. The connection is always encrypted: STARTTLS, or TLS from the start. The certificate is checked. If the server offers no encryption, nothing is sent. There is no setting to switch this off.
-2. Exception for development: in the `Development` and `Testing` environments, a server on the loopback address may be used without encryption and without a password.
+2. Exception for development: `None` is allowed in the `Development` and `Testing` environments, for a server on the loopback address and without a user name. Anywhere else it makes the settings invalid.
 3. User name and password are optional together, for a relay that knows the sender by its network.
 
 ## 4. Settings
@@ -75,7 +77,7 @@ Set for the installation, not in the portal. No credential is stored in the data
 
 ## 5. Data Model (claim `migrations`)
 
-* EF migration, table `email_contacts`: `Id` uuid, `Name` varchar(200), `Address` varchar(254) unique, `CreatedAt`, and `LastSentAt`, `LastFailedAt`, `LastError` (nullable).
+* EF migration, table `email_contacts`: `Id` uuid, `Name` varchar(200), `Address` varchar(254) unique, `CreatedAt`.
 * `BackgroundJobs.sql`: the event type `EmailReminder` goes to `Email`. The rule of the generated column `Destination` is replaced as in `CRA-02`. The check there has to look for `EmailReminder` from now on, which also covers databases from before `CRA-02`.
 * Payload: `kind`, `sourceId`, `contactId`. No address and no text.
 
@@ -83,7 +85,7 @@ Set for the installation, not in the portal. No credential is stored in the data
 
 | Endpoint | Policy | Result |
 | :--- | :--- | :--- |
-| `GET /api/v1/email/status` | `RequireAuditor` | `200`: `state` (`Off`, `Invalid`, `Ready`), number of contacts, number of waiting and of failed e-mails, time and reason of the last failure. No host, user name or address. |
+| `GET /api/v1/email/status` | `RequireAuditor` | `200`: `state` (`Off`, `Invalid`, `Ready`), number of contacts, number of e-mails that are tried again and that failed for good in the last 30 days, reason of the latest of these. No host, user name or address. |
 | `GET /api/v1/admin/email-contacts` | `RequireAdmin` | `200` |
 | `POST /api/v1/admin/email-contacts` | `RequireAdmin` | `201`; `400` for an invalid address or more than 20; `409` for an address that exists |
 | `DELETE /api/v1/admin/email-contacts/{id}` | `RequireAdmin` | `204`, `404` |
@@ -98,13 +100,13 @@ No new job. `OutboxDispatcher` gets the destination `Email`. The Integrations mo
 ## 8. UI
 
 * **Admin Console, section Integrations:** card "E-mail contacts" with the state, the list, *Add*, *Remove* and *Send test e-mail*. When e-mail is off, the card says that the operator of the installation sets it up.
-* **`/compliance`:** a warning for Auditors and Admins when e-mail is off or invalid, when there is no contact, or when a reminder failed for good. Admins also get a link to the card. The warning about failures stays until the row is sent again or is older than 30 days.
+* **`/compliance`:** a warning for Auditors and Admins when e-mail is off or invalid, when there is no contact, or when a reminder could not be sent, also while the portal still tries. With a deadline of 24 hours, a warning after the last attempt would be too late. Admins also get a link to the card. The warning about failures stays until the row is sent again or is older than 30 days.
 * Reminders are not entries of their own in `/notifications`. `CRA-03` creates a normal portal event as well.
 
 ## 9. Audit, Security & Observability
 
 * Audit: `EmailContact.Created`, `EmailContact.Deleted`, `EmailContact.TestSent`. The details hold the ID of the contact, not the address.
-* Reasons of failures are fixed texts: `Mail server not reachable`, `Encryption failed`, `Sign-in refused`, `Recipient refused`, `Message refused`, `Timed out`. The answer of the server is never stored or logged, because it can contain addresses. The password is never logged.
+* Reasons of failures are fixed texts: `Mail server not reachable`, `Encryption failed`, `Sign-in refused`, `Sender refused`, `Recipient refused`, `Message refused`, `Timed out`, `E-mail is not set up`, `Delivery failed`. The answer of the server is never stored or logged, because it can contain addresses. The password is never logged.
 * The existing outbox metrics cover the destination `Email`. `/readyz` does not depend on the mail server.
 * Contacts are personal data. Removing one deletes the row.
 * A suspended company sends nothing, but its legal deadlines go on. The guide says so.
@@ -119,12 +121,12 @@ Tests use a small SMTP server in the test process, class `EmailTests` unless nam
 
 1. An event with three contacts sends three mails. If one recipient is refused, the other two are sent once and only that row is a dead letter.
 2. A mail server that is away leaves the row waiting, with 30 attempts allowed. When the server is back, the mail is sent. A row for Azure DevOps keeps its 5.
-3. A refused sign-in is retried, a refused recipient is not.
+3. A refused sign-in, a refused sender and a recipient who is refused for now are retried. A recipient who is refused for good is not.
 4. A server without STARTTLS, or with an untrusted certificate, gets neither the password nor a mail.
 5. With an unreachable server and several waiting e-mails, a batch connects once, and an Azure DevOps row in the same batch is delivered.
 6. A contact who is removed after queueing gets nothing. An event that is no longer needed sends nothing.
 7. Queueing the same event twice gives one row per contact.
-8. The mail contains only what 3.3 allows. A test source with a CVE, package, project and title proves that none of them is in the mail.
+8. The mail contains only what 3.3 allows: the test compares the whole text.
 9. Neither the database nor the log contains the answer of the server or the password.
 10. An address with a line break or a second address is refused.
 11. Dev gets `403` on every endpoint, Auditor only reads the status. The status contains no address and no host.
@@ -141,8 +143,13 @@ Tests use a small SMTP server in the test process, class `EmailTests` unless nam
 
 ## 13. Decisions and open points
 
-Open, for the owner, before building: **does one mail service send for all companies, or does each company use its own?** This spec assumes one, run by the owner like the database. The mails then come from an address of the owner. With a server per company, an Admin needs a page for the settings, the password has to be stored encrypted (as in `A7`), and the portal has to refuse internal addresses as mail server.
+The owner decided on 2026-12-26 (`EMAIL` in `plan/DECISIONS.md`): one mail service, run by the owner, sends for all companies. The mails come from an address of the owner. If a company ever needs its own server, an Admin needs a page for the settings, the password has to be stored encrypted (as in `A7`), and the portal has to refuse internal addresses as mail server.
 
 ## 14. As Built
 
-Not built.
+Built on 2026-12-26 as described, with these notes:
+
+* No reminder is sent yet. `CRA-03` calls `EmailReminders.QueueAsync` and implements `IEmailReminderSource`. The `sourceId` is a text, so that it can name the case and the step.
+* `Email:TimeoutSeconds` (default 15, at most 60) exists for the tests. The chart does not offer it.
+* Whether a certificate was revoked is not checked, as in the other connections of the portal.
+* The tests sign in and send over STARTTLS with a certificate of their own. `Tls` from the start and a real mail service were not tried.

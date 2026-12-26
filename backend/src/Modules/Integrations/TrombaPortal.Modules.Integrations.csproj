@@ -10,6 +10,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="MailKit" Version="5.2.0" />
     <PackageReference Include="NuGet.Versioning" Version="8.0.1" />
   </ItemGroup>
 </Project>

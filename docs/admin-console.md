@@ -48,6 +48,7 @@ See [background jobs and Azure DevOps](background-jobs.md) for schedule defaults
 
 - **System Health & Observability:** Displays live `/healthz` and `/readyz` probe status, service name and portal version, OTLP exporter status and trace sampling ratio, outbox pending/dead-letter counts, and optional deep links to external Logs, Traces, and Dashboards (`GET /api/v1/admin/diagnostics`). See [monitoring.md](monitoring.md).
 - **Azure DevOps:** Configure global defaults or per-project overrides for work item creation (organization URL, Azure project, work item type, area/iteration paths, and auto-creation thresholds for severity, EPSS, and CISA KEV). Organization URLs must use HTTPS. Personal Access Tokens are write-only, encrypted at rest, and never returned on `GET`.
+- **E-mail contacts:** Who gets reminders about legal deadlines, with a test e-mail. The mail server is a setting of the installation. See [e-mail reminders](email.md).
 - **Weekly Executive Digest:** Save digest preferences and trigger a snapshot via **Record snapshot**. The host job runs on its own interval. See [executive digest scheduling](dashboard.md).
 - **Audit Logs:** Direct link to `/audit` to inspect the append-only audit trail.
 
@@ -58,6 +59,7 @@ Mutations performed through the Admin Console record entries in `AuditLogs`, inc
 - `User.Created`, `User.Updated`, `User.Enabled`, `User.Disabled`, `User.PasswordReset`
 - `ApiKey.Created`, `ApiKey.Revoked`
 - `Integration.AzureDevOps.Updated`
+- `EmailContact.Created`, `EmailContact.Deleted`, `EmailContact.TestSent` (without the address)
 - `ExecutiveDigest.Updated`, `ExecutiveDigest.Triggered`
 - `Admin.JobRunRequested` (manual job run requested; records job name and trigger)
 - `Admin.OutboxRetried` (dead-letter message requeued; records outbox message ID)

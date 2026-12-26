@@ -42,7 +42,7 @@ Tromba Portal is a **Modular Monolith** designed for low operational overhead to
 │   │       ├── Ingestion/              # Scan upload, SBOM storage, Finding deduplication, reports, dashboards
 │   │       ├── Governance/             # License policies, Suppressions, AuditLogs, Policy Sync, SLA
 │   │       ├── Scanning/               # Active scan worker, OSV/EPSS/KEV sync
-│   │       └── Integrations/           # Outbox, JobRunner, Azure DevOps (Teams not extended, A6)
+│   │       └── Integrations/           # Outbox, JobRunner, Azure DevOps, e-mail (Teams not extended, A6)
 │   └── tests/
 │       ├── TrombaPortal.UnitTests/
 │       └── TrombaPortal.IntegrationTests/
@@ -74,6 +74,7 @@ Design Phase 0 migrations to support Phase 2 Active Scanning without breaking re
   - *Unique Index:* `(ProjectId, PackageId, ExternalId)` — guarantees deduplication across scans.
 - **`LicensePolicies`**: `Id (uuid)`, `SpdxId`, `ProjectId (nullable = global)`, `Decision (Approved|ReviewRequired|Denied)`, `UpdatedBy`, `UpdatedAt`.
 - **`ExploitationSignals`**: `Id (uuid)`, `ProjectId (fk)`, `AdvisoryId`, `Ids (text[])`, `Source (CisaKev)`, `RaisedAt`, `IsInitial`. Unique (`ProjectId`, `AdvisoryId`). Written by `ActiveScan` only (`plan/specs/cra.md`)
+- **`EmailContacts`**: `Id (uuid)`, `Name`, `Address (unique)`, `CreatedAt`. Who gets e-mail reminders (`plan/specs/email.md`)
 - **`Suppressions`**: `Id (uuid)`, `ProjectId (nullable = global)`, `TargetType (Cve|Package|License)`, `TargetValue`, `ReasonType (FalsePositive|NotExploitable|Mitigated|Temporary)`, `Justification`, `Status (Pending|Approved|Rejected|Expired)`, `ExpiresAt (required)`, `RequestedBy`, `ReviewedBy`, `ReviewedAt`.
 - **`AuditLogs`** (Append-only): `Id (uuid)`, `Actor`, `Action`, `EntityType`, `EntityId`, `DetailsJson`, `Timestamp`.
 

@@ -129,6 +129,29 @@ spec:
                   name: {{ .Values.secretName }}
                   key: github-token
                   optional: true
+            {{- with .Values.email }}
+            {{- if .host }}
+            - name: Email__Host
+              value: {{ .host | quote }}
+            - name: Email__Port
+              value: {{ .port | quote }}
+            - name: Email__Security
+              value: {{ .security }}
+            - name: Email__From
+              value: {{ .from | quote }}
+            {{- if .userName }}
+            - name: Email__UserName
+              value: {{ .userName | quote }}
+            # Optional, so that a missing password stops only the e-mails and not the portal, which then says so.
+            - name: Email__Password
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.secretName }}
+                  key: smtp-password
+                  optional: true
+            {{- end }}
+            {{- end }}
+            {{- end }}
             # Tells the logs and traces of two companies apart.
             - name: OTEL_RESOURCE_ATTRIBUTES
               value: service.namespace={{ .Release.Namespace }}

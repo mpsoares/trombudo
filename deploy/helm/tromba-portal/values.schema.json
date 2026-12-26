@@ -22,6 +22,16 @@
         "sslMode": { "enum": ["Require", "VerifyCA", "VerifyFull"] }
       }
     },
+    "email": {
+      "type": "object",
+      "properties": {
+        "host": { "type": "string" },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "security": { "enum": ["StartTls", "Tls"] },
+        "from": { "type": "string", "pattern": "^([^@\\s]+@[^@\\s]+)?$" },
+        "userName": { "type": "string" }
+      }
+    },
     "suspended": { "type": "boolean" },
     "operatorAccess": { "type": "boolean" },
     "maintenance": { "type": "object", "properties": { "enabled": { "type": "boolean" } } },

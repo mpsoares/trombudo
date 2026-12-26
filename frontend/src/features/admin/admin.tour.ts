@@ -74,7 +74,7 @@ export const adminTours: Record<AdminSection, Tour> = {
         id: 'admin.counters',
         title: 'Status',
         shows: 'How many jobs are enabled, how many messages wait to be sent, and how many could not be sent.',
-        read: 'Messages here are mainly Azure DevOps tickets. Dead letters should be zero.',
+        read: 'Messages here are Azure DevOps tickets and e-mail reminders. Dead letters should be zero.',
         act: 'If there are dead letters, look at the list at the bottom of the page.',
       },
       {
@@ -116,6 +116,13 @@ export const adminTours: Record<AdminSection, Tour> = {
         shows: 'The connection used to create tickets, for all projects or for one.',
         read: 'The access token (PAT) is stored but never shown again. Leave the field empty to keep the current one.',
         act: 'Enter the organization, project and token, and save. You can also let the portal create tickets by itself for serious findings.',
+      },
+      {
+        id: 'admin.email',
+        title: 'E-mail contacts',
+        shows: 'The people who will get an e-mail when a legal deadline is near, and whether e-mail works.',
+        read: 'Every contact gets every reminder. The mail names only the step, the case and the deadline, and no details of the vulnerability.',
+        act: 'Add a person or a shared mailbox, and send a test to see whether it arrives.',
       },
       digestStep,
       {

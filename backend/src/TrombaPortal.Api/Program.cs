@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using TrombaPortal.Api;
 using TrombaPortal.Api.Auth;
 using TrombaPortal.Api.Observability;
+using TrombaPortal.Modules.Integrations.Contracts;
 using TrombaPortal.Modules.Integrations.Services;
 using TrombaPortal.Infrastructure;
 using TrombaPortal.Infrastructure.Entities;
@@ -143,6 +144,8 @@ app.MapIngestionEndpoints();
 app.MapGovernanceEndpoints();
 app.MapScanningEndpoints();
 app.MapIntegrationsEndpoints();
+if (app.Services.GetRequiredService<EmailSettings>().State == EmailState.Invalid)
+    app.Logger.LogWarning("The Email settings are incomplete or not allowed, so no e-mail is sent. See docs/email.md.");
 PortalJobs.Map(app);
 
 app.Run();

@@ -12,7 +12,7 @@ The API host runs the jobs. Each job has an `Enabled` setting under `BackgroundJ
 | --- | --- | --- | --- |
 | `FeedSync` | `IntervalHours=6`, `RunOnStartup=true` | Yes | Refresh advisory and risk feeds, then request `ActiveScan` if enabled |
 | `ActiveScan` | `IntervalHours=6`, `RunOnStartup=false`, `ProjectBatchSize=20` | Yes | Check stored inventory of active projects against current feeds |
-| `OutboxDispatcher` | `PollSeconds=30`, `BatchSize=20`, `MaxAttempts=5` | No | Process due messages |
+| `OutboxDispatcher` | `PollSeconds=30`, `BatchSize=20`, `MaxAttempts=5` (always 30 for e-mail) | No | Process due messages |
 | `ReportsDigest` | Disabled, `IntervalHours=168` | Yes | Record an [executive digest](dashboard.md) |
 | `SlaAlerts` | `IntervalMinutes=5` | No | Open findings whose [approved suppression expired](suppression-review.md), then record [SLA events](sla-engine.md) |
 | `ReportGenerator` | `PollSeconds=15`, also wakes on queueing | Yes | Render [report artifacts](reporting.md) |
@@ -59,7 +59,7 @@ Set `PORTAL_PUBLIC_URL` (`Portal:PublicUrl`) to the address people open the port
 
 Each destination has its own message. The dispatcher claims due rows (`Pending` → `Processing`), releases the database transaction before HTTP, then records `Sent` on success. Portal events stay internal. Azure DevOps delivery looks up a stable marker tag before creating a work item so a retry can recover a ticket after a lost response. Keep that tag on the work item. For a work item shared by several findings the tag stands for that exact set, so after a lost response repeat the request with the same findings; a different selection creates another work item.
 
-Failures return to `Pending` with increasing delays starting at one minute, capped at one hour. Exhausted attempts or an unsupported destination lead to `DeadLetter`.
+Failures return to `Pending` with increasing delays starting at one minute, capped at one hour. Exhausted attempts, an unsupported destination or an [e-mail](email.md) that the mail server refuses for good lead to `DeadLetter`.
 
 1. Open **Outbox Dead Letters** or `GET /api/v1/admin/outbox/dead-letter?page=1&pageSize=50`. Check the destination, event type, attempts, idempotency key and last error.
 2. Check the project's effective configuration, PAT access and Azure DevOps availability. For incident tickets, check the approved scope and destination before retrying. A changed destination can invalidate the original approval.

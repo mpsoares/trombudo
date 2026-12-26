@@ -1,0 +1,55 @@
+# E-mail reminders
+
+The portal can e-mail named contacts when a legal deadline is near, for example the 24 hours of the [EU Cyber Resilience Act](cra.md). **The reminders themselves start in a later version**, when the portal can record cases with deadlines (`CRA-03` in the [plan](../plan/specs/cra.md)). You can prepare now: set up the mail server, add contacts and send a test.
+
+## Set up the mail server
+
+This is a setting of the installation. It cannot be changed in the portal.
+
+| Setting | Docker Compose | Chart `tromba-portal` | Meaning |
+| :--- | :--- | :--- | :--- |
+| `Email__Host` | `EMAIL_HOST` | `email.host` | Mail server. Empty: no e-mail |
+| `Email__Port` | `EMAIL_PORT` | `email.port` | `587` by default |
+| `Email__Security` | `EMAIL_SECURITY` | `email.security` | `StartTls` (default), or `Tls` for a server that encrypts from the start, usually on port 465 |
+| `Email__From` | `EMAIL_FROM` | `email.from` | Address of the sender. The mail server has to allow it |
+| `Email__UserName` | `EMAIL_USER_NAME` | `email.userName` | Empty for a server that knows the sender by its network |
+| `Email__Password` | `EMAIL_PASSWORD` | key `smtp-password` in the Secret | Needed with a user name |
+
+Kubernetes: see [e-mail for a company](../deploy/helm/README.md#e-mail).
+
+- **The connection is always encrypted**, and the certificate has to be valid for the host and issued by a public authority. Otherwise nothing is sent.
+- **For development only:** `Email__Security=None` works for a server on the same machine, without a user name, in the environments `Development` and `Testing`.
+- **Microsoft 365:** Microsoft is [phasing out](https://techcommunity.microsoft.com/blog/exchange/updated-exchange-online-smtp-auth-basic-authentication-deprecation-timeline/4489835) sending with a user name and password. The portal cannot sign in with OAuth, so use a relay or a mail service that accepts a password.
+
+Restart the portal after a change.
+
+## Add contacts
+
+As an Admin, open **Admin Console → Integrations & System → E-mail contacts**. Add a name and an address, and choose **Send test**. The answer tells you whether the mail server took the mail, not whether it arrived, so check the mailbox and the spam folder. Each contact can get one test a minute.
+
+- Every contact gets every reminder. A contact needs no portal account, and a shared mailbox works too.
+- There can be 20 contacts. To change one, remove it and add it again.
+- A contact who is removed gets nothing more, not even mails that were waiting.
+
+## What a reminder says
+
+The step, the number of the case, the deadline in UTC and a link to the portal. It leaves out the vulnerability, the package, the project and the product on purpose: mail passes through other systems, and the hole may still be open. The link needs `Portal__PublicUrl`.
+
+## When something goes wrong
+
+Auditors and Admins see a warning on **Governance → Compliance**, and Admins also at the contacts, when e-mail is off or set up wrongly, when there is no contact, or when a mail could not be sent.
+
+| Message | What to check |
+| :--- | :--- |
+| `Mail server not reachable`, `Timed out` | Host, port, firewall |
+| `Encryption failed` | Certificate of the server, and whether `StartTls` or `Tls` fits the port |
+| `Sign-in refused` | User name and password |
+| `Sender refused` | Whether this account may send from `Email__From` |
+| `Recipient refused` | Address of the contact. If all are refused, the server may not pass on mail for you |
+| `Message refused` | Rules of the mail server |
+
+The portal tries again for about a day, first after a minute and later every hour. If the server refuses a recipient or a message for good, it gives up at once. Afterwards an Admin can send the mail again under **Operations → Outbox Dead Letters**, see [background jobs](background-jobs.md#diagnose-and-retry-delivery).
+
+In rare cases, for example when the portal stops in the middle of sending, a mail arrives twice.
+
+**A suspended company and a portal that is down send nothing, but legal deadlines go on.** Do not rely on e-mail alone.

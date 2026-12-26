@@ -15,6 +15,7 @@ image:
 #   database-password           password of database.user
 #   bootstrap-admin-password    first sign-in of bootstrapAdminEmail; that person has to change it
 #   github-token                optional, for GitHub advisories
+#   smtp-password               only with email.userName
 #   postgres-superuser-password only with postgresql.enabled
 secretName: ""
 
@@ -77,6 +78,17 @@ resources:
   maintenance:
     requests: { cpu: 50m, memory: 64Mi }
     limits: { memory: 512Mi }
+
+# The mail server for reminders about legal deadlines. Without a host the portal sends no e-mail.
+email:
+  host: ""
+  port: 587
+  # StartTls, or Tls for a server that encrypts from the start (usually port 465). Without encryption nothing is sent.
+  security: StartTls
+  # Address of the sender. The mail server has to allow it.
+  from: ""
+  # Leave empty for a server that knows the sender by its network. Otherwise the Secret needs the key smtp-password.
+  userName: ""
 
 # Address of an OpenTelemetry collector. Empty sends nothing.
 otlpEndpoint: ""

@@ -1,7 +1,9 @@
+using MailKit.Net.Smtp;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using TrombaPortal.Modules.Integrations.Endpoints;
 using TrombaPortal.Modules.Integrations.Services;
 
@@ -50,6 +52,12 @@ public static class IntegrationsModule
         services.AddScoped<TeamsWebhookConnector>();
         services.AddScoped<AzureDevOpsConnector>();
         services.AddScoped<OutboxDispatcherService>();
+        // Whether a certificate was revoked is not checked, as in the other connections of the portal. That needs a further
+        // server, and without it no reminder would go out.
+        services.AddSingleton<Func<SmtpClient>>(() => new SmtpClient { CheckCertificateRevocation = false });
+        services.AddSingleton(p => EmailSettings.Read(p.GetRequiredService<IConfiguration>(), p.GetRequiredService<IHostEnvironment>()));
+        services.AddSingleton<EmailSender>();
+        services.AddScoped<EmailReminders>();
         services.AddScoped<ExecutiveDigestService>();
         services.AddScoped<JobRunner>();
 
@@ -62,6 +70,7 @@ public static class IntegrationsModule
         endpoints.MapAdvisoryEndpoints();
         endpoints.MapIncidents();
         endpoints.MapNotifications();
+        endpoints.MapEmail();
         return endpoints;
     }
 }

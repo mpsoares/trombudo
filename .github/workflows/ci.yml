@@ -117,6 +117,7 @@ jobs:
           refuse
           for value in hostname= image.tag= secretName= bootstrapAdminEmail= database.host= \
                        database.sslMode=Disable postgresql.enabled=true \
-                       extraEnv.AUTH_MODE=Dev extraEnv.Auth__BootstrapApiKey=x extraEnv.ASPNETCORE_ENVIRONMENT=Development; do
+                       extraEnv.AUTH_MODE=Dev extraEnv.Auth__BootstrapApiKey=x extraEnv.ASPNETCORE_ENVIRONMENT=Development \
+                       extraEnv.Email__Host=x email.host=smtp.example.com email.security=None; do
             refuse -f "$managed" --set "$value"
           done
