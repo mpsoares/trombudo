@@ -9,7 +9,7 @@ The Tromba CLI works out more about a package's license than the license name: w
 | Question | Answered by | Effect |
 | --- | --- | --- |
 | Which license does the package have? | The package itself, or an **identification rule** when it declares none | None on its own |
-| May it be used? | A **package decision**, else the **license policy** | Only *Denied* stops a build |
+| May it be used? | A **package decision**, else the **license policy**. A new policy has no preselected decision. The API needs a `decision` of `Approved`, `ReviewRequired` or `Denied`; without one it is refused with a `400` | Only *Denied* stops a build |
 | Has someone audited it? | A **package decision** only | None on the build |
 
 A new package with an approved license, such as MIT, is therefore allowed and still waits under **Package approvals**. Vulnerabilities are a fourth question: approving a package never hides or accepts one.
