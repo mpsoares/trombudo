@@ -1,8 +1,8 @@
 # Tenant admin interface (`MT-07`)
 
-Status: planned
+Status: partial
 Scope: `[backend]` `[frontend]` `[infra]` `[docs]`
-Depends on: `TENANT-ISO`, `TENANT-OPS`, `TENANT-DB`; `MT-04` to `MT-06`; the owner's answers in section 13
+Depends on: `TENANT-ISO`, `TENANT-OPS`, `TENANT-DB`, `TENANT-ADMIN`; `MT-04` to `MT-06`
 Locks: none
 Contract impact: none
 
@@ -27,7 +27,7 @@ The owner manages all companies in one place, without typing commands: who is in
 | Create a database and passwords | Yes | Yes | No, needs something extra |
 | To build | Least | More | Little, but one more product to run |
 
-**Proposal: B.** The owner opens it with `kubectl port-forward`, so whoever cannot reach the cluster cannot reach the tool. It has no public hostname and therefore no sign-in of its own in the first version. Because other pods in the cluster must not reach it either, it listens on `127.0.0.1` inside its pod only.
+**Chosen: B (`TENANT-ADMIN`).** The owner opens it with `kubectl port-forward`, so whoever cannot reach the cluster cannot reach the tool. It has no public hostname and therefore no sign-in of its own in the first version. Because other pods in the cluster must not reach it either, it listens on `127.0.0.1` inside its pod only.
 
 ## 4. Rules
 
@@ -114,12 +114,8 @@ Restore from the tool, scheduled backups, object storage, a public address with 
 
 ## 13. Open Questions
 
-For the owner:
-
-1. **Approach and access:** a tool in the cluster that is only reached with `kubectl port-forward` (B, proposed), or with a public address? A public address needs a sign-in with a second factor first.
-2. **Addresses:** one domain with a wildcard certificate, for example `acme.portal.example` (proposed), or a domain of its own for each company?
-3. **When:** `MT-08` now and the tool later (proposed), or all of it now? The guide covers a few companies, and the tool would be the most powerful part of the whole system.
+None. The owner answered on 2026-12-26 (`TENANT-ADMIN`): private access through `kubectl`, one shared domain, and `MT-08` now with the tool later.
 
 ## 14. As Built
 
-Nothing yet.
+`MT-08`: the guides use the names of rule 3, and the isolation test runs its companies with the `restricted` label. The tool itself (`MT-09` to `MT-11`) is not built.

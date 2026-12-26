@@ -2,12 +2,12 @@
 
 For the person who runs the installations. Adding a company is described in the [install guide](README.md).
 
-The examples use the company `acme` with its values file `acme.yaml`. Each `kubectl` and `helm` command is one line, so it works in PowerShell and in a Linux shell. On Windows, use PowerShell and not Git Bash, which changes paths such as `/scripts`. **Check first that `kubectl config current-context` names the right cluster.**
+The examples use the company `acme`: namespace `company-acme`, database `company_acme`, values file `acme.yaml`. Each `kubectl` and `helm` command is one line, so it works in PowerShell and in a Linux shell. On Windows, use PowerShell and not Git Bash, which changes paths such as `/scripts`. **Check first that `kubectl config current-context` names the right cluster.**
 
 In this guide, *apply* means this command, with the options that a step adds at the end:
 
 ```sh
-helm upgrade --install tromba deploy/helm/tromba-portal -n acme -f acme.yaml --wait --timeout 6m
+helm upgrade --install tromba deploy/helm/tromba-portal -n company-acme -f acme.yaml --wait --timeout 6m
 ```
 
 Options given with `--set` last until the next *apply* without them.
@@ -20,13 +20,13 @@ A backup holds the database, the encryption keys and the reports. The database a
 2. Create the backup. The command prints a checksum.
 
    ```sh
-   kubectl -n acme exec maintenance-0 -- sh /scripts/backup.sh
+   kubectl -n company-acme exec maintenance-0 -- sh /scripts/backup.sh
    ```
 
 3. Copy it to your computer, and compare the checksum with `Get-FileHash acme-backup.tar` or `sha256sum acme-backup.tar`. A copy can be cut off without an error.
 
    ```sh
-   kubectl -n acme cp maintenance-0:/backup/backup.tar acme-backup.tar
+   kubectl -n company-acme cp maintenance-0:/backup/backup.tar acme-backup.tar
    ```
 
 4. *Apply* without the option. The pod goes away, and the backup in it too.
@@ -56,9 +56,9 @@ A restore deletes nothing. It works only on an empty database, and moves files t
 1. **If the company still exists**, stop its API: *apply* with `--set suspended=true --set maintenance.enabled=true`. Then keep the old database under another name, and create an empty one, as the admin of the PostgreSQL server:
 
    ```sql
-   ALTER DATABASE acme RENAME TO acme_old;
-   CREATE DATABASE acme OWNER acme;
-   REVOKE ALL ON DATABASE acme FROM PUBLIC;
+   ALTER DATABASE company_acme RENAME TO company_acme_old;
+   CREATE DATABASE company_acme OWNER company_acme;
+   REVOKE ALL ON DATABASE company_acme FROM PUBLIC;
    ```
 
    **If everything is gone**, follow steps 1 to 3 of the install guide. Then *apply* with the same two options, so that the API does not start on the empty database.
@@ -68,14 +68,14 @@ A restore deletes nothing. It works only on an empty database, and moves files t
 2. Copy the backup into the pod, and restore it:
 
    ```sh
-   kubectl -n acme cp acme-backup.tar maintenance-0:/backup/backup.tar
-   kubectl -n acme exec maintenance-0 -- sh /scripts/restore.sh
+   kubectl -n company-acme cp acme-backup.tar maintenance-0:/backup/backup.tar
+   kubectl -n company-acme exec maintenance-0 -- sh /scripts/restore.sh
    ```
 
    A damaged backup is refused before anything changes.
 
 3. *Apply* without the options. Sign in, and look at a project and a report.
-4. When all is well, delete what was kept: the database `acme_old`, and the folder `before-restore-...` in the volume. With `maintenance.enabled=true`, `kubectl -n acme exec maintenance-0 -- ls /data` shows the folder.
+4. When all is well, delete what was kept: the database `company_acme_old`, and the folder `before-restore-...` in the volume. With `maintenance.enabled=true`, `kubectl -n company-acme exec maintenance-0 -- ls /data` shows the folder.
 
 Try this once with a test company before you need it.
 
@@ -96,7 +96,7 @@ A managed service usually restores the whole server as a new one, next to the ol
 
 ## Change a password
 
-- **Database:** change it on the PostgreSQL server and in the Secret `tromba-portal`, then run `kubectl -n acme rollout restart deployment/backend`.
+- **Database:** change it on the PostgreSQL server and in the Secret `tromba-portal`, then run `kubectl -n company-acme rollout restart deployment/backend`.
 - **First Admin:** `bootstrap-admin-password` is used only while no Admin exists. Later changes are made in the portal.
 
 ## Remove a company
@@ -106,8 +106,8 @@ This cannot be undone. Make a backup first, unless the company wants all its dat
 1. Delete the installation with its volumes and secrets. Read the name twice.
 
    ```sh
-   helm uninstall tromba -n acme
-   kubectl delete namespace acme
+   helm uninstall tromba -n company-acme
+   kubectl delete namespace company-acme
    ```
 
    Whether the disks are deleted too depends on the storage class. With the reclaim policy `Retain` they stay, and have to be deleted at the cloud provider.
@@ -115,9 +115,9 @@ This cannot be undone. Make a backup first, unless the company wants all its dat
 2. Delete the database, as the admin of the PostgreSQL server:
 
    ```sql
-   DROP DATABASE acme;
-   DROP ROLE acme;
+   DROP DATABASE company_acme;
+   DROP ROLE company_acme;
    ```
 
-3. Remove its DNS name, its certificate and its values file.
+3. Remove its values file, and its DNS entry and certificate if it had its own.
 4. Automatic backups of the server, volume snapshots and copied backup files still contain the data. Delete them, or tell the company when they expire.

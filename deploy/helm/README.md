@@ -6,15 +6,23 @@ To back up, upgrade, restore, suspend or remove a company, see [OPERATIONS.md](O
 
 ## Add a company
 
-The example uses the company `acme`.
+The example uses the company `acme`. The short name has small letters, digits and hyphens, starts with a letter, and gives all other names. Keep to them: a namespace or database cannot simply be renamed later, and the planned tenant admin tool finds companies by them.
+
+| | Name | For `acme` |
+| :--- | :--- | :--- |
+| Namespace | `company-<name>` | `company-acme` |
+| Database and its user | `company_<name>`, with `_` for `-` | `company_acme` |
+| Address | `<name>.<your domain>` | `acme.portal.example` |
+
+All companies share one domain. Create once a DNS entry `*.portal.example` that points to the ingress controller, and a wildcard certificate for it that the controller uses by default.
 
 1. **Database.** On the managed PostgreSQL server, as its admin, create a user that is not a superuser, and a database that only this user can open:
 
    ```sql
-   CREATE ROLE acme LOGIN PASSWORD '<password>';
-   GRANT acme TO CURRENT_USER;  -- a managed admin is not a superuser and needs this for the next two lines
-   CREATE DATABASE acme OWNER acme;
-   REVOKE ALL ON DATABASE acme FROM PUBLIC;
+   CREATE ROLE company_acme LOGIN PASSWORD '<password>';
+   GRANT company_acme TO CURRENT_USER;  -- a managed admin is not a superuser and needs this for the next two lines
+   CREATE DATABASE company_acme OWNER company_acme;
+   REVOKE ALL ON DATABASE company_acme FROM PUBLIC;
    ```
 
    The last line keeps the users of other companies on the same server out. If it prints a warning, it did nothing.
@@ -22,39 +30,41 @@ The example uses the company `acme`.
 2. **Secrets.** Create the namespace and one Secret in it. Use files, so that no password ends up in the command history:
 
    ```sh
-   kubectl create namespace acme
-   kubectl -n acme create secret generic tromba-portal \
+   kubectl create namespace company-acme
+   kubectl label namespace company-acme pod-security.kubernetes.io/enforce=restricted
+   kubectl -n company-acme create secret generic tromba-portal \
      --from-file=database-password --from-file=bootstrap-admin-password
    ```
 
-   A line break at the end of a file becomes part of the password. The Admin password needs 12 to 128 characters. An optional `github-token` is used for GitHub advisories.
+   The label makes Kubernetes refuse pods with more rights than the portal needs. A line break at the end of a file becomes part of the password. The Admin password needs 12 to 128 characters. An optional `github-token` is used for GitHub advisories.
 
 3. **Values.** Create `acme.yaml`. It holds no passwords, so it can be kept in a private repository:
 
    ```yaml
-   hostname: tromba.acme.example
+   hostname: acme.portal.example
    image:
      tag: "1.0.0"
    secretName: tromba-portal
    bootstrapAdminEmail: admin@acme.example
    database:
      host: postgres.example.com
-     name: acme
-     user: acme
+     name: company_acme
+     user: company_acme
    ingress:
      className: nginx
-     tlsSecretName: tromba-acme-tls
    ```
 
 4. **Install.** Check first that `kubectl config current-context` names the right cluster.
 
    ```sh
-   helm upgrade --install tromba deploy/helm/tromba-portal -n acme -f acme.yaml --wait --timeout 6m
+   helm upgrade --install tromba deploy/helm/tromba-portal -n company-acme -f acme.yaml --wait --timeout 6m
    ```
+
+   A company with an address of its own needs its own DNS entry, and its certificate as a Secret named in `ingress.tlsSecretName`.
 
 5. Sign in as the first Admin. The portal asks for a new password at once.
 
-The same command upgrades the company after a change of `image.tag`. The API stops for a moment, because the old one ends before the new one migrates the database. A change to a Secret is picked up after `kubectl -n acme rollout restart deployment/backend`.
+The same command upgrades the company after a change of `image.tag`. The API stops for a moment, because the old one ends before the new one migrates the database. A change to a Secret is picked up after `kubectl -n company-acme rollout restart deployment/backend`.
 
 All settings are described in [`values.yaml`](tromba-portal/values.yaml). The install is refused when a required value is missing, when TLS to a managed database is switched off, and when `extraEnv` tries to change sign-in, the address or the database.
 
