@@ -126,6 +126,8 @@ Which ingress controller and secret store the production cluster has. The chart 
 
 ## 12. As Built
 
-`MT-02` and `MT-03`. `Cors:AllowedOrigins` is no longer needed for the portal's own address when `Portal:PublicUrl` is set. `MT-05` to `MT-07` are open.
+`MT-02` and `MT-03`. `Cors:AllowedOrigins` is no longer needed for the portal's own address when `Portal:PublicUrl` is set. `MT-06` and `MT-07` are open.
 
-`MT-04`: the chart `deploy/helm/tromba-portal`, with its guide in `deploy/helm/README.md`. PostgreSQL is a managed server by default and can run in the namespace for demos (`TENANT-DB`). Tried by hand on minikube with several companies side by side: section 8 points 1, 2 and 7. Point 5 was tried with two databases on one PostgreSQL server, created by an admin that is not a superuser. Points 3, 4 and 6 are left to `MT-05` and `MT-06`.
+`MT-04`: the chart `deploy/helm/tromba-portal`, with its guide in `deploy/helm/README.md`. PostgreSQL is a managed server by default and can run in the namespace for demos (`TENANT-DB`). Tried by hand on minikube with several companies side by side: section 8 points 1, 2 and 7.
+
+`MT-05`: `deploy/helm/tests/isolation.py` installs two companies on one PostgreSQL server, prepared with the SQL of the guide, and checks section 8 except point 6 (restore), which is left to `MT-06`. `.github/workflows/isolation.yml` runs it for changes to the backend, the chart or the web server. It covers what the API shows and does not test Entra ID or a public ingress.

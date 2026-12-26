@@ -80,3 +80,13 @@ minikube image load ghcr.io/mpsoares/tromba-portal-api:dev ghcr.io/mpsoares/trom
 Load a changed image under a new tag; the old one stays in use otherwise.
 
 Install with `image.tag: dev`, `hostname: acme.tromba.test` and `postgresql.enabled: true`. With the Docker driver on Windows or macOS, run `minikube tunnel` and point `acme.tromba.test` to `127.0.0.1` in the hosts file. The browser warns about the certificate, because the ingress controller uses its own.
+
+## Isolation test
+
+`tests/isolation.py` installs two companies next to each other and checks that neither sees or changes anything of the other. CI runs it. To run it on minikube, after loading the images as above:
+
+```sh
+python deploy/helm/tests/isolation.py --context minikube --tag dev
+```
+
+It accepts only a kind or minikube context, creates three namespaces that start with `isolation-`, and deletes them at the end.

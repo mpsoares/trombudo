@@ -1,0 +1,32 @@
+# Stands in for the managed PostgreSQL server that several companies share.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: postgres
+  labels: { app: postgres }
+spec:
+  securityContext: { runAsUser: 70, runAsGroup: 70, fsGroup: 70 }
+  containers:
+    - name: postgres
+      image: postgres:17-alpine
+      args: [-c, ssl=on, -c, ssl_cert_file=/tls/tls.crt, -c, ssl_key_file=/tls/tls.key]
+      env:
+        - name: POSTGRES_PASSWORD
+          valueFrom: { secretKeyRef: { name: postgres, key: superuser-password } }
+      readinessProbe:
+        # Over TCP: during the first start the server answers on its socket only.
+        exec: { command: [pg_isready, -h, 127.0.0.1, -U, postgres] }
+        periodSeconds: 2
+      volumeMounts:
+        - { name: tls, mountPath: /tls }
+  volumes:
+    - name: tls
+      secret: { secretName: postgres-tls, defaultMode: 0440 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  selector: { app: postgres }
+  ports: [{ port: 5432 }]

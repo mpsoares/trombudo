@@ -29,7 +29,7 @@ Tromba Portal is a **Modular Monolith** designed for low operational overhead to
 │   ├── specs/              # Topic specs (Status: planned|partial|built|cut); new ones from specs/_TEMPLATE.md
 │   └── archive/            # Superseded plans and drafts (read-only history)
 ├── docs/                   # User/operator pages for shipped behavior (index: docs/README.md)
-├── .github/workflows/      # ci.yml (Portal build/test/compose), cli-ci.yml (cli/ only), release-images.yml
+├── .github/workflows/      # ci.yml (Portal build/test/compose), cli-ci.yml (cli/ only), isolation.yml (two companies on Kubernetes), release-images.yml
 ├── cli/                    # Tromba CLI, one-way pull of mpsoares/tromba (plan/specs/cli-embedding.md); never referenced by backend/ or frontend/
 ├── contracts/              # Diff notes for Portal/CLI contract changes
 ├── docker-compose.yml
