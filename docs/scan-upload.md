@@ -6,7 +6,7 @@ Use a project-scoped API key to fetch the effective policy before a scan and upl
 
 1. [Create the project](projects.md) and copy its slug. As an Admin, open **Admin Console → Access & Identity** (`/admin/access`), create a pipeline key for that project and choose its lifetime. The form proposes 90 days, so plan to rotate the key before then: an expired key gets `401`. The list flags active keys that never expire or have 14 days or less left. The API still accepts keys without `expiresAt`.
 2. Copy the secret when it appears and store it as a masked CI secret named `TROMBA_API_KEY`. The portal retains a hash. The list shows the prefix, scope, expiry and last use. A lost secret requires a replacement.
-3. Set `TROMBA_PORTAL_URL` to the portal base URL reachable from the runner. Set `TROMBA_PORTAL_PROJECT` to the exact slug. Run from the repository root with the actual branch and revision available to the CLI.
+3. Set `TROMBA_PORTAL_URL` to the portal base URL reachable from the runner. Set `TROMBA_PORTAL_PROJECT` to the exact slug. Run from the repository root with the actual branch and revision available to the CLI. A proxy in front of the portal must accept bodies up to 32 MB, as the bundled nginx does; many refuse more than 1 MB with a `413`.
 
 ```sh
 tromba scan . --portal-strict
