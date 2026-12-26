@@ -54,7 +54,7 @@ Tromba Portal is a **Modular Monolith** designed for low operational overhead to
 │   │   ├── features/                   # projects, findings, licenses, suppressions, audit, sla, reports, integrations, auth, admin
 │   │   └── lib/                        # auth, query client, utils
 └── deploy/
-    └── helm/                           # Kubernetes deployment manifests (Phase 1+)
+    └── helm/tromba-portal/             # Helm chart: one company per namespace (guide: deploy/helm/README.md)
 ```
 
 ## 3. Core Database Schema (PostgreSQL)

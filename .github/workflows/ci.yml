@@ -65,3 +65,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker compose config -q
+
+  helm:
+    runs-on: ubuntu-latest
+    env:
+      CHART: deploy/helm/tromba-portal
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint and render
+        run: |
+          for values in "$CHART"/ci/*-values.yaml; do
+            helm lint --strict "$CHART" -f "$values"
+            helm template tromba "$CHART" -f "$values" > /dev/null
+          done
+      - name: Refuse incomplete or unsafe values
+        run: |
+          refuse() {
+            if helm template tromba "$CHART" "$@" > /dev/null 2>&1; then
+              echo "::error::Rendered, but should be refused: $*"; exit 1
+            fi
+          }
+          managed="$CHART/ci/managed-values.yaml"
+          refuse
+          for value in hostname= image.tag= secretName= bootstrapAdminEmail= database.host= \
+                       database.sslMode=Disable postgresql.enabled=true \
+                       extraEnv.AUTH_MODE=Dev extraEnv.Auth__BootstrapApiKey=x extraEnv.ASPNETCORE_ENVIRONMENT=Development; do
+            refuse -f "$managed" --set "$value"
+          done

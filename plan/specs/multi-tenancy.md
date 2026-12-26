@@ -2,7 +2,7 @@
 
 Status: partial
 Scope: `[infra]` `[backend]` `[docs]`
-Depends on: `TENANT-ISO`, `TENANT-OPS`
+Depends on: `TENANT-ISO`, `TENANT-OPS`, `TENANT-DB`
 Locks: none
 Contract impact: none
 
@@ -117,7 +117,7 @@ A new operations page and its line in `docs/README.md` (`MT-06`), `plan/ARCHITEC
 
 ## 10. Open Questions
 
-For `MT-04`: whether PostgreSQL is a managed service or runs in the cluster, and which ingress and secret store the cluster has.
+Which ingress controller and secret store the production cluster has. The chart works with any ingress class and reads ordinary Kubernetes Secrets, so neither blocks it.
 
 ## 11. Out of Scope / Follow-ups
 
@@ -126,4 +126,6 @@ For `MT-04`: whether PostgreSQL is a managed service or runs in the cluster, and
 
 ## 12. As Built
 
-`MT-02` and `MT-03`. `Cors:AllowedOrigins` is no longer needed for the portal's own address when `Portal:PublicUrl` is set. `MT-04` to `MT-07` are open.
+`MT-02` and `MT-03`. `Cors:AllowedOrigins` is no longer needed for the portal's own address when `Portal:PublicUrl` is set. `MT-05` to `MT-07` are open.
+
+`MT-04`: the chart `deploy/helm/tromba-portal`, with its guide in `deploy/helm/README.md`. PostgreSQL is a managed server by default and can run in the namespace for demos (`TENANT-DB`). Tried by hand on minikube with several companies side by side: section 8 points 1, 2 and 7. Point 5 was tried with two databases on one PostgreSQL server, created by an admin that is not a superuser. Points 3, 4 and 6 are left to `MT-05` and `MT-06`.

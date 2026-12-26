@@ -1,0 +1,8 @@
+# A demo with PostgreSQL in the cluster.
+hostname: tromba.demo.test
+image:
+  tag: "1.0.0"
+secretName: tromba-portal
+bootstrapAdminEmail: admin@example.com
+postgresql:
+  enabled: true

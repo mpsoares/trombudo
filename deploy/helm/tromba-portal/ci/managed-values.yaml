@@ -1,0 +1,8 @@
+# A company on a managed PostgreSQL server, with only the values that have no default.
+hostname: tromba.example.com
+image:
+  tag: "1.0.0"
+secretName: tromba-portal
+bootstrapAdminEmail: admin@example.com
+database:
+  host: postgres.example.com
