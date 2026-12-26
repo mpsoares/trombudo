@@ -119,15 +119,30 @@ class Company:
         result = run("helm", "--kube-context", args.context, "-n", self.namespace, "install", "tromba", str(CHART),
                      "-f", "-", "--wait", "--timeout", "3m", stdin=json.dumps(values), may_fail=True)
         if result.returncode:
-            sys.exit(f"Installing {self.namespace} failed:\n{result.stderr}\n"
-                     + kubectl(self.namespace, "get", "pods", may_fail=True).stdout
-                     + kubectl(self.namespace, "logs", "deployment/backend", "--tail=30", may_fail=True).stdout)
+            self.give_up(f"Installing {self.namespace} failed:\n{result.stderr}")
+
+    def give_up(self, reason):
+        sys.exit(f"{reason}\n"
+                 + kubectl(self.namespace, "get", "pods", may_fail=True).stdout
+                 + kubectl(self.namespace, "logs", "deployment/backend", "--tail=30", may_fail=True).stdout)
 
     def connect(self):
         self.tunnel = subprocess.Popen(
             ["kubectl", "--context", args.context, "-n", self.namespace, "port-forward", "service/web", ":80"],
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         self.port = int(re.search(r":(\d+) ->", self.tunnel.stdout.readline()).group(1))
+        # The network of the cluster follows about a second after the API is ready. Until then nginx answers 502.
+        deadline = time.monotonic() + 30
+        while (status := self.first_answer()) != 200:
+            if time.monotonic() > deadline:
+                self.give_up(f"The API of {self.name} is not reachable through its web pod: {status}")
+            time.sleep(0.5)
+
+    def first_answer(self):
+        try:
+            return self.call("GET", "/api/v1/auth/config")[0]
+        except OSError as error:
+            return error
 
     def call(self, method, path, body=None, cookie=None, key=None, **headers):
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)
