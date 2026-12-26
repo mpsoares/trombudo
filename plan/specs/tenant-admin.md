@@ -1,6 +1,6 @@
 # Tenant admin interface (`MT-07`)
 
-Status: partial
+Status: built
 Scope: `[operator]` `[infra]` `[docs]`
 Depends on: `TENANT-ISO`, `TENANT-OPS`, `TENANT-DB`, `TENANT-ADMIN`, `TENANT-NOW`; `MT-04` to `MT-06`
 Locks: none
@@ -59,7 +59,7 @@ Helm keeps its releases in Secrets, and Kubernetes cannot allow reading only tho
 
 A history of operations is the only own data: table `operations` in a database `tromba_operator` on the same PostgreSQL server, with company, action, portal version, start, end, result and error text. It holds no secret. It survives the removal of a company.
 
-Backups are written to a volume of the tool, one folder per company, and can be downloaded. The tool keeps the last 5 per company, and the last one of a removed company until the owner deletes it. They contain encryption keys, so the volume has to be encrypted by the provider. Object storage is a follow-up.
+Backups are written to a volume of the tool, one folder per company, and can be downloaded. The tool keeps the last 5 per company, and those of a removed company until the owner deletes them. They contain encryption keys, so the volume has to be encrypted by the provider. Object storage is a follow-up.
 
 ## 6. Endpoints
 
@@ -67,7 +67,8 @@ In the tool, not in the portal:
 
 * `GET /api/companies`: the list with the last operation of each. `GET /api/companies/{name}/operations`: the history of one.
 * `POST /api/companies`: name, hostname, email of the first Admin.
-* `POST /api/companies/{name}/upgrade`, `/suspend`, `/resume`, `/backup`; `GET .../backups/{id}`.
+* `POST /api/companies/{name}/upgrade`, `/suspend`, `/resume`, `/backup`.
+* `GET /api/companies/{name}/backups`; `GET` and `DELETE .../backups/{id}`. They work for removed companies too, whose names are in the list of companies as `removedWithBackups`.
 * `DELETE /api/companies/{name}`: repeats the name in the body.
 
 Actions answer `202` with the operation, and the page follows it. Errors are `ProblemDetails`. Every request needs the `Host` `localhost` or `127.0.0.1`, and every change a matching `Origin`. Without this, any web page that the owner has open could send commands through the forwarded port. These headers do not stop another pod, which can send any value; listening on `127.0.0.1` does.
@@ -146,4 +147,16 @@ None. The owner answered on 2026-12-26 (`TENANT-ADMIN`): private access through 
 * The tool image contains Helm and the portal chart of the same release.
 * `deploy/helm/tests/manage_companies.py` covers criteria 1, 2, 3 (creating), 6, 7 and 8 (suspending) on a cluster, and CI runs it. The unit tests repeat creating after a failure in every step.
 
-`operatorAccess: false` is a rule in the code of the tool, not in the cluster. `MT-11` is not built.
+`MT-11`: back up, upgrade and remove.
+
+* **Rights.** Deleting the namespace and running commands in a pod belong to `tromba-company`, so they apply only in one company and only during an operation. The policy allows commands only in the pod `maintenance-0`. Reading logs and deleting volumes stay refused.
+* **Backup.** The tool does what the guide describes: it switches on the maintenance pod with the chart and values of the company, runs `backup.sh`, copies the file, and switches the pod off again. When the pod was on already, it refuses, because the owner may be in the middle of a restore.
+* **Copying in parts of 16 MB.** Kubernetes cut off a copy of 900 MB after about 70 MB, for `kubectl` too. Each part is checked by its size and repeated up to five times, and the whole file by its checksum before it counts as a backup. Tried with 900 MB: the tool used 100 MB of memory.
+* **After a stopped upgrade** the tool goes by the version that the API really has, because that one has migrated the database. No later action brings the old version back, and a repeated upgrade makes no second backup, which would push out the one from before.
+* **Remove** deletes the database, then its user, then the namespace. The namespace comes last because the list is read from it: until then the company is visible and the same request continues. It refuses before anything is gone when the database is not `company_<name>` on the server of the tool, or when the user has other databases, such as one that a restore set aside.
+* A new company cannot get the name of a removed one while there are backups of that one.
+* `manage_companies.py` covers criteria 3 (upgrade), 4, 5 and 8 on a cluster, and restores a removed company from its last backup with the steps of the guide.
+
+Not covered: an upgrade between two real releases with a migration, because there is only one so far (CI uses the same images under two tags), and a managed PostgreSQL server. A company whose creation never finished cannot be suspended, so by rule 6 it is removed by hand.
+
+`operatorAccess: false` is a rule in the code of the tool, not in the cluster.

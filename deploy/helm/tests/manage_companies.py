@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Lets the tenant admin tool create, suspend and resume companies, and checks that it can do nothing else.
+"""Lets the tenant admin tool create, change and remove companies, and checks that it can do nothing else.
 
 Acceptance criteria: plan/specs/tenant-admin.md, section 11. The companies are compared with the checks of isolation.py.
 
-    python deploy/helm/tests/manage_companies.py --context kind-kind --tag test
+    python deploy/helm/tests/manage_companies.py --context kind-kind --older-tag 1.0.0 --tag 1.1.0
+
+Both tags need all three images. The portal images can be the same ones: what is checked is which tag and which chart run.
 """
 import base64
 import collections
+import hashlib
 import http.client
 import json
 import pathlib
@@ -19,7 +22,11 @@ import tempfile
 import time
 
 PREFIX = "company-mgtest"
-sys.argv += ["--prefix", PREFIX]
+if "--older-tag" not in sys.argv[:-1]:
+    sys.exit("--older-tag is required: the version that the companies are upgraded from.")
+position = sys.argv.index("--older-tag")
+OLDER = sys.argv[position + 1]
+sys.argv[position:position + 2] = ["--prefix", PREFIX]
 import isolation  # noqa: E402  Reads the options above.
 from isolation import args, check, kubectl, run  # noqa: E402
 
@@ -41,9 +48,12 @@ class Tool:
         kubectl(TOOL, "create", "namespace", TOOL)
         kubectl(TOOL, "label", "namespace", TOOL, "pod-security.kubernetes.io/enforce=restricted")
         isolation.create_secret(TOOL, "database", {"database-admin-password": self.password})
+        self.apply(OLDER)
+
+    def apply(self, tag):
         run("helm", "--kube-context", args.context, "-n", TOOL, "upgrade", "--install", TOOL, str(CHARTS / TOOL), "-f", "-",
             "--wait", "--timeout", "2m", stdin=json.dumps({
-                "image": {"tag": args.tag, "pullPolicy": "Never"},
+                "image": {"tag": tag, "pullPolicy": "Never"},
                 "database": {"host": f"postgres.{PREFIX}-db.svc.cluster.local", "user": "cloudadmin", "secretName": "database", "sslMode": "Require"},
                 "companies": {"domain": f"{PREFIX}.test", "values": {"extraEnv": QUIET}},
             }))
@@ -64,7 +74,29 @@ class Tool:
         response = connection.getresponse()
         content = response.read().decode()
         self.answers.append(content)
-        return response.status, json.loads(content)
+        return response.status, json.loads(content) if content else None
+
+    def download(self, name, backup):
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
+        connection.request("GET", f"/api/companies/{name}/backups/{backup}")
+        return connection.getresponse().read()
+
+    def backups(self, name):
+        return self.call("GET", f"/{name}/backups")[1]
+
+    def do(self, action, name):
+        """One operation from start to end, or the refusal."""
+        status, answer = self.call("POST", f"/{name}/{action}")
+        return self.finish(name) if status == 202 else (status, answer.get("detail"))
+
+    def die(self, name, moment, ready):
+        """Kills the tool in the middle of an operation, and starts it again."""
+        wait_for(moment, ready)
+        self.keep_log()
+        kubectl(TOOL, "delete", "pod", "-l", f"app.kubernetes.io/name={TOOL}", "--force", "--grace-period=0")
+        kubectl(TOOL, "rollout", "status", f"deployment/{TOOL}", "--timeout=60s")
+        self.connect()
+        check("the interruption is shown", self.company(name)["lastOperation"]["result"], "Interrupted")
 
     def keep_log(self):
         """A pod takes its log with it."""
@@ -123,7 +155,7 @@ def verify_creating(tool, companies):
         check(f"{company.name}: is created", tool.finish(short(company.name)), ("Succeeded", None))
         company.database_password = secret(company.namespace, "database-password")
         found = tool.company(short(company.name))
-        check(f"{company.name}: runs", (found["state"], found["version"], found["address"]), ("Running", args.tag, f"https://{company.hostname}"))
+        check(f"{company.name}: runs", (found["state"], found["version"], found["address"]), ("Running", OLDER, f"https://{company.hostname}"))
         check(f"{company.name}: cannot be created again", tool.create(short(company.name))[0], 409)
 
 
@@ -133,12 +165,7 @@ def verify_interruption(tool):
     name = short("z")
     password = tool.create(name)[1]["adminPassword"]
     release = lambda: kubectl(company.namespace, "get", "secret", "-l", "owner=helm", "-o", "jsonpath={.items[*].metadata.labels.status}", may_fail=True).stdout
-    wait_for("Helm has started", lambda: release() == "pending-install")
-    tool.keep_log()
-    kubectl(TOOL, "delete", "pod", "-l", f"app.kubernetes.io/name={TOOL}", "--force", "--grace-period=0")
-    kubectl(TOOL, "rollout", "status", f"deployment/{TOOL}", "--timeout=60s")
-    tool.connect()
-    check("is shown", tool.company(name)["lastOperation"]["result"], "Interrupted")
+    tool.die(name, "Helm has started", lambda: release() == "pending-install")
     status, answer = tool.create(name)
     check("can be repeated, without showing the password again", (status, answer.get("adminPassword")), (202, None))
     check("then succeeds", tool.finish(name), ("Succeeded", None))
@@ -203,6 +230,108 @@ def verify_older_version(tool):
     check("it cannot be changed", tool.call("POST", f"/{short('old')}/resume")[0], 409)
 
 
+def manifest(company):
+    return run("helm", "--kube-context", args.context, "-n", company.namespace, "get", "manifest", "tromba").stdout
+
+
+def installed(company):
+    """The chart of the newest revision, and the image that the API really has."""
+    revisions = json.loads(run("helm", "--kube-context", args.context, "-n", company.namespace, "history", "tromba", "-o", "json").stdout)
+    image = kubectl(company.namespace, "get", "deployment", "backend", "-o", "jsonpath={..containers[0].image}").stdout
+    return revisions[-1]["chart"], image.split(":")[-1]
+
+
+def verify_backup_and_upgrade(tool, x, y, z):
+    old, new = (f"tromba-portal-{OLDER}", OLDER), (f"tromba-portal-{args.tag}", args.tag)
+    name = short("x")
+    print("\nA backup of an older company")
+    tool.keep_log()
+    tool.apply(args.tag)
+    check("it is behind the new tool", tool.company(name)["versionStatus"], "Behind")
+    before = manifest(x)
+    # More than the tool copies at once.
+    kubectl(x.namespace, "exec", "deployment/backend", "--", "sh", "-c", "mkdir -p /var/lib/tromba/reports; head -c 40000000 /dev/urandom > /var/lib/tromba/reports/big")
+    check("backup", tool.do("backup", name), ("Succeeded", None))
+    check("its chart, images and settings are the same", (manifest(x) == before, installed(x)), (True, old))
+    check("the maintenance pod is gone", kubectl(x.namespace, "get", "pods", "-l", "app.kubernetes.io/component=maintenance", "-o", "name").stdout, "")
+    backup = tool.backups(name)[0]
+    content = tool.download(name, backup["id"])
+    check("it is a large one", backup["size"] > 40_000_000, True)
+    check("the download is complete", (hashlib.sha256(content).hexdigest(), len(content), backup["version"]), (backup["sha256"], backup["size"], OLDER))
+
+    print("\nAn upgrade whose backup fails")
+    query(f"alter role {x.database} nologin")
+    result, error = tool.do("upgrade", name)
+    query(f"alter role {x.database} login")
+    check("fails, and says why", (result, "not permitted to log in" in (error or "")), ("Failed", True))
+    check("changed nothing", (manifest(x) == before, installed(x), len(tool.backups(name))), (True, old, 1))
+
+    print("\nAn upgrade")
+    x.connect()
+    projects = x.everything_settled()["projects"]
+    check("upgrade", tool.do("upgrade", name), ("Succeeded", None))
+    check("the new version runs", (installed(x), tool.company(name)["versionStatus"]), (new, "Current"))
+    check("it made a backup first", [b["version"] for b in tool.backups(name)], [OLDER, OLDER])
+    x.connect()
+    check("the data is still there", x.everything_settled()["projects"], projects)
+    check("not twice", tool.do("upgrade", name)[0], 409)
+    check("the others are unchanged", [installed(company) for company in (y, z)], [old, old])
+
+    for company, then in ((y, "upgrade"), (z, "suspend")):
+        print(f"\nAn interrupted upgrade, and then: {then}")
+        name = short(company.name)
+        check("is accepted", tool.call("POST", f"/{name}/upgrade")[0], 202)
+        tool.die(name, "the new version starts", lambda: installed(company)[1] == args.tag)
+        check(then, tool.do(then, name), ("Succeeded", None))
+        # The new version may have changed the database, so the old one must not come back.
+        check("the new version stays", installed(company), new)
+        check("the only backup is the one from before", [b["version"] for b in tool.backups(name)], [OLDER])
+
+
+def verify_removing(tool, x, y):
+    print("\nRemoving")
+    name = short("y")
+    remove = lambda typed=name: tool.call("DELETE", f"/{name}", {"name": typed, "skipBackup": False})
+    changed = lambda before, after: {path: isolation.difference(before[path], after[path]) for path in before if before[path] != after[path]}
+    y.connect()
+    x_before, y_before = x.everything_settled(), y.everything_settled()
+    check("not while it runs", remove()[0], 409)
+    check("suspend", tool.do("suspend", name), ("Succeeded", None))
+    check("not with a wrong name", remove(short("x"))[0], 400)
+    query(f"create database {y.database}_old owner {y.database}")
+    check("not while an old database of it exists", remove()[0], 409)
+    check("then nothing is gone", query(f"select count(*) from pg_database where datname like '{y.database}%'"), ["2"])
+    query(f"drop database {y.database}_old")
+    check("is accepted", remove()[0], 202)
+    wait_for("the end of the removal", lambda: tool.call("GET", f"/{name}/operations")[1][0]["result"] != "Running", 300)
+    last = tool.call("GET", f"/{name}/operations")[1][0]
+    check("succeeds, and stays in the history", (last["action"], last["result"], last.get("error")), ("Remove", "Succeeded", None))
+    check("it is not in the list", tool.company(name), None)
+    check("no database and no user is left", query(f"select datname from pg_database where datname like '{y.database}%' "
+                                                   f"union all select rolname from pg_roles where rolname like '{y.database}%'"), [])
+    check("no namespace is left", kubectl("default", "get", "namespace", y.namespace, may_fail=True).returncode != 0, True)
+    check("its backups are left", tool.call("GET", "")[1]["removedWithBackups"], [name])
+    check("a new company cannot get them", tool.create(name)[0], 409)
+    check("x is unchanged", changed(x_before, x.everything_settled()), {})
+
+    print("\nRestoring it from the last backup, the way the operations guide says")
+    last_backup = tool.backups(name)[0]
+    check("the last backup has the version that ran", last_backup["version"], args.tag)
+    isolation.create_database(y)
+    y.install(suspended=True, maintenance=True)
+    with tempfile.TemporaryDirectory() as folder:
+        (pathlib.Path(folder) / "backup.tar").write_bytes(tool.download(name, last_backup["id"]))
+        # A relative path, because kubectl takes the colon of a Windows path for a pod name.
+        run("kubectl", "--context", args.context, "-n", y.namespace, "cp", "backup.tar", "maintenance-0:/backup/backup.tar", cwd=folder)
+    y.maintain("restore")
+    y.apply()
+    y.connect()
+    check("everything is back", changed(y_before, y.everything_settled()), {})
+    for backup in tool.backups(name):
+        check("a backup can be deleted", tool.call("DELETE", f"/{name}/backups/{backup['id']}")[0], 204)
+    check("then none is left", tool.backups(name), [])
+
+
 def create_namespace(name, labels, *options):
     return kubectl("default", "create", "-f", "-", *options, may_fail=bool(options), stdin=json.dumps(
         {"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": name, "labels": labels}}))
@@ -236,13 +365,23 @@ def verify_refusals(tool, x):
                                                        *as_tool, may_fail=True)), True)
     check("no weaker label for a company", refused(kubectl(x.namespace, "label", "--overwrite", "namespace", x.namespace,
                                                             "pod-security.kubernetes.io/enforce=privileged", *as_tool, may_fail=True)), True)
+    # The options go before the command that a pod would run.
+    attempt = lambda namespace, *command: run("kubectl", "--context", args.context, f"--as={ACCOUNT}", "-n", namespace, *command, may_fail=True)
+    check("between two operations it cannot remove a company", refused(attempt("default", "delete", "namespace", x.namespace, "--dry-run=server")), True)
+
+    # From here on as during an operation. Without the binding, most of this would be refused for that reason alone.
+    kubectl(x.namespace, "create", "rolebinding", "tromba-company", "--clusterrole=tromba-company", f"--serviceaccount={TOOL}:{TOOL}")
+    wait_for("the binding is in force", lambda: attempt(x.namespace, "get", "secrets").returncode == 0)
+    check("during one it can", attempt("default", "delete", "namespace", x.namespace, "--dry-run=server").returncode, 0)
     for namespace, *command in (("kube-system", "get", "secrets"), (TOOL, "get", "secrets"), (f"{PREFIX}-db", "get", "secrets"),
                                 (x.namespace, "logs", "deployment/web"), (x.namespace, "exec", "deployment/web", "--", "true"),
                                 (x.namespace, "delete", "pvc", "portal-data", "--dry-run=server"),
-                                (x.namespace, "delete", "namespace", x.namespace, "--dry-run=server")):
-        # The options go before the command that a pod would run.
-        result = run("kubectl", "--context", args.context, f"--as={ACCOUNT}", "-n", namespace, *command, may_fail=True)
-        check(f"no {' '.join(command)} in {namespace}", refused(result), True)
+                                (x.namespace, "create", "role", "test", "--verb=get", "--resource=pods/log", "--dry-run=server"),
+                                (x.namespace, "label", "--overwrite", "namespace", x.namespace, "pod-security.kubernetes.io/enforce=privileged", "--dry-run=server"),
+                                ("default", "delete", "namespace", f"{PREFIX}-z", "--dry-run=server"),
+                                ("default", "delete", "namespace", "kube-public", "--dry-run=server")):
+        check(f"no {' '.join(command)} in {namespace}", refused(attempt(namespace, *command)), True)
+    kubectl(x.namespace, "delete", "rolebinding", "tromba-company")
 
     connect = isolation.Company.opens_database(x, "tromba_operator")
     check("a company cannot open the history", "permission denied for database" in connect.stderr, True)
@@ -288,7 +427,9 @@ def main():
         z = verify_interruption(tool)
         verify_older_version(tool)
         verify_refusals(tool, x)
-        verify_secrecy(tool, (x, y, z))
+        verify_backup_and_upgrade(tool, x, y, z)
+        verify_removing(tool, x, y)
+        verify_secrecy(tool, (x, z))
     finally:
         for tunnel in (x.tunnel, y.tunnel, tool.tunnel):
             if tunnel:

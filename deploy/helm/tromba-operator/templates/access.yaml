@@ -55,6 +55,14 @@ rules:
   - apiGroups: [""]
     resources: [pods]
     verbs: [get, list, watch]
+  # For the script that makes a backup. The policy below allows it in the maintenance pod only.
+  - apiGroups: [""]
+    resources: [pods/exec]
+    verbs: [get, create]
+  # Only the namespace of the company itself, to remove it.
+  - apiGroups: [""]
+    resources: [namespaces]
+    verbs: [delete]
   - apiGroups: [apps]
     resources: [deployments, statefulsets]
     verbs: [get, list, watch, create, update, patch, delete]
@@ -86,7 +94,7 @@ spec:
       expression: request.userInfo.username == 'system:serviceaccount:{{ .Release.Namespace }}:tromba-operator'
   variables:
     - name: target
-      expression: "request.resource.group == '' && request.resource.resource == 'namespaces' ? object : namespaceObject"
+      expression: "request.resource.group == '' && request.resource.resource == 'namespaces' ? (request.operation == 'DELETE' ? oldObject : object) : namespaceObject"
   validations:
     - expression: variables.target != null && variables.target.metadata.name.startsWith('company-')
       message: The tenant admin tool may change only namespaces that start with company-.
@@ -96,6 +104,8 @@ spec:
         'pod-security.kubernetes.io/enforce' in variables.target.metadata.labels &&
         variables.target.metadata.labels['pod-security.kubernetes.io/enforce'] == 'restricted'
       message: The namespace needs the label pod-security.kubernetes.io/enforce=restricted.
+    - expression: "request.resource.resource != 'pods' || (request.subResource == 'exec' && request.name == 'maintenance-0')"
+      message: The tenant admin tool may run commands only in the maintenance pod.
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicyBinding

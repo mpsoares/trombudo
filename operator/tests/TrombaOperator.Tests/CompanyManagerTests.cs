@@ -9,7 +9,7 @@ using Xunit;
 
 namespace TrombaOperator.Tests;
 
-public sealed class CompanyManagerTests
+public sealed class CompanyManagerTests : IDisposable
 {
     private const string Ns = "company-acme";
     private static readonly CreateCompanyRequest Acme = new("acme", null, "admin@acme.example");
@@ -18,16 +18,20 @@ public sealed class CompanyManagerTests
     private readonly FakeServer server;
     private readonly FakeHistory history = new();
     private readonly CompanyManager manager;
+    private readonly BackupStore backups;
+    private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory("backups-");
+    private readonly Clock clock = new();
 
     public CompanyManagerTests()
     {
         server = new(cluster);
         var settings = ManagementSettings.From(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["DATABASE_HOST"] = "db.example", ["DATABASE_USER"] = "cloudadmin", ["DATABASE_ADMIN_PASSWORD"] = "x", ["COMPANY_DOMAIN"] = "portal.example",
+            ["DATABASE_HOST"] = "db.example", ["DATABASE_USER"] = "cloudadmin", ["DATABASE_ADMIN_PASSWORD"] = "x", ["COMPANY_DOMAIN"] = "portal.example", ["BACKUP_FOLDER"] = folder.FullName,
             ["COMPANY_VALUES"] = """{"image":{"registry":"r.example","tag":"9.9.9"},"suspended":true,"postgresql":{"enabled":true},"ingress":{"className":"nginx"}}""",
         }).Build())!;
-        manager = new(settings, cluster, new(cluster, TimeProvider.System, NullLogger<CompanyReader>.Instance, "1.4.0"), server, history, server,
+        backups = new(settings.BackupFolder, clock);
+        manager = new(settings, cluster, new(cluster, TimeProvider.System, NullLogger<CompanyReader>.Instance, "1.4.0"), server, history, server, backups,
             new Lifetime(), NullLogger<CompanyManager>.Instance, new("1.4.0", "chart.tgz"));
         manager.PrepareAsync(default).Wait();
     }
@@ -219,6 +223,231 @@ public sealed class CompanyManagerTests
         Assert.NotEqual(CompanyDatabases.ScramVerifier("pencil"), CompanyDatabases.ScramVerifier("pencil"));
     }
 
+    [Fact]
+    public async Task Create_CanBeRepeatedForTheNameOfARemovedCompany()
+    {
+        await EndAsync(CompanyAction.Create, null);
+        await EndAsync(CompanyAction.Remove, null);
+        await EndAsync(CompanyAction.Create, "failed");
+        cluster.With(Ns, FakeCluster.Installed()).Label(Ns, CompanyManager.CreatedByLabel, CompanyManager.CreatedBy);
+        Assert.Null((await history.EndedAsync((await manager.CreateAsync(Acme, default)).Operation.Id)).Error);
+    }
+
+    [Fact]
+    public async Task Create_RefusesANameWithBackupsOfARemovedCompany()
+    {
+        await SaveAsync("old");
+        Assert.Contains("backups of a removed company", (await RefusedAsync(() => manager.CreateAsync(Acme, default))).Message);
+        Assert.Empty(cluster.Steps);
+    }
+
+    [Fact]
+    public async Task Backup_KeepsTheVersion_AndSwitchesThePodOffAgain()
+    {
+        Install("1.3.0");
+        Assert.Null((await RunAsync(manager.BackUpAsync("acme", default))).Error);
+        Assert.Equal(["open", "helm", "dump", "copy", "helm", "close"], cluster.Steps);
+        Assert.Equal(["1.3.0 True", "1.3.0 False"], server.Runs);
+        var backup = Assert.Single(backups.ListOf("acme"));
+        Assert.Equal(("1.3.0", 6L), (backup.Version, backup.Size));
+        Assert.Equal("backup", File.ReadAllText(backups.PathOf("acme", backup.Id)!));
+    }
+
+    [Theory]
+    [InlineData("dump", null)]
+    [InlineData(null, null, 100)]
+    [InlineData(null, "0000")]
+    public async Task AFailedBackup_LeavesNoFile_AndStopsTheUpgrade(string? step, string? checksum, int cutOff = 0)
+    {
+        Install("1.3.0");
+        (cluster.FailAt, cluster.BackupChecksum, cluster.CutOff) = (step, checksum, cutOff);
+        Assert.NotNull((await RunAsync(manager.UpgradeAsync("acme", default))).Error);
+        Assert.Equal(["1.3.0 True", "1.3.0 False"], server.Runs);
+        Assert.Empty(folder.EnumerateFiles("*", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public async Task ALargeBackup_IsCopiedInParts_AndAPartThatWasCutOffIsCopiedAgain()
+    {
+        Install("1.3.0");
+        cluster.BackupContent = string.Concat(Enumerable.Range(0, 4_000_000).Select(i => $"{i,9}"));
+        cluster.CutOff = 2;
+        Assert.Null((await RunAsync(manager.BackUpAsync("acme", default))).Error);
+        Assert.Equal(3 + 2, cluster.Steps.Count(s => s == "copy"));
+        Assert.Equal(cluster.BackupContent, File.ReadAllText(backups.PathOf("acme", backups.ListOf("acme").Single().Id)!));
+    }
+
+    [Fact]
+    public async Task OnlyTheLastFiveBackups_AreKept()
+    {
+        for (var i = 1; i <= 7; i++) await SaveAsync($"backup {i}");
+        Assert.Equal(["backup 7", "backup 6", "backup 5", "backup 4", "backup 3"],
+            backups.ListOf("acme").Select(b => File.ReadAllText(backups.PathOf("acme", b.Id)!)));
+        Assert.Equal(10, folder.EnumerateFiles("*", SearchOption.AllDirectories).Count());
+    }
+
+    [Theory]
+    [InlineData("..", "x")]
+    [InlineData("acme", "../acme/x")]
+    [InlineData("acme/../acme", "x")]
+    [InlineData("acme", "*")]
+    public async Task ABackup_IsFoundOnlyByItsOwnName(string company, string id)
+    {
+        await SaveAsync("x");
+        Assert.Null(backups.PathOf(company, id));
+        Assert.False(backups.Delete(company, id));
+    }
+
+    [Fact]
+    public async Task Upgrade_MakesABackupFirst_AndUsesTheChartOfThisTool()
+    {
+        Install("1.3.0", suspended: true);
+        var operation = await RunAsync(manager.UpgradeAsync("acme", default));
+        Assert.Equal(("1.4.0", null), (operation.Version, operation.Error));
+        Assert.Equal(["1.3.0 True", "1.3.0 False", "1.4.0 False"], server.Runs);
+        Assert.Equal("chart.tgz", server.Chart);
+        Assert.Single(backups.ListOf("acme"));
+    }
+
+    [Theory]
+    [InlineData("1.4.0", "already")]
+    [InlineData("1.5.0", "newer")]
+    [InlineData("dev", "cannot be compared")]
+    public async Task Upgrade_OnlyGoesForward(string version, string reason)
+    {
+        Install(version);
+        Assert.Contains(reason, (await RefusedAsync(() => manager.UpgradeAsync("acme", default))).Message);
+        Assert.Empty(cluster.Steps);
+    }
+
+    /// <summary>The database is migrated, so nothing may bring the old version back, and the backup from before must stay.</summary>
+    [Fact]
+    public async Task AfterAStoppedUpgradeThatRanAlready_OnlyTheNewVersionIsUsed()
+    {
+        Install("1.4.0");
+        cluster.Revisions[Ns] = [Revision(1, "deployed", "3.1", "1.3.0"), Revision(2, "pending-upgrade", "4.3", "1.4.0")];
+        await EndAsync(CompanyAction.Upgrade, "stopped");
+        await RunAsync(manager.UpgradeAsync("acme", default));
+        Assert.Equal(["open", "clear", "helm", "close"], cluster.Steps);
+
+        cluster.Revisions[Ns].Add(Revision(2, "pending-upgrade", "5.1", "1.4.0"));
+        await RunAsync(manager.SuspendAsync("acme", default));
+        Assert.Equal(["1.4.0 False", "1.4.0 False"], server.Runs);
+        Assert.Contains("\"1.4.0\"", server.ChartFiles["Chart.yaml"]);
+    }
+
+    [Fact]
+    public async Task AfterAStoppedUpgradeThatNeverRan_TheOldVersionStays()
+    {
+        Install("1.3.0");
+        cluster.Revisions[Ns].Add(Revision(2, "pending-upgrade", "4.3", "1.4.0"));
+        await EndAsync(CompanyAction.Upgrade, "stopped");
+        await RunAsync(manager.SuspendAsync("acme", default));
+        Assert.Equal(["1.3.0 False"], server.Runs);
+    }
+
+    [Fact]
+    public async Task AMaintenancePodOfTheOwner_IsLeftAlone()
+    {
+        Install("1.3.0");
+        (await cluster.ReadAsync(Ns, default)).Pods.Add(FakeCluster.Pod("maintenance"));
+        Assert.Contains("maintenance pod", (await RefusedAsync(() => manager.BackUpAsync("acme", default))).Message);
+        Assert.Contains("maintenance pod", (await RefusedAsync(() => manager.UpgradeAsync("acme", default))).Message);
+        Assert.Empty(cluster.Steps);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Remove_DeletesTheNamespaceLast(bool skipBackup)
+    {
+        InstallOwn();
+        Assert.Null((await RunAsync(manager.RemoveAsync("acme", new("acme", skipBackup), default))).Error);
+        string[] backup = skipBackup ? [] : ["helm", "dump", "copy", "helm"];
+        Assert.Equal(["open", .. backup, "drop", "delete namespace", "close"], cluster.Steps);
+        Assert.Empty(server.Databases);
+        Assert.Equal(skipBackup ? 0 : 1, backups.ListOf("acme").Count);
+    }
+
+    [Theory]
+    [InlineData("dump", true)]
+    [InlineData("drop", true)]
+    [InlineData("delete namespace", false)]
+    public async Task Remove_CanBeRepeated(string step, bool backsUpAgain)
+    {
+        InstallOwn();
+        cluster.FailAt = step;
+        Assert.Equal($"{step} failed", (await RunAsync(manager.RemoveAsync("acme", new("acme", false), default))).Error);
+        if (!backsUpAgain)
+            Assert.Contains("half removed", (await RefusedAsync(() => manager.ResumeAsync("acme", default))).Message);
+        cluster.Steps.Clear();
+        Assert.Null((await RunAsync(manager.RemoveAsync("acme", new("acme", false), default))).Error);
+        Assert.Equal(backsUpAgain, cluster.Steps.Contains("dump"));
+        Assert.Empty(server.Databases);
+        Assert.NotEmpty(backups.ListOf("acme"));
+    }
+
+    [Fact]
+    public async Task Remove_NeedsASuspendedCompanyAndItsName()
+    {
+        InstallOwn();
+        Assert.Equal(400, (await RefusedAsync(() => manager.RemoveAsync("acme", new("acmee", true), default))).Status);
+        InstallOwn(suspended: false);
+        Assert.Contains("Suspend", (await RefusedAsync(() => manager.RemoveAsync("acme", new("acme", true), default))).Message);
+        Assert.Empty(cluster.Steps);
+    }
+
+    [Theory]
+    [InlineData(""","database":{"host":"db.example","name":"company_other","user":"company_acme"}""")]
+    [InlineData(""","database":{"host":"db.example","name":"company_acme","user":"company_other"}""")]
+    [InlineData(""","database":{"host":"other.example","name":"company_acme","user":"company_acme"}""")]
+    [InlineData(""","database":{"host":"db.example","port":6432,"name":"company_acme","user":"company_acme"}""")]
+    [InlineData("")]
+    public async Task Remove_TouchesNoDatabaseThatCouldBelongToSomebodyElse(string values)
+    {
+        InstallOwn(values);
+        Assert.Contains("by hand", (await RefusedAsync(() => manager.RemoveAsync("acme", new("acme", true), default))).Message);
+        Assert.Equal(["open", "close"], cluster.Steps);
+    }
+
+    [Fact]
+    public async Task Remove_StopsBeforeAnythingIsGone_WhenADatabaseWasSetAside()
+    {
+        InstallOwn();
+        server.Others = ["company_acme_old"];
+        Assert.Contains("company_acme_old", (await RefusedAsync(() => manager.RemoveAsync("acme", new("acme", true), default))).Message);
+        Assert.Equal(["open", "close"], cluster.Steps);
+    }
+
+    [Fact]
+    public async Task Remove_LeavesTheServerAlone_WhenTheDatabaseIsInTheCluster()
+    {
+        InstallOwn(""","postgresql":{"enabled":true},"database":{"name":"company_acme","user":"company_acme"}""");
+        Assert.Null((await RunAsync(manager.RemoveAsync("acme", new("acme", true), default))).Error);
+        Assert.Equal(["open", "delete namespace", "close"], cluster.Steps);
+    }
+
+    public void Dispose() => folder.Delete(recursive: true);
+
+    private async Task<Operation> RunAsync(Task<Operation> started) => await history.EndedAsync((await started).Id);
+
+    private async Task EndAsync(CompanyAction action, string? error) =>
+        await history.EndAsync((await history.StartAsync("acme", action, null, default)).Id, error, default);
+
+    private Task SaveAsync(string content) => backups.SaveAsync("acme", "1.4.0", async file =>
+    {
+        var bytes = Encoding.UTF8.GetBytes(content);
+        await file.WriteAsync(bytes);
+        return Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
+    });
+
+    private void InstallOwn(string values = ""","database":{"host":"db.example","name":"company_acme","user":"company_acme"}""", bool suspended = true)
+    {
+        Install("1.4.0", suspended);
+        cluster.Revisions[Ns] = [Revision(1, "deployed", values: values)];
+        server.Databases["company_acme"] = "x";
+    }
+
     private void Install(string version, bool suspended = false)
     {
         var objects = FakeCluster.Installed(version);
@@ -253,8 +482,22 @@ public sealed class CompanyManagerTests
     {
         public readonly Dictionary<string, string> Databases = [];
         public readonly Dictionary<string, string> ChartFiles = [];
+        public readonly List<string> Runs = [];
+        public IReadOnlyList<string> Others = [];
         public JsonObject? Values;
+        public string? Chart;
         public bool Waited;
+
+        public Task<bool> HasDatabaseAsync(string name, CancellationToken ct) => ExistsAsync(name, ct);
+
+        public Task<IReadOnlyList<string>> OthersOfAsync(string name, CancellationToken ct) => Task.FromResult(Others);
+
+        public Task DropAsync(string name, CancellationToken ct)
+        {
+            cluster.Step("drop");
+            Databases.Remove(name);
+            return Task.CompletedTask;
+        }
 
         public Task<bool> ExistsAsync(string name, CancellationToken ct) => Task.FromResult(Databases.ContainsKey(name));
 
@@ -268,7 +511,16 @@ public sealed class CompanyManagerTests
         public Task ApplyAsync(string ns, string release, string chart, JsonObject values, long id, bool wait, CancellationToken ct)
         {
             cluster.Step("helm");
-            (Values, Waited) = (values, wait);
+            (Values, Waited, Chart) = (values, wait, chart);
+            var maintenance = values["maintenance"]?["enabled"]?.GetValue<bool>() ?? false;
+            Runs.Add($"{values["image"]?["tag"]} {maintenance}");
+            if (cluster.Installs(ns) is { } pods)
+            {
+                pods.Clear();
+                if (maintenance)
+                    pods.Add(new() { Metadata = new() { Name = "maintenance-0", Labels = new Dictionary<string, string> { ["app.kubernetes.io/component"] = "maintenance" } },
+                        Status = new() { ContainerStatuses = [new() { Ready = true }] } });
+            }
             if (Directory.Exists(chart))
                 foreach (var file in Directory.EnumerateFiles(chart, "*", SearchOption.AllDirectories))
                     ChartFiles[Path.GetRelativePath(chart, file).Replace('\\', '/')] = File.ReadAllText(file);
@@ -314,6 +566,13 @@ public sealed class CompanyManagerTests
                     if (operations[(int)id - 1].EndedAt is not null) return operations[(int)id - 1];
             throw new TimeoutException();
         }
+    }
+
+    /// <summary>Backups are named by the second.</summary>
+    private sealed class Clock : TimeProvider
+    {
+        private DateTimeOffset now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => now += TimeSpan.FromMinutes(1);
     }
 
     private sealed class Lifetime : IHostApplicationLifetime

@@ -1,6 +1,6 @@
 # Operating Tromba Portal for several companies
 
-For the person who runs the installations. Adding a company is described in the [install guide](README.md), and so is the [tenant admin tool](README.md#the-tenant-admin-tool), which shows all companies and can create, suspend and resume them.
+For the person who runs the installations. Adding a company is described in the [install guide](README.md), and so is the [tenant admin tool](README.md#the-tenant-admin-tool), which shows all companies and can do most of this with a button. Restoring is always done by hand.
 
 The examples use the company `acme`: namespace `company-acme`, database `company_acme`, values file `acme.yaml`. Each `kubectl` and `helm` command is one line, so it works in PowerShell and in a Linux shell. On Windows, use PowerShell and not Git Bash, which changes paths such as `/scripts`. **Check first that `kubectl config current-context` names the right cluster.**
 
@@ -18,6 +18,8 @@ A company that the tenant admin tool created has no values file. Get it before t
 
 A backup holds the database, the encryption keys and the reports. The database alone is not enough: without the keys, the saved Azure DevOps and GitHub tokens cannot be read and everybody has to sign in again. The portal keeps running meanwhile.
 
+The tenant admin tool has a button for it, and keeps the last five backups of each company. By hand:
+
 1. *Apply* with `--set maintenance.enabled=true`. This starts a pod with the backup scripts.
 2. Create the backup. The command prints a checksum.
 
@@ -25,10 +27,10 @@ A backup holds the database, the encryption keys and the reports. The database a
    kubectl -n company-acme exec maintenance-0 -- sh /scripts/backup.sh
    ```
 
-3. Copy it to your computer, and compare the checksum with `Get-FileHash acme-backup.tar` or `sha256sum acme-backup.tar`. A copy can be cut off without an error.
+3. Copy it to your computer, and compare the checksum with `Get-FileHash acme-backup.tar` or `sha256sum acme-backup.tar`. A cluster can cut off a long copy. `--retries` then continues it.
 
    ```sh
-   kubectl -n company-acme cp maintenance-0:/backup/backup.tar acme-backup.tar
+   kubectl -n company-acme cp --retries=50 maintenance-0:/backup/backup.tar acme-backup.tar
    ```
 
 4. *Apply* without the option. The pod goes away, and the backup in it too.
@@ -38,6 +40,8 @@ Store the file encrypted and only where you may keep data of this company. Whoev
 Nothing makes these backups by itself. For daily backups, switch on the automatic backups of the managed PostgreSQL server, and snapshots of the volume `portal-data` in every namespace. How to use them for one company is described [below](#from-an-automatic-backup-of-the-server). Make a backup as above before each upgrade and before you remove a company.
 
 ## Upgrade all companies
+
+With the tenant admin tool: upgrade the tool itself first, then use *Upgrade* for one company after the other, in the order below. It makes the backup, and does not start when that fails. By hand:
 
 1. Read the release notes, and back up every company that you are about to upgrade.
 2. Set the new `image.tag` for one company, best a test company of your own, and *apply*.
@@ -54,6 +58,8 @@ A restore deletes nothing. It works only on an empty database, and moves files t
 
 - API keys that were revoked, users that were disabled and passwords that were changed since then are **valid again as they were**. Repeat these changes at once.
 - Messages that were waiting at the time of the backup can be sent a second time, and the portal does not know tickets that were created later.
+
+A backup from the tenant admin tool is downloaded on its page. Do not use the buttons of the tool for this company until the restore is finished.
 
 1. **If the company still exists**, stop its API: *apply* with `--set suspended=true --set maintenance.enabled=true`. Then keep the old database under another name, and create an empty one, as the admin of the PostgreSQL server:
 
@@ -106,6 +112,8 @@ The tenant admin tool has a button for it. By hand:
 ## Remove a company
 
 This cannot be undone. Make a backup first, unless the company wants all its data deleted.
+
+The tenant admin tool has a button for it, once the company is suspended. It does steps 1 and 2; steps 3 and 4 stay with you, and so do the backups in the tool. By hand:
 
 1. Delete the installation with its volumes and secrets. Read the name twice.
 

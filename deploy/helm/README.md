@@ -72,7 +72,7 @@ All settings are described in [`values.yaml`](tromba-portal/values.yaml). The in
 
 ## The tenant admin tool
 
-The chart `tromba-operator` installs a small tool, once per cluster. Its page lists every namespace that starts with `company-`, with the address, version, state and problems of the portal in it. With [access to the database server](#create-suspend-and-resume-companies) it also creates, suspends and resumes companies. It needs Kubernetes 1.30 or later.
+The chart `tromba-operator` installs a small tool, once per cluster. Its page lists every namespace that starts with `company-`, with the address, version, state and problems of the portal in it. With [access to the database server](#manage-companies) it also creates, suspends, backs up, upgrades and removes companies. It needs Kubernetes 1.30 or later.
 
 ```sh
 kubectl create namespace tromba-operator
@@ -91,7 +91,7 @@ Whoever may forward ports in the namespace `tromba-operator` can use the page, s
 - **Version.** The tool compares companies with its own version, so upgrade it first. A tag that is not a release, such as `dev`, cannot be compared.
 - **Access.** The chart of each company lets the tool list its deployments, pods and ingresses. Installed as above, it changes nothing and cannot read passwords, logs or data. `operatorAccess: false` hides one company, which it then shows as *No access*. A namespace without an installed portal looks the same.
 
-### Create, suspend and resume companies
+### Manage companies
 
 For this the tool needs an account on the managed PostgreSQL server that may create databases and users (`CREATEDB CREATEROLE`), and is not a superuser.
 
@@ -112,6 +112,10 @@ For this the tool needs an account on the managed PostgreSQL server that may cre
      host: postgres.example.com
      user: cloudadmin
      secretName: database
+   backups:
+     size: 20Gi
+     # A storage class whose disks the provider encrypts.
+     className: ""
    companies:
      domain: portal.example
      # Any value of the chart tromba-portal, for every new company.
@@ -125,6 +129,9 @@ For this the tool needs an account on the managed PostgreSQL server that may cre
 - **When something fails,** the page shows the reason. *Finish creating* continues where it stopped, and makes nothing twice.
 - **Old data.** The tool refuses a name whose database or database user is still there from a removed company. The new company would get the old data otherwise.
 - **Values file.** A company from the tool has none. Before you change it by hand, get it: `helm get values tromba -n company-acme -o yaml`, and save the output as `acme.yaml`.
+- **Back up** saves the database, the encryption keys and the reports in the volume `backups` of the tool, while the portal keeps running. The tool keeps the last five backups of each company. **This volume holds the data and the keys of all companies in one place,** so its disk has to be encrypted. It needs room for six backups of each company. It stays when you uninstall the tool.
+- **Upgrade** brings a company to the version of the tool. It makes a backup first, and changes nothing when that fails. Nothing goes back by itself: when an upgrade fails, try it again, or [restore](OPERATIONS.md#restore-one-company) the backup from before.
+- **Remove** is possible only for a suspended company, and you type its name. It deletes the database, the database user and the namespace. The backups stay on the page until you delete them, and until then no new company can get this name. A company whose creation never finished, or whose database is on another server or has another name, has to be removed [by hand](OPERATIONS.md#remove-a-company).
 - **Suspend and resume** keep the version of the company, also when the tool is newer. They work for companies that you installed by hand too. Set `suspended` in their values file as well, or the next change by hand undoes it.
 - **Limits.** The cluster refuses every change of the tool outside namespaces that start with `company-` and have the label from step 2 above. The tool gives itself access to a company only while it changes something there. `operatorAccess: false` makes it leave a company alone, but the cluster does not enforce that.
 - **History.** The tool keeps it in the database `tromba_operator` on the same server. It holds no passwords.
@@ -165,10 +172,12 @@ python deploy/helm/tests/isolation.py --context minikube --tag dev
 
 It accepts only a kind or minikube context, creates three namespaces that start with `isolation-`, and deletes them at the end.
 
-`tests/tenant_admin.py` installs the tenant admin tool next to companies in different states, and checks what it shows and that its account may do nothing else. `tests/manage_companies.py` lets the tool create two companies, compares them with the checks of `isolation.py`, interrupts the tool while it works, and tries what the cluster has to refuse. Both use the same options, and need the image of the tool:
+`tests/tenant_admin.py` installs the tenant admin tool next to companies in different states, and checks what it shows and that its account may do nothing else. `tests/manage_companies.py` lets the tool create two companies, compares them with the checks of `isolation.py`, upgrades, backs up, removes and restores them, interrupts the tool while it works, and tries what the cluster has to refuse. Both use the same options, and need the image of the tool:
 
 ```sh
 docker build -t ghcr.io/mpsoares/tromba-operator:dev --build-context charts=deploy/helm operator
 ```
+
+`manage_companies.py` upgrades from one version to another, so it needs all three images with two release tags, and the tool built with `--build-arg VERSION=<tag>`. Give them as `--older-tag 1.0.0 --tag 1.1.0`. The portal images can be the same ones under both tags.
 
 They create namespaces that start with `company-optest-` and `company-mgtest-`, and the namespace `tromba-operator`, and delete them at the end.
