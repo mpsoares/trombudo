@@ -73,16 +73,18 @@ public sealed partial class CompanyManager(ManagementSettings settings, ICluster
             if (existing.Metadata.DeletionTimestamp is not null) throw ManagementException.Conflict($"The namespace {ns} is still being removed.");
             if (existing.Metadata.Labels?.TryGetValue(CreatedByLabel, out var by) != true || by != CreatedBy)
                 throw ManagementException.Conflict($"The namespace {ns} exists already, and this tool did not create it.");
-            await cluster.OpenAsync(ns, ct);
-            if (IsInstalled(await cluster.RevisionsAsync(ns, Release, ct))) throw ManagementException.Conflict($"The company {name} exists already.");
+            if ((await history.OfAsync(name, ct)).Any(o => o.Result == OperationResult.Succeeded)) throw AlreadyExists();
         }
 
+        ManagementException AlreadyExists() => ManagementException.Conflict($"The company {name} exists already.");
         string? shown = null;
         var password = "";
-        var operation = await StartAsync(name, CompanyAction.Create, portal.Version, ct, async stop =>
+        var operation = await StartAsync(name, ns, CompanyAction.Create, portal.Version, ct, async stop =>
         {
             if (existing is null) await cluster.CreateNamespaceAsync(ns, stop);
             await cluster.OpenAsync(ns, stop);
+            // Somebody may have finished it by hand.
+            if (IsInstalled(await cluster.RevisionsAsync(ns, Release, stop))) throw AlreadyExists();
             // The passwords are saved before the database user exists, so that a repeated request knows them.
             if (await cluster.SecretAsync(ns, SecretName, stop) is { } secret)
             {
@@ -135,11 +137,14 @@ public sealed partial class CompanyManager(ManagementSettings settings, ICluster
         if (backend.Metadata.Labels?.TryGetValue(CompanyReader.ReleaseLabel, out var release) != true || release is null)
             throw ManagementException.Conflict($"The company {name} was not installed with Helm.");
 
-        return await StartAsync(name, action, company.Version, ct, async stop =>
+        return await StartAsync(name, ns, action, company.Version, ct, async stop =>
         {
             await cluster.OpenAsync(ns, stop);
-            if (!IsInstalled(await cluster.RevisionsAsync(ns, release, stop)))
-                throw ManagementException.Conflict($"The installation of {name} is not finished yet.");
+            var revisions = await cluster.RevisionsAsync(ns, release, stop);
+            if (!IsInstalled(revisions)) throw ManagementException.Conflict($"The installation of {name} is not finished yet.");
+            // The company can still be visible, for example after an operation that was interrupted.
+            if (new StoredRelease(revisions[^1].Data).Values["operatorAccess"]?.GetValue<bool>() == false)
+                throw ManagementException.Conflict($"The company {name} was installed with operatorAccess switched off.");
             await ClearInterruptedAsync(ns, release, stop);
         }, async (id, stop) =>
         {
@@ -201,7 +206,7 @@ public sealed partial class CompanyManager(ManagementSettings settings, ICluster
     }
 
     /// <summary>Runs the first part now, so that the caller sees its errors, and the long part in the background.</summary>
-    private async Task<Operation> StartAsync(string company, CompanyAction action, string? version, CancellationToken ct,
+    private async Task<Operation> StartAsync(string company, string ns, CompanyAction action, string? version, CancellationToken ct,
         Func<CancellationToken, Task> begin, Func<long, CancellationToken, Task> finish)
     {
         Operation operation;
@@ -221,7 +226,7 @@ public sealed partial class CompanyManager(ManagementSettings settings, ICluster
         }
         catch (Exception ex) when (!stop.IsCancellationRequested)
         {
-            await EndAsync(operation, ex, stop);
+            await EndAsync(operation, ns, ex, stop);
             throw;
         }
         _ = Task.Run(async () =>
@@ -236,13 +241,22 @@ public sealed partial class CompanyManager(ManagementSettings settings, ICluster
                 error = ex;
             }
             // When the tool stops, the operation stays open, and the next start marks it as interrupted.
-            if (!stop.IsCancellationRequested) await EndAsync(operation, error, stop);
+            if (!stop.IsCancellationRequested) await EndAsync(operation, ns, error, stop);
         }, CancellationToken.None);
         return operation;
     }
 
-    private async Task EndAsync(Operation operation, Exception? error, CancellationToken stop)
+    private async Task EndAsync(Operation operation, string ns, Exception? error, CancellationToken stop)
     {
+        try
+        {
+            // Between two operations the tool cannot read the passwords of a company. Before the end is saved, no other operation can need this.
+            await cluster.CloseAsync(ns, stop);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "The access to {Namespace} could not be given back", ns);
+        }
         if (error is null) logger.LogInformation("{Action} {Company} succeeded", operation.Action, operation.Company);
         else logger.LogWarning(error, "{Action} {Company} failed", operation.Action, operation.Company);
         var text = error?.Message is { Length: > 2000 } message ? message[..2000] : error?.Message;

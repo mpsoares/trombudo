@@ -63,7 +63,7 @@ public sealed class KubernetesCluster(IKubernetes client) : ICluster
         }
         catch (HttpOperationException ex) when (ex.Response.StatusCode == HttpStatusCode.Conflict)
         {
-            // It is there from an earlier operation.
+            // It is there from an operation that was interrupted.
         }
         // The API server takes a moment to follow a new binding.
         for (var attempt = 1; ; attempt++)
@@ -79,6 +79,9 @@ public sealed class KubernetesCluster(IKubernetes client) : ICluster
             }
         }
     });
+
+    public Task CloseAsync(string companyNamespace, CancellationToken ct) => Explain(() =>
+        client.RbacAuthorizationV1.DeleteNamespacedRoleBindingAsync(CompanyRole, companyNamespace, cancellationToken: ct));
 
     public async Task<IDictionary<string, byte[]>?> SecretAsync(string companyNamespace, string name, CancellationToken ct)
     {

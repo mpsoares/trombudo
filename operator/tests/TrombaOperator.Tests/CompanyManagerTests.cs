@@ -38,7 +38,7 @@ public sealed class CompanyManagerTests
         var created = await manager.CreateAsync(Acme, default);
         Assert.Equal(OperationResult.Succeeded, (await history.EndedAsync(created.Operation.Id)).Result);
 
-        Assert.Equal(["namespace", "open", "secret", "database", "helm"], cluster.Steps);
+        Assert.Equal(["namespace", "open", "secret", "database", "helm", "close"], cluster.Steps);
         Assert.Equal(created.AdminPassword, Text(cluster.Secrets[Ns]["bootstrap-admin-password"]));
         Assert.Equal(server.Databases["company_acme"], Text(cluster.Secrets[Ns]["database-password"]));
         Assert.True(JsonNode.DeepEquals(server.Values, JsonNode.Parse("""
@@ -145,13 +145,31 @@ public sealed class CompanyManagerTests
         if (cleared)
         {
             await history.EndedAsync((await manager.SuspendAsync("acme", default)).Id);
-            Assert.Equal(["open", "clear", "helm"], cluster.Steps);
+            Assert.Equal(["open", "clear", "helm", "close"], cluster.Steps);
         }
         else
         {
             Assert.Contains("Somebody else", (await RefusedAsync(() => manager.SuspendAsync("acme", default))).Message);
-            Assert.Equal(["open"], cluster.Steps);
+            Assert.Equal(["open", "close"], cluster.Steps);
         }
+    }
+
+    [Fact]
+    public async Task ACompanyThatKeepsTheToolOut_IsNotChanged()
+    {
+        Install("1.4.0");
+        cluster.Revisions[Ns] = [Revision(1, "deployed", values: ""","operatorAccess":false""")];
+        Assert.Contains("operatorAccess", (await RefusedAsync(() => manager.SuspendAsync("acme", default))).Message);
+        Assert.Equal(["open", "close"], cluster.Steps);
+    }
+
+    [Fact]
+    public async Task ACompanyFinishedByHand_CanBeSuspended()
+    {
+        Install("1.4.0");
+        var failed = await history.StartAsync("acme", CompanyAction.Create, null, default);
+        await history.EndAsync(failed.Id, "failed", default);
+        Assert.Null((await history.EndedAsync((await manager.SuspendAsync("acme", default)).Id)).Error);
     }
 
     [Fact]
@@ -210,15 +228,15 @@ public sealed class CompanyManagerTests
         cluster.Revisions[Ns] = [Revision(1, "deployed", version: version)];
     }
 
-    private static ReleaseRevision Revision(int number, string status, string? operation = null, string version = "1.4.0") =>
-        new($"sh.helm.release.v1.tromba.v{number}", number, status, operation, Packed(version));
+    private static ReleaseRevision Revision(int number, string status, string? operation = null, string version = "1.4.0", string values = "") =>
+        new($"sh.helm.release.v1.tromba.v{number}", number, status, operation, Packed(version, values: values));
 
-    private static byte[] Packed(string version, string template = "templates/backend.yaml")
+    private static byte[] Packed(string version, string template = "templates/backend.yaml", string values = "")
     {
         var release = $$"""
             {"chart":{"metadata":{"name":"tromba-portal","version":"{{version}}"},"values":{"a":1},"schema":null,
               "templates":[{"name":"{{template}}","data":"{{Base64("kind: Deployment")}}"}],"files":[{"name":"files/backup.sh","data":"{{Base64("echo")}}"}]},
-             "config":{"image":{"tag":"{{version}}"} } }
+             "config":{"image":{"tag":"{{version}}"}{{values}} } }
             """;
         using var packed = new MemoryStream();
         using (var gzip = new GZipStream(packed, CompressionMode.Compress)) gzip.Write(Encoding.UTF8.GetBytes(release));

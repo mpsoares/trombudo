@@ -42,6 +42,9 @@ public interface ICluster
     /// <summary>Lets the operator into the namespace of a company, and waits until that is in force.</summary>
     Task OpenAsync(string companyNamespace, CancellationToken ct);
 
+    /// <summary>Gives that access back. What the chart of the company allows stays.</summary>
+    Task CloseAsync(string companyNamespace, CancellationToken ct);
+
     Task<IDictionary<string, byte[]>?> SecretAsync(string companyNamespace, string name, CancellationToken ct);
 
     Task CreateSecretAsync(string companyNamespace, string name, IDictionary<string, string> values, CancellationToken ct);

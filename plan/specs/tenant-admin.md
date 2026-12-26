@@ -53,7 +53,7 @@ What exists in the cluster is the truth. There is no table of companies that cou
 | Address | The Ingress |
 | Version, suspended | The Deployment `backend`: its image tag, and no replicas |
 | Running, not ready, problems | The Deployments and their pods |
-| Last change, failed or unfinished (from `MT-10`) | The Helm release |
+| Last change, failed or unfinished (from `MT-10`) | The history below |
 
 Helm keeps its releases in Secrets, and Kubernetes cannot allow reading only those. So the read-only tool of `MT-09` does not use them, and cannot read a password either. The tool does not call `/readyz`: the network policy admits only the web pod to the API, and the readiness of the Deployment already comes from there.
 
@@ -138,6 +138,7 @@ None. The owner answered on 2026-12-26 (`TENANT-ADMIN`): private access through 
 * **Off by default.** Only `database.host` in the chart of the tool switches it on, together with the rights of section 7 and the admission policy. Otherwise the tool stays as in `MT-09`.
 * The rights are smaller than in section 7: no deleting of namespaces, no commands in pods, no logs, and no deleting of volumes. `MT-11` adds what it needs. They include Roles and RoleBindings, because the portal chart has one of each for this tool.
 * Kubernetes rights alone do not confine the account: without the policy it can let itself into `kube-system` and read the Secrets there. That was tried. So the tool asks the cluster before every change to create a namespace with a foreign name, as a dry run, and does nothing unless that is refused.
+* The tool binds `tromba-company` at the start of an operation and removes the binding at its end, so between two operations it cannot read the Secrets of a company. After an interruption the binding stays until the next operation.
 * The policy also requires the `restricted` label for changes in a namespace, not only when it is created.
 * Creating refuses a name whose database or user exists without its company, and a namespace that the tool did not create.
 * Helm writes the number of the operation into its release. A `pending-` state is cleared only when it has the number of an operation of this tool; otherwise somebody may be working on the company by hand.

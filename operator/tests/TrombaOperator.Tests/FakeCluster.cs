@@ -61,6 +61,12 @@ internal sealed class FakeCluster : ICluster
         return Task.CompletedTask;
     }
 
+    public Task CloseAsync(string companyNamespace, CancellationToken ct)
+    {
+        Step("close");
+        return Task.CompletedTask;
+    }
+
     public Task<IDictionary<string, byte[]>?> SecretAsync(string companyNamespace, string name, CancellationToken ct) =>
         Task.FromResult(Secrets.GetValueOrDefault(companyNamespace));
 

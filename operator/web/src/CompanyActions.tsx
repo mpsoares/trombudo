@@ -40,7 +40,7 @@ export function CompanyActions({ company, onFinish }: { company: Company; onFini
             Finish creating
           </Button>
         )}
-        {settled && !isRunning(company) && again !== 'Create' && (
+        {settled && !isRunning(company) && (
           <>
             {(company.state !== 'Suspended' || again === 'Suspend') && (
               <Button size="sm" variant="outline" onClick={() => setAsking('suspend')}>

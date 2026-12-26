@@ -126,7 +126,7 @@ For this the tool needs an account on the managed PostgreSQL server that may cre
 - **Old data.** The tool refuses a name whose database or database user is still there from a removed company. The new company would get the old data otherwise.
 - **Values file.** A company from the tool has none. Before you change it by hand, get it: `helm get values tromba -n company-acme -o yaml`, and save the output as `acme.yaml`.
 - **Suspend and resume** keep the version of the company, also when the tool is newer. They work for companies that you installed by hand too. Set `suspended` in their values file as well, or the next change by hand undoes it.
-- **Limits.** The cluster refuses every change of the tool outside namespaces that start with `company-` and have the label from step 2 above. `operatorAccess: false` makes the tool leave a company alone, but the cluster does not enforce that.
+- **Limits.** The cluster refuses every change of the tool outside namespaces that start with `company-` and have the label from step 2 above. The tool gives itself access to a company only while it changes something there. `operatorAccess: false` makes it leave a company alone, but the cluster does not enforce that.
 - **History.** The tool keeps it in the database `tromba_operator` on the same server. It holds no passwords.
 - **Private registry.** The tool does not copy registry secrets. Create the one named in `companies.values.image.pullSecrets` in the namespace of the new company, and then use *Finish creating*.
 

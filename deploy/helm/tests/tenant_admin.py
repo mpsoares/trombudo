@@ -186,6 +186,8 @@ def main():
         if not args.keep:
             run("helm", "--kube-context", args.context, "-n", TOOL, "uninstall", TOOL, may_fail=True)
             run("kubectl", "--context", args.context, "delete", "namespace", "--ignore-not-found", "--wait=false", *namespaces, may_fail=True)
+            # The next test needs this name again.
+            run("kubectl", "--context", args.context, "wait", "--for=delete", f"namespace/{TOOL}", "--timeout=120s", may_fail=True)
     print(f"\n{len(failures)} failed" if failures else "\nThe tool shows every company and may change nothing.")
     sys.exit(1 if failures else 0)
 

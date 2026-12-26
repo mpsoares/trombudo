@@ -6,6 +6,7 @@ Acceptance criteria: plan/specs/tenant-admin.md, section 11. The companies are c
     python deploy/helm/tests/manage_companies.py --context kind-kind --tag test
 """
 import base64
+import collections
 import http.client
 import json
 import pathlib
@@ -144,6 +145,7 @@ def verify_interruption(tool):
     check("leaves one release", release(), "deployed")
     check("leaves one database", query("select datname from pg_database where datname like '%mgtest_z%'"), [company.database])
     check("keeps the first password", secret(company.namespace, "bootstrap-admin-password") == password, True)
+    check("gives its access back", kubectl(company.namespace, "get", "rolebinding", "tromba-company", may_fail=True).returncode != 0, True)
     company.admin_password = password
     company.connect()
     company.sign_in()
@@ -186,10 +188,19 @@ def verify_older_version(tool):
     before = manifest()
     check("before the first change, its passwords are closed to the tool", secrets_as_tool(), False)
     check("suspend", (tool.call("POST", f"/{short('old')}/suspend")[0], tool.finish(short("old"))), (202, ("Succeeded", None)))
-    changed = [(a.strip(), b.strip()) for a, b in zip(before.splitlines(), manifest().splitlines(), strict=True) if a != b]
-    check("nothing but the number of API pods changed", changed, [("replicas: 1", "replicas: 0")])
+    # Without the order, because this computer can have another version of Helm than the tool.
+    lines = lambda text: collections.Counter(line.strip() for line in text.splitlines() if line.strip() and not line.startswith(("#", "---")))
+    check("nothing but the number of API pods changed", (lines(before) - lines(after := manifest()), lines(after) - lines(before)),
+          (collections.Counter(["replicas: 1"]), collections.Counter(["replicas: 0"])))
+    check("afterwards, its passwords are closed again", secrets_as_tool(), False)
     release = json.loads(run("helm", "--kube-context", args.context, "-n", old.namespace, "list", "-o", "json").stdout)
     check("the chart is the old one", [r["chart"] for r in release], ["tromba-portal-0.0.9"])
+
+    print("\nKeeping the tool out of a company")
+    run("helm", "--kube-context", args.context, "-n", old.namespace, "upgrade", "byhand", str(isolation.CHART), "--reuse-values",
+        "--set", "operatorAccess=false")
+    wait_for("the company is closed", lambda: tool.company(short("old"))["state"] == "NoAccess", 15)
+    check("it cannot be changed", tool.call("POST", f"/{short('old')}/resume")[0], 409)
 
 
 def create_namespace(name, labels, *options):
@@ -215,7 +226,7 @@ def verify_refusals(tool, x):
     check("no namespace of another name", refused(create_namespace("mgtest", RESTRICTED, *as_tool)), True)
     check("no company without the restricted label", refused(create_namespace(f"{PREFIX}-new", {}, *as_tool)), True)
     check("no company with a weaker label", refused(create_namespace(f"{PREFIX}-new", {"pod-security.kubernetes.io/enforce": "baseline"}, *as_tool)), True)
-    check("may let itself into a company", bind(x.namespace, "tromba-company").returncode, 0)
+    check("may let itself into a company, for an operation", bind(x.namespace, "tromba-company").returncode, 0)
     for namespace in ("kube-system", "default", TOOL, f"{PREFIX}-db"):
         check(f"not into {namespace}", refused(bind(namespace, "tromba-company")), True)
     check("no other role", refused(bind(x.namespace, "cluster-admin")), True)
@@ -285,6 +296,8 @@ def main():
         if not args.keep:
             run("helm", "--kube-context", args.context, "-n", TOOL, "uninstall", TOOL, may_fail=True)
             run("kubectl", "--context", args.context, "delete", "namespace", "--ignore-not-found", "--wait=false", *names, may_fail=True)
+            # The next test needs this name again.
+            run("kubectl", "--context", args.context, "wait", "--for=delete", f"namespace/{TOOL}", "--timeout=120s", may_fail=True)
     print(f"\n{len(isolation.failures)} failed" if isolation.failures else "\nThe tool manages companies, and nothing else.")
     sys.exit(1 if isolation.failures else 0)
 
