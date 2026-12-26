@@ -21,9 +21,10 @@ public sealed record Company(string Name, string Namespace, DateTimeOffset? Crea
 public sealed record ManagementStatus(string? Domain, string? Problem);
 
 /// <param name="CanCompareVersions">False when the tool itself is not a release, for example with the tag latest.</param>
+/// <param name="RemovedWithBackups">Names of removed companies that still have backups.</param>
 /// <param name="Management">Missing when the tool was installed to show companies only.</param>
 public sealed record CompaniesResponse(string PortalVersion, bool CanCompareVersions, IReadOnlyList<Company> Companies,
-    ManagementStatus? Management = null);
+    ManagementStatus? Management = null, IReadOnlyList<string>? RemovedWithBackups = null);
 
 public sealed record CompanyObjects(IList<V1Deployment> Deployments, IList<V1Pod> Pods, IList<V1Ingress> Ingresses);
 
@@ -50,6 +51,12 @@ public interface ICluster
     Task CreateSecretAsync(string companyNamespace, string name, IDictionary<string, string> values, CancellationToken ct);
 
     Task DeleteSecretAsync(string companyNamespace, string name, CancellationToken ct);
+
+    Task DeleteNamespaceAsync(string companyNamespace, CancellationToken ct);
+
+    /// <summary>Runs a command in a pod, and writes what it prints to the stream.</summary>
+    /// <exception cref="ManagementException">With the errors that it printed.</exception>
+    Task ExecAsync(string companyNamespace, string pod, string container, IEnumerable<string> command, Stream output, CancellationToken ct);
 
     /// <summary>Oldest first.</summary>
     Task<IReadOnlyList<ReleaseRevision>> RevisionsAsync(string companyNamespace, string release, CancellationToken ct);

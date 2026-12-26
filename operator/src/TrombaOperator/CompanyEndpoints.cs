@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Microsoft.AspNetCore.Mvc;
 
 namespace TrombaOperator;
 
@@ -43,6 +44,29 @@ public static class CompanyEndpoints
         manage.MapPost("/{name}/resume", async (string name, HttpContext context, CancellationToken ct) =>
             Results.Json(await Manager(context).ResumeAsync(name, ct), statusCode: 202))
             .WithName("ResumeCompany").Produces<Operation>(202).ProducesProblem(404);
+        manage.MapPost("/{name}/backup", async (string name, HttpContext context, CancellationToken ct) =>
+            Results.Json(await Manager(context).BackUpAsync(name, ct), statusCode: 202))
+            .WithName("BackUpCompany").Produces<Operation>(202).ProducesProblem(404);
+        manage.MapPost("/{name}/upgrade", async (string name, HttpContext context, CancellationToken ct) =>
+            Results.Json(await Manager(context).UpgradeAsync(name, ct), statusCode: 202))
+            .WithName("UpgradeCompany").Produces<Operation>(202).ProducesProblem(404);
+        manage.MapDelete("/{name}", async (string name, [FromBody] RemoveCompanyRequest request, HttpContext context, CancellationToken ct) =>
+            Results.Json(await Manager(context).RemoveAsync(name, request, ct), statusCode: 202))
+            .WithName("RemoveCompany").Produces<Operation>(202).ProducesProblem(400).ProducesProblem(404);
+
+        // These work without the database server, and for removed companies.
+        manage.MapGet("/{name}/backups", (string name, HttpContext context) => Results.Ok(Backups(context).ListOf(name)))
+            .WithName("GetBackups").Produces<IReadOnlyList<Backup>>();
+        manage.MapGet("/{name}/backups/{id}", (string name, string id, HttpContext context) =>
+        {
+            if (Backups(context).PathOf(name, id) is not { } path) return Results.Problem("There is no such backup.", statusCode: 404);
+            context.Response.Headers.CacheControl = "no-store";
+            return Results.File(path, "application/x-tar", $"{name}-{id}.tar");
+        }).WithName("DownloadBackup").Produces(200, contentType: "application/x-tar").ProducesProblem(404);
+        manage.MapDelete("/{name}/backups/{id}", (string name, string id, HttpContext context) =>
+            Backups(context).Delete(name, id) ? Results.NoContent() : Results.Problem("There is no such backup.", statusCode: 404))
+            .WithName("DeleteBackup").Produces(204).ProducesProblem(404);
+
         manage.MapGet("/{name}/operations", async (string name, HttpContext context, CancellationToken ct) =>
             Results.Ok(await context.RequestServices.GetRequiredService<IHistory>().OfAsync(name, ct)))
             .WithName("GetOperations").Produces<IReadOnlyList<Operation>>();
@@ -50,11 +74,17 @@ public static class CompanyEndpoints
 
     private static CompanyManager Manager(HttpContext context) => context.RequestServices.GetRequiredService<CompanyManager>();
 
+    private static BackupStore Backups(HttpContext context) => context.RequestServices.GetRequiredService<BackupStore>();
+
     private static async Task<CompaniesResponse> ListAsync(CompanyReader reader, HttpContext context, ILogger<CompanyManager> logger, CancellationToken ct)
     {
         var list = await reader.ListAsync(ct);
         if (context.RequestServices.GetService<CompanyManager>() is not { } manager) return list;
-        list = list with { Management = manager.Status };
+        list = list with
+        {
+            Management = manager.Status,
+            RemovedWithBackups = [.. Backups(context).Companies().Except(list.Companies.Select(c => c.Name))],
+        };
         if (manager.Status.Problem is not null) return list;
         try
         {

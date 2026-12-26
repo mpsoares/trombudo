@@ -38,6 +38,9 @@ internal sealed class FakeCluster : ICluster
         Steps.Add(name);
     }
 
+    public IList<V1Pod>? Installs(string name) => namespaces.TryGetValue(name, out var found) && found.Read is { } read
+        && Record.Exception(() => read().GetAwaiter().GetResult()) is null ? read().Result.Pods : null;
+
     public FakeCluster Label(string name, string key, string value)
     {
         (namespaces[name].Namespace.Metadata.Labels ??= new Dictionary<string, string>())[key] = value;
@@ -82,6 +85,36 @@ internal sealed class FakeCluster : ICluster
         Step("clear");
         Assert.Equal(1, Revisions[companyNamespace].RemoveAll(r => r.SecretName == name));
         return Task.CompletedTask;
+    }
+
+    public Task DeleteNamespaceAsync(string companyNamespace, CancellationToken ct)
+    {
+        Step("delete namespace");
+        namespaces.Remove(companyNamespace);
+        return Task.CompletedTask;
+    }
+
+    public string BackupContent = "backup";
+    public string? BackupChecksum;
+    public int CutOff;
+
+    public async Task ExecAsync(string companyNamespace, string pod, string container, IEnumerable<string> command, Stream output, CancellationToken ct)
+    {
+        var content = System.Text.Encoding.UTF8.GetBytes(BackupContent);
+        if (command.First() == "dd")
+        {
+            Step("copy");
+            int Option(string name) => int.Parse(command.Single(c => c.StartsWith(name + "=")).Split('=')[1].TrimEnd('M'));
+            var part = content.Skip(Option("skip") * 1024 * 1024).Take(Option("count") * 1024 * 1024).ToArray();
+            // A real cluster cuts off long connections, sometimes without an error.
+            var cut = CutOff-- > 0;
+            await output.WriteAsync(cut ? part[..(part.Length / 2)] : part, ct);
+            if (cut && CutOff % 2 == 0) throw new ManagementException(502, "cut off");
+            return;
+        }
+        Step("dump");
+        var checksum = BackupChecksum ?? Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(content));
+        await output.WriteAsync(System.Text.Encoding.UTF8.GetBytes($"\n\n{checksum}  /backup/backup.tar\n{content.Length}\n"), ct);
     }
 
     public Task<IReadOnlyList<ReleaseRevision>> RevisionsAsync(string companyNamespace, string release, CancellationToken ct) =>

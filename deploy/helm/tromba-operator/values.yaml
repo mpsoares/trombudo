@@ -27,6 +27,12 @@ companies:
   # The tool sets the address, the image tag, the Secret, the first Admin and the database itself.
   values: {}
 
+# Backups of the companies. They hold the data and the encryption keys of all of them, so the disk has to be encrypted by
+# the provider. The volume stays when the tool is uninstalled. Used only with a database.host.
+backups:
+  className: ""
+  size: 20Gi
+
 resources:
   requests: { cpu: 10m, memory: 128Mi }
   # Helm runs in the same container.

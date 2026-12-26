@@ -9,6 +9,15 @@ public interface ICompanyDatabases
     /// <summary>The database or its user exists.</summary>
     Task<bool> ExistsAsync(string name, CancellationToken ct);
 
+    /// <summary>The database itself, without its user.</summary>
+    Task<bool> HasDatabaseAsync(string name, CancellationToken ct);
+
+    /// <summary>Other databases of this user, for example one that was set aside for a restore.</summary>
+    Task<IReadOnlyList<string>> OthersOfAsync(string name, CancellationToken ct);
+
+    /// <summary>Deletes the database and then its user, as far as they exist.</summary>
+    Task DropAsync(string name, CancellationToken ct);
+
     /// <summary>Creates the user and its database, or gives the existing ones this password.</summary>
     Task EnsureAsync(string name, string password, CancellationToken ct);
 }
@@ -19,7 +28,27 @@ public sealed class CompanyDatabases(ManagementSettings settings) : ICompanyData
     private readonly NpgsqlDataSource source = NpgsqlDataSource.Create(settings.ConnectionString("postgres"));
 
     public async Task<bool> ExistsAsync(string name, CancellationToken ct) =>
-        await HasAsync("pg_roles WHERE rolname", name, ct) || await HasAsync("pg_database WHERE datname", name, ct);
+        await HasAsync("pg_roles WHERE rolname", name, ct) || await HasDatabaseAsync(name, ct);
+
+    public Task<bool> HasDatabaseAsync(string name, CancellationToken ct) => HasAsync("pg_database WHERE datname", name, ct);
+
+    public async Task<IReadOnlyList<string>> OthersOfAsync(string name, CancellationToken ct)
+    {
+        await using var command = source.CreateCommand(
+            "SELECT datname FROM pg_database JOIN pg_roles ON pg_roles.oid = datdba WHERE rolname = $1 AND datname <> $1 ORDER BY datname");
+        command.Parameters.AddWithValue(name);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        var names = new List<string>();
+        while (await reader.ReadAsync(ct)) names.Add(reader.GetString(0));
+        return names;
+    }
+
+    public async Task DropAsync(string name, CancellationToken ct)
+    {
+        // Without FORCE: an open connection means that somebody still uses it.
+        await RunAsync($"DROP DATABASE IF EXISTS {name}", ct);
+        await RunAsync($"DROP ROLE IF EXISTS {name}", ct);
+    }
 
     public async Task EnsureAsync(string name, string password, CancellationToken ct)
     {
@@ -27,7 +56,7 @@ public sealed class CompanyDatabases(ManagementSettings settings) : ICompanyData
         await RunAsync($"{verb} ROLE {name} LOGIN PASSWORD '{ScramVerifier(password)}'", ct);
         // The admin of a managed server is not a superuser and needs this for the next two.
         await RunAsync($"GRANT {name} TO CURRENT_USER", ct);
-        if (!await HasAsync("pg_database WHERE datname", name, ct)) await RunAsync($"CREATE DATABASE {name} OWNER {name}", ct);
+        if (!await HasDatabaseAsync(name, ct)) await RunAsync($"CREATE DATABASE {name} OWNER {name}", ct);
         await RunAsync($"REVOKE ALL ON DATABASE {name} FROM PUBLIC", ct);
     }
 

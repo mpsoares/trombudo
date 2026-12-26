@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { api, read, type CompaniesResponse, type Company } from '@/api/client'
 import { Badge, type BadgeProps } from '@/components/badge'
 import { Button } from '@/components/button'
+import { Backups } from '@/Backups'
 import { CompanyActions, describe, hasFailed, isRunning } from '@/CompanyActions'
 import { CreateCompanyDialog } from '@/CreateCompanyDialog'
 
@@ -74,6 +75,20 @@ export function CompaniesPage() {
       )}
       {isPending && <p className="text-sm text-muted-foreground">Loading companies…</p>}
       {data && <Companies {...data} onFinish={setCreating} />}
+      {!!data?.removedWithBackups?.length && (
+        <section className="space-y-3">
+          <h2 className="text-lg font-semibold">Backups of removed companies</h2>
+          <p className="text-sm text-muted-foreground">They hold all data of these companies. A new company cannot get one of these names.</p>
+          <ul className="divide-y rounded-md border text-sm">
+            {data.removedWithBackups.map((name) => (
+              <li key={name} className="space-y-2 p-4">
+                <h3 className="font-medium">{name}</h3>
+                <Backups name={name} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {creating !== undefined && (
         <CreateCompanyDialog domain={management?.domain} unfinished={creating || undefined} onClose={() => setCreating(undefined)} />
       )}
@@ -112,14 +127,24 @@ function Companies({ companies, portalVersion, canCompareVersions, management, o
       </p>
       <ul className="divide-y rounded-md border">
         {companies.map((company) => (
-          <CompanyRow key={company.namespace} company={company} manage={!!management && !management.problem} onFinish={onFinish} />
+          <CompanyRow key={company.namespace} company={company} management={management} portalVersion={portalVersion} onFinish={onFinish} />
         ))}
       </ul>
     </>
   )
 }
 
-function CompanyRow({ company, manage, onFinish }: { company: Company; manage: boolean; onFinish: OnFinish }) {
+function CompanyRow({
+  company,
+  management,
+  portalVersion,
+  onFinish,
+}: {
+  company: Company
+  management: CompaniesResponse['management']
+  portalVersion: string
+  onFinish: OnFinish
+}) {
   // While the tool works on it, a missing or starting pod is no fault.
   const state = isRunning(company)
     ? { label: describe(company.lastOperation!), variant: 'outline' as const, hint: 'This page follows it.' }
@@ -159,7 +184,14 @@ function CompanyRow({ company, manage, onFinish }: { company: Company; manage: b
           ))}
         </ul>
       )}
-      {manage && <CompanyActions company={company} onFinish={() => onFinish(company.name)} />}
+      {management && (
+        <CompanyActions
+          company={company}
+          manage={!management.problem}
+          portalVersion={portalVersion}
+          onFinish={() => onFinish(company.name)}
+        />
+      )}
     </li>
   )
 }

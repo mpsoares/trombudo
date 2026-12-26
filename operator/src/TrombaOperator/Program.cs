@@ -34,6 +34,7 @@ if (ManagementSettings.From(builder.Configuration) is { } management)
     builder.Services.AddSingleton<IHistory, PostgresHistory>();
     builder.Services.AddSingleton<ICompanyDatabases, CompanyDatabases>();
     builder.Services.AddSingleton<IHelm, HelmCli>();
+    builder.Services.AddSingleton(new BackupStore(management.BackupFolder, TimeProvider.System));
     builder.Services.AddSingleton<CompanyManager>();
     builder.Services.AddHostedService<ManagementStart>();
 }

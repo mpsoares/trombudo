@@ -118,7 +118,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **MT-08** | `[x]` | `[infra]` `[docs]` | `docs/mt-07-spec` | `claude` | `tenant-admin.md` §4, §9 | The guides give every company its final names: namespace `company-<name>`, database `company_<name>` |
 | **MT-09** | `[x]` | `[operator]` `[infra]` `[docs]` | `feat/mt-09-tenant-admin` | `claude` | `tenant-admin.md` §9, §14 | A private, read-only tool in the cluster lists the companies with version, state and problems |
 | **MT-10** | `[x]` | `[operator]` `[infra]` `[docs]` | `feat/mt-10-create-companies` | `claude` | `tenant-admin.md` §9, §14 | After `MT-09` (`TENANT-NOW`): the tool creates, suspends and resumes companies and keeps a history |
-| **MT-11** | `[ ]` | `[operator]` `[infra]` | — | — | `tenant-admin.md` §9 | After `MT-10` (`TENANT-NOW`): the tool backs up, upgrades and removes companies |
+| **MT-11** | `[x]` | `[operator]` `[infra]` `[docs]` | `feat/mt-11-change-and-remove` | `claude` | `tenant-admin.md` §9, §14 | After `MT-10` (`TENANT-NOW`): the tool backs up, upgrades and removes companies |
 
 ## Completed Milestones (Summary)
 
