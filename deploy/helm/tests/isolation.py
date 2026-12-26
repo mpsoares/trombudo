@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Installs two companies with the Helm chart and proves that they share nothing.
 
-Acceptance criteria: plan/specs/multi-tenancy.md, section 8. Point 6 (restore) is not covered.
+Acceptance criteria: plan/specs/multi-tenancy.md, section 8.
 Both use one PostgreSQL server, prepared with the SQL of the install guide.
 
     python deploy/helm/tests/isolation.py --context kind-kind --tag test
 """
 import argparse
 import concurrent.futures
+import hashlib
 import http.client
 import itertools
 import json
@@ -60,8 +61,8 @@ def check(name, actual, expected):
         failures.append(name)
 
 
-def run(*command, stdin=None, may_fail=False):
-    result = subprocess.run(command, input=stdin, capture_output=True, text=True, encoding="utf-8", timeout=300)
+def run(*command, stdin=None, may_fail=False, cwd=None):
+    result = subprocess.run(command, input=stdin, cwd=cwd, capture_output=True, text=True, encoding="utf-8", timeout=300)
     if result.returncode and not may_fail:
         sys.exit(f"{' '.join(command[:6])} ... failed:\n{result.stdout}{result.stderr}")
     return result
@@ -92,13 +93,18 @@ class Company:
         self.key = None
         self.tunnel = None
 
-    def install(self):
+    def install(self, **state):
         kubectl(self.namespace, "create", "namespace", self.namespace)
         create_secret(self.namespace, "tromba-portal", {
             "database-password": self.database_password,
             "bootstrap-admin-password": self.admin_password,
         })
+        self.apply(**state)
+
+    def apply(self, suspended=False, maintenance=False):
         values = {
+            "suspended": suspended,
+            "maintenance": {"enabled": maintenance},
             "hostname": self.hostname,
             "image": {"tag": args.tag, "pullPolicy": "Never"},
             "secretName": "tromba-portal",
@@ -116,7 +122,7 @@ class Company:
                 "BackgroundJobs__PackageHealthSync__Enabled": "false",
             },
         }
-        result = run("helm", "--kube-context", args.context, "-n", self.namespace, "install", "tromba", str(CHART),
+        result = run("helm", "--kube-context", args.context, "-n", self.namespace, "upgrade", "--install", "tromba", str(CHART),
                      "-f", "-", "--wait", "--timeout", "3m", stdin=json.dumps(values), may_fail=True)
         if result.returncode:
             self.give_up(f"Installing {self.namespace} failed:\n{result.stderr}")
@@ -126,7 +132,12 @@ class Company:
                  + kubectl(self.namespace, "get", "pods", may_fail=True).stdout
                  + kubectl(self.namespace, "logs", "deployment/backend", "--tail=30", may_fail=True).stdout)
 
+    def maintain(self, script, may_fail=False):
+        return kubectl(self.namespace, "exec", "maintenance-0", "--", "sh", f"/scripts/{script}.sh", may_fail=may_fail)
+
     def connect(self):
+        if self.tunnel:
+            self.tunnel.kill()
         self.tunnel = subprocess.Popen(
             ["kubectl", "--context", args.context, "-n", self.namespace, "port-forward", "service/web", ":80"],
             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
@@ -236,6 +247,11 @@ def start_database():
     kubectl(namespace, "exec", "postgres", "--", "psql", "-U", "postgres", "-c", "CREATE ROLE cloudadmin LOGIN CREATEDB CREATEROLE")
 
 
+def administer(*statements):
+    kubectl(f"{args.prefix}-db", "exec", "-i", "postgres", "--", "psql", "-U", "cloudadmin", "-d", "postgres",
+            "-v", "ON_ERROR_STOP=1", stdin=";\n".join(statements) + ";\n")
+
+
 def create_database(company):
     """Runs the SQL of the install guide."""
     block = re.search(r"```sql\n(.+?)```", GUIDE.read_text(encoding="utf-8"), re.DOTALL).group(1)
@@ -294,6 +310,39 @@ def verify(x, y):
         check(f"{home.name}: cannot reach the API of {other.name}", home.reaches(address, 8080), False)
 
 
+def restore_after_loss(x, y):
+    """Loses everything x has, and brings it back the way the operations guide says."""
+    print("\n6. Backup and restore")
+    x.must("PUT", "/api/v1/integrations/advisory-feeds", {"gitHubToken": "not-a-real-token", "clearSavedToken": False})
+    report = x.must("GET", "/api/v1/reports/artifacts")["items"][0]["id"]
+    x_before, y_before = x.everything_settled(), y.everything_settled()
+    x.apply(maintenance=True)
+    digest = x.maintain("backup").stdout.split()[0]
+    check("x: is not restored over its own data", "is not empty" in x.maintain("restore", may_fail=True).stderr, True)
+    with tempfile.TemporaryDirectory() as folder:
+        # A relative path, because kubectl takes the colon of a Windows path for a pod name.
+        copy = lambda source, target: run("kubectl", "--context", args.context, "-n", x.namespace, "cp", source, target, cwd=folder)
+        copy("maintenance-0:/backup/backup.tar", "backup.tar")
+        check("x: the copied backup is complete", hashlib.sha256((pathlib.Path(folder) / "backup.tar").read_bytes()).hexdigest(), digest)
+
+        kubectl(x.namespace, "delete", "namespace", x.namespace)
+        administer(f"DROP DATABASE {x.database}", f"DROP ROLE {x.database}")
+        create_database(x)
+        x.install(suspended=True, maintenance=True)
+        copy("backup.tar", "maintenance-0:/backup/backup.tar")
+    x.maintain("restore")
+    x.apply()
+    x.connect()
+    x_after, y_after = x.everything_settled(), y.everything_settled()
+    for path in x_before:
+        check(f"x: {path} is back", difference(x_before[path], x_after[path]), "unchanged")
+    for path in y_before:
+        check(f"y: {path}", difference(y_before[path], y_after[path]), "unchanged")
+    check("x: the report is back", x.call("GET", f"/api/v1/reports/artifacts/{report}/download", cookie=x.cookie)[0], 200)
+    # 503 means that the encryption key is missing. GitHub refuses this token, so any other answer means it was read.
+    check("x: the saved token can be decrypted", x.call("POST", "/api/v1/integrations/advisory-feeds/test", cookie=x.cookie)[0] != 503, True)
+
+
 def main():
     x, y = Company("x"), Company("y")
     namespaces = [f"{args.prefix}-db", x.namespace, y.namespace]
@@ -311,6 +360,7 @@ def main():
             company.sign_in()
             company.scan(commit, f"isolation-{company.name}")
         verify(x, y)
+        restore_after_loss(x, y)
     finally:
         for company in (x, y):
             if company.tunnel:

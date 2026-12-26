@@ -1,0 +1,106 @@
+{{- if .Values.maintenance.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: maintenance
+  labels: {{- include "tromba.labels" . | nindent 4 }}
+data:
+  backup.sh: |
+    {{- .Files.Get "files/backup.sh" | nindent 4 }}
+  restore.sh: |
+    {{- .Files.Get "files/restore.sh" | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: maintenance
+  labels: {{- include "tromba.labels" . | nindent 4 }}
+spec:
+  serviceName: maintenance
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: maintenance
+  template:
+    metadata:
+      labels:
+        {{- include "tromba.labels" . | nindent 8 }}
+        app.kubernetes.io/component: maintenance
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 1
+      # The same user as the API, because it reads and writes the same files.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      # The volume can be used by one node at a time.
+      affinity:
+        podAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app.kubernetes.io/instance: {{ .Release.Name }}
+                    app.kubernetes.io/component: backend
+      containers:
+        - name: maintenance
+          image: {{ .Values.maintenance.image }}
+          command: [sleep, infinity]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          env:
+            - name: PORTAL_VERSION
+              value: {{ .Values.image.tag | quote }}
+            - name: PGHOST
+              value: {{ .Values.postgresql.enabled | ternary "postgres" .Values.database.host }}
+            - name: PGPORT
+              value: {{ .Values.postgresql.enabled | ternary 5432 .Values.database.port | quote }}
+            - name: PGDATABASE
+              value: {{ .Values.database.name }}
+            - name: PGUSER
+              value: {{ .Values.database.user }}
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretName }}
+                  key: database-password
+            {{- if .Values.postgresql.enabled }}
+            - name: PGSSLMODE
+              value: disable
+            {{- else }}
+            - name: PGSSLMODE
+              value: {{ dict "Require" "require" "VerifyCA" "verify-ca" "VerifyFull" "verify-full" | dig .Values.database.sslMode "verify-full" }}
+            {{- if ne .Values.database.sslMode "Require" }}
+            - name: PGSSLROOTCERT
+              value: /etc/ssl/certs/ca-certificates.crt
+            {{- end }}
+            {{- end }}
+          resources: {{- toYaml .Values.resources.maintenance | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: backup
+              mountPath: /backup
+            - name: scripts
+              mountPath: /scripts
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: portal-data
+        # Gone as soon as the maintenance pod is switched off.
+        - name: backup
+          emptyDir: {}
+        - name: scripts
+          configMap:
+            name: maintenance
+{{- end }}

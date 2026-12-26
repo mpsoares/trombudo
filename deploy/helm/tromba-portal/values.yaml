@@ -50,6 +50,15 @@ storage:
   className: ""
   size: 5Gi
 
+# Stops the API of this company. Its data stays.
+suspended: false
+
+# A pod with the scripts to back up and restore this company. Switch it off again afterwards.
+maintenance:
+  enabled: false
+  # Not older than the PostgreSQL server.
+  image: postgres:17-alpine
+
 resources:
   backend:
     requests: { cpu: 100m, memory: 384Mi }
@@ -59,6 +68,10 @@ resources:
     limits: { memory: 128Mi }
   postgresql:
     requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 512Mi }
+
+  maintenance:
+    requests: { cpu: 50m, memory: 64Mi }
     limits: { memory: 512Mi }
 
 # Address of an OpenTelemetry collector. Empty sends nothing.

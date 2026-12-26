@@ -1,0 +1,2 @@
+# Scripts in the chart run in Linux containers, also when it is installed from a Windows checkout.
+deploy/helm/** text eol=lf

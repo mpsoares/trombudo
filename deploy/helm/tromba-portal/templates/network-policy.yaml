@@ -36,7 +36,10 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/instance: {{ .Release.Name }}
-              app.kubernetes.io/component: backend
+            matchExpressions:
+              - key: app.kubernetes.io/component
+                operator: In
+                values: [backend, maintenance]
       ports:
         - port: postgres
 {{- end }}
