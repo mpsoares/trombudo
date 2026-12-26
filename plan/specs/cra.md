@@ -2,7 +2,7 @@
 
 Status: planned
 Scope: `[backend]` `[frontend]` `[docs]`
-Depends on: nothing for `CRA-02`; the owner's answers in section 13 for the later tasks
+Depends on: decision `CRA`. `CRA-03` is not used for real before `NTF-02` (e-mail)
 Locks: `migrations`, `openapi-client` (each task claims them when it starts)
 Contract impact: none. A release created from a pipeline would be a new CLI-facing endpoint and is left out (section 11).
 
@@ -202,7 +202,7 @@ Errors are `ProblemDetails`. Dates without a time zone are refused.
 ## 11. Out of Scope / Follow-ups
 
 * **Creating a release from a pipeline.** People forget to do it by hand. It needs a new endpoint for API keys and a CLI command, with the lock `portal-contract`.
-* **Reaching someone outside the portal.** Section 13, question 3.
+* **E-mail to named contacts.** `NTF-02`, section 13.
 * **More sources than KEV.** KEV is a US list. ENISA's European vulnerability database is an obvious second source, but the documentation of its interface did not load on 2026-12-26. Related: decision `B4`.
 * **Newer SBOM formats.** BSI TR-03183-2 asks for CycloneDX 1.6 or SPDX 3.0.1 and more fields. The portal writes 1.5 and 2.3. The Commission may still prescribe a format (Art. 13(24)); none was found by 2026-12-26.
 * **Sending to ENISA**, once its platform offers an interface.
@@ -229,12 +229,14 @@ Not EU law, but often asked for:
 
 Checked only by name: the Machinery Regulation (EU) 2023/1230 applies from 2027-01-20 and matters for software in machines (G255). A proposal for one EU entry point for all incident reports ("Digital Omnibus") is still being negotiated.
 
-## 13. Questions for the owner
+## 13. Decisions and open points
 
-1. **Can a product cover several projects?** Recommended: yes. One product often comes from several repositories, and changing this later means converting records that must not change.
-2. **Who sees cases?** Recommended: Auditor and Admin only, because a case describes a hole that is open and being used.
-3. **How does a deadline of 24 hours reach someone who is not in the portal?** Recommended: e-mail to named contacts, as a task of its own before `CRA-03` is used for real. The portal sends no e-mail today, and `A6` rules out Teams.
-4. **Severe incidents as well?** Recommended: yes, opened by hand only. The portal cannot detect them, but the deadlines are almost the same.
+The owner decided on 2026-12-26 (`CRA` in `plan/DECISIONS.md`):
+
+1. A product can cover several projects. One product often comes from several repositories, and changing this later means converting records that must not change.
+2. Only Auditor and Admin see cases, because a case describes a hole that is open and being used.
+3. Deadlines reach named contacts by e-mail. The portal sends no e-mail today, so this is a task of its own (`NTF-02`), needed before `CRA-03` is used for real. It needs a short spec first.
+4. Cases cover severe incidents as well, opened by hand only.
 
 A lawyer has to answer whether Tromba itself is a product under the CRA. The portal is used in a browser, so on its own it is probably not. The CLI is installed by the customer. If it is sold, it may be one, together with the portal functions that it needs (G21).
 
