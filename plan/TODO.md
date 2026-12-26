@@ -120,6 +120,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **MT-10** | `[x]` | `[operator]` `[infra]` `[docs]` | `feat/mt-10-create-companies` | `claude` | `tenant-admin.md` §9, §14 | After `MT-09` (`TENANT-NOW`): the tool creates, suspends and resumes companies and keeps a history |
 | **MT-11** | `[x]` | `[operator]` `[infra]` `[docs]` | `feat/mt-11-change-and-remove` | `claude` | `tenant-admin.md` §9, §14 | After `MT-10` (`TENANT-NOW`): the tool backs up, upgrades and removes companies |
 | **MT-12** | `[x]` | `[infra]` `[docs]` | `feat/mt-12-minikube-uat` | `claude` | `deploy/minikube/README.md` | A UAT environment in minikube with a database server, the tenant admin tool and a telemetry dashboard, both with an address behind a password (`UAT-K8S`) |
+| **MT-13** | `[x]` | `[infra]` `[docs]` | `feat/mt-13-uat-certificate` | `claude` | `deploy/minikube/README.md` | One certificate for all addresses of the UAT environment, that the computer can trust (`UAT-K8S`) |
 
 ## Completed Milestones (Summary)
 
