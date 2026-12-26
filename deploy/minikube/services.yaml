@@ -91,16 +91,18 @@ spec:
       automountServiceAccountToken: false
       # Kubernetes would add variables such as DASHBOARD_PORT.
       enableServiceLinks: false
-      securityContext: { runAsNonRoot: true, runAsUser: 1654, runAsGroup: 1654, seccompProfile: { type: RuntimeDefault } }
+      securityContext: { runAsNonRoot: true, runAsUser: 1654, runAsGroup: 1654, fsGroup: 1654, seccompProfile: { type: RuntimeDefault } }
       containers:
         - name: dashboard
           image: mcr.microsoft.com/dotnet/aspire-dashboard:13.6.5
           env:
-            # The page has no sign-in and shows the logs of all companies, so only kubectl port-forward reaches it.
+            # The page has no sign-in and shows the logs of all companies, so only the nginx below reaches it.
             - { name: ASPNETCORE_URLS, value: "http://127.0.0.1:18888" }
             # Otherwise a web page that is open in the same browser could read it, with a name that points to this computer.
             # The last one is what the portals send to.
-            - { name: AllowedHosts, value: "localhost;127.0.0.1;dashboard.uat-telemetry.svc.cluster.local" }
+            - { name: AllowedHosts, value: "localhost;127.0.0.1;tromba-telemetry.localhost;dashboard.uat-telemetry.svc.cluster.local" }
+            # Believes nginx that the browser uses https.
+            - { name: ASPIRE_DASHBOARD_FORWARDEDHEADERS_ENABLED, value: "true" }
             - { name: ASPIRE_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS, value: "true" }
             - { name: DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS, value: "true" }
             - { name: DOTNET_DASHBOARD_OTLP_ENDPOINT_URL, value: "http://+:18889" }
@@ -110,6 +112,23 @@ spec:
           ports: [{ name: otlp, containerPort: 18889 }]
           readinessProbe: { tcpSocket: { port: otlp }, periodSeconds: 5 }
           resources: { requests: { cpu: 50m, memory: 256Mi }, limits: { memory: 1Gi } }
+        - name: sign-in
+          image: nginxinc/nginx-unprivileged:1.29-alpine
+          command: [nginx, -c, /config/nginx.conf, -g, "daemon off;"]
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          readinessProbe: { tcpSocket: { port: 8081 } }
+          resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { memory: 64Mi } }
+          volumeMounts:
+            - { name: config, mountPath: /config }
+            - { name: sign-in, mountPath: /sign-in }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: config
+          configMap: { name: sign-in }
+        - name: sign-in
+          secret: { secretName: sign-in, defaultMode: 0440 }
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -122,3 +141,82 @@ spec:
         - namespaceSelector: {}
           podSelector: { matchLabels: { app.kubernetes.io/component: backend } }
       ports: [{ port: otlp }]
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } } }]
+      ports: [{ port: 8081 }]
+---
+# Asks for the password, in the pod of the dashboard. The chart tromba-operator does the same for the tool.
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: sign-in, namespace: uat-telemetry }
+data:
+  nginx.conf: |
+    pid /tmp/nginx.pid;
+    error_log /dev/stderr warn;
+    events {}
+    http {
+      client_body_temp_path /tmp/body;
+      proxy_temp_path /tmp/proxy;
+      fastcgi_temp_path /tmp/fastcgi;
+      uwsgi_temp_path /tmp/uwsgi;
+      scgi_temp_path /tmp/scgi;
+      access_log off;
+      # Browsers send a saved password with the requests of other web pages too.
+      map $http_origin $foreign { default 1; "" 0; "https://tromba-telemetry.localhost" 0; }
+      map $http_upgrade $connection_header { default upgrade; "" ""; }
+      server {
+        listen 8081 default_server;
+        return 421;
+      }
+      server {
+        listen 8081;
+        server_name tromba-telemetry.localhost;
+        if ($foreign) { return 403; }
+        auth_basic "Tromba telemetry";
+        auth_basic_user_file /sign-in/htpasswd;
+        location / {
+          proxy_pass http://127.0.0.1:18888;
+          proxy_http_version 1.1;
+          proxy_set_header Host $host;
+          proxy_set_header X-Forwarded-Proto https;
+          proxy_set_header Authorization "";
+          proxy_set_header Upgrade $http_upgrade;
+          proxy_set_header Connection $connection_header;
+          proxy_buffering off;
+          proxy_read_timeout 1h;
+        }
+      }
+    }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: sign-in, namespace: uat-telemetry }
+spec:
+  selector: { app: dashboard }
+  ports: [{ port: 80, targetPort: 8081 }]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: dashboard
+  namespace: uat-telemetry
+  annotations:
+    # The page keeps one connection open.
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+spec:
+  ingressClassName: nginx
+  tls: [{ hosts: [tromba-telemetry.localhost] }]
+  rules:
+    - host: tromba-telemetry.localhost
+      http:
+        paths: [{ path: /, pathType: Prefix, backend: { service: { name: sign-in, port: { number: 80 } } } }]
+---
+# The page of the tool, only through the ingress. kubectl port-forward does not need a rule.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: tromba-operator, namespace: tromba-operator }
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: ingress-nginx } } }]
+      ports: [{ port: 8081 }]

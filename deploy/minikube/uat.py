@@ -3,6 +3,7 @@
 
     python deploy/minikube/uat.py up 0.0.1        build this checkout as version 0.0.1 and install it
     python deploy/minikube/uat.py open            make it reachable, until Ctrl+C
+    python deploy/minikube/uat.py sign-in         show the password of the admin tool and the dashboard
     python deploy/minikube/uat.py password acme   show the first password of the Admin of acme
 """
 import argparse
@@ -21,13 +22,15 @@ HERE = pathlib.Path(__file__).resolve().parent
 REPOSITORY = HERE.parent.parent
 HELM_CHARTS = REPOSITORY / "deploy" / "helm"
 TOOL = "tromba-operator"
+OPENSSL = shutil.which("openssl") or r"C:\Program Files\Git\usr\bin\openssl.exe"
 # Always named: the current context of this computer can be a real cluster.
 KUBECTL = ["kubectl", "--context", "minikube"]
-FORWARDS = [
-    ("ingress-nginx", "service/ingress-nginx-controller", "443:443", "Companies:  https://<name>.uat.localhost"),
-    (TOOL, f"deployment/{TOOL}", "8090:8080", "Admin tool: http://localhost:8090"),
-    ("uat-telemetry", "deployment/dashboard", "18889:18888", "Telemetry:  http://localhost:18889"),
-]
+ADDRESSES = """Admin tool: https://tromba-admin.localhost
+Telemetry:  https://tromba-telemetry.localhost
+Companies:  https://<name>.uat.localhost
+
+The first two ask for the name admin and the password from: python deploy/minikube/uat.py sign-in
+The browser warns about the certificate. Ctrl+C ends this."""
 
 
 def run(*command, stdin=None, may_fail=False, show=False):
@@ -54,11 +57,15 @@ def keep_secret(namespace, name, make, kind="Opaque"):
                                                        "metadata": {"name": name, "namespace": namespace}}))
 
 
+def password_file():
+    """What nginx compares with. It never gets the password itself."""
+    return {"htpasswd": "admin:" + run(OPENSSL, "passwd", "-6", "-stdin", stdin=secret(TOOL, "sign-in-password", "password") + "\n").stdout}
+
+
 def certificate():
-    openssl = shutil.which("openssl") or r"C:\Program Files\Git\usr\bin\openssl.exe"
     with tempfile.TemporaryDirectory() as folder:
         key, crt = pathlib.Path(folder) / "tls.key", pathlib.Path(folder) / "tls.crt"
-        run(openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "3650", "-subj", "/CN=postgres.uat-database.svc.cluster.local",
+        run(OPENSSL, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "3650", "-subj", "/CN=postgres.uat-database.svc.cluster.local",
             "-keyout", str(key), "-out", str(crt))
         return {"tls.key": key.read_text(), "tls.crt": crt.read_text()}
 
@@ -98,6 +105,9 @@ def up(version):
     keep_secret("uat-database", "postgres", lambda: {"superuser-password": secrets.token_urlsafe(24)})
     keep_secret("uat-database", "postgres-tls", certificate, "kubernetes.io/tls")
     keep_secret(TOOL, "database", lambda: {"database-admin-password": secrets.token_urlsafe(24)})
+    keep_secret(TOOL, "sign-in-password", lambda: {"password": secrets.token_urlsafe(18)})
+    for namespace in (TOOL, "uat-telemetry"):
+        keep_secret(namespace, "sign-in", password_file)
     kubectl("apply", "-f", str(HERE / "services.yaml"))
     kubectl("-n", "uat-database", "rollout", "status", "statefulset/postgres", "--timeout=5m")
     kubectl("-n", "uat-telemetry", "rollout", "status", "deployment/dashboard", "--timeout=5m")
@@ -116,19 +126,19 @@ def up(version):
 
 
 def open_ports():
-    running = {}
-    print("\n".join(text for *_, text in FORWARDS) + "\n\nThe browser warns about the certificate of the companies. Ctrl+C ends this.")
+    print(ADDRESSES)
+    forward = None
     try:
         while True:
-            # A forward ends when its pod is replaced.
-            for namespace, target, ports, _ in FORWARDS:
-                if target not in running or running[target].poll() is not None:
-                    running[target] = subprocess.Popen([*KUBECTL, "-n", namespace, "port-forward", target, ports], stdout=subprocess.DEVNULL)
+            # It ends when the pod of the ingress is replaced.
+            if forward is None or forward.poll() is not None:
+                forward = subprocess.Popen([*KUBECTL, "-n", "ingress-nginx", "port-forward", "service/ingress-nginx-controller", "443:443"],
+                                           stdout=subprocess.DEVNULL)
             time.sleep(2)
     except KeyboardInterrupt:
         pass
     finally:
-        for forward in running.values():
+        if forward:
             forward.terminate()
 
 
@@ -137,12 +147,15 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("up").add_argument("version")
     commands.add_parser("open")
+    commands.add_parser("sign-in")
     commands.add_parser("password").add_argument("company")
     args = parser.parse_args()
     if args.command == "up":
         up(args.version)
     elif args.command == "open":
         open_ports()
+    elif args.command == "sign-in":
+        print(secret(TOOL, "sign-in-password", "password") or "Run uat.py up first.")
     else:
         print(secret(f"company-{args.company}", "tromba-portal", "bootstrap-admin-password") or f"There is no company {args.company}.")
 

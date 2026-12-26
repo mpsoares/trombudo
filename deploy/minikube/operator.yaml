@@ -9,6 +9,11 @@ database:
   secretName: database
   # The certificate is made on this computer, and the chart cannot load its authority.
   sslMode: Require
+ingress:
+  # Not below uat.localhost, where a company could have the same name.
+  host: tromba-admin.localhost
+  className: nginx
+  signInSecretName: sign-in
 companies:
   # Browsers send every name that ends in .localhost to this computer.
   domain: uat.localhost

@@ -1,0 +1,88 @@
+{{- /* Only for testing: see the README. The tool itself still listens on 127.0.0.1 only. This nginx in its pod asks for the password. */}}
+{{- with .Values.ingress }}
+{{- if .host }}
+{{- if not .signInSecretName }}
+{{- fail "ingress.host needs ingress.signInSecretName: the tool has no sign-in of its own" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sign-in
+data:
+  nginx.conf: {{ include "operator.nginx" . | quote }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sign-in
+spec:
+  selector:
+    app.kubernetes.io/name: tromba-operator
+  ports:
+    - port: 80
+      targetPort: 8081
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: tromba-operator
+spec:
+  {{- with .className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  tls:
+    - hosts: [{{ .host }}]
+      {{- with .tlsSecretName }}
+      secretName: {{ . }}
+      {{- end }}
+  rules:
+    - host: {{ .host }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: sign-in
+                port:
+                  number: 80
+{{- end }}
+{{- end }}
+{{- define "operator.nginx" }}
+pid /tmp/nginx.pid;
+error_log /dev/stderr warn;
+events {}
+http {
+  client_body_temp_path /tmp/body;
+  proxy_temp_path /tmp/proxy;
+  fastcgi_temp_path /tmp/fastcgi;
+  uwsgi_temp_path /tmp/uwsgi;
+  scgi_temp_path /tmp/scgi;
+  access_log off;
+  # The tool accepts changes only from its own page, which it knows as localhost. Without an Origin it refuses them.
+  map $http_origin $own_origin { default ""; "https://{{ .host }}" "http://localhost:8080"; }
+  # Browsers send a saved password with the requests of other web pages too.
+  map $http_origin $foreign { default 1; "" 0; "https://{{ .host }}" 0; }
+  server {
+    listen 8081 default_server;
+    return 421;
+  }
+  server {
+    listen 8081;
+    server_name {{ .host }};
+    if ($foreign) { return 403; }
+    auth_basic "Tromba companies";
+    auth_basic_user_file /sign-in/htpasswd;
+    location / {
+      proxy_pass http://127.0.0.1:8080;
+      proxy_http_version 1.1;
+      proxy_set_header Host localhost:8080;
+      proxy_set_header Origin $own_origin;
+      proxy_set_header Authorization "";
+      # Backups can be large.
+      proxy_buffering off;
+      proxy_read_timeout 300s;
+    }
+  }
+}
+{{- end }}
