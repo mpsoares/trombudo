@@ -50,7 +50,8 @@ export function ProductsTab() {
         <ErrorText error={remove.error} />
         {products.isPending ? <Loading /> : products.isError ? <ErrorText error={products.error} /> : products.data.length === 0 ? (
           <p className="py-10 text-center text-sm text-muted-foreground">
-            No product yet. {isAdmin ? 'Add what your company sells, so that exploited vulnerabilities can be assessed for it.' : 'An Admin has to add what your company sells first.'}
+            A company that sells software or devices in the EU needs this list to report attacks on its products in time.{' '}
+            {isAdmin ? 'Add what you sell. If you sell no software, you can ignore this page.' : 'An Admin adds the products. If your company sells no software, you can ignore this page.'}
           </p>
         ) : (
           <Table>

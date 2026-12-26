@@ -227,6 +227,37 @@ public sealed class CraCaseTests(WebApplicationFactory<Program> root) : IClassFi
         await ProblemAsync(await _auditor.PutAsJsonAsync(Path(item, "steps/Notification"), new { version = 4, changeReason = "wrong case" }), HttpStatusCode.Conflict);
     }
 
+    [Theory]
+    [InlineData("UsersInformed")]
+    [InlineData("EarlyWarning")]
+    public async Task ARecordedStep_CanBeTakenBack(string step)
+    {
+        var item = await StepAsync(await ReportableAsync(), step, new { version = 2, doneAt = Time(-1), reference = "R1" });
+        item = await StepAsync(item, step, new { version = 3, changeReason = "Wrong case" });
+        Assert.Equal("Open", Step(item, step).GetProperty("state").GetString());
+        Assert.Equal(0L, await ScalarAsync("SELECT count(*) FROM cra_case_steps"));
+        var newest = item.GetProperty("history").EnumerateArray().First();
+        Assert.Contains(newest.GetProperty("changes").EnumerateArray(), c => c.GetProperty("from").GetString() == "R1" && c.GetProperty("to").ValueKind == JsonValueKind.Null);
+        await StepAsync(item, step, new { version = 4, doneAt = Time(-1), reference = "R2" });
+    }
+
+    [Theory]
+    [InlineData("ExploitedVulnerability")]
+    [InlineData("SevereIncident")]
+    public async Task TheFinalReport_CannotBeOlderThanWhatItsDeadlineCountsFrom(string kind)
+    {
+        var item = await OpenAsync(await ProductAsync(), null, kind);
+        item = await ReadAsync(await _auditor.PutAsJsonAsync(Path(item, "decision"), new { version = 1, decision = "Reportable", awareAt = Time(-9) }));
+        async Task<HttpResponseMessage> Basis(int version, int hours, string? changeReason = null) => kind == "SevereIncident"
+            ? await _auditor.PutAsJsonAsync(Path(item, "steps/Notification"), new { version, doneAt = Time(hours), reference = "R", changeReason })
+            : await _auditor.PutAsJsonAsync(Path(item, "measure"), new { version, measureAvailableAt = Time(hours), changeReason });
+        await ReadAsync(await Basis(2, -4));
+        await ProblemAsync(await _auditor.PutAsJsonAsync(Path(item, "steps/FinalReport"), new { version = 3, doneAt = Time(-5), reference = "R" }), HttpStatusCode.BadRequest);
+        await StepAsync(item, "FinalReport", new { version = 3, doneAt = Time(-3), reference = "R" });
+        await ProblemAsync(await Basis(4, -2, "typo"), HttpStatusCode.Conflict);
+        await ReadAsync(await Basis(4, -5, "typo"));
+    }
+
     [Fact]
     public async Task TwoPeopleWhoChangeOneCase_TheSecondIsRefused_AlsoForDifferentSteps()
     {
@@ -368,12 +399,20 @@ public sealed class CraCaseTests(WebApplicationFactory<Program> root) : IClassFi
         await AddContactAsync();
         var item = await ReportableAsync(awareHoursAgo: 13);
         Assert.Equal(1, await RunJobAsync());
+        var first = item.GetProperty("awareAt").GetDateTimeOffset().ToString("O");
         item = await ReadAsync(await _auditor.PutAsJsonAsync(Path(item, "decision"), new { version = Version(item), decision = "Reportable", awareAt = Time(-14), changeReason = "earlier" }));
         await DispatchAsync();
         Assert.Empty(_server.Mails);
         Assert.Empty(await NotificationsAsync(_auditor));
 
+        // Back to the first time: its event was recorded already and counts again.
         Assert.Equal(1, await RunJobAsync());
+        var corrected = item.GetProperty("awareAt").GetDateTimeOffset();
+        item = await ReadAsync(await _auditor.PutAsJsonAsync(Path(item, "decision"), new { version = Version(item), decision = "Reportable", awareAt = first, changeReason = "right after all" }));
+        Assert.Equal(0, await RunJobAsync());
+        Assert.Single(await NotificationsAsync(_auditor));
+        item = await ReadAsync(await _auditor.PutAsJsonAsync(Path(item, "decision"), new { version = Version(item), decision = "Reportable", awareAt = corrected.ToString("O"), changeReason = "no" }));
+
         await StepAsync(item, "EarlyWarning", new { version = Version(item), doneAt = Time(0), reference = "R1" });
         await DispatchAsync();
         Assert.Empty(_server.Mails);

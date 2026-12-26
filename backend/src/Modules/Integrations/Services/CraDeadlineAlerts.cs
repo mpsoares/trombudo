@@ -50,15 +50,16 @@ public sealed class CraDeadlineAlerts(TrombaDbContext db, EmailReminders email)
         var events = (await db.OutboxMessages.AsNoTracking().Where(m => m.EventType == DomainEventTypes.CraDeadline && m.CreatedAt >= since)
                 .OrderByDescending(m => m.CreatedAt).ToListAsync(ct))
             .Select(m => (Message: m, Event: JsonSerializer.Deserialize<CraDeadlineEvent>(m.PayloadJson)!))
-            .DistinctBy(e => (e.Event.CaseId, e.Event.Step)).ToArray();
-        var ids = events.Select(e => e.Event.CaseId).ToArray();
+            .ToArray();
+        var ids = events.Select(e => e.Event.CaseId).Distinct().ToArray();
         var cases = await db.CraCases.AsNoTracking().Include(c => c.Steps).Where(c => ids.Contains(c.Id) && c.Status != CraCaseStatus.Closed).ToDictionaryAsync(c => c.Id, ct);
         return
         [
-            .. from e in events
-               let item = cases.GetValueOrDefault(e.Event.CaseId)
-               where item is not null && CraReminderSource.IsCurrent(item, e.Event.Step, e.Event.Deadline)
-               select (e.Message, e.Event, item.Number)
+            // Current ones first, then the newest of each step: a time that was corrected and set back leaves a newer event that no longer counts.
+            .. (from e in events
+                let item = cases.GetValueOrDefault(e.Event.CaseId)
+                where item is not null && CraReminderSource.IsCurrent(item, e.Event.Step, e.Event.Deadline)
+                select (e.Message, e.Event, item.Number)).DistinctBy(e => (e.Event.CaseId, e.Event.Step))
         ];
     }
 }

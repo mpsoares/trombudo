@@ -79,7 +79,7 @@ function Signals({ projectId, unassessed }: { projectId: string | null; unassess
     return (
       <p className="py-10 text-center text-sm text-muted-foreground">
         {unassessed
-          ? 'Every exploited vulnerability the portal knows of was assessed.'
+          ? 'Nothing to assess: every exploited vulnerability has a case, or concerns only products that are out of scope.'
           : `No vulnerability of ${projectId ? 'this project' : 'your projects'} is known to be exploited, as of the last check.`}
       </p>
     )
@@ -148,7 +148,7 @@ export function SignalsTab() {
         </CardDescription>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={unassessed} onChange={(e) => setUnassessed(e.target.checked)} />
-          Only those that nobody assessed yet
+          Only those without a case
         </label>
         {projectId && (
           <p className="text-sm">

@@ -176,7 +176,7 @@ internal static class CraCaseEndpoints
             var time = Past(request.MeasureAvailableAt, "measureAvailableAt", errors);
             if (item.MeasureAvailableAt is not null && time != item.MeasureAvailableAt) NeedReason(request.ChangeReason, errors);
             if (errors.Count > 0) return Results.ValidationProblem(errors);
-            if (time is null && IsDone(item, CraStep.FinalReport)) return Conflict("The deadline of the final report counts from this time", "Correct the final report first.");
+            if (DoneAt(item, CraStep.FinalReport) is { } final && (time is null || time > final)) return Conflict("The deadline of the final report counts from this time", "Correct the final report first.");
 
             var previous = item.MeasureAvailableAt;
             change.Set("MeasureAvailableAt", previous, time);
@@ -205,6 +205,9 @@ internal static class CraCaseEndpoints
                 if (doneAt is not null && reference is null) errors["reference"] = ["Enter the reference that the reporting platform gave."];
                 if (item.Decision == CraDecision.Reportable && doneAt < item.AwareAt) errors["doneAt"] = ["This is before the company became aware."];
             }
+            var basis = item.Kind == CraCaseKind.SevereIncident ? DoneAt(item, CraStep.Notification) : item.MeasureAvailableAt;
+            if (step == CraStep.FinalReport && item.Decision == CraDecision.Reportable && doneAt < basis)
+                errors["doneAt"] = ["This is before the time that the deadline of the final report counts from."];
             if (recorded is not null) NeedReason(request.ChangeReason, errors);
             if (errors.Count > 0) return Results.ValidationProblem(errors);
 
@@ -213,10 +216,10 @@ internal static class CraCaseEndpoints
             {
                 if (item.Kind == CraCaseKind.ExploitedVulnerability && item.MeasureAvailableAt is null)
                     return Conflict("Record first when a fix or mitigation was available", "The deadline of the final report counts from then.");
-                if (item.Kind == CraCaseKind.SevereIncident && !IsDone(item, CraStep.Notification))
+                if (item.Kind == CraCaseKind.SevereIncident && DoneAt(item, CraStep.Notification) is null)
                     return Conflict("Record the 72-hour notification first", "The deadline of the final report counts from then.");
             }
-            if (step == CraStep.Notification && doneAt is null && item.Kind == CraCaseKind.SevereIncident && IsDone(item, CraStep.FinalReport))
+            if (step == CraStep.Notification && item.Kind == CraCaseKind.SevereIncident && DoneAt(item, CraStep.FinalReport) is { } final && (doneAt is null || doneAt > final))
                 return Conflict("The deadline of the final report counts from this time", "Correct the final report first.");
 
             var previous = recorded?.DoneAt;
@@ -364,7 +367,7 @@ internal static class CraCaseEndpoints
         if (CraInput.Clean(reason) is not { Length: <= 2000 }) errors[name] = ["Say why this changes, with at most 2000 characters."];
     }
 
-    private static bool IsDone(CraCase item, CraStep step) => item.Steps.Any(s => s.Step == step && s.DoneAt is not null);
+    private static DateTimeOffset? DoneAt(CraCase item, CraStep step) => item.Steps.FirstOrDefault(s => s.Step == step)?.DoneAt;
 
     private static IResult NotFound() => Results.Problem(statusCode: 404, title: "Case not found");
 
