@@ -1,0 +1,40 @@
+name: Company Isolation
+
+# Installs two companies side by side and proves that they share nothing.
+on:
+  pull_request:
+    branches: [main]
+    paths: &paths
+      - ".github/workflows/isolation.yml"
+      - "backend/**"
+      - "deploy/helm/**"
+      - "frontend/Dockerfile"
+      - "frontend/nginx.conf"
+  push:
+    branches: [main]
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: isolation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  two-companies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the images
+        run: |
+          docker build -t ghcr.io/mpsoares/tromba-portal-api:test backend
+          docker build -t ghcr.io/mpsoares/tromba-portal-web:test --build-arg VITE_ENABLE_DEV_AUTH=false frontend
+      # kind, kubectl and helm are part of the runner image.
+      - name: Start a cluster
+        run: |
+          kind create cluster --name isolation --wait 120s
+          kind load docker-image --name isolation ghcr.io/mpsoares/tromba-portal-api:test ghcr.io/mpsoares/tromba-portal-web:test
+      - name: Install two companies and compare them
+        run: python3 deploy/helm/tests/isolation.py --context kind-isolation --tag test
