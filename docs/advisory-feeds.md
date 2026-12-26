@@ -25,3 +25,5 @@ The API caches complete results in memory for 30 minutes. Partial results identi
 | Developer `GET /api/v1/advisories/{externalId}` | 200 with sources and unavailable sources, 400 for unsupported IDs, 404 if absent, 502 if no provider succeeds during an outage, 503 for unreadable credentials |
 
 Testing the connection uses the currently effective credential. It does not submit unsaved text from the form.
+
+When a vulnerability of a project appears in the KEV catalogue, the portal records it and creates a notification. See [exploited vulnerabilities](cra.md).
