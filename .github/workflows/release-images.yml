@@ -4,6 +4,16 @@ on:
   push:
     tags:
       - "v*"
+  # Builds without publishing, so a broken image shows up before a release needs it.
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/release-images.yml"
+      - "backend/Dockerfile"
+      - "backend/**/*.csproj"
+      - "backend/Directory.Build.props"
+      - "frontend/Dockerfile"
+      - "frontend/package-lock.json"
   workflow_dispatch:
     inputs:
       ref_tag:
@@ -27,7 +37,7 @@ jobs:
       matrix:
         include:
           - image: tromba-portal-api
-            context: .
+            context: backend
             dockerfile: backend/Dockerfile
           - image: tromba-portal-web
             context: frontend
@@ -46,6 +56,7 @@ jobs:
         uses: docker/setup-buildx-action@v3
 
       - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -69,7 +80,7 @@ jobs:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
           build-args: ${{ matrix.build_args }}
-          push: true
+          push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.image }}
