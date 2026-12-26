@@ -1,1 +1,82 @@
-# Helm charts for Tromba Portal (Phase 1+)
+# Installing Tromba Portal on Kubernetes
+
+The chart `tromba-portal` installs the portal for **one company**. Each company gets its own namespace, hostname, database, secrets and volumes (why: `plan/specs/multi-tenancy.md`). It needs Helm 3 or later, an ingress controller, and a storage class for `ReadWriteOnce` volumes.
+
+## Add a company
+
+The example uses the company `acme`.
+
+1. **Database.** On the managed PostgreSQL server, as its admin, create a user that is not a superuser, and a database that only this user can open:
+
+   ```sql
+   CREATE ROLE acme LOGIN PASSWORD '<password>';
+   GRANT acme TO CURRENT_USER;  -- a managed admin is not a superuser and needs this for the next two lines
+   CREATE DATABASE acme OWNER acme;
+   REVOKE ALL ON DATABASE acme FROM PUBLIC;
+   ```
+
+   The last line keeps the users of other companies on the same server out. If it prints a warning, it did nothing.
+
+2. **Secrets.** Create the namespace and one Secret in it. Use files, so that no password ends up in the command history:
+
+   ```sh
+   kubectl create namespace acme
+   kubectl -n acme create secret generic tromba-portal \
+     --from-file=database-password --from-file=bootstrap-admin-password
+   ```
+
+   A line break at the end of a file becomes part of the password. The Admin password needs 12 to 128 characters. An optional `github-token` is used for GitHub advisories.
+
+3. **Values.** Create `acme.yaml`. It holds no passwords, so it can be kept in a private repository:
+
+   ```yaml
+   hostname: tromba.acme.example
+   image:
+     tag: "1.0.0"
+   secretName: tromba-portal
+   bootstrapAdminEmail: admin@acme.example
+   database:
+     host: postgres.example.com
+     name: acme
+     user: acme
+   ingress:
+     className: nginx
+     tlsSecretName: tromba-acme-tls
+   ```
+
+4. **Install.** Check first that `kubectl config current-context` names the right cluster.
+
+   ```sh
+   helm upgrade --install tromba deploy/helm/tromba-portal -n acme -f acme.yaml --wait --timeout 6m
+   ```
+
+5. Sign in as the first Admin. The portal asks for a new password at once.
+
+The same command upgrades the company after a change of `image.tag`. The API stops for a moment, because the old one ends before the new one migrates the database. A change to a Secret is picked up after `kubectl -n acme rollout restart deployment/backend`.
+
+All settings are described in [`values.yaml`](tromba-portal/values.yaml). The install is refused when a required value is missing, when TLS to a managed database is switched off, and when `extraEnv` tries to change sign-in, the address or the database.
+
+## Good to know
+
+- **Database TLS.** `database.sslMode` is `VerifyFull`: the certificate has to be valid for `database.host` and issued by a public authority. `Require` encrypts without checking the server. Use it only on a network that you trust. The chart cannot load a private certificate authority yet.
+- **Ingress.** Scans and SBOM files can be up to 32 MB. The chart sets that limit for ingress-nginx; for another controller, set its own annotation under `ingress.annotations`. The controller must send HTTP to HTTPS.
+- **One API pod.** Do not scale `backend`. Encryption keys and reports are files, and some caches and job queues are in memory.
+- **Network.** Network policies let only the web pod reach the API. They work only when the network plugin of the cluster enforces them.
+- **Uninstall.** `helm uninstall` keeps the volumes, and the same install command picks them up again. Deleting the volume `portal-data` makes the stored Azure DevOps and GitHub tokens unreadable, also in a restored database.
+
+## Demo, testing and development
+
+`postgresql.enabled: true` runs PostgreSQL in the namespace instead. It has no backups, no failover and no TLS, so do not keep a company's data in it. Leave out `database.host`, skip step 1, and add a `postgres-superuser-password` to the Secret. The database password is only read on the first start with an empty volume.
+
+On minikube, with images built from this repository:
+
+```sh
+minikube addons enable ingress
+docker build -t ghcr.io/mpsoares/tromba-portal-api:dev backend
+docker build -t ghcr.io/mpsoares/tromba-portal-web:dev --build-arg VITE_ENABLE_DEV_AUTH=false frontend
+minikube image load ghcr.io/mpsoares/tromba-portal-api:dev ghcr.io/mpsoares/tromba-portal-web:dev
+```
+
+Load a changed image under a new tag; the old one stays in use otherwise.
+
+Install with `image.tag: dev`, `hostname: acme.tromba.test` and `postgresql.enabled: true`. With the Docker driver on Windows or macOS, run `minikube tunnel` and point `acme.tromba.test` to `127.0.0.1` in the hosts file. The browser warns about the certificate, because the ingress controller uses its own.

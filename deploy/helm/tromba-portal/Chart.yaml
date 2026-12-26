@@ -1,0 +1,5 @@
+apiVersion: v2
+name: tromba-portal
+description: Tromba Portal for one company, in its own namespace
+type: application
+version: 0.1.0

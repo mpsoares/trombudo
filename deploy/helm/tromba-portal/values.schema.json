@@ -1,0 +1,27 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["hostname", "image", "secretName", "bootstrapAdminEmail", "database"],
+  "properties": {
+    "hostname": {
+      "type": "string",
+      "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$",
+      "description": "Host name only: no https://, port or path"
+    },
+    "image": {
+      "type": "object",
+      "properties": { "tag": { "type": "string", "minLength": 1 } }
+    },
+    "secretName": { "type": "string", "minLength": 1 },
+    "bootstrapAdminEmail": { "type": "string", "pattern": "^[^@\\s]+@[^@\\s]+$" },
+    "database": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z_][a-z0-9_]{0,62}$" },
+        "user": { "type": "string", "pattern": "^[a-z_][a-z0-9_]{0,62}$" },
+        "sslMode": { "enum": ["Require", "VerifyCA", "VerifyFull"] }
+      }
+    },
+    "extraEnv": { "type": "object", "additionalProperties": { "type": "string" } }
+  }
+}

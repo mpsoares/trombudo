@@ -1,0 +1,68 @@
+# One release installs the portal for one company, in a namespace of its own. See ../README.md.
+
+# Address of the portal, without https://. Every company needs its own.
+hostname: ""
+
+image:
+  registry: ghcr.io/mpsoares
+  # The same tag for the API and the web image, for example 1.4.0.
+  tag: ""
+  pullPolicy: IfNotPresent
+  # Names of existing registry secrets.
+  pullSecrets: []
+
+# Name of an existing Secret in the namespace. The chart never holds a password itself. Keys:
+#   database-password           password of database.user
+#   bootstrap-admin-password    first sign-in of bootstrapAdminEmail; that person has to change it
+#   github-token                optional, for GitHub advisories
+#   postgres-superuser-password only with postgresql.enabled
+secretName: ""
+
+# The first Admin. Ignored once an Admin exists.
+bootstrapAdminEmail: ""
+
+database:
+  # Address of the managed PostgreSQL server. Leave empty with postgresql.enabled.
+  host: ""
+  port: 5432
+  # A database of this company alone, owned by a user that is not a superuser.
+  name: tromba_portal
+  user: tromba_portal
+  # VerifyFull checks that the server is the right one. The in-cluster PostgreSQL has no certificate and ignores this.
+  sslMode: VerifyFull
+
+# PostgreSQL inside the cluster, for demo, testing and development. It has no backups and no failover.
+postgresql:
+  enabled: false
+  image: postgres:17-alpine
+  storage: 5Gi
+
+ingress:
+  className: ""
+  # Existing TLS secret. Empty uses the default certificate of the ingress controller.
+  tlsSecretName: ""
+  annotations:
+    # Scans and SBOM files are larger than the 1 MB that ingress-nginx allows. Other controllers ignore this line.
+    nginx.ingress.kubernetes.io/proxy-body-size: 32m
+
+# Encryption keys and report files. Kept when the release is uninstalled.
+storage:
+  className: ""
+  size: 5Gi
+
+resources:
+  backend:
+    requests: { cpu: 100m, memory: 384Mi }
+    limits: { memory: 1Gi }
+  web:
+    requests: { cpu: 10m, memory: 32Mi }
+    limits: { memory: 128Mi }
+  postgresql:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { memory: 512Mi }
+
+# Address of an OpenTelemetry collector. Empty sends nothing.
+otlpEndpoint: ""
+
+# Further settings of the API, for example BackgroundJobs__ActiveScan__IntervalHours: "12".
+extraEnv: {}

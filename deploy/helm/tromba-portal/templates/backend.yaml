@@ -1,0 +1,167 @@
+{{- include "tromba.checkValues" . }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: portal-data
+  labels: {{- include "tromba.labels" . | nindent 4 }}
+  annotations:
+    # Without the encryption keys in it, a restored database cannot read its stored tokens.
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.storage.className }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.storage.size }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  # The web image sends /api to this name.
+  name: backend
+  labels: {{- include "tromba.labels" . | nindent 4 }}
+spec:
+  selector:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: backend
+  ports:
+    - port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  labels: {{- include "tromba.labels" . | nindent 4 }}
+spec:
+  # Exactly one: keys and reports are files, and the policy cache and the queue of manual jobs are in memory.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: backend
+  template:
+    metadata:
+      labels:
+        {{- include "tromba.labels" . | nindent 8 }}
+        app.kubernetes.io/component: backend
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets:
+        {{- range . }}
+        - name: {{ . }}
+        {{- end }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      {{- if .Values.postgresql.enabled }}
+      # A managed server is up already. The one in the cluster starts together with the portal.
+      initContainers:
+        - name: wait-for-postgres
+          image: {{ .Values.postgresql.image }}
+          command: [sh, -c, "until pg_isready -h postgres -U postgres -t 2; do sleep 2; done"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+      {{- end }}
+      containers:
+        - name: api
+          image: {{ .Values.image.registry }}/tromba-portal-api:{{ .Values.image.tag }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: ASPNETCORE_ENVIRONMENT
+              value: Production
+            - name: AUTH_MODE
+              value: Local
+            - name: AUTH_COOKIE_SECURE
+              value: "true"
+            - name: AUTH_BOOTSTRAP_ADMIN_EMAIL
+              value: {{ .Values.bootstrapAdminEmail | quote }}
+            - name: AUTH_BOOTSTRAP_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretName }}
+                  key: bootstrap-admin-password
+            - name: Portal__PublicUrl
+              value: https://{{ .Values.hostname }}
+            {{- $db := .Values.database }}
+            - name: ConnectionStrings__DefaultConnection
+              value: {{ if .Values.postgresql.enabled -}}
+                "Host=postgres;Port=5432;Database={{ $db.name }};Username={{ $db.user }};SSL Mode=Disable"
+                {{- else -}}
+                "Host={{ $db.host }};Port={{ $db.port }};Database={{ $db.name }};Username={{ $db.user }};SSL Mode={{ $db.sslMode }}"
+                {{- end }}
+            # Read by the database driver, so the password needs no escaping and is not part of a setting that gets logged.
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretName }}
+                  key: database-password
+            - name: Database__AutoMigrate
+              value: "true"
+            - name: DataProtection__KeyDirectory
+              value: /var/lib/tromba/keys
+            - name: Reports__StorageDirectory
+              value: /var/lib/tromba/reports
+            - name: GITHUB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretName }}
+                  key: github-token
+                  optional: true
+            # Tells the logs and traces of two companies apart.
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: service.namespace={{ .Release.Namespace }}
+            {{- with .Values.otlpEndpoint }}
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: {{ . | quote }}
+            {{- end }}
+            {{- range $name, $value := .Values.extraEnv }}
+            - name: {{ $name }}
+              value: {{ $value | quote }}
+            {{- end }}
+          # The database is migrated before the API listens.
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 20
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources: {{- toYaml .Values.resources.backend | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/tromba
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: portal-data
+        - name: tmp
+          emptyDir: {}
