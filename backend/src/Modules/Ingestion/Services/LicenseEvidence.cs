@@ -7,11 +7,11 @@ using TrombaPortal.Modules.Ingestion.Contracts;
 namespace TrombaPortal.Modules.Ingestion.Services;
 
 /// <summary>
-/// The canonical compliance obligations the Tromba CLI derives from a package's SPDX expression. The set is closed: an unknown
+/// The canonical compliance obligations, sent by a scan or derived from a package's SPDX expression. The set is closed: an unknown
 /// obligation is a client error rather than something to store, so the Licenses view and the notices report only ever show
 /// obligations the portal can explain.
 /// </summary>
-public static class LicenseObligations
+public static partial class LicenseObligations
 {
     public const string Attribution = "attribution";
     public const string IncludeNotice = "include-notice";

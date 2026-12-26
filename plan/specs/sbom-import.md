@@ -134,7 +134,7 @@ In `InventoryOnly` mode, when the scan moves the baseline:
 ### 3.10 License fill-in from registries (`SBOM-04`)
 
 1. Runs inside `PH-01`'s `PackageHealthSync`: from the metadata it already downloads for a `(ecosystem, name, version)`, take the license: nuget.org registration leaf `catalogEntry.licenseExpression` (ignore `licenseUrl`-only packages); npm packument `versions[v].license` when it is a string (legacy object/array forms → none). No extra HTTP request, no new source.
-2. Write `Packages.License` and `Packages.LicenseSource = 'registry'` only when `Packages.License` is null. Never overwrite a license that came from a CLI or an SBOM.
+2. Write `Packages.License` and `Packages.LicenseSource = 'registry'` only when `Packages.License` is missing: null, or `UNKNOWN`, `NOASSERTION` or `NONE`, which is what the CLI sends when it finds none (`LIC-01`). Never overwrite a license that came from a CLI or an SBOM.
 3. Applies to every `nuget`/`npm` package `PH-01` checks, not only imported ones: a CLI dependency already has its own `ProjectDependency.License`, which wins (rule 3.9.2), so this only fills gaps.
 4. Ingest's package upsert (`UpsertPackagesAsync`) sets `LicenseSource = NULL` whenever it writes a non-null license, so a later CLI or SBOM license replaces a registry one and the source stays truthful.
 5. Read model: the project dependencies DTO (`ProjectDependencyItem`) gains `EffectiveLicense` (`License ?? Package.License`) and `EffectiveLicenseSource` (`LicenseSource` of the dependency, `"registry"` when the package row supplied it). The Dependencies tab shows a "from registry" marker next to such a license. Existing `License` field unchanged.

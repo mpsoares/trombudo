@@ -240,7 +240,6 @@ export function LicenseInventory() {
   const items = inventoryQuery.data?.items ?? []
   const totalCount = toNumber(inventoryQuery.data?.totalCount)
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
-  const noEvidenceAnywhere = summary !== undefined && toNumber(summary.packagesWithEvidence) === 0
 
   const filter = (apply: () => void) => {
     apply()
@@ -258,11 +257,6 @@ export function LicenseInventory() {
   const stats: Array<{ label: string; value: number; hint: string; tone?: 'red' | 'amber'; onClick?: () => void }> = summary
     ? [
         { label: 'Packages', value: toNumber(summary.packages), hint: 'Project-package pairs in scope. A package used by three projects counts three times.' },
-        {
-          label: 'With evidence',
-          value: toNumber(summary.packagesWithEvidence),
-          hint: 'Packages the Tromba CLI sent obligations, a license source or a curation decision for.',
-        },
         {
           label: 'Curation conflicts',
           value: toNumber(summary.conflicts),
@@ -294,8 +288,9 @@ export function LicenseInventory() {
           <div>
             <CardTitle>License Inventory &amp; Curation</CardTitle>
             <CardDescription>
-              Compliance obligations, curation decisions and upstream license text that the Tromba CLI uploads with each default-branch
-              scan. Read-only: it never changes a finding, score, SLA, alert or policy.
+              What the license of each package asks of you. Obligations follow from the license shown. Curation decisions and upstream
+              license texts appear only when a scan uploads them. To name a missing license or decide on a package in the portal, use
+              Identification rules and Package approvals. Read-only: it never changes a finding, score, SLA, alert or policy.
             </CardDescription>
           </div>
 
@@ -306,7 +301,7 @@ export function LicenseInventory() {
           )}
 
           {summary && (
-            <div data-tour="licenses.inventory-summary" className="grid gap-2 sm:grid-cols-3 lg:grid-cols-7">
+            <div data-tour="licenses.inventory-summary" className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
               {stats.map((s) => {
                 const body = (
                   <>
@@ -361,13 +356,6 @@ export function LicenseInventory() {
                   </button>
                 ))}
               </div>
-            </div>
-          )}
-
-          {noEvidenceAnywhere && (
-            <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-              No license evidence has been uploaded yet, so obligations and curation are empty. Packages and licenses below come from
-              ordinary scans. Evidence appears once the Tromba CLI sends it with a scan.
             </div>
           )}
 

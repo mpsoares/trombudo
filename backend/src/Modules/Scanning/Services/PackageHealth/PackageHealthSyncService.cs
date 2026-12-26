@@ -241,7 +241,7 @@ public sealed class PackageHealthSyncService(
                 .Where(h => batchPackageIds.Contains(h.PackageId))
                 .ToDictionaryAsync(h => h.PackageId, ct);
             var packagesById = await db.Packages
-                .Where(p => batchPackageIds.Contains(p.Id) && p.License == null)
+                .Where(p => batchPackageIds.Contains(p.Id) && p.LicenseSource == null)
                 .ToDictionaryAsync(p => p.Id, ct);
 
             foreach (var item in batch)
@@ -269,9 +269,10 @@ public sealed class PackageHealthSyncService(
                     }
 
                     var matchedVersion = ApplyMetadata(row, pkg, item.Group.TyposquatOf, item.Meta, checkedAt);
-                    if (matchedVersion?.License is { Length: > 0 } registryLicense
+                    if (matchedVersion?.License is { } registryLicense
+                        && !EffectiveLicense.IsMissing(registryLicense)
                         && packagesById.TryGetValue(pkg.PackageId, out var packageEntity)
-                        && packageEntity.License is null)
+                        && EffectiveLicense.IsMissing(packageEntity.License))
                     {
                         packageEntity.License = registryLicense;
                         packageEntity.LicenseSource = EffectiveLicense.RegistrySource;

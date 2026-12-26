@@ -177,7 +177,7 @@ public static class LicenseExpressionEvaluator
         return null;
     }
 
-    internal static (string Value, int Stripped) StripOuterParens(string s)
+    public static (string Value, int Stripped) StripOuterParens(string s)
     {
         var stripped = 0;
         while (s.Length >= 2 && s[0] == '(' && s[^1] == ')')
@@ -203,7 +203,7 @@ public static class LicenseExpressionEvaluator
         return (s, stripped);
     }
 
-    internal static List<string> SplitTopLevel(string s, string op)
+    public static List<string> SplitTopLevel(string s, string op)
     {
         var parts = new List<string>();
         var needle = " " + op + " ";

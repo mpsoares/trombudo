@@ -55,7 +55,7 @@ export const licensesTour: Tour = {
     {
       id: 'licenses.inventory-summary',
       title: 'Inventory in numbers',
-      shows: 'How many packages are in use, how many have license evidence from the Tromba CLI, and what needs a look.',
+      shows: 'How many packages are in use, and what needs a look.',
       read: 'A package that three projects use counts three times. A conflict means that two rules disagree, or that a rule names another license than the package does.',
       act: 'Select Curation conflicts or Reviews overdue to list those packages below.',
     },
@@ -78,7 +78,7 @@ export const licensesTour: Tour = {
       title: 'Packages and their licenses',
       shows: 'Each package per project, with its license, obligations and curation.',
       read: 'This is evidence only. It never changes a finding, a score or a policy.',
-      act: 'Open a row for the curation details, or read the license text if the CLI uploaded it.',
+      act: 'Open a row for the curation details, or read the license text if a scan uploaded it.',
     },
   ],
 }

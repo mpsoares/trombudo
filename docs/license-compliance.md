@@ -1,6 +1,6 @@
 # License compliance evidence
 
-The Tromba CLI works out more about a package's license than the license name: what you owe when you ship it (**obligations**), which curation rule decided its license (**curation**), and the upstream **LICENSE** and **NOTICE** text. The portal stores this next to the dependency and shows it in one cross-project view and in the Third-Party Notices report.
+The portal shows more about a package's license than the license name: what you owe when you ship it (**obligations**), which curation rule decided its license (**curation**), and the upstream **LICENSE** and **NOTICE** text, in one cross-project view and in the Third-Party Notices report. The portal works out the obligations from the license itself. Curation and texts appear only when a scan uploads them, which the Tromba CLI does not do yet.
 
 **This is evidence, not enforcement.** It never changes a finding, score, SLA, alert, ticket rule or license policy decision. Policies on the same page still decide Approved, Review required and Denied from the license name alone.
 
@@ -57,11 +57,11 @@ Rules:
 
 Open **License Policies** and switch to the **Inventory & curation** tab.
 
-- **Summary cards:** packages in scope, packages with evidence, curation conflicts, reviews overdue, rules expired, and how many packages have an uploaded LICENSE or NOTICE text. Counts are project-package pairs, so a package used by three projects counts three times. The conflict and overdue cards are shortcuts that set the matching filter.
+- **Summary cards:** packages in scope, curation conflicts, reviews overdue, rules expired, and how many packages have an uploaded LICENSE or NOTICE text. Counts are project-package pairs, so a package used by three projects counts three times. The conflict and overdue cards are shortcuts that set the matching filter.
 - **Obligation chips** with the number of packages each applies to. Click one to filter. Hover for the meaning.
 - **Filters:** project, package or project name, license, obligation, curation status and **Review overdue**.
 - **Table:** license (with the detected license and where it came from when a rule changed it), obligation chips, curation status chips, and buttons that open the upstream LICENSE or NOTICE text. A row with a curation rule expands to show the rule, the catalog, the dates and the reviewer's reason, author and reference.
-- Packages the CLI sent nothing for appear with empty obligation and curation cells. That means "not reported", not "none apply".
+- An empty obligations cell means that the license asks for nothing, for example `0BSD`. An empty curation cell means that the scan reported no curation rule.
 
 ### Obligations
 
@@ -77,6 +77,14 @@ Open **License Policies** and switch to the **Inventory & curation** tab.
 
 The set is closed. The authoritative wording comes from `GET /api/v1/licenses/obligations`.
 
+**Where they come from:** the portal derives them from the license it shows for the package, each time it is read. A new identification rule or a license found in the package registry therefore counts at once, for every project and for SBOM imports, without a rescan. Obligations that a scan uploads for a package are used instead of the derived ones.
+
+- `A OR B` takes the choice with the lightest duties; `A AND B` adds the duties up. An exception (`WITH ...`) does not remove duties.
+- A missing or unrecognised license gives `manual-review`. `UNLICENSED` and `SEE LICENSE IN ...` give `commercial-review` and `manual-review`.
+- A `LicenseRef-` name, for example from an identification rule, gives `commercial-review` only: someone already named the license.
+
+This is a guide based on the license name, not legal advice.
+
 ### Curation statuses
 
 | Status | Meaning |
@@ -91,7 +99,7 @@ The set is closed. The authoritative wording comes from `GET /api/v1/licenses/ob
 
 ## Third-Party Notices report
 
-The Markdown and HTML reports gain these sections. A project with no evidence gets exactly the report it got before.
+The Markdown and HTML reports have these sections. A section without content is left out.
 
 - **Compliance Obligations:** each obligation, how many packages it applies to and what it means.
 - **Open License Reviews:** packages with a curation conflict, a review that is overdue today, or an expired rule, with the status and dates. **Reason, author and reference are never printed**, because the report is meant to be handed to customers or auditors.
@@ -130,7 +138,7 @@ The response gains `licenseTextsOmitted`: how many texts were left out (see limi
 
 ### When evidence is replaced
 
-Obligations, curation and text links belong to a project's dependencies. A [protected branch scan](protected-branches.md) that replaces the inventory also replaces this evidence. An inventory update without evidence clears it. If one upload lists the same package twice, obligations are combined and the curation that needs the most attention wins (conflict, then expired, then overdue, then curated, then preserved), so combining never makes a package look better than either entry did.
+Obligations, curation and text links belong to a project's dependencies. A [protected branch scan](protected-branches.md) that replaces the inventory also replaces this evidence. An inventory update without evidence clears it, and the obligations are derived from the license again. If one upload lists the same package twice, obligations are combined and the curation that needs the most attention wins (conflict, then expired, then overdue, then curated, then preserved), so combining never makes a package look better than either entry did.
 
 ## API
 
@@ -153,4 +161,4 @@ The CLI's curation diagnostics (unused rule patterns) and its `AdditionalEvidenc
 
 ## Until the CLI sends it
 
-The CLI does not send these fields yet. Until it does (the remainder of CLI-02), the inventory shows packages and licenses from ordinary scans with empty obligations and curation, and the page says so. Nothing else changes.
+The CLI does not send these fields yet (decision `B2`). Until it does, obligations are derived in the portal and curation and texts stay empty.

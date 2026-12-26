@@ -13,8 +13,8 @@ using TrombaPortal.Modules.Ingestion.Services;
 namespace TrombaPortal.Modules.Ingestion.Endpoints;
 
 /// <summary>
-/// Cross-project view of the license compliance evidence the Tromba CLI uploads: obligations, curation decisions and the
-/// upstream LICENSE and NOTICE text. Read-only, and nothing here feeds a score, SLA, alert or policy decision.
+/// Cross-project view of license compliance: obligations (sent by the scan, else derived from the effective license), and the
+/// curation decisions and upstream LICENSE and NOTICE text a scan uploaded. Read-only, and nothing here feeds a score, SLA, alert or policy decision.
 /// </summary>
 internal static partial class LicenseInventoryEndpoints
 {
@@ -91,7 +91,6 @@ internal static partial class LicenseInventoryEndpoints
         Guid? projectId,
         string? ecosystem,
         string? license,
-        string? obligation,
         string? search)
     {
         var query = db.ProjectDependencies.AsNoTracking().AsQueryable();
@@ -114,12 +113,6 @@ internal static partial class LicenseInventoryEndpoints
                 EF.Functions.ILike(EffectiveLicense.Resolve(d.License, d.Package.License, d.Package.IdentifiedLicense) ?? "", pattern, "\\"));
         }
 
-        if (!string.IsNullOrWhiteSpace(obligation))
-        {
-            var id = obligation.Trim().ToLowerInvariant();
-            query = query.Where(d => d.Obligations != null && d.Obligations.Contains(id));
-        }
-
         if (!string.IsNullOrWhiteSpace(search))
         {
             var pattern = $"%{EscapeLike(search.Trim())}%";
@@ -130,6 +123,13 @@ internal static partial class LicenseInventoryEndpoints
 
         return query;
     }
+
+    /// <summary>Dependencies whose scan sent no obligations, counted by effective license ("" when there is none).</summary>
+    private static Task<Dictionary<string, int>> CountUnreportedByLicenseAsync(IQueryable<ProjectDependency> query, CancellationToken ct) =>
+        query.Where(d => d.Obligations == null)
+            .GroupBy(d => EffectiveLicense.Resolve(d.License, d.Package.License, d.Package.IdentifiedLicense) ?? "")
+            .Select(g => new { License = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.License, g => g.Count, ct);
 
     private static async Task<IResult> GetInventoryAsync(
         TrombaDbContext db,
@@ -164,8 +164,17 @@ internal static partial class LicenseInventoryEndpoints
         var currentPageSize = Math.Clamp(pageSize ?? 50, 1, 200);
         var today = Today();
 
-        var query = Scope(db, projectId, ecosystem, license,
-            string.IsNullOrWhiteSpace(obligation) ? null : obligation, search);
+        var query = Scope(db, projectId, ecosystem, license, search);
+
+        if (LicenseObligations.TryParse(obligation, out var obligationId))
+        {
+            var licenses = (await CountUnreportedByLicenseAsync(query, ct)).Keys
+                .Where(l => LicenseObligations.For(l).Contains(obligationId))
+                .ToArray();
+            query = query.Where(d => d.Obligations != null
+                ? d.Obligations.Contains(obligationId)
+                : licenses.Contains(EffectiveLicense.Resolve(d.License, d.Package.License, d.Package.IdentifiedLicense) ?? ""));
+        }
 
         if (none)
         {
@@ -237,7 +246,7 @@ internal static partial class LicenseInventoryEndpoints
             r.IsTransitive,
             r.License,
             EffectiveLicense.Source(r.ReportedLicense, r.LicenseSource, r.PackageLicense, r.PackageLicenseSource, r.IdentifiedLicense),
-            r.Obligations ?? [],
+            r.Obligations ?? LicenseObligations.For(r.License),
             r.CurationStatus is { } s
                 ? new LicenseCurationDetail(
                     s,
@@ -268,7 +277,7 @@ internal static partial class LicenseInventoryEndpoints
         CancellationToken ct = default)
     {
         var today = Today();
-        var scope = Scope(db, projectId, null, null, null, null);
+        var scope = Scope(db, projectId, null, null, null);
 
         var packages = await scope.CountAsync(ct);
         var withEvidence = await scope.CountAsync(d =>
@@ -281,11 +290,14 @@ internal static partial class LicenseInventoryEndpoints
         var withLicenseText = await scope.CountAsync(d => d.LicenseTextSha256 != null, ct);
         var withNoticeText = await scope.CountAsync(d => d.NoticeTextSha256 != null, ct);
 
+        var derived = (await CountUnreportedByLicenseAsync(scope, ct))
+            .SelectMany(l => LicenseObligations.For(l.Key).Select(id => (Id: id, Count: l.Value)))
+            .ToLookup(o => o.Id, o => o.Count);
         var obligations = new List<LicenseObligationCount>();
         foreach (var (id, meaning) in LicenseObligations.All)
         {
             var count = await scope.CountAsync(d => d.Obligations != null && d.Obligations.Contains(id), ct);
-            obligations.Add(new LicenseObligationCount(id, meaning, count));
+            obligations.Add(new LicenseObligationCount(id, meaning, count + derived[id].Sum()));
         }
 
         return Results.Ok(new LicenseComplianceSummary(

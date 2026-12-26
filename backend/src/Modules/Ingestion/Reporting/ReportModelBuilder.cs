@@ -324,7 +324,7 @@ public static class ReportModelBuilder
                 lic,
                 EffectiveLicense.Source(d.ReportedLicense, d.LicenseSource, d.PackageLicense, d.PackageLicenseSource, d.IdentifiedLicense),
                 ResolvePolicy(d.ProjectId, lic),
-                d.Obligations ?? [],
+                d.Obligations ?? LicenseObligations.For(d.EffectiveLicense),
                 d.CurationStatus?.ToString(),
                 d.CurationReviewBy,
                 d.CurationExpires,
