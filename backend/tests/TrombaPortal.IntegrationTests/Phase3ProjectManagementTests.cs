@@ -22,6 +22,33 @@ public sealed class Phase3ProjectManagementTests(WebApplicationFactory<Program> 
         Converters = { new JsonStringEnumConverter() }
     };
 
+    [Theory]
+    [InlineData("https://portal.company.test/", "https://portal.company.test")]
+    [InlineData("", "http://localhost")]
+    public async Task Onboarding_UsesThePublicAddress_SoAKeyIsNotSentOverHttp(string publicUrl, string expected)
+    {
+        using var portal = factory.WithWebHostBuilder(builder => builder.UseSetting("Portal:PublicUrl", publicUrl));
+        using var client = portal.CreateClient();
+        var actor = "mt03-admin@company.test";
+        var slug = $"mt03-{Guid.NewGuid():N}"[..20];
+        var created = await SendJsonAsync(client, HttpMethod.Post, "/api/v1/projects",
+            new CreateProjectRequest(Slug: slug, Name: slug, DefaultBranch: "main"), AuthRoles.Admin, actor);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var project = await created.Content.ReadFromJsonAsync<ProjectDetailResponse>(JsonOptions);
+        try
+        {
+            var response = await SendAsync(client, HttpMethod.Get, $"/api/v1/projects/{project!.Id}/onboarding", AuthRoles.Dev, actor);
+            var onboarding = await response.Content.ReadFromJsonAsync<ProjectOnboardingResponse>(JsonOptions);
+
+            Assert.Equal(expected, onboarding!.PortalUrl);
+            Assert.Contains($"--portal-url {expected} ", onboarding.CliCommand);
+        }
+        finally
+        {
+            await SendAsync(client, HttpMethod.Delete, $"/api/v1/projects/{project!.Id}", AuthRoles.Admin, actor);
+        }
+    }
+
     [Fact]
     public async Task ProjectGroups_ProjectCrud_ApiKeys_Onboarding_Dependencies_AndScanDiff_WorkEndToEnd()
     {

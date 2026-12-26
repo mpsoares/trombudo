@@ -8,9 +8,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using NuGet.Versioning;
+using TrombaPortal.Infrastructure;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Governance;
-using TrombaPortal.Infrastructure.Observability;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Modules.Integrations.Contracts;
 
@@ -389,12 +389,12 @@ public sealed class AzureDevOpsConnector(
     {
         var configured = configuration["Portal:PublicUrl"];
         if (string.IsNullOrWhiteSpace(configured)) return null;
-        if (ObservabilityLinksOptions.SanitizeHttpUrl(configured) is not { } url)
+        if (PortalAddress.From(configuration) is not { } address)
         {
             logger.LogWarning("Portal:PublicUrl is not an http or https address without credentials, so work items carry no portal link.");
             return null;
         }
-        return $"{new Uri(url).GetLeftPart(UriPartial.Path).TrimEnd('/')}/findings?finding={findingId}";
+        return $"{address}/findings?finding={findingId}";
     }
 
     private async Task CreateIncidentTicketAsync(OutboxMessage message, CancellationToken ct)
