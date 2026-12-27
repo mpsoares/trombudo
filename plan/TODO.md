@@ -36,6 +36,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `plan/specs/monitoring.md` — OpenTelemetry, health and redaction (`OBS-01`).
 * `plan/specs/reporting.md` — `/reports` workspace, `ReportModel`, report jobs (`REP-01`).
 * `plan/specs/spdx3-export.md` — SPDX 3.0.1 SBOM export and what BSI TR-03183-2 asks for (`REP-07`).
+* `plan/specs/cyclonedx-16-export.md` — CycloneDX export moves from 1.5 to 1.6, with the facts of the SPDX 3 file (`REP-08`).
 * `plan/specs/cli-embedding.md` — The CLI under `cli/`: boundary, import record, pull procedure (`MONO-01`).
 * `plan/specs/explicit-project-creation.md` — Scan upload never creates a portal project unless asked (`--portal-create-project`) (`ING-02`, `CLI-03`).
 * `plan/specs/monorepo-components.md` — Repository components (`.csproj`/`package.json`), classification overrides, per-component attribution, partial scans, SLA exclusion (`COMP-01`..`COMP-04`, `CLI-04`).
@@ -101,6 +102,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **REP-06** | `[~]` | `[backend]` | `fix/rep-06-valid-spdx` | `claude` | `docs/reporting.md` | SPDX 2.3 exports pass validation: unknown licenses are `NOASSERTION`, licenses outside the SPDX list are declared `LicenseRef-` entries, and the creation date is UTC in whole seconds; CycloneDX 1.5 exports use `license.id` only for listed licenses |
 | **ADM-02** | `[x]` | `[backend]` `[frontend]` `[docs]` | `feat/adm-02-company-profile` | `claude` | `company-profile.md` | An Admin enters the company name, website and contact e-mail once; new products use them, and the SPDX 3 export names the company as creator |
 | **REP-07** | `[x]` | `[backend]` `[frontend]` `[docs]` | `feat/rep-07-spdx3-export` | `claude` | `spdx3-export.md` | SBOMs can also be exported as SPDX 3.0.1; SPDX 2.3 stays unchanged. After `ADM-02` |
+| **REP-08** | `[x]` | `[backend]` `[frontend]` `[docs]` | `feat/rep-08-cyclonedx-16` | `claude` | `cyclonedx-16-export.md` | SBOM exports use CycloneDX 1.6 instead of 1.5 and name the company, both licenses and the completeness |
 | **SLA-04** | `[x]` | `[backend]` | `feat/sla-04-prefix-rules` | `claude` | `docs/sla-engine.md` | An approved package rule with an ecosystem prefix (`npm:name`) pauses the SLA clock, as it already suppressed the finding |
 | **GOV-03** | `[x]` | `[backend]` `[frontend]` | `feat/gov-03-review-decision` | `claude` | `docs/suppression-review.md` | Reviewing a suppression request without a valid `decision` is refused with a 400 instead of approving it |
 | **ADO-02** | `[x]` | `[backend]` `[frontend]` | `feat/ado-02-grouped-tickets` | `claude` | `docs/background-jobs.md` | Selected findings become one Azure DevOps work item per project, grouped by package; work items for findings link to NVD, GitHub and OSV |

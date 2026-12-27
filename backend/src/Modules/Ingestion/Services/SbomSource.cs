@@ -7,7 +7,7 @@ using TrombaPortal.Infrastructure.Persistence;
 namespace TrombaPortal.Modules.Ingestion.Services;
 
 /// <summary>A package in the export. <see cref="Declared"/> is null when what the package itself says is not known.</summary>
-public sealed record Spdx3Package(
+public sealed record SbomPackage(
     string Ecosystem,
     string Name,
     string Version,
@@ -16,18 +16,21 @@ public sealed record Spdx3Package(
     bool IsTransitive,
     bool? IsDev,
     bool IsTestProject,
+    bool IsExcluded,
     IReadOnlyList<string> Hashes);
 
-/// <summary>Everything the SPDX 3 export needs. Both the instant download and the report workspace load it here, so they give the same file.</summary>
-public sealed record Spdx3Source(
+/// <summary>Everything the SPDX 3 and CycloneDX exports need. Both the instant download and the report workspace load it here, so they give the same file.</summary>
+public sealed record SbomSource(
     Project Project,
     Scan? BaselineScan,
     CompanyProfile? Company,
-    IReadOnlyList<Spdx3Package> Packages,
+    IReadOnlyList<SbomPackage> Packages,
     bool PackagesLeftOut)
 {
+    public const string NotKnown = "noAssertion";
+
     /// <summary>Null when the project does not exist.</summary>
-    public static async Task<Spdx3Source?> LoadAsync(
+    public static async Task<SbomSource?> LoadAsync(
         TrombaDbContext db, Guid projectId, bool includeDev, bool includeTest, bool includeExcluded, CancellationToken ct)
     {
         var project = await db.Projects.AsNoTracking().FirstOrDefaultAsync(p => p.Id == projectId, ct);
@@ -66,7 +69,7 @@ public sealed record Spdx3Source(
 
         var packages = rows
             .Where(d => (includeDev || d.IsDev != true) && (includeTest || !d.IsTestProject) && (includeExcluded || !d.IsExcluded))
-            .Select(d => new Spdx3Package(
+            .Select(d => new SbomPackage(
                 d.Ecosystem,
                 d.Name,
                 d.Version,
@@ -75,9 +78,10 @@ public sealed record Spdx3Source(
                 d.IsTransitive,
                 d.IsDev,
                 d.IsTestProject,
+                d.IsExcluded,
                 d.Hashes ?? []))
             .ToList();
-        return new Spdx3Source(project, scan, company, packages, packages.Count < rows.Count);
+        return new SbomSource(project, scan, company, packages, packages.Count < rows.Count);
     }
 
     /// <summary>
@@ -93,9 +97,30 @@ public sealed record Spdx3Source(
             : null;
     }
 
-    /// <summary>SPDX's word for how much of the project's direct dependencies the file lists.</summary>
-    internal string Completeness =>
+    /// <summary>How much of the project's direct dependencies the file lists, in SPDX's words.</summary>
+    public string Completeness =>
         PackagesLeftOut || AssessmentRules.IsIncomplete(Project.BaselineAssessmentStatus, Project.BaselineReportView) ? "incomplete"
-        : Project.BaselineAssessmentStatus == AssessmentStatus.Complete && Project.BaselineReportView == AssessmentRules.ViewFull ? "complete"
-        : "noAssertion";
+        : Project.BaselineAssessmentStatus == AssessmentStatus.Complete && Project.BaselineReportView == AssessmentRules.ViewFull
+            // Indirect packages without a direct one cannot be all there is.
+            && (Packages.Count == 0 || Packages.Any(p => !p.IsTransitive)) ? "complete"
+        : NotKnown;
+
+    /// <summary>The scanned commit, else the default branch. An SBOM import without a commit has a made-up one.</summary>
+    public string ProjectVersion
+    {
+        get
+        {
+            var commit = BaselineScan?.SourceRevision ?? BaselineScan?.CommitSha;
+            return string.IsNullOrWhiteSpace(commit)
+                || (BaselineScan!.Source == ScanSource.SbomImport && commit.StartsWith("sbom-", StringComparison.Ordinal))
+                ? Project.DefaultBranch
+                : commit;
+        }
+    }
+
+    /// <summary>Without a user name, which Azure DevOps puts into its clone addresses. Null for <c>git@host:path</c>.</summary>
+    public string? RepositoryAddress =>
+        Uri.TryCreate(Project.RepositoryUrl, UriKind.Absolute, out var url) && url.Scheme is "http" or "https"
+            ? url.GetComponents(UriComponents.AbsoluteUri & ~UriComponents.UserInfo, UriFormat.UriEscaped)
+            : null;
 }

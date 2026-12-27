@@ -440,8 +440,8 @@ public static class ReportWorkspaceEndpoints
             errors["format"] = ["Unsupported format. Expected: html, pdf, json, csv, sarif, cyclonedx, spdx, spdx3, or notice."];
         else if (reportType is not null && !ReportFormats.IsSupportedFor(reportType, format))
             errors["format"] = [$"Format '{format}' is not supported for report type '{reportType}'."];
-        else if (format == ReportFormats.Spdx3 && projectId is null)
-            errors["format"] = ["An SPDX 3 file describes one project. Choose a project, or use 'spdx' for several."];
+        else if (ReportFormats.NeedsOneProject(format) && projectId is null)
+            errors["format"] = [$"A '{format}' file describes one project. Choose a project, or use 'spdx' for several."];
 
         return errors.Count > 0 ? (null, null, Results.ValidationProblem(errors)) : (reportType, format, null);
     }

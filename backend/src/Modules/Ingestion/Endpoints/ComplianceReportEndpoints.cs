@@ -23,7 +23,7 @@ public static class ComplianceReportEndpoints
 
         group.MapGet("/sbom/{projectId:guid}", ExportProjectSbomAsync)
             .WithName("ExportProjectSbom")
-            .WithSummary("Export a project's current default-branch SBOM in CycloneDX 1.5 JSON, SPDX 2.3 JSON, SPDX 3.0.1 JSON, or CSV.");
+            .WithSummary("Export a project's current default-branch SBOM in CycloneDX 1.6 JSON, SPDX 2.3 JSON, SPDX 3.0.1 JSON, or CSV.");
 
         group.MapGet("/third-party-notices/{projectId:guid}", ExportThirdPartyNoticesAsync)
             .WithName("ExportThirdPartyNotices")
@@ -81,9 +81,7 @@ public static class ComplianceReportEndpoints
                 d.Hashes))
             .ToListAsync(ct);
 
-        var baselineScan = project.BaselineScanId is { } baselineScanId
-            ? await db.Scans.AsNoTracking().FirstOrDefaultAsync(s => s.Id == baselineScanId, ct)
-            : null;
+        async Task<SbomSource> SourceAsync() => (await SbomSource.LoadAsync(db, projectId, true, true, true, ct))!;
 
         var now = DateTimeOffset.UtcNow;
         var fmt = (format ?? "cyclonedx-json").Trim().ToLowerInvariant();
@@ -92,7 +90,7 @@ public static class ComplianceReportEndpoints
         return fmt switch
         {
             "cyclonedx-json" or "cyclonedx" => Results.File(
-                Encoding.UTF8.GetBytes(ComplianceReportBuilder.BuildCycloneDxJson(project, deps, now, baselineScan)),
+                Encoding.UTF8.GetBytes(CycloneDxBuilder.Build(await SourceAsync(), now)),
                 contentType: "application/vnd.cyclonedx+json; charset=utf-8",
                 fileDownloadName: $"{project.Slug}-sbom-cyclonedx-{dateStamp}.json"),
 
@@ -102,7 +100,7 @@ public static class ComplianceReportEndpoints
                 fileDownloadName: $"{project.Slug}-sbom-spdx-{dateStamp}.json"),
 
             "spdx3-json" or "spdx3" => Results.File(
-                Encoding.UTF8.GetBytes(Spdx3Builder.Build((await Spdx3Source.LoadAsync(db, projectId, true, true, true, ct))!, now)),
+                Encoding.UTF8.GetBytes(Spdx3Builder.Build(await SourceAsync(), now)),
                 contentType: "application/spdx+json; charset=utf-8",
                 fileDownloadName: $"{project.Slug}-sbom-spdx3-{dateStamp}.json"),
 

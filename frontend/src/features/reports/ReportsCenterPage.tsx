@@ -761,7 +761,7 @@ export function ReportsCenterPage() {
               SBOM &amp; Interoperability Exports
             </CardTitle>
             <CardDescription>
-              Export CycloneDX 1.5 JSON, SPDX 2.3 or 3.0.1 JSON, CSV, or saved PDF/HTML SBOM snapshots directly
+              Export CycloneDX 1.6 JSON, SPDX 2.3 or 3.0.1 JSON, CSV, or saved PDF/HTML SBOM snapshots directly
               from stored project inventories. Most tools read SPDX 2.3. Choose 3.0.1 when someone asks for it.
             </CardDescription>
           </CardHeader>
@@ -803,12 +803,12 @@ export function ReportsCenterPage() {
                           `/api/v1/reports/sbom/${sbomProjectId}?format=cyclonedx-json`,
                           `${selectedSbomProject?.slug ?? 'project'}-cyclonedx-${dateStamp}.json`,
                         ),
-                      'Downloaded CycloneDX 1.5 SBOM.',
+                      'Downloaded CycloneDX 1.6 SBOM.',
                     )
                   }
                 >
                   <Download className="mr-1.5 h-3.5 w-3.5" />
-                  CycloneDX 1.5 JSON
+                  CycloneDX 1.6 JSON
                 </Button>
                 <Button
                   type="button"
@@ -875,7 +875,7 @@ export function ReportsCenterPage() {
 
             {companyMissing && (
               <p className="text-xs text-muted-foreground">
-                The SPDX 3.0.1 file will not name your company, because the company details are missing.{' '}
+                The CycloneDX and SPDX 3.0.1 files will not name your company, because the company details are missing.{' '}
                 {auth.isAdmin ? (
                   <Link to="/admin/company" className="underline">
                     Enter them

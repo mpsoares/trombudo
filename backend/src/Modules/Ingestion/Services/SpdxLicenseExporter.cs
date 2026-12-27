@@ -11,8 +11,10 @@ namespace TrombaPortal.Modules.Ingestion.Services;
 internal sealed partial class SpdxLicenseExporter
 {
     private const string RefPrefix = "LicenseRef-";
+    private const string Concluded = "concluded";
 
-    private static readonly (Dictionary<string, string> Licenses, Dictionary<string, string> Exceptions, string Version) Listed = LoadList();
+    private static readonly (Dictionary<string, string> Licenses, Dictionary<string, string> Exceptions,
+        HashSet<string> TooNewForCycloneDx, string Version) Listed = LoadList();
 
     /// <summary>The version of the embedded SPDX license list, for example <c>3.29.0</c>.</summary>
     public static string ListVersion => Listed.Version;
@@ -52,8 +54,8 @@ internal sealed partial class SpdxLicenseExporter
     }
 
     /// <summary>
-    /// The entry of a CycloneDX <c>licenses</c> array, or null when the license is unknown. <c>id</c> takes only an ID on the SPDX
-    /// list, so anything else is an <c>expression</c>, or a <c>name</c> when it is not one.
+    /// The entry of a CycloneDX 1.6 <c>licenses</c> array, or null when the license is unknown. <c>id</c> takes only an ID that the
+    /// CycloneDX schema knows, so anything else is an <c>expression</c>, or a <c>name</c> when it is not one.
     /// </summary>
     public static object? ToCycloneDx(string? license)
     {
@@ -65,18 +67,18 @@ internal sealed partial class SpdxLicenseExporter
         var raw = license!.Trim();
         if (IsOwnTerms(raw) || !IsExpression(raw, 0))
         {
-            return new { license = new { name = raw } };
+            return new { license = new { name = raw, acknowledgement = Concluded } };
         }
 
         var single = LicenseExpressionEvaluator.StripOuterParens(raw).Value;
-        if (Listed.Licenses.TryGetValue(single, out var id))
+        if (Listed.Licenses.TryGetValue(single, out var id) && !Listed.TooNewForCycloneDx.Contains(id))
         {
-            return new { license = new { id } };
+            return new { license = new { id, acknowledgement = Concluded } };
         }
 
         return Split(single).Parts.Count > 1 || ListedId(single) is not null || ValidReference().IsMatch(single)
-            ? new { expression = new SpdxLicenseExporter().Render(raw, nested: false) }
-            : new { license = new { name = raw } };
+            ? new { expression = new SpdxLicenseExporter().Render(raw, nested: false), acknowledgement = Concluded }
+            : new { license = new { name = raw, acknowledgement = Concluded } };
     }
 
     /// <summary>
@@ -172,13 +174,14 @@ internal sealed partial class SpdxLicenseExporter
         return id;
     }
 
-    private static (Dictionary<string, string>, Dictionary<string, string>, string) LoadList()
+    private static (Dictionary<string, string>, Dictionary<string, string>, HashSet<string>, string) LoadList()
     {
         const string resource = "spdx-license-list.txt";
         using var reader = new StreamReader(typeof(SpdxLicenseExporter).Assembly.GetManifestResourceStream(resource)
             ?? throw new InvalidOperationException($"Embedded resource '{resource}' is missing."));
         var licenses = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var exceptions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var newer = new Dictionary<string, string>(StringComparer.Ordinal);
         var current = licenses;
         var version = VersionInHeader().Match(reader.ReadLine() ?? string.Empty).Groups[1].Value;
         if (version.Length == 0)
@@ -192,13 +195,17 @@ internal sealed partial class SpdxLicenseExporter
             {
                 current = exceptions;
             }
+            else if (line == "[newer than CycloneDX 1.6]")
+            {
+                current = newer;
+            }
             else if (line.Length > 0 && line[0] is not ('#' or '['))
             {
                 current[line] = line;
             }
         }
 
-        return (licenses, exceptions, version);
+        return (licenses, exceptions, [.. newer.Keys], version);
     }
 
     [GeneratedRegex(@"^LicenseRef-[0-9a-z.\-]+\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

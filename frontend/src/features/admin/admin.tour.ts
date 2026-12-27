@@ -10,7 +10,7 @@ export const adminTours: Record<AdminSection, Tour> = {
         id: 'admin.company',
         title: 'Company details',
         shows: 'The name of your company and how to reach it.',
-        read: 'A new product under Compliance gets this name as its manufacturer. SPDX 3 files name the company as their creator.',
+        read: 'A new product under Compliance gets this name as its manufacturer. CycloneDX and SPDX 3 files name the company as their creator.',
         act: 'Enter the name and a contact e-mail or a website. Use a shared mailbox, because customers can see it.',
       },
     ],

@@ -2,7 +2,9 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
+using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Modules.Ingestion.Reporting;
+using TrombaPortal.Modules.Ingestion.Services;
 using Xunit;
 
 namespace TrombaPortal.UnitTests;
@@ -204,7 +206,8 @@ public sealed class ReportRenderersTests
         Assert.Contains("Copyright 2026 Example", notice);
 
         var sbomModel = SampleModel(ReportTypes.Sbom);
-        var cdx = Encoding.UTF8.GetString(ReportRenderers.Render(sbomModel, ReportFormats.CycloneDx).Bytes);
+        var cdx = Encoding.UTF8.GetString(ReportRenderers.Render(
+            sbomModel with { Sbom = new SbomSource(new Project { Slug = "billing-api", Name = "Billing API" }, null, null, [], false) }, ReportFormats.CycloneDx).Bytes);
         Assert.Contains("\"bomFormat\": \"CycloneDX\"", cdx);
         var spdx = Encoding.UTF8.GetString(ReportRenderers.Render(sbomModel, ReportFormats.Spdx).Bytes);
         Assert.Contains("\"spdxVersion\": \"SPDX-2.3\"", spdx);

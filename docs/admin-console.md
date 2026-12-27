@@ -21,7 +21,7 @@ The Admin Console (`/admin`) consolidates portal administration into a single si
 Who the company is: name, contact e-mail and website. The name and at least one of the other two are required.
 
 - A new product under **Compliance** gets the name as its manufacturer. Existing products do not change.
-- The [SPDX 3 export](reporting.md#which-spdx-version-to-choose) names the company as the creator of the SBOM. It uses the e-mail, or the website when there is no e-mail. Customers who receive the file can see it, so use a shared mailbox.
+- [CycloneDX and SPDX 3 exports](reporting.md#what-cyclonedx-and-spdx-3-files-say) name the company as the creator of the SBOM. They use the e-mail, or the website when there is no e-mail. Customers who receive the file can see it, so use a shared mailbox.
 - Every signed-in user can read the details (`GET /api/v1/company-profile`). Only an Admin can change them (`PUT`). Each change is in the audit log as `CompanyProfile.Updated`, with the old and new values.
 
 ### 2. Access & Identity

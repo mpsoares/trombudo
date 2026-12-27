@@ -25,11 +25,11 @@ public sealed class Spdx3ExportTests
         BaselineAssessmentStatus = AssessmentStatus.Complete, BaselineReportView = "full"
     };
 
-    private static Spdx3Package Package(string name, string? concluded = "MIT", string? declared = "MIT", bool transitive = false,
+    private static SbomPackage Package(string name, string? concluded = "MIT", string? declared = "MIT", bool transitive = false,
         bool? dev = false, bool test = false, params string[] hashes) =>
-        new("npm", name, "1.0.0", concluded, declared, transitive, dev, test, hashes);
+        new("npm", name, "1.0.0", concluded, declared, transitive, dev, test, false, hashes);
 
-    private static readonly Spdx3Package[] EveryKind =
+    private static readonly SbomPackage[] EveryKind =
     [
         Package("listed", hashes:
             [$"SHA-1:{new string('a', 40)}", $"SHA-256:{new string('b', 64)}", $"SHA-384:{new string('c', 96)}", $"SHA-512:{new string('d', 128)}"]),
@@ -40,13 +40,13 @@ public sealed class Spdx3ExportTests
         Package("unknown", null, "UNKNOWN", transitive: true),
     ];
 
-    private static Spdx3Source Source(params Spdx3Package[] packages) => new(
+    private static SbomSource Source(params SbomPackage[] packages) => new(
         Shop(), new Scan { Source = ScanSource.CI, SourceRevision = "0123abc", CommitSha = "0123abc" }, Company, packages, false);
 
-    private static string Json(Spdx3Source source) =>
+    private static string Json(SbomSource source) =>
         Spdx3Builder.Build(source, new DateTimeOffset(2026, 12, 27, 10, 29, 7, TimeSpan.FromHours(2)).AddTicks(5698342));
 
-    private static List<JsonElement> Graph(Spdx3Source source)
+    private static List<JsonElement> Graph(SbomSource source)
     {
         using var doc = JsonDocument.Parse(Json(source));
         return doc.RootElement.Clone().GetProperty("@graph").EnumerateArray().ToList();
@@ -166,7 +166,7 @@ public sealed class Spdx3ExportTests
     [InlineData(null, null, null, null, null, null)]
     public void Declared_IsOnlyWhatThePackageSays(
         string? reported, LicenseCurationStatus? curation, string? detected, string? package, string? packageSource, string? expected) =>
-        Assert.Equal(expected, Spdx3Source.DeclaredLicense(reported, curation, detected, package, packageSource));
+        Assert.Equal(expected, SbomSource.DeclaredLicense(reported, curation, detected, package, packageSource));
 
     [Theory]
     [InlineData(AssessmentStatus.Complete, "full", false, "complete")]
@@ -207,7 +207,7 @@ public sealed class Spdx3ExportTests
     [Fact]
     public void WithoutDirectDependencies_NoneIsSaid_OnlyWhenThatIsKnown()
     {
-        string Target(Spdx3Source source)
+        string Target(SbomSource source)
         {
             var graph = Graph(source);
             var r = Assert.Single(Relationships(graph, Named(graph, "Shop"), "dependsOn"));
