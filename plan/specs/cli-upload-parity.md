@@ -68,7 +68,7 @@ No new audit actions. Digests are public values, not secrets.
 
 ## 10. Acceptance Criteria
 
-CLI (`PortalClientTests`, `PortalSyncTests`):
+CLI (`PortalSuppressionTests`, `PortalSyncTests`, `PortalComponentPayloadTests`):
 
 1. A policy with `vexKind: mitigated` gives a rule of the kind `mitigated`, whatever `reasonType` says. Without `vexKind` it is `risk-accepted`.
 2. Each of the four kinds in `suppressions.yaml` is sent as `kind`, in a scan and in a sync.
