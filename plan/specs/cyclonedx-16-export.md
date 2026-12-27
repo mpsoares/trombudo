@@ -103,7 +103,7 @@ Tests in `CycloneDxExportTests` (unit) and `ReportingWorkspaceTests` / `Phase3Co
 
 ## 9. Out of Scope / Follow-ups
 
-* **SBOM import and `acknowledgement`.** Other tools may write a declared and a concluded license side by side. `SbomParser` ignores the mark and joins them with `AND`. It should take the concluded one.
+* **SBOM import and `acknowledgement`.** Other tools may write a declared and a concluded license side by side. `SbomParser` ignores the mark and joins them with `AND`. It should take the concluded one. Done in `SBOM-05`.
 * CycloneDX 1.7, for export and import.
 * The Tromba CLI writes CycloneDX 1.5 in its own SBOM.
 

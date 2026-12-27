@@ -606,10 +606,12 @@ public static class SbomParser
         var ids = new List<string>();
         var sawNameOnly = false;
 
-        foreach (var entry in licenses.EnumerateArray())
-        {
-            if (entry.ValueKind != JsonValueKind.Object) continue;
+        // A declared and a concluded license for one package are two opinions, not two licenses that both apply. Take the concluded.
+        var entries = licenses.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Object).ToList();
+        var concluded = entries.Where(IsConcluded).ToList();
 
+        foreach (var entry in concluded.Count > 0 ? concluded : entries)
+        {
             if (TryGetString(entry, "expression", out var expr) && !string.IsNullOrWhiteSpace(expr))
             {
                 expression ??= expr.Trim();
@@ -655,6 +657,15 @@ public static class SbomParser
         }
 
         return resolved;
+    }
+
+    /// <summary>CycloneDX 1.6: an expression carries the mark itself, an ID or name carries it inside <c>license</c>.</summary>
+    private static bool IsConcluded(JsonElement entry)
+    {
+        var holder = entry.TryGetProperty("license", out var license) && license.ValueKind == JsonValueKind.Object ? license : entry;
+        return TryGetString(holder, "acknowledgement", out var mark)
+            && string.Equals(mark.Trim(), "concluded", StringComparison.OrdinalIgnoreCase)
+            && new[] { "expression", "id", "name" }.Any(key => TryGetString(holder, key, out var value) && !string.IsNullOrWhiteSpace(value));
     }
 
     private static string? ExtractSpdxLicense(JsonElement pkg, ref int licenseTooLongCount)
