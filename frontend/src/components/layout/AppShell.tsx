@@ -4,6 +4,7 @@ import {
   Activity,
   ChevronDown,
   ChevronRight,
+  Eye,
   Timer,
   Radar,
   FileBarChart2,
@@ -70,6 +71,12 @@ const POSTURE_NAV: NavItem[] = [
     to: '/war-room',
     match: (r) => r.page === 'war-room',
     icon: Radar,
+  },
+  {
+    label: 'Product Watchlist',
+    to: '/watchlist',
+    match: (r) => r.page === 'watchlist',
+    icon: Eye,
   },
   {
     label: 'Reports Center',
@@ -159,6 +166,7 @@ const PAGE_TITLES: Record<AppRoute['page'], string> = {
   sla: 'SLA Analytics',
   findings: 'Findings Triage Inbox',
   'war-room': 'Zero-Day War Room',
+  watchlist: 'Product Watchlist',
   sprawl: 'Dependency Sprawl',
   campaigns: 'Upgrade Campaigns',
   reports: 'Reports & Compliance Center',

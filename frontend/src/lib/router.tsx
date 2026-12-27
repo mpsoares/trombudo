@@ -10,6 +10,7 @@ export type AppRoute =
   | { page: 'sla' }
   | { page: 'findings' }
   | { page: 'war-room' }
+  | { page: 'watchlist' }
   | { page: 'sprawl' }
   | { page: 'campaigns' }
   | { page: 'reports' }
@@ -46,6 +47,7 @@ export function parseRoute(pathname: string): AppRoute {
     return { page: 'findings' }
   }
   if (clean === '/war-room') return { page: 'war-room' }
+  if (clean === '/watchlist') return { page: 'watchlist' }
   if (clean === '/sprawl') return { page: 'sprawl' }
   if (clean === '/campaigns') return { page: 'campaigns' }
   if (clean === '/reports') {

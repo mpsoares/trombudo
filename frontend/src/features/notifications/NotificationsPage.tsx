@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CalendarClock, Flame, Scale, ShieldAlert, Siren, Timer, TrendingUp, type LucideIcon } from 'lucide-react'
+import { CalendarClock, Eye, Flame, Scale, ShieldAlert, Siren, Timer, TrendingUp, type LucideIcon } from 'lucide-react'
 import type { components } from '@/api/schema'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -56,11 +56,17 @@ const KINDS: Record<Notification['kind'], { icon: LucideIcon; one: (subject: str
     one: (s) => `A legal deadline has passed: ${s}`,
     many: (n) => `${n} legal deadlines have passed`,
   },
+  SystemAdvisoryMatched: {
+    icon: Eye,
+    one: (s) => `Watchlist match for ${s}`,
+    many: (n) => `${n} watchlist advisories matched`,
+  },
   WeeklyExecutiveDigest: { icon: CalendarClock, one: () => 'Executive digest', many: () => 'Executive digest' },
 }
 
 function target(item: Notification, isAuditor: boolean): string {
   if (item.kind === 'WeeklyExecutiveDigest') return '/dashboard'
+  if (item.kind === 'SystemAdvisoryMatched') return '/watchlist'
   if (item.caseId) return `/compliance?tab=cases&case=${item.caseId}`
   if (item.kind === 'SuppressionRequested' || item.kind === 'SuppressionExpiringSoon') return '/suppressions'
   if (item.kind === 'KnownExploited' && isAuditor) return item.projectId ? `/compliance?project=${item.projectId}` : '/compliance'
@@ -118,11 +124,22 @@ export function NotificationsPage() {
                   <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
                   <div className="min-w-0 flex-1 space-y-0.5 [overflow-wrap:anywhere]">
                     <Link to={target(item, isAuditor)} className="text-sm font-medium hover:underline">
-                      {item.subject || item.digest ? one(item.subject ?? '') : many(count)}
+                      {item.kind === 'SystemAdvisoryMatched'
+                        ? item.subject
+                          ? `${count} watchlist ${count === 1 ? 'advisory' : 'advisories'} matched ${item.subject}`
+                          : many(count)
+                        : item.subject || item.digest
+                          ? one(item.subject ?? '')
+                          : many(count)}
                     </Link>
                     {item.digest && <DigestFigures digest={item.digest} />}
                     <p className="text-xs text-muted-foreground">
-                      {item.caseId ? 'Compliance' : (item.projectName ?? 'All projects')} · {formatDateTime(item.occurredAt)}
+                      {item.kind === 'SystemAdvisoryMatched'
+                        ? 'Product watchlist'
+                        : item.caseId
+                          ? 'Compliance'
+                          : (item.projectName ?? 'All projects')}{' '}
+                      · {formatDateTime(item.occurredAt)}
                     </p>
                   </div>
                   {isUnread(item.occurredAt, readOnArrival) && <Badge variant="secondary">New</Badge>}
