@@ -636,6 +636,10 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("ProjectId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
                     b.Property<string>("SpdxId")
                         .IsRequired()
                         .HasMaxLength(100)

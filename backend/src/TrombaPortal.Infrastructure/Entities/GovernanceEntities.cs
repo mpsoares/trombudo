@@ -6,6 +6,7 @@ public sealed class LicensePolicy
     public string SpdxId { get; set; } = string.Empty;
     public Guid? ProjectId { get; set; }
     public LicenseDecision Decision { get; set; }
+    public string? Reason { get; set; }
     public string UpdatedBy { get; set; } = string.Empty;
     public DateTimeOffset UpdatedAt { get; set; }
 

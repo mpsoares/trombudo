@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -70,7 +71,9 @@ internal static class LicensePolicyEndpoints
             .RequireAuthorization(AuthPolicies.RequireAuditor)
             .WithName("DeleteLicensePolicy")
             .WithTags("Governance")
+            .Accepts<DeleteLicensePolicyRequest>("application/json")
             .Produces(StatusCodes.Status204NoContent)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound);
@@ -126,6 +129,7 @@ internal static class LicensePolicyEndpoints
                 p.ProjectId,
                 p.Project != null ? p.Project.Slug : null,
                 p.Decision,
+                p.Reason,
                 p.UpdatedBy,
                 p.UpdatedAt))
             .ToListAsync(ct);
@@ -147,6 +151,7 @@ internal static class LicensePolicyEndpoints
                 p.ProjectId,
                 p.Project != null ? p.Project.Slug : null,
                 p.Decision,
+                p.Reason,
                 p.UpdatedBy,
                 p.UpdatedAt))
             .FirstOrDefaultAsync(ct);
@@ -157,9 +162,23 @@ internal static class LicensePolicyEndpoints
     }
 
     private const string DecisionError = "Decision must be Approved, ReviewRequired or Denied.";
+    private const string ReasonError = "Reason is required and must be 3 to 1,000 characters.";
+    private static readonly JsonSerializerOptions RequestJsonOptions = new(JsonSerializerDefaults.Web);
 
     // Approved is the enum's default, so a request without a decision must not pass as one.
     private static bool IsDecision(LicenseDecision? decision) => decision is { } value && Enum.IsDefined(value);
+
+    private static string? ValidateReason(string? raw, Dictionary<string, string[]> errors)
+    {
+        var trimmed = raw?.Trim() ?? string.Empty;
+        if (trimmed.Length is < 3 or > 1000)
+        {
+            errors["reason"] = [ReasonError];
+            return null;
+        }
+
+        return trimmed;
+    }
 
     private static async Task<IResult> CreateAsync(
         CreateLicensePolicyRequest request,
@@ -183,6 +202,8 @@ internal static class LicensePolicyEndpoints
         {
             errors[nameof(request.Decision)] = [DecisionError];
         }
+
+        var reason = ValidateReason(request.Reason, errors);
 
         string? projectSlug = null;
         if (request.ProjectId is not null)
@@ -230,6 +251,7 @@ internal static class LicensePolicyEndpoints
             SpdxId = spdxId,
             ProjectId = request.ProjectId,
             Decision = request.Decision!.Value,
+            Reason = reason,
             UpdatedBy = actor,
             UpdatedAt = now
         };
@@ -246,7 +268,8 @@ internal static class LicensePolicyEndpoints
                 entity.SpdxId,
                 entity.ProjectId,
                 ProjectSlug = projectSlug,
-                entity.Decision
+                entity.Decision,
+                entity.Reason
             },
             timestamp: now);
 
@@ -271,6 +294,7 @@ internal static class LicensePolicyEndpoints
             entity.ProjectId,
             projectSlug,
             entity.Decision,
+            entity.Reason,
             entity.UpdatedBy,
             entity.UpdatedAt);
 
@@ -286,9 +310,16 @@ internal static class LicensePolicyEndpoints
         ILicenseEvaluationNotifier? licenseEvaluationNotifier = null,
         CancellationToken ct = default)
     {
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         if (!IsDecision(request.Decision))
         {
-            return Results.ValidationProblem(new Dictionary<string, string[]> { [nameof(request.Decision)] = [DecisionError] });
+            errors[nameof(request.Decision)] = [DecisionError];
+        }
+
+        var reason = ValidateReason(request.Reason, errors);
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
         }
 
         var entity = await db.LicensePolicies
@@ -304,6 +335,7 @@ internal static class LicensePolicyEndpoints
         var now = DateTimeOffset.UtcNow;
 
         entity.Decision = request.Decision!.Value;
+        entity.Reason = reason;
         entity.UpdatedBy = AuditLogger.GetActor(user);
         entity.UpdatedAt = now;
 
@@ -319,7 +351,8 @@ internal static class LicensePolicyEndpoints
                 entity.ProjectId,
                 ProjectSlug = entity.Project?.Slug,
                 PreviousDecision = previousDecision,
-                NewDecision = entity.Decision
+                NewDecision = entity.Decision,
+                entity.Reason
             },
             timestamp: now);
 
@@ -333,18 +366,51 @@ internal static class LicensePolicyEndpoints
             entity.ProjectId,
             entity.Project?.Slug,
             entity.Decision,
+            entity.Reason,
             entity.UpdatedBy,
             entity.UpdatedAt));
     }
 
     private static async Task<IResult> DeleteAsync(
         Guid id,
+        HttpRequest httpRequest,
         ClaimsPrincipal user,
         TrombaDbContext db,
         PolicyCache policyCache,
         ILicenseEvaluationNotifier? licenseEvaluationNotifier = null,
         CancellationToken ct = default)
     {
+        DeleteLicensePolicyRequest? request = null;
+        if (httpRequest.HasJsonContentType())
+        {
+            try
+            {
+                request = await JsonSerializer.DeserializeAsync<DeleteLicensePolicyRequest>(httpRequest.Body, RequestJsonOptions, ct);
+            }
+            catch (JsonException)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["reason"] = [ReasonError] });
+            }
+        }
+        else if (httpRequest.ContentLength is > 0)
+        {
+            try
+            {
+                request = await JsonSerializer.DeserializeAsync<DeleteLicensePolicyRequest>(httpRequest.Body, RequestJsonOptions, ct);
+            }
+            catch (JsonException)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["reason"] = [ReasonError] });
+            }
+        }
+
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        var reason = ValidateReason(request?.Reason, errors);
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
         var entity = await db.LicensePolicies
             .Include(p => p.Project)
             .FirstOrDefaultAsync(p => p.Id == id, ct);
@@ -368,7 +434,8 @@ internal static class LicensePolicyEndpoints
                 entity.SpdxId,
                 entity.ProjectId,
                 ProjectSlug = entity.Project?.Slug,
-                entity.Decision
+                entity.Decision,
+                Reason = reason
             },
             timestamp: now);
 
