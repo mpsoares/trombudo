@@ -267,9 +267,9 @@ A lawyer has to answer whether Tromba itself is a product under the CRA. The por
 
 * The endpoints and the freezing are in `Modules/Ingestion`, not in Governance. They need `SbomSource`, `CycloneDxBuilder` and `SbomParser`, and the modules do not reference each other.
 * The request names every project of the product exactly once. A product without projects cannot have a release.
-* A file with packages that the portal cannot read counts as partial, like a partial scan. Both need `acceptPartial`.
+* A file with packages that the portal cannot read counts as partial, like a partial scan. Both need `acceptPartial`, and the refusal names the gaps of all projects at once. A baseline that came from an SBOM import does not count as partial, because only the audit log knows what the import skipped. Its SBOM says `unknown`.
 * The SBOM of an uploaded file carries the version of the release. That of a baseline carries the commit, like the export of the project.
-* New packages from a file get no license on the shared `packages` row, because approvals of other projects read it. The license is on `release_packages`.
+* New packages from a file get no license on the shared `packages` row, because approvals of other projects read it. The license is on `release_packages`. NuGet packages take the spelling that the portal already has, because later scans take theirs from the same table.
 * `IsDev` is also true for packages that only tests use.
 * A release has no endpoint to delete it, so rule 7 holds for good. A withdrawn release keeps its version.
 * The audit log names the product, the version, the dates, the reasons and the hashes.

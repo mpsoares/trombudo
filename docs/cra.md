@@ -33,7 +33,7 @@ For each version you sell, an Admin opens the tab **Releases**, chooses the prod
 2. For each project, choose where the packages come from:
    - **The latest scan** of the default branch. If a newer scan arrives before you save, the portal refuses with a `409`, so you never keep something you did not see. A failed scan cannot be used.
    - **An SBOM file**, for a version you sold earlier or a fix from another branch. The [formats of the SBOM import](sbom-import.md) work. The file changes nothing in the project. The portal keeps its name and SHA-256, but not the file or the vulnerabilities in it.
-3. If the packages have gaps, because a scan was partial or packages in the file could not be read, you have to accept that. The release shows **Has gaps** permanently.
+3. If the packages have gaps, because a scan was partial or packages in the file could not be read, you have to accept that. The portal names the gaps of every project first, and the release shows **Has gaps** permanently. A project whose latest scan is an [SBOM import](sbom-import.md) is an exception: the portal does not know anymore what that import left out, so its kept SBOM says that the completeness is unknown.
 
 All files of one release can have 30 MiB together. **SBOM** downloads the kept file, which has the SHA-256 on the page.
 

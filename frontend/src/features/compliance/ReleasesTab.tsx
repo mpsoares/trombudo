@@ -121,7 +121,7 @@ export function ReleasesTab() {
                               </Button>
                             </div>
                             <p className="text-xs text-muted-foreground">
-                              {packageCount(project.packages)}, from {project.scanId ? `the scan of ${project.commitSha?.slice(0, 12)}` : `the file ${project.uploadFileName ?? 'without a name'}`}
+                              {packageCount(project.packages)}, from {project.scanId ? (project.commitSha ? `the scan of ${project.commitSha.slice(0, 12)}` : 'a scan without a commit') : `the file ${project.uploadFileName ?? 'without a name'}`}
                             </p>
                             <p className="font-mono text-xs text-muted-foreground" title={project.sbomSha256}>SHA-256 {project.sbomSha256.slice(0, 16)}…</p>
                           </div>
@@ -153,10 +153,16 @@ function CreateReleaseDialog({ product, onCreated, onClose }: { product: Product
   const [form, setForm] = useState({ version: '', releasedOn: dateInputValue(), supportEndsOn: null as string | null, supportReason: '', isSubstantialModification: false })
   const [uploads, setUploads] = useState<Record<string, File | null>>({})
   const [acceptPartial, setAcceptPartial] = useState(false)
-  // The portal finds gaps in a file only when it reads it.
-  const [fileHasGaps, setFileHasGaps] = useState(false)
+  // The portal finds gaps in a file only when it reads it, and then names those of every project.
+  const [gapsNamed, setGapsNamed] = useState(false)
   // Five years from the release, until somebody types another date.
   const supportEndsOn = form.supportEndsOn ?? addYears(form.releasedOn, 5)
+  // Whoever accepted gaps did not accept those of another file or scan.
+  const setSource = (change: (current: typeof uploads) => typeof uploads) => {
+    setUploads(change)
+    setAcceptPartial(false)
+    setGapsNamed(false)
+  }
   const set = (change: Partial<typeof form>) => setForm((current) => ({ ...current, ...change }))
   const details = useQueries({
     queries: product.projects.map((p) => ({
@@ -166,6 +172,7 @@ function CreateReleaseDialog({ product, onCreated, onClose }: { product: Product
   })
   const projects = product.projects.map((p, i) => ({ ...p, query: details[i]!, assessment: details[i]!.data?.assessment, isUpload: p.id in uploads }))
   const isShort = supportEndsOn !== '' && form.releasedOn !== '' && supportEndsOn < addYears(form.releasedOn, 5)
+  const hasGaps = projects.some((p) => p.isUpload) ? gapsNamed : projects.some((p) => p.assessment?.incomplete && p.assessment.status !== 'Failed')
   const save = useMutation({
     mutationFn: async () => {
       const body = new FormData()
@@ -173,7 +180,7 @@ function CreateReleaseDialog({ product, onCreated, onClose }: { product: Product
         ...form,
         supportEndsOn,
         supportReason: isShort ? form.supportReason : null,
-        acceptPartial,
+        acceptPartial: hasGaps && acceptPartial,
         projects: projects.map((p) => ({ projectId: p.id, scanId: p.isUpload ? null : p.assessment?.scanId })),
       }))
       for (const [id, file] of Object.entries(uploads)) if (file) body.append(id, file, file.name)
@@ -183,7 +190,8 @@ function CreateReleaseDialog({ product, onCreated, onClose }: { product: Product
         body: body as unknown as { release: string },
       })
       if (data) return data
-      if (isPartialRefusal(error)) setFileHasGaps(true)
+      setAcceptPartial(false)
+      if (isPartialRefusal(error)) setGapsNamed(true)
       throw new Error(problemMessage(error))
     },
     onSuccess: (created) => {
@@ -194,7 +202,6 @@ function CreateReleaseDialog({ product, onCreated, onClose }: { product: Product
     // The scan may have changed. Show the one that a second try would take.
     onError: () => details.forEach((d) => void d.refetch()),
   })
-  const hasGaps = fileHasGaps || projects.some((p) => !p.isUpload && p.assessment?.incomplete && p.assessment.status !== 'Failed')
   const isReady = projects.every((p) => p.isUpload ? uploads[p.id] : p.assessment?.scanId && p.assessment.status !== 'Failed')
 
   return (
@@ -228,17 +235,17 @@ function CreateReleaseDialog({ product, onCreated, onClose }: { product: Product
               <p className="font-medium">{p.name}</p>
               <label className="flex items-start gap-2">
                 <input type="radio" className="mt-1" name={`source-${p.id}`} checked={!p.isUpload}
-                  onChange={() => setUploads(({ [p.id]: _, ...rest }) => rest)} />
+                  onChange={() => setSource(({ [p.id]: _, ...rest }) => rest)} />
                 <span>The latest scan <ScanNote project={p} /></span>
               </label>
               <label className="flex items-start gap-2">
                 <input type="radio" className="mt-1" name={`source-${p.id}`} checked={p.isUpload}
-                  onChange={() => setUploads((current) => ({ ...current, [p.id]: null }))} />
+                  onChange={() => setSource((current) => ({ ...current, [p.id]: null }))} />
                 <span>An SBOM file, for an older version or another branch</span>
               </label>
               {p.isUpload && (
                 <Input type="file" required accept=".json,application/json" aria-label={`SBOM of ${p.name}`}
-                  onChange={(e) => { const file = e.target.files?.[0] ?? null; setUploads((current) => ({ ...current, [p.id]: file })) }} />
+                  onChange={(e) => { const file = e.target.files?.[0] ?? null; setSource((current) => ({ ...current, [p.id]: file })) }} />
               )}
             </div>
           ))}

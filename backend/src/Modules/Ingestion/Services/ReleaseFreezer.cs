@@ -15,11 +15,12 @@ internal static class ReleaseFreezer
 {
     internal sealed record Upload(ParsedSbom Sbom, string? FileName);
 
-    internal sealed record Frozen(ReleaseProject Row, IReadOnlyList<SbomPackage> Packages);
+    /// <param name="Gap">What is missing from the packages. Null when nothing is known to be missing.</param>
+    internal sealed record Frozen(ReleaseProject Row, IReadOnlyList<SbomPackage> Packages, string? Gap);
 
     /// <param name="project">Locked by the caller, so that no scan can move its baseline in the meantime.</param>
     internal static async Task<(Frozen? Frozen, IResult? Problem)> BaselineAsync(
-        TrombaDbContext db, Project project, Guid seenScanId, bool acceptPartial, DateTimeOffset now, CancellationToken ct)
+        TrombaDbContext db, Project project, Guid seenScanId, DateTimeOffset now, CancellationToken ct)
     {
         if (project.BaselineScanId is null)
             return (null, Problem(422, "A project has no scan yet", $"{project.Name} has no scan of its default branch. Scan it, or upload an SBOM for it."));
@@ -27,38 +28,42 @@ internal static class ReleaseFreezer
             return (null, Problem(409, "A project was scanned again", $"{project.Name} has a newer scan than the one you saw. Check it, and create the release again."));
         if (project.BaselineAssessmentStatus == AssessmentStatus.Failed)
             return (null, Problem(422, "The last scan of a project failed", $"The packages of {project.Name} are not known for sure. Scan it again, or upload an SBOM for it."));
-        var isPartial = AssessmentRules.IsIncomplete(project.BaselineAssessmentStatus, project.BaselineReportView);
-        if (isPartial && !acceptPartial) return (null, Partial($"The last scan of {project.Name} did not cover everything."));
+        var gap = AssessmentRules.IsIncomplete(project.BaselineAssessmentStatus, project.BaselineReportView)
+            ? $"The last scan of {project.Name} did not cover everything." : null;
 
         var source = (await SbomSource.LoadAsync(db, project.Id, true, true, true, ct))!;
-        return (Freeze(source, isPartial, now, new ReleaseProject { ScanId = seenScanId, CommitSha = source.BaselineScan?.CommitSha }), null);
+        return (Freeze(source, gap, now, new ReleaseProject { ScanId = seenScanId, CommitSha = source.Commit }), null);
     }
 
-    internal static async Task<(Frozen? Frozen, IResult? Problem)> UploadAsync(
-        TrombaDbContext db, Project project, Upload upload, string version, bool acceptPartial, DateTimeOffset now, CancellationToken ct)
+    internal static async Task<Frozen> UploadAsync(
+        TrombaDbContext db, Project project, Upload upload, string version, DateTimeOffset now, CancellationToken ct)
     {
-        var isPartial = upload.Sbom.Skipped.Count > 0;
-        if (isPartial && !acceptPartial) return (null, Partial($"Not every package in the file for {project.Name} can be read. {string.Join(" ", upload.Sbom.Warnings.Where(w => w.StartsWith("Skipped ", StringComparison.Ordinal)))}"));
+        var skipped = string.Join(" ", upload.Sbom.Warnings.Where(w => w.StartsWith("Skipped ", StringComparison.Ordinal)));
+        var gap = upload.Sbom.Skipped.Count > 0 ? $"Not every package in the file for {project.Name} can be read. {skipped}" : null;
 
         // Only what names the project. What its scans said about themselves is not true for this file.
         var subject = new Project { Id = project.Id, Slug = project.Slug, Name = project.Name, RepositoryUrl = project.RepositoryUrl };
+        // Later scans of every project take the spelling from the shared packages, so a file must not bring in a second one.
+        var names = await ScanIngestionService.KnownNuGetNamesAsync(db, upload.Sbom.Packages.Where(p => p.Ecosystem == "nuget").Select(p => p.Name), ct);
         var packages = upload.Sbom.Packages
+            .Select(p => p.Ecosystem == "nuget" && names.TryGetValue(p.Name.ToLowerInvariant(), out var known) ? p with { Name = known } : p)
+            .OrderBy(p => p.IsTransitive).DistinctBy(p => (p.Ecosystem, p.Name, p.Version))
             .OrderBy(p => p.Ecosystem, StringComparer.Ordinal).ThenBy(p => p.Name, StringComparer.Ordinal).ThenBy(p => p.Version, StringComparer.Ordinal)
             .Select(p => new SbomPackage(p.Ecosystem, p.Name, p.Version, p.License, p.License, p.IsTransitive, p.IsDev, p.IsTestProject, p.Excluded,
                 AssessmentEvidence.NormalizeScope(p)?.Hashes ?? []))
             .ToList();
         var company = await db.CompanyProfiles.AsNoTracking().FirstOrDefaultAsync(ct);
-        var source = new SbomSource(subject, null, company, packages, isPartial, version);
-        return (Freeze(source, isPartial, now, new ReleaseProject { UploadSha256 = upload.Sbom.Sha256, UploadFileName = upload.FileName }), null);
+        var source = new SbomSource(subject, null, company, packages, gap is not null, version);
+        return Freeze(source, gap, now, new ReleaseProject { UploadSha256 = upload.Sbom.Sha256, UploadFileName = upload.FileName });
     }
 
-    private static Frozen Freeze(SbomSource source, bool isPartial, DateTimeOffset now, ReleaseProject row)
+    private static Frozen Freeze(SbomSource source, string? gap, DateTimeOffset now, ReleaseProject row)
     {
         row.ProjectId = source.Project.Id;
-        row.IsPartial = isPartial;
+        row.IsPartial = gap is not null;
         row.SbomJson = CycloneDxBuilder.Build(source, now);
         row.SbomSha256 = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(row.SbomJson)));
-        return new(row, source.Packages);
+        return new(row, source.Packages, gap);
     }
 
     /// <summary>Call after the release is saved, in the same transaction.</summary>
@@ -84,9 +89,5 @@ internal static class ReleaseFreezer
             """, ct);
     }
 
-    private static IResult Partial(string detail) =>
-        Problem(422, "The list of packages has gaps", $"{detail} Accept the gaps to create the release anyway. It will say so permanently.", "release_partial");
-
-    private static IResult Problem(int status, string title, string detail, string? code = null) => Results.Problem(
-        statusCode: status, title: title, detail: detail, extensions: code is null ? null : new Dictionary<string, object?> { ["code"] = code });
+    private static IResult Problem(int status, string title, string detail) => Results.Problem(statusCode: status, title: title, detail: detail);
 }

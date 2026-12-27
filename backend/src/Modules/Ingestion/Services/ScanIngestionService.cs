@@ -1319,36 +1319,35 @@ public sealed class ScanIngestionService(
         return SuppressionTaxonomy.TryParseVexKind(local.Kind, out var fromKind) ? fromKind : SuppressionReasonType.Temporary;
     }
 
-    private async Task<Dictionary<PackageKey, NormalizedPackageInfo>> AlignNuGetPackageCasingAsync(
-        Dictionary<PackageKey, NormalizedPackageInfo> packages,
-        CancellationToken ct)
+    /// <summary>The spelling the portal already uses for each of these NuGet packages, by name in lower case. NuGet itself ignores case.</summary>
+    internal static async Task<Dictionary<string, string>> KnownNuGetNamesAsync(TrombaDbContext db, IEnumerable<string> names, CancellationToken ct)
     {
-        var nugetLowerNames = packages.Keys
-            .Where(k => k.Ecosystem == "nuget")
-            .Select(k => k.Name.ToLowerInvariant())
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-
-        if (nugetLowerNames.Length == 0)
+        var lowerNames = names.Select(n => n.ToLowerInvariant()).Distinct(StringComparer.Ordinal).ToArray();
+        if (lowerNames.Length == 0)
         {
-            return packages;
+            return [];
         }
 
         var existingNames = await db.Packages
             .AsNoTracking()
-            .Where(p => p.Ecosystem == "nuget" && nugetLowerNames.Contains(p.Name.ToLower()))
+            .Where(p => p.Ecosystem == "nuget" && lowerNames.Contains(p.Name.ToLower()))
             .Select(p => p.Name)
             .Distinct()
             .ToListAsync(ct);
+        return existingNames
+            .GroupBy(n => n.ToLowerInvariant(), StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.OrderBy(n => n, StringComparer.Ordinal).First(), StringComparer.Ordinal);
+    }
 
-        if (existingNames.Count == 0)
+    private async Task<Dictionary<PackageKey, NormalizedPackageInfo>> AlignNuGetPackageCasingAsync(
+        Dictionary<PackageKey, NormalizedPackageInfo> packages,
+        CancellationToken ct)
+    {
+        var canonicalByLower = await KnownNuGetNamesAsync(db, packages.Keys.Where(k => k.Ecosystem == "nuget").Select(k => k.Name), ct);
+        if (canonicalByLower.Count == 0)
         {
             return packages;
         }
-
-        var canonicalByLower = existingNames
-            .GroupBy(n => n.ToLowerInvariant(), StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.OrderBy(n => n, StringComparer.Ordinal).First(), StringComparer.Ordinal);
 
         var aligned = new Dictionary<PackageKey, NormalizedPackageInfo>(packages.Count);
         foreach (var (key, info) in packages)

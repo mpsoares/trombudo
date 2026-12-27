@@ -20,6 +20,8 @@ public sealed class ReleaseTests(WebApplicationFactory<Program> root) : IClassFi
 {
     private const string Products = "/api/v1/products";
     private const int MaxUpload = 20_000;
+    /// <summary>What was scanned. A pipeline can upload under another commit, such as that of a merge.</summary>
+    private static readonly string Revision = new('b', 40);
 
     private readonly string _schema = "releases_" + Guid.NewGuid().ToString("N");
     private readonly DirectoryInfo _keys = Directory.CreateTempSubdirectory("trombudo-releases-");
@@ -64,7 +66,7 @@ public sealed class ReleaseTests(WebApplicationFactory<Program> root) : IClassFi
         var created = await ReadAsync(await CreateAsync(product, Body([(project, scan)])), HttpStatusCode.Created);
         var release = created.GetProperty("release");
         var frozen = Assert.Single(release.GetProperty("projects").EnumerateArray());
-        Assert.Equal((1, false, "aaaa"), (frozen.GetProperty("packages").GetInt32(), frozen.GetProperty("isPartial").GetBoolean(), frozen.GetProperty("commitSha").GetString()));
+        Assert.Equal((1, false, Revision), (frozen.GetProperty("packages").GetInt32(), frozen.GetProperty("isPartial").GetBoolean(), frozen.GetProperty("commitSha").GetString()));
         Assert.Equal("2036-01-31", release.GetProperty("keptUntil").GetString());
 
         var path = $"/api/v1/releases/{Id(release)}/sbom/{project}";
@@ -136,6 +138,59 @@ public sealed class ReleaseTests(WebApplicationFactory<Program> root) : IClassFi
         Assert.True(created.GetProperty("projects")[0].GetProperty("isPartial").GetBoolean());
         var sbom = await _auditor.GetFromJsonAsync<JsonElement>($"/api/v1/releases/{Id(created)}/sbom/{project}");
         Assert.Equal("incomplete", sbom.GetProperty("compositions")[0].GetProperty("aggregate").GetString());
+    }
+
+    [Fact]
+    public async Task TheGapsOfEveryProject_AreNamedBeforeSomeoneAcceptsThem()
+    {
+        var (scanned, scan) = await ScanAsync(await ApiKeyAsync(), "lib-a", "MIT");
+        await ScalarAsync("UPDATE projects SET \"BaselineAssessmentStatus\" = 'Partial'");
+        var uploaded = await SeedProjectAsync();
+        var product = Id(await ReadAsync(await _admin.PostAsJsonAsync(Products,
+            new { name = "Both", manufacturer = "Example GmbH", scope = "Undecided", projectIds = new[] { scanned, uploaded } }), HttpStatusCode.Created));
+        var file = Bom("""{"type":"library","name":"a","version":"1","purl":"pkg:npm/a@1"},{"type":"library","name":"own-code","version":"1"}""");
+        (Guid, Guid?)[] projects = [(scanned, scan), (uploaded, null)];
+
+        var refused = await ProblemAsync(await CreateAsync(product, Body(projects), (uploaded, file)), HttpStatusCode.UnprocessableEntity);
+        Assert.Contains("release_partial", refused);
+        Assert.Contains("Demo", refused);
+        Assert.Contains("own-code", refused);
+        // Accepting gaps does not get around a real problem.
+        await ProblemAsync(await CreateAsync(product, Body([(scanned, Guid.NewGuid()), (uploaded, null)], acceptPartial: true), (uploaded, file)), HttpStatusCode.Conflict);
+
+        var release = (await ReadAsync(await CreateAsync(product, Body(projects, acceptPartial: true), (uploaded, file)), HttpStatusCode.Created)).GetProperty("release");
+        Assert.All(release.GetProperty("projects").EnumerateArray(), p => Assert.True(p.GetProperty("isPartial").GetBoolean()));
+        Assert.Equal(2, release.GetProperty("projects").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task ABaselineFromAnImport_HasNoMadeUpCommit()
+    {
+        var project = await SeedProjectAsync();
+        using var form = new MultipartFormDataContent { { new ByteArrayContent(Bom("""{"type":"library","name":"a","version":"1","purl":"pkg:npm/a@1"}""")), "file", "a.json" } };
+        var scan = (await ReadAsync(await _admin.PostAsync($"/api/v1/projects/{project}/sbom-imports", form), HttpStatusCode.Created)).GetProperty("scanId").GetGuid();
+        var release = (await ReadAsync(await CreateAsync(await ProductAsync(project), Body([(project, scan)])), HttpStatusCode.Created)).GetProperty("release");
+        Assert.Equal(JsonValueKind.Null, release.GetProperty("projects")[0].GetProperty("commitSha").ValueKind);
+    }
+
+    [Fact]
+    public async Task AnUpload_TakesOverTheKnownSpellingOfANuGetPackage()
+    {
+        var project = await SeedProjectAsync();
+        using (var scope = _app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            db.Add(new Package { Id = Guid.NewGuid(), Ecosystem = "nuget", Name = "Newtonsoft.Json", Version = "13.0.1" });
+            await db.SaveChangesAsync();
+        }
+        // NuGet ignores case. Another spelling in the shared table would rename the package in later scans of other projects.
+        var file = Bom("""
+            {"type":"library","name":"NEWTONSOFT.JSON","version":"13.0.1","purl":"pkg:nuget/NEWTONSOFT.JSON@13.0.1"},
+            {"type":"library","name":"newtonsoft.json","version":"13.0.1","purl":"pkg:nuget/newtonsoft.json@13.0.1"}
+            """);
+        await ReadAsync(await CreateAsync(await ProductAsync(project), Body([(project, null)]), (project, file)), HttpStatusCode.Created);
+        Assert.Equal("Newtonsoft.Json", await ScalarAsync("SELECT string_agg(\"Name\", ',') FROM packages"));
+        Assert.Equal(1L, await ScalarAsync("SELECT count(*) FROM release_packages"));
     }
 
     [Fact]
@@ -319,7 +374,7 @@ public sealed class ReleaseTests(WebApplicationFactory<Program> root) : IClassFi
         var scan = await ReadAsync(await client.PostAsJsonAsync("/api/v1/scans", new
         {
             projectSlug = "demo", projectName = "Demo", createProject = true, defaultBranch = "main", branch = "main", commitSha = "aaaa",
-            assessment = new { status = "complete", reportView = new { kind = "full" } }, scannedAt = DateTimeOffset.UtcNow,
+            assessment = new { status = "complete", sourceRevision = Revision, reportView = new { kind = "full" } }, scannedAt = DateTimeOffset.UtcNow,
             packages = new[] { new { ecosystem = "npm", name = package, version = "1.0.0", license } },
             findings = finding ? new[] { new { ecosystem = "npm", packageName = package, packageVersion = "1.0.0", type = "Vulnerability", externalId = "CVE-2026-1", severity = "High" } } : []
         }), HttpStatusCode.Created);

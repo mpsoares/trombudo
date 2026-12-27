@@ -348,7 +348,7 @@ internal static class SbomImportEndpoints
     internal static IResult TooLargeProblem(long maxFileBytes) =>
         Results.Problem(
             title: "SBOM file too large",
-            detail: $"SBOM file exceeds the maximum allowed size of {maxFileBytes} bytes.",
+            detail: $"The upload exceeds the maximum allowed size of {maxFileBytes} bytes.",
             statusCode: StatusCodes.Status413PayloadTooLarge,
             extensions: new Dictionary<string, object?> { ["code"] = "sbom_too_large" });
 

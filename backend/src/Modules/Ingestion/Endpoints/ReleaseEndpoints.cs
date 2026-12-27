@@ -132,10 +132,18 @@ internal static class ReleaseEndpoints
         {
             var project = byId[input.ProjectId];
             var (result, problem) = input.ScanId is { } scanId
-                ? await ReleaseFreezer.BaselineAsync(db, project, scanId, request.AcceptPartial, now, ct)
-                : await ReleaseFreezer.UploadAsync(db, project, uploads[project.Id], version, request.AcceptPartial, now, ct);
+                ? await ReleaseFreezer.BaselineAsync(db, project, scanId, now, ct)
+                : (await ReleaseFreezer.UploadAsync(db, project, uploads[project.Id], version, now, ct), null);
             if (problem is not null) return problem;
             frozen.Add(result!);
+        }
+        // All of them at once, so that nobody accepts a gap that was not named.
+        var gaps = frozen.Select(f => f.Gap).OfType<string>().ToList();
+        if (gaps.Count > 0 && !request.AcceptPartial)
+        {
+            return Results.Problem(statusCode: 422, title: "The list of packages has gaps",
+                detail: $"{string.Join(" ", gaps)} Accept the gaps to create the release anyway. It will say so permanently.",
+                extensions: new Dictionary<string, object?> { ["code"] = "release_partial" });
         }
 
         var release = new Release
