@@ -23,7 +23,7 @@ The portal supports this work. It does not make a company compliant, gives no le
 
 ### What the law says
 
-"G" is a paragraph of the Commission guidance [C/2026/6013](https://eur-lex.europa.eu/eli/C/2026/6013) of 2026-11-17, which is not binding. Articles were read in an [unofficial copy](https://www.cyberresilienceact.eu/regulation.html) of Regulation (EU) 2024/2847, because EUR-Lex did not load. **Check them against the official text before `CRA-03` starts.**
+"G" is a paragraph of the Commission guidance [C/2026/6013](https://eur-lex.europa.eu/eli/C/2026/6013) of 2026-11-17, which is not binding. Articles 13, 14, 69 and 71 were compared on 2026-12-26 with the official English text of Regulation (EU) 2024/2847 at the [Publications Office](http://publications.europa.eu/resource/celex/32024R2847), its three English corrections and its one amendment (2025/327). None of these changes the reporting duties. "P" is what [ENISA](https://www.enisa.europa.eu/topics/product-security/single-reporting-platform-srp) says about its reporting platform.
 
 | Point | Consequence for the portal |
 | :--- | :--- |
@@ -34,12 +34,15 @@ The portal supports this work. It does not make a company compliant, gives no le
 | Exploitation that was known before 2026-09-11 does not have to be reported (G217). | It is a valid reason to close an assessment. |
 | Reporting continues after the support period ends (G210). | Neither the end of support nor archiving a project stops signals for released versions. |
 | Deadlines: 24 hours, 72 hours, then 14 days after a fix or mitigation is available. For a severe incident: one month after the 72-hour notification (G215). | Section 3.2. |
+| The notification and the final report are not needed if "the relevant information has already been provided" (Art. 14(2) and (4)). The platform takes them in order and needs all three (P). | All three are steps, and none can be skipped. |
+| The platform takes no voluntary reports yet (P). | `Voluntary` has no deadlines. |
+| Authorities can ask for a report in between (Art. 14(6)). | Not a step. The guide mentions it. |
 | Affected users have to be informed, in proportion to the risk (G219 to G221). The maintainer of the component has to be told, unless already aware or no longer there (G222 to G225). | Each is a step of the case, with a date or a reason why not. |
 | Fixes may be limited to the newest version if users get it for free and without additional costs (G129 to G131). Each substantially modified version declares its own support period (G128). | A release has a support end date and a mark for a substantial modification. |
 | An SBOM covers at least the top-level dependencies, in a common machine-readable format (Annex I Part II (1)). | A release keeps its SBOM. |
 | Technical documentation is kept for 10 years, or for the support period if that is longer (Art. 13(13)). | Section 3.3, rule 7. |
 
-Two of these points need a lawyer before `CRA-03` starts: from when the 14 days count if the maintainer of a component had a fix before the company knew of the attack, and which versions that were sold before 2026-09-11 a company has to record.
+Two points need a lawyer. Neither decides how `CRA-03` is built: from when the 14 days count if the maintainer of a component had a fix before the company knew of the attack (the portal shows a warning and no deadline, section 3.2 rule 6), and which versions that were sold before 2026-09-11 a company has to record (`CRA-04`).
 
 ## 2. Scope
 
@@ -75,19 +78,21 @@ Each task is useful without the next one.
 
 1. A product covers one or more projects, and a project can belong to several products. A product is `InScope`, `OutOfScope` or `Undecided`. The first two need a reason.
 2. A case belongs to one product and is an `ExploitedVulnerability` or a `SevereIncident`. An Auditor opens it from a signal or by hand, also without a CVE, for example after a customer reported an attack. A severe incident is only opened by hand.
-3. The portal suggests a case for each signal in a product that is `InScope` or `Undecided`. It opens none itself. The age of an unassessed signal is always shown.
-4. A case starts in `Assessing`. The Auditor then decides: `Reportable`, `Voluntary` or `NotReportable`, the last with one of these reasons and a text: not exploited in our product, code not reachable, known before 2026-09-11, product out of scope, other.
+3. The portal suggests a case for each signal in a product that is `InScope` or `Undecided`. It opens none itself. A signal is *unassessed* while such a product has no case for its advisory, or while its project is in no product at all. Its age is always shown. A case for one CVE does not cover another CVE of the same advisory.
+4. A case starts in `Assessing`. The Auditor then decides: `Reportable`, `Voluntary` or `NotReportable`, the last with one of these reasons and a text: not exploited in our product, code not reachable, known before 2026-09-11, product out of scope, other. The decision can change until the case is closed.
 5. `Reportable` needs `AwareAt`, the time the company became aware. It cannot be in the future. A later correction needs a reason, and the audit log keeps the old value.
-6. Deadlines, computed from the stored times and never stored themselves:
+6. Deadlines exist only for `Reportable`. They are computed in UTC from the stored times and never stored themselves:
    * early warning: `AwareAt` + 24 hours
    * notification: `AwareAt` + 72 hours
    * final report, vulnerability: `MeasureAvailableAt` + 14 days. This is the time when users of *the company's own product* can get a fix or a mitigation. A person records it, and it is never taken from `FixedVersion`, which is about the component. Without it the portal shows "waiting for a fix or mitigation", not "on time". If it is earlier than `AwareAt`, the portal shows a warning and no deadline
    * final report, severe incident: one calendar month after the 72-hour notification was submitted, and "waiting for the notification" before that
-7. A step is done when a person records the time of submission and the reference from the [reporting platform of ENISA](https://www.enisa.europa.eu/topics/product-security/single-reporting-platform-srp). The platform has no interface for programs yet. A late step stays marked as late.
-8. The portal prepares the text of each step from the field list that ENISA publishes: product, version, CVE, components, summary, measures. Missing required fields are named. It never fills in a guess.
-9. Four more steps have a date or a reason why not: users informed, maintainer informed, fix shared with the maintainer, fixed vulnerability published.
-10. A case closes when every step that applies is done or has its reason. It can be opened again.
-11. Decisions are never overwritten. Each change adds an entry to the history of the case.
+   * The final report cannot be recorded before the time that its deadline counts from
+7. The early warning, the notification and the final report are done when a person records the time of submission and the reference from the [reporting platform of ENISA](https://www.enisa.europa.eu/topics/product-security/single-reporting-platform-srp). The platform has no interface for programs yet. A late step stays marked as late. They cannot be skipped.
+8. The portal prepares the text of each report from the [glossary](https://www.enisa.europa.eu/topics/product-security/single-reporting-platform-srp/cra-srp-glossary2) of ENISA (1.8 of 2026-12-21). What the portal does not know is typed once per case, for example the summary and the version of the product, and used in every later report. Missing required fields are named. The portal never fills in a guess. The recorded step keeps the text as it was, so later changes do not touch the evidence.
+9. More steps have a date or a reason why not: users informed, and for a vulnerability also maintainer informed, fix shared with the maintainer, and fixed vulnerability published.
+10. A `Reportable` case closes when every step is done or has its reason. Other decisions can be closed at once, and a case without a decision cannot. A closed case cannot be changed, but opened again.
+11. Decisions are never overwritten. Each change adds an entry with the old and new values to the history of the case. Correcting `AwareAt`, `MeasureAvailableAt` or a recorded step needs a reason.
+12. A project in a product, and a product with a case, cannot be deleted (`409`).
 
 ### 3.3 Releases (`CRA-04`)
 
@@ -112,9 +117,9 @@ EF migrations, one per task.
 | Table | Task | Columns |
 | :--- | :--- | :--- |
 | `exploitation_signals` | `CRA-02` | `Id`, `ProjectId` (FK), `AdvisoryId` (text, the CVE if there is one), `Ids` (text[], every known ID of the advisory), `Source` (`CisaKev`), `RaisedAt`, `IsInitial` (bool). Unique (`ProjectId`, `AdvisoryId`) |
-| `products` | `CRA-03` | `Id`, `Name` (unique, ignoring case), `Manufacturer`, `Scope`, `ScopeReason`, `MemberStates` (text[]), `CreatedAt` |
+| `products` | `CRA-03` | `Id`, `Name` (unique, ignoring case), `Version` (concurrency), `Manufacturer`, `Scope`, `ScopeReason`, `MemberStates` (text[]), `CreatedAt` |
 | `product_projects` | `CRA-03` | `ProductId`, `ProjectId`. Primary key on both, `Restrict` on the project |
-| `cra_cases` | `CRA-03` | `Id`, `ProductId`, `Kind`, `Title`, `AdvisoryId` (null), `Status`, `Decision` (null), `DecisionReason` (null), `DecisionNote` (null), `AwareAt` (null), `MeasureAvailableAt` (null), `OpenedAt`, `ClosedAt` (null), `Version` (concurrency) |
+| `cra_cases` | `CRA-03` | `Id`, `Number` (generated, the neutral name of the case), `ProductId` (`Restrict`), `Kind`, `Title`, `AdvisoryId` (null), `Status`, `Decision` (null), `DecisionReason` (null), `DecisionNote` (null), `AwareAt` (null), `MeasureAvailableAt` (null), `FieldsJson` (typed fields of the reports), `OpenedAt`, `ClosedAt` (null), `Version` (concurrency, grows with every change of the case or its steps). Unique (`ProductId`, `AdvisoryId`) while not closed |
 | `cra_case_steps` | `CRA-03` | `CaseId`, `Step`, `DoneAt` (null), `Reference` (null), `NotDoneReason` (null), `Text` (null). Primary key (`CaseId`, `Step`) |
 | `cra_case_events` | `CRA-03` | `Id`, `CaseId`, `At`, `By`, `Action`, `DetailsJson`. Only added to |
 | `releases` | `CRA-04` | `Id`, `ProductId` (`Restrict`), `Version`, `ReleasedAt`, `SupportEndsAt`, `SupportReason` (null), `IsSubstantialModification`, `WithdrawnAt` (null), `WithdrawnReason` (null), `CreatedBy`, `CreatedAt`. Unique (`ProductId`, `Version`) |
@@ -130,12 +135,12 @@ Errors are `ProblemDetails`. Dates without a time zone are refused.
 
 | Endpoint | Policy | Answer |
 | :--- | :--- | :--- |
-| `GET /api/v1/exploitation-signals` | `RequireAuditor` | `200`, paged, newest first; filter by project. `CRA-03` adds "without a case" |
+| `GET /api/v1/exploitation-signals` | `RequireAuditor` | `200`, paged, newest first; filter by project. `CRA-03` adds the products and cases of each, and the filter `unassessed` |
 | `GET /api/v1/products`, `GET /api/v1/products/{id}` | `RequireAuditor` | `200` |
 | `POST /api/v1/products`, `PUT` and `DELETE /api/v1/products/{id}` | `RequireAdmin` | `201`, `200`, `204`; `409` for a used name, or for deleting what has to be kept |
 | `GET /api/v1/cra-cases`, `GET /api/v1/cra-cases/{id}` | `RequireAuditor` | `200` with the deadlines and their state |
 | `POST /api/v1/cra-cases` | `RequireAuditor` | `201`; `409` if the product has an open case for this advisory |
-| `PUT /api/v1/cra-cases/{id}/decision`, `PUT .../steps/{step}`, `POST .../close`, `POST .../reopen` | `RequireAuditor` | `200`; `400` for a missing reason or time; `409` for an old `version` |
+| `PUT /api/v1/cra-cases/{id}/decision`, `PUT .../details` (title and typed fields), `PUT .../measure`, `PUT .../steps/{step}`, `POST .../close`, `POST .../reopen` | `RequireAuditor` | `200`; `400` for a missing reason or time; `409` for an old `version`, a closed case or a second open case |
 | `GET /api/v1/cra-cases/{id}/steps/{step}/draft` | `RequireAuditor` | `200` with the prepared text and the missing fields |
 | `GET /api/v1/products/{id}/releases` | `RequireAuditor` | `200` |
 | `POST /api/v1/products/{id}/releases` | `RequireAdmin` | Multipart, with a scan ID or a file for each project. `201`; `400` for a file that cannot be read; `409` for a used version or a moved baseline; `422` for a failed or missing baseline |
@@ -145,7 +150,7 @@ Errors are `ProblemDetails`. Dates without a time zone are refused.
 ## 6. Background Jobs
 
 * **Signals** and the check of releases are part of `ActiveScan`, under its lock.
-* **`CraDeadlines`** (`CRA-03`): `BackgroundJobs:CraDeadlines` with `Enabled` (`true`) and `IntervalMinutes` (`15`), advisory lock key `728391054`, manual run: yes. It records one event when half of the time to a deadline is over, one at 4 hours before the 24-hour deadline, and one when a deadline has passed. `job_runs` gets the number of open cases and events. A restart repeats no event.
+* **`CraDeadlines`** (`CRA-03`): `BackgroundJobs:CraDeadlines` with `Enabled` (`true`) and `IntervalMinutes` (`15`), advisory lock key `728391054`, manual run: yes. It records one event when half of the time to a deadline is over, one at 4 hours before the 24-hour deadline, and one when a deadline has passed. If several of these times are over, it records only the latest. Each event is one entry in the portal (type `CraDeadline`) and one e-mail per contact. A corrected time gives new events, and waiting e-mails about the old deadline are not sent. `job_runs` gets the number of events. A restart repeats none.
 
 ## 7. UI
 
@@ -158,7 +163,7 @@ Errors are `ProblemDetails`. Dates without a time zone are refused.
 
 ## 8. Audit, Security & Observability
 
-* Audit actions: `ExploitationSignal.Raised`, `Product.Created`, `Product.Updated`, `Product.Deleted`, `CraCase.Opened`, `CraCase.Decided`, `CraCase.StepRecorded`, `CraCase.Closed`, `CraCase.Reopened`, `Release.Created`, `Release.Withdrawn`.
+* Audit actions: `ExploitationSignal.Raised`, `Product.Created`, `Product.Updated`, `Product.Deleted`, `CraCase.Opened`, `CraCase.Decided`, `CraCase.DetailsChanged`, `CraCase.MeasureRecorded`, `CraCase.StepRecorded`, `CraCase.Closed`, `CraCase.Reopened`, `Release.Created`, `Release.Withdrawn`.
 * **A case describes a hole that is open and being used.** Its text is never written to logs, traces, the outbox, tickets or the weekly digest, and a Dev cannot read it. The audit log gets the case ID and the decision, not the text.
 * Metrics: `tromba.cra.open_cases`, `tromba.cra.overdue_steps`, `tromba.cra.unassessed_signals`, without names in labels.
 * **Removing a company** deletes its database and with it these records. The tenant admin tool keeps only the last backups. The guide has to say that whoever needs the records exports the evidence report and the SBOMs first.
@@ -184,7 +189,9 @@ Errors are `ProblemDetails`. Dates without a time zone are refused.
 8. `NotReportable` without a reason, and `AwareAt` in the future, get `400`.
 9. A Dev gets `403` for each case endpoint. The outbox, the audit log and the notifications contain neither title nor text of a case.
 10. Two people who change one case at the same time: the second gets `409`.
-11. `CraDeadlines` records each event once, also after a restart.
+11. `CraDeadlines` records each event once, also after a restart. A corrected `AwareAt` gives new events, and an e-mail about the old deadline is not sent.
+11a. A time without a time zone gets `400`.
+11b. A second open case for the same product and advisory gets `409`, also when a closed one is opened again.
 
 `CRA-04`, `ReleaseTests`:
 
@@ -247,6 +254,13 @@ A lawyer has to answer whether Tromba itself is a product under the CRA. The por
 * `ExploitationSignalRecorder` raises one signal for each ID that is in the catalogue. An advisory with two listed CVEs gives two signals. If a scan sets `IsKev` and the catalogue has none of the IDs, the signal gets the CVE, or else the ID of the finding.
 * The event type is `KnownExploited`. The rule of the generated column `outbox_messages."Destination"` had to change, so `BackgroundJobs.sql` drops and rebuilds that column when it does not know the type. Whoever adds the next event type has to change the check there.
 * Findings that a CI scan reported first can now get an automatic ticket when they are exploited. Before, only findings of the active scan did.
-* `/compliance` has the signals only. Tabs come with `CRA-03`, and so do the metrics of section 8.
 
-Not built: `CRA-03` to `CRA-05`.
+**`CRA-03`** (2026-12-26), as in section 3.2, with these choices:
+
+* The clock (`CraClock`), the fields of the reports (`CraReport`) and the rule for unassessed signals (`SignalAssessment`) are in `TrombaPortal.Infrastructure/Governance`, because the modules do not reference each other.
+* `Voluntary` shows the same steps as optional, without deadlines, and closes at once.
+* A recorded step can be taken back with a reason. The time of a fix, or the notification of an incident, cannot be taken back while the final report that counts from it is recorded.
+* The draft offers the required fields of the glossary and the optional ones that belong to them. The form of ENISA has more optional fields, so the page links to the glossary.
+* The steps of a case were not tried on the real platform of ENISA, and no reminder was sent through a real mail service.
+
+Not built: `CRA-04` and `CRA-05`.

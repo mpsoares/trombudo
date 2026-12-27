@@ -161,13 +161,16 @@ public enum NotificationKind
     KnownExploited,
     SuppressionRequested,
     SuppressionExpiringSoon,
-    WeeklyExecutiveDigest
+    WeeklyExecutiveDigest,
+    CraDeadlineNear,
+    CraDeadlinePassed
 }
 
 /// <summary>
 /// Events of one kind, project and UTC day. <c>Subject</c> is the advisory or suppression target, and is only set when
 /// <c>Count</c> is 1. <c>FindingId</c> likewise, for a finding.
 /// The first check for exploited vulnerabilities is one entry for all projects, without either.
+/// A deadline names its case by number in <c>Subject</c>, and nothing else about it.
 /// </summary>
 public sealed record NotificationItem(
     string Id,
@@ -178,7 +181,8 @@ public sealed record NotificationItem(
     int Count,
     Guid? FindingId,
     string? Subject,
-    ExecutiveDigestSnapshot? Digest);
+    ExecutiveDigestSnapshot? Digest,
+    Guid? CaseId = null);
 
 public sealed record AdvisoryFeedStatus(bool HasSavedToken, bool HasEnvironmentToken);
 public sealed record UpdateAdvisoryFeed(string? GitHubToken = null, bool ClearSavedToken = false);

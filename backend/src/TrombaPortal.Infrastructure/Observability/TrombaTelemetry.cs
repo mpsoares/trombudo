@@ -69,8 +69,14 @@ public static class TrombaTelemetry
     private static double _oldestPendingAgeSeconds;
     private static readonly ConcurrentDictionary<string, long> DeadLettersByDestination = new(StringComparer.Ordinal);
 
+    private static long _craOpenCases, _craOverdueSteps, _craUnassessedSignals;
+
     static TrombaTelemetry()
     {
+        Meter.CreateObservableGauge("tromba.cra.open_cases", () => Volatile.Read(ref _craOpenCases), "{case}", "Open cases about exploited vulnerabilities and severe incidents.");
+        Meter.CreateObservableGauge("tromba.cra.overdue_steps", () => Volatile.Read(ref _craOverdueSteps), "{step}", "Reports to the authorities whose legal deadline has passed.");
+        Meter.CreateObservableGauge("tromba.cra.unassessed_signals", () => Volatile.Read(ref _craUnassessedSignals), "{signal}", "Exploited vulnerabilities that nobody assessed yet.");
+
         Meter.CreateObservableGauge(
             "tromba.outbox.pending_oldest_age",
             observeValue: () => Volatile.Read(ref _oldestPendingAgeSeconds),
@@ -95,10 +101,17 @@ public static class TrombaTelemetry
     public static void UpdateOutboxSnapshot(double oldestPendingAgeSeconds, IReadOnlyDictionary<string, long> deadLettersByDestination)
     {
         Volatile.Write(ref _oldestPendingAgeSeconds, Math.Max(0, oldestPendingAgeSeconds));
-        foreach (var known in new[] { "AzureDevOps", "Portal", "Unsupported" })
+        foreach (var known in new[] { "AzureDevOps", "Email", "Portal", "Unsupported" })
         {
             DeadLettersByDestination[known] = deadLettersByDestination.TryGetValue(known, out var count) ? count : 0;
         }
+    }
+
+    public static void UpdateCraSnapshot(long openCases, long overdueSteps, long unassessedSignals)
+    {
+        Volatile.Write(ref _craOpenCases, openCases);
+        Volatile.Write(ref _craOverdueSteps, overdueSteps);
+        Volatile.Write(ref _craUnassessedSignals, unassessedSignals);
     }
 
     public static void RecordIngestDuration(double durationMs, string outcome, string ingestKind = "cli")
@@ -143,7 +156,7 @@ public static class TrombaTelemetry
         var boundedJob = jobName switch
         {
             "FeedSync" or "ActiveScan" or "ReportsDigest" or "OutboxDispatcher" or "SlaAlerts"
-                or "ReportGenerator" or "ReportCleanup" or "PackageHealthSync" or "LicenseEvaluation" => jobName,
+                or "ReportGenerator" or "ReportCleanup" or "PackageHealthSync" or "LicenseEvaluation" or "CraDeadlines" => jobName,
             _ => "Other"
         };
         var boundedStatus = status is "Succeeded" or "Failed" or "Skipped" ? status : "Failed";

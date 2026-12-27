@@ -75,8 +75,8 @@ export function EmailContactsCard() {
           <Mail className="size-4" /> E-mail contacts
         </CardTitle>
         <CardDescription>
-          The people who will get an e-mail when a legal deadline is near. Reminders start when the portal can record cases with
-          deadlines, in a later version. Until then you can add contacts and send them a test. A shared mailbox works too.
+          The people who get an e-mail when the legal deadline of a case is near or has passed. Every contact gets every reminder.
+          A shared mailbox works too.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

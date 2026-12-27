@@ -26,6 +26,8 @@ public static class GovernanceModule
         endpoints.MapPackagePermissionEndpoint();
         endpoints.MapRepositorySyncEndpoint();
         endpoints.MapAuditLogEndpoints();
+        endpoints.MapProducts();
+        endpoints.MapCraCases();
         return endpoints;
     }
 }

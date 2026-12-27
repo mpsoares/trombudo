@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using TrombaPortal.Modules.Integrations.Contracts;
 using TrombaPortal.Modules.Integrations.Endpoints;
 using TrombaPortal.Modules.Integrations.Services;
 
@@ -58,6 +59,8 @@ public static class IntegrationsModule
         services.AddSingleton(p => EmailSettings.Read(p.GetRequiredService<IConfiguration>(), p.GetRequiredService<IHostEnvironment>()));
         services.AddSingleton<EmailSender>();
         services.AddScoped<EmailReminders>();
+        services.AddScoped<CraDeadlineAlerts>();
+        services.AddScoped<IEmailReminderSource, CraReminderSource>();
         services.AddScoped<ExecutiveDigestService>();
         services.AddScoped<JobRunner>();
 

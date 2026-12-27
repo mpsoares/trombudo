@@ -73,7 +73,10 @@ Exported via OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is configured (no Prometheu
 | `tromba.ingest.failures` | Counter | `{failure}` | `reason` (`validation`, `project_not_found`, `schema`, `unexpected`) |
 | `tromba.jobs.runs` | Counter | `{run}` | `job_name`, `status` (`Succeeded`, `Failed`, `Skipped`), `trigger` (`Scheduled`, `Manual`, `PostFeedSync`) |
 | `tromba.outbox.pending_oldest_age` | ObservableGauge | `s` | *(none)* |
-| `tromba.outbox.dead_letter` | ObservableGauge | `{message}` | `destination` (`AzureDevOps`, `Portal`, `Unsupported`) |
+| `tromba.outbox.dead_letter` | ObservableGauge | `{message}` | `destination` (`AzureDevOps`, `Email`, `Portal`, `Unsupported`) |
+| `tromba.cra.open_cases` | ObservableGauge | `{case}` | *(none)* |
+| `tromba.cra.overdue_steps` | ObservableGauge | `{step}` | *(none)* |
+| `tromba.cra.unassessed_signals` | ObservableGauge | `{signal}` | *(none)* |
 | `tromba.outbox.azdo_retries` | Counter | `{retry}` | `reason` (`http`, `network`, `timeout`, `credential`, `other`) |
 | `tromba.feeds.failures` | Counter | `{failure}` | `feed` (`osv`, `kev`, `epss`, `ghsa`) |
 | `tromba.auth.rejections` | Counter | `{rejection}` | `status_code` (`401`, `403`), `scheme` (`session`, `bearer`, `apikey`, `dev`, `anonymous`) |

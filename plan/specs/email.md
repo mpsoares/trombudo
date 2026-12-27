@@ -149,8 +149,7 @@ The owner decided on 2026-12-26 (`EMAIL` in `plan/DECISIONS.md`): one mail servi
 
 Built on 2026-12-26 as described, with these notes:
 
-* No reminder is sent yet. `CRA-03` calls `EmailReminders.QueueAsync` and implements `IEmailReminderSource`. The `sourceId` is a text, so that it can name the case and the step.
-* The warning on `/compliance` says that no reminders are sent yet. `CRA-03` removes that sentence.
+* The reminders came with `CRA-03` (`CraDeadlineAlerts` and `CraReminderSource`). The `sourceId` names the case, the step and the deadline.
 * A corrected address is a new contact, so it gets only later reminders.
 * `Email:TimeoutSeconds` (default 15, at most 60) exists for the tests. The chart does not offer it.
 * Whether a certificate was revoked is not checked, as in the other connections of the portal.

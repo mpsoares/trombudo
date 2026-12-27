@@ -77,7 +77,8 @@ internal static class ProjectManagementEndpoints
             .WithName("DeleteProject")
             .WithTags("Projects")
             .Produces(StatusCodes.Status204NoContent)
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         return endpoints;
     }
@@ -461,6 +462,14 @@ internal static class ProjectManagementEndpoints
         if (entity is null)
         {
             return Results.Problem(title: "Project not found", detail: $"Project '{id}' was not found.", statusCode: StatusCodes.Status404NotFound);
+        }
+
+        // Checked before anything is removed. The lock above keeps a product from taking the project in the meantime.
+        var products = await db.ProductProjects.Where(p => p.ProjectId == id).OrderBy(p => p.Product.Name).Select(p => p.Product.Name).ToListAsync(ct);
+        if (products.Count > 0)
+        {
+            return Results.Problem(title: "This project belongs to a product", statusCode: StatusCodes.Status409Conflict,
+                detail: $"It is part of {string.Join(", ", products)}. Remove it there first (Compliance, Products), or archive it.");
         }
 
         var now = DateTimeOffset.UtcNow;

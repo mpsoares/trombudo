@@ -15,4 +15,6 @@ public static class AdvisoryLockKeys
     public const long ReportCleanup = 728391050L;
     public const long AzureDevOpsWorkItem = 728391051L;
     public const long LicenseEvaluation = 728391052L;
+    // 728391053 is PackageHealthSyncService.AdvisoryLockKey.
+    public const long CraDeadlines = 728391054L;
 }

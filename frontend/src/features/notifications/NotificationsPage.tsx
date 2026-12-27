@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CalendarClock, Flame, ShieldAlert, Siren, Timer, TrendingUp, type LucideIcon } from 'lucide-react'
+import { CalendarClock, Flame, Scale, ShieldAlert, Siren, Timer, TrendingUp, type LucideIcon } from 'lucide-react'
 import type { components } from '@/api/schema'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -46,11 +46,22 @@ const KINDS: Record<Notification['kind'], { icon: LucideIcon; one: (subject: str
     one: (s) => `The suppression of ${s} expires soon`,
     many: (n) => `${n} suppressions expire soon`,
   },
+  CraDeadlineNear: {
+    icon: Scale,
+    one: (s) => `A legal deadline is near: ${s}`,
+    many: (n) => `${n} legal deadlines are near`,
+  },
+  CraDeadlinePassed: {
+    icon: Scale,
+    one: (s) => `A legal deadline has passed: ${s}`,
+    many: (n) => `${n} legal deadlines have passed`,
+  },
   WeeklyExecutiveDigest: { icon: CalendarClock, one: () => 'Executive digest', many: () => 'Executive digest' },
 }
 
 function target(item: Notification, isAuditor: boolean): string {
   if (item.kind === 'WeeklyExecutiveDigest') return '/dashboard'
+  if (item.caseId) return `/compliance?tab=cases&case=${item.caseId}`
   if (item.kind === 'SuppressionRequested' || item.kind === 'SuppressionExpiringSoon') return '/suppressions'
   if (item.kind === 'KnownExploited' && isAuditor) return item.projectId ? `/compliance?project=${item.projectId}` : '/compliance'
   if (!item.projectId) return '/findings?isKev=true'
@@ -86,8 +97,8 @@ export function NotificationsPage() {
       <CardHeader>
         <CardTitle className="text-base">Notifications</CardTitle>
         <CardDescription>
-          SLA dates, new risks, suppression reviews and digests from the last 30 days, at most 100. They are shown here only:
-          the portal sends no e-mail or chat messages.
+          SLA dates, new risks, suppression reviews and digests from the last 30 days, at most 100. They are shown here
+          only. The legal deadlines of cases, for Auditors and Admins, also go to the e-mail contacts.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -111,7 +122,7 @@ export function NotificationsPage() {
                     </Link>
                     {item.digest && <DigestFigures digest={item.digest} />}
                     <p className="text-xs text-muted-foreground">
-                      {item.projectName ?? 'All projects'} · {formatDateTime(item.occurredAt)}
+                      {item.caseId ? 'Compliance' : (item.projectName ?? 'All projects')} · {formatDateTime(item.occurredAt)}
                     </p>
                   </div>
                   {isUnread(item.occurredAt, readOnArrival) && <Badge variant="secondary">New</Badge>}

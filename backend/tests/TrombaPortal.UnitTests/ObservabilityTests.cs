@@ -129,7 +129,8 @@ public sealed class ObservabilityTests
         TrombaTelemetry.RecordAzdoRetry("http");
         TrombaTelemetry.RecordFeedFailure("ghsa");
         TrombaTelemetry.RecordAuthRejection(403, "TrombaSession");
-        TrombaTelemetry.UpdateOutboxSnapshot(12.5, new Dictionary<string, long> { ["AzureDevOps"] = 3 });
+        TrombaTelemetry.UpdateOutboxSnapshot(12.5, new Dictionary<string, long> { ["AzureDevOps"] = 3, ["Email"] = 2 });
+        TrombaTelemetry.UpdateCraSnapshot(1, 2, 3);
         listener.RecordObservableInstruments();
 
         var ingestDuration = recorded.Last(r => r.Name == "tromba.ingest.duration");
@@ -145,6 +146,8 @@ public sealed class ObservabilityTests
 
         Assert.Contains(recorded, r => r.Name == "tromba.outbox.pending_oldest_age");
         Assert.Contains(recorded, r => r.Name == "tromba.outbox.dead_letter" && Equals(r.Tags["destination"], "AzureDevOps"));
+        Assert.Contains(recorded, r => r.Name == "tromba.outbox.dead_letter" && Equals(r.Tags["destination"], "Email"));
+        Assert.All(["tromba.cra.open_cases", "tromba.cra.overdue_steps", "tromba.cra.unassessed_signals"], name => Assert.Contains(recorded, r => r.Name == name && r.Tags.Count == 0));
         Assert.DoesNotContain(recorded, r => r.Tags.ContainsKey("project_slug") || r.Tags.ContainsKey("user"));
     }
 

@@ -5,9 +5,11 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Integrations.Contracts;
+using TrombaPortal.Modules.Integrations.Services;
 
 namespace TrombaPortal.Modules.Integrations.Endpoints;
 
@@ -73,6 +75,9 @@ internal static class NotificationEndpoints
             .Where(m => m.DeduplicationKey == ExploitationSignal.FirstRunKey && m.CreatedAt >= since)
             .Select(m => new { m.Id, m.CreatedAt, m.PayloadJson }).ToListAsync(ct);
 
+        // Only those who may open a case hear about it, and the entry does not say what it is about.
+        var deadlines = reviews ? await CraDeadlineAlerts.CurrentAsync(db, since, ct) : [];
+
         var items = entries
             .Select(e => new NotificationItem(
                 $"{e.EventType}:{e.ProjectId?.ToString() ?? "global"}:{e.Day:yyyyMMdd}", Enum.Parse<NotificationKind>(e.EventType),
@@ -85,6 +90,9 @@ internal static class NotificationEndpoints
                 .Select(f => new NotificationItem(f.Id.ToString(), NotificationKind.KnownExploited, f.CreatedAt, null, null,
                     JsonSerializer.Deserialize<JsonElement>(f.PayloadJson).GetProperty("count").GetInt32(), null, null, null))
                 .Where(i => i.Count > 0))
+            .Concat(deadlines.Select(d => new NotificationItem(
+                d.Message.Id.ToString(), d.Event.Moment == CraMoment.Passed ? NotificationKind.CraDeadlinePassed : NotificationKind.CraDeadlineNear,
+                d.Message.CreatedAt, null, null, 1, null, $"case {d.Number}, {CraClock.Label(d.Event.Step).ToLowerInvariant()}", null, d.Event.CaseId)))
             .OrderByDescending(i => i.OccurredAt).Take(Limit).ToArray();
         return Results.Ok(items);
     }

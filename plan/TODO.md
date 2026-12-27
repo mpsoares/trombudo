@@ -125,10 +125,10 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **MT-13** | `[x]` | `[infra]` `[docs]` | `feat/mt-13-uat-certificate` | `claude` | `deploy/minikube/README.md` | One certificate for all addresses of the UAT environment, that the computer can trust (`UAT-K8S`) |
 | **CRA-01** | `[x]` | `[docs]` | `docs/cra-01-spec` | `claude` | `cra.md` | The spec is written and the owner answered its questions (`CRA`) |
 | **CRA-02** | `[x]` | `[backend]` `[frontend]` | `feat/cra-02-exploitation-signals` | `claude` | `cra.md` §3.1 | A known finding that becomes exploited raises one signal and one notification |
-| **CRA-03** | `[ ]` | `[backend]` `[frontend]` | — | — | `cra.md` §3.2 | After `CRA-02`: products, and cases with the deadlines for reporting |
+| **CRA-03** | `[x]` | `[backend]` `[frontend]` | `feat/cra-03-products-cases` | `claude` | `cra.md` §3.2 | Products, and cases with the deadlines for reporting, reminders and prepared texts |
 | **CRA-04** | `[ ]` | `[backend]` `[frontend]` | — | — | `cra.md` §3.3 | After `CRA-03`: a release keeps its SBOM and support end date, and is checked for new vulnerabilities |
 | **CRA-05** | `[ ]` | `[backend]` `[frontend]` | — | — | `cra.md` §3.4 | After `CRA-04`: an evidence report per product |
-| **NTF-02** | `[x]` | `[backend]` `[frontend]` `[infra]` | `feat/ntf-02-email` | `claude` | `email.md` | E-mail to named contacts: sending, contacts, test e-mail and visible failures. The reminders come with `CRA-03` |
+| **NTF-02** | `[x]` | `[backend]` `[frontend]` `[infra]` | `feat/ntf-02-email` | `claude` | `email.md` | E-mail to named contacts: sending, contacts, test e-mail and visible failures |
 
 ## Completed Milestones (Summary)
 

@@ -18,7 +18,7 @@ namespace TrombaPortal.Api;
 internal sealed record PortalJob(string Name, bool Enabled, TimeSpan Interval, bool RunOnStartup)
 {
     public bool CanRunManually => Name is "FeedSync" or "ActiveScan" or "ReportsDigest" or "ReportGenerator" or "ReportCleanup"
-        or "PackageHealthSync" or "LicenseEvaluation";
+        or "PackageHealthSync" or "LicenseEvaluation" or "CraDeadlines";
 }
 
 internal sealed record QueuedPortalJob(PortalJob Job, string Trigger);
@@ -36,6 +36,8 @@ internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerati
             TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("BackgroundJobs:OutboxDispatcher:PollSeconds", 30), 1, 86400)), true),
         new("SlaAlerts", configuration.GetValue("BackgroundJobs:SlaAlerts:Enabled", true),
             TimeSpan.FromMinutes(Math.Clamp(configuration.GetValue("BackgroundJobs:SlaAlerts:IntervalMinutes", 5), 1, 1440)), true),
+        new("CraDeadlines", configuration.GetValue("BackgroundJobs:CraDeadlines:Enabled", true),
+            TimeSpan.FromMinutes(Math.Clamp(configuration.GetValue("BackgroundJobs:CraDeadlines:IntervalMinutes", 15), 1, 60)), true),
         new("ReportGenerator", configuration.GetValue("BackgroundJobs:ReportGenerator:Enabled", true),
             TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("BackgroundJobs:ReportGenerator:PollSeconds", 15), 1, 3600)), true),
         Hours(configuration, "ReportCleanup", 24, true, false),
@@ -230,6 +232,11 @@ internal sealed class PortalWorker(PortalJobs jobs, IServiceScopeFactory scopes,
                         var opened = await ApprovedSuppressions.ReopenEndedAsync(db, null, now, token);
                         return new { Count = opened + await SlaAlerts.EnqueueAsync(db, now, token) };
                     }, r => r.Count, ct);
+                    break;
+                case "CraDeadlines":
+                    await runner.RunAsync(job.Name, AdvisoryLockKeys.CraDeadlines, cadence, async token =>
+                        new { Count = await sp.GetRequiredService<CraDeadlineAlerts>().EnqueueAsync(DateTimeOffset.UtcNow, token) },
+                        r => r.Count, ct);
                     break;
                 case "ReportGenerator":
                     await runner.RunAsync(job.Name, AdvisoryLockKeys.ReportGenerator, cadence, async token =>
