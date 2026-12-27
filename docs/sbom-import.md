@@ -22,7 +22,7 @@ Only components carrying a valid Package URL (`purl`) in one of the six supporte
 | `npm` | `npm` | `@namespace/name` when scoped, else `name` | As given |
 | `pypi` | `pypi` | PEP 503 normalized (lowercase, runs of `-`, `_`, `.` → `-`) | As given |
 | `maven` | `maven` | `namespace:name` (OSV Maven form) | As given |
-| `golang` | `go` | `namespace/name` (full module path) | Leading `v` before digit stripped (OSV Go form) |
+| `golang` | `go` | `namespace/name` (full module path) | Leading `v` before digit stripped (OSV Go form); SBOM exports put it back in the `purl`, except for `stdlib` |
 | `cargo` | `cargo` | Crate name | As given |
 
 Components are skipped (counted in `counts.skipped` and summarized in `warnings[]`) when they lack a `purl` (`noPurl`), have a malformed `purl` (`invalidPurl`), use an unsupported `purl` type (`unsupportedType:<type>` such as `gem`, `deb`, `apk`, `oci`, `generic`), lack a version (`noVersion`), or exceed column length limits (`tooLong`). An SBOM with zero importable packages is refused with `422` (`code: "sbom_empty"`) without writing anything.
