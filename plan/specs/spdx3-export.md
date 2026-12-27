@@ -1,6 +1,6 @@
 # SPDX 3.0.1 SBOM Export (`REP-07`)
 
-Status: planned
+Status: built
 Scope: `[backend]` `[frontend]` `[docs]`
 Depends on: `ADM-02` (company details, `plan/specs/company-profile.md`)
 Locks: `openapi-client`, `route:/reports`
@@ -70,7 +70,7 @@ Lockfile digests go on the package as `verifiedUsing`, with all stored algorithm
 2. **Declared** (`hasDeclaredLicense`): what the package itself says; BSI's original licence. If a curation replaced a license, this is the one detected before. A license from an identification rule, or one known only from another project's scan, is never written as declared. The 2.3 file writes one value for both and stays that way.
 3. Expressions come from `SpdxLicenseExporter`. Equal expressions share one `simplelicensing_LicenseExpression`, with the license list version read from the header of `spdx-license-list.txt`.
 4. Each `LicenseRef-` gets one `simplelicensing_SimpleLicensingText` with the wording of the 2.3 file. An expression maps exactly the references it contains (`simplelicensing_customIdToUri`).
-5. An unknown license points to SPDX's "no assertion" license. The SPDX pages disagree on its address (`ExpandedLicensing/NoAssertionLicense` or `Licensing/NoAssertion`), so the official schema and context decide.
+5. An unknown license, concluded or declared, points to SPDX's "no assertion" license, `https://spdx.org/rdf/3.0.1/terms/ExpandedLicensing/NoAssertionLicense` in the official context.
 
 ### 4.4 Company
 
@@ -140,4 +140,13 @@ Tests in `Spdx3ExportTests` (unit) and `Phase3ComplianceReportsTests` / `Reporti
 
 ## 10. As Built
 
-Not built yet.
+Built as described. `Spdx3Source` loads the data for both paths and `Spdx3Builder` writes the file. Details that sections 1 to 6 leave open:
+
+* The data license `CC0-1.0` is a license expression inside the document, so every reference resolves without a network.
+* `SpdxDocument` lists the SBOM, creator, tool and data license. `software_Sbom` lists everything else: packages, relationships and licenses.
+* The website is written as `urlScheme`, as in the BSI examples. The repository is an external reference of type `vcs`, without a user name (Azure DevOps puts one into its addresses).
+* A project without packages depends on `NoneElement` only when the inventory is complete, otherwise on `NoAssertionElement`.
+* "Left out" in 4.1 means that a package really was left out, not only that a filter was set.
+* An SBOM import without a commit gets a made-up commit in the portal. The file then has the default branch as version.
+* An archived project can be exported in both ways.
+* The unit tests check with `JsonSchema.Net` 7.3.4 against an unchanged copy of the official schema (`Fixtures/spdx`). The SHACL rules were run once with `pyshacl`.

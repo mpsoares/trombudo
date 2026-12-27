@@ -22,7 +22,7 @@ export function AdminCompanySection() {
           <Building2 className="size-4 text-primary" /> Company details
         </CardTitle>
         <CardDescription>
-          Who your company is. A new product under Compliance gets this name as its manufacturer, and SPDX 3 files will name the
+          Who your company is. A new product under Compliance gets this name as its manufacturer, and SPDX 3 files name the
           company as their creator.
         </CardDescription>
       </CardHeader>
@@ -65,7 +65,7 @@ function CompanyForm({ profile }: { profile: Profile }) {
         <Input id="company-website" name="website" type="url" maxLength={500} placeholder="https://example.com" defaultValue={profile.website ?? ''} />
       </Field>
       <p className="text-sm text-muted-foreground">
-        Enter an e-mail, a website or both. These details will be written into SPDX 3 SBOM files, where customers can see them.
+        Enter an e-mail, a website or both. These details are written into SPDX 3 SBOM files, where customers can see them.
       </p>
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save'}</Button>

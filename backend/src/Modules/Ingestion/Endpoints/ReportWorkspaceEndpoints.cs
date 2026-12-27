@@ -87,7 +87,7 @@ public static class ReportWorkspaceEndpoints
         TrombaDbContext db,
         CancellationToken ct)
     {
-        var (reportType, format, validationError) = ValidateTypeAndFormat(request.ReportType, request.Format);
+        var (reportType, format, validationError) = ValidateTypeAndFormat(request.ReportType, request.Format, request.ProjectId);
         if (validationError is not null) return validationError;
 
         if (!IsAuthorizedForReport(user, reportType!, request.ProjectId))
@@ -114,7 +114,7 @@ public static class ReportWorkspaceEndpoints
 
         var scope = ToScope(request);
         var actor = GetActor(user);
-        var model = await ReportModelBuilder.BuildAsync(reportType!, scope, actor, db, ct);
+        var model = await ReportModelBuilder.BuildAsync(reportType!, scope, actor, db, ct, format);
         var rendered = ReportRenderers.Render(model, format!);
 
         db.AuditLogs.Add(new AuditLog
@@ -146,7 +146,7 @@ public static class ReportWorkspaceEndpoints
         IReportGenerationNotifier? notifier,
         CancellationToken ct)
     {
-        var (reportType, format, validationError) = ValidateTypeAndFormat(request.ReportType, request.Format);
+        var (reportType, format, validationError) = ValidateTypeAndFormat(request.ReportType, request.Format, request.ProjectId);
         if (validationError is not null) return validationError;
 
         if (!IsAuthorizedForReport(user, reportType!, request.ProjectId))
@@ -428,7 +428,7 @@ public static class ReportWorkspaceEndpoints
         return Results.Ok(new ReportSettingsResponse(row.RetentionDays, row.UpdatedBy, row.UpdatedAtUtc));
     }
 
-    private static (string? ReportType, string? Format, IResult? Error) ValidateTypeAndFormat(string? rawType, string? rawFormat)
+    private static (string? ReportType, string? Format, IResult? Error) ValidateTypeAndFormat(string? rawType, string? rawFormat, Guid? projectId)
     {
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         var reportType = ReportTypes.Normalize(rawType);
@@ -437,9 +437,11 @@ public static class ReportWorkspaceEndpoints
         if (reportType is null)
             errors["reportType"] = ["Unsupported reportType. Expected: executive, technical, license-compliance, or sbom."];
         if (format is null)
-            errors["format"] = ["Unsupported format. Expected: html, pdf, json, csv, sarif, cyclonedx, spdx, or notice."];
+            errors["format"] = ["Unsupported format. Expected: html, pdf, json, csv, sarif, cyclonedx, spdx, spdx3, or notice."];
         else if (reportType is not null && !ReportFormats.IsSupportedFor(reportType, format))
             errors["format"] = [$"Format '{format}' is not supported for report type '{reportType}'."];
+        else if (format == ReportFormats.Spdx3 && projectId is null)
+            errors["format"] = ["An SPDX 3 file describes one project. Choose a project, or use 'spdx' for several."];
 
         return errors.Count > 0 ? (null, null, Results.ValidationProblem(errors)) : (reportType, format, null);
     }

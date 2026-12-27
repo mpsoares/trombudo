@@ -12,7 +12,10 @@ internal sealed partial class SpdxLicenseExporter
 {
     private const string RefPrefix = "LicenseRef-";
 
-    private static readonly (Dictionary<string, string> Licenses, Dictionary<string, string> Exceptions) Listed = LoadList();
+    private static readonly (Dictionary<string, string> Licenses, Dictionary<string, string> Exceptions, string Version) Listed = LoadList();
+
+    /// <summary>The version of the embedded SPDX license list, for example <c>3.29.0</c>.</summary>
+    public static string ListVersion => Listed.Version;
 
     private readonly Dictionary<string, string> _refIdByKey = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _refIds = new(StringComparer.OrdinalIgnoreCase);
@@ -21,6 +24,15 @@ internal sealed partial class SpdxLicenseExporter
 
     /// <summary>Every <c>LicenseRef-</c> used so far, with the value it stands for.</summary>
     public IReadOnlyList<(string Id, string Declared)> Extracted => _extracted;
+
+    /// <summary>The text of a <c>LicenseRef-</c>, for which the portal has no license text.</summary>
+    public static string MissingText(string declared) =>
+        $"The package gives its license as \"{declared}\", which is not on the SPDX License List. The license text is not included here.";
+
+    /// <summary>The <c>LicenseRef-</c> IDs in an expression made by <see cref="Convert"/>.</summary>
+    public static IReadOnlyList<string> ReferencesIn(string expression) =>
+        expression.Split([' ', '(', ')'], StringSplitOptions.RemoveEmptyEntries)
+            .Where(t => t.StartsWith(RefPrefix, StringComparison.Ordinal)).Distinct(StringComparer.Ordinal).ToList();
 
     public string Convert(string? license, string packageName, string packageVersion)
     {
@@ -160,7 +172,7 @@ internal sealed partial class SpdxLicenseExporter
         return id;
     }
 
-    private static (Dictionary<string, string>, Dictionary<string, string>) LoadList()
+    private static (Dictionary<string, string>, Dictionary<string, string>, string) LoadList()
     {
         const string resource = "spdx-license-list.txt";
         using var reader = new StreamReader(typeof(SpdxLicenseExporter).Assembly.GetManifestResourceStream(resource)
@@ -168,6 +180,12 @@ internal sealed partial class SpdxLicenseExporter
         var licenses = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var exceptions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var current = licenses;
+        var version = VersionInHeader().Match(reader.ReadLine() ?? string.Empty).Groups[1].Value;
+        if (version.Length == 0)
+        {
+            throw new InvalidOperationException($"Embedded resource '{resource}' does not start with its version.");
+        }
+
         while (reader.ReadLine() is { } line)
         {
             if (line == "[exceptions]")
@@ -180,9 +198,12 @@ internal sealed partial class SpdxLicenseExporter
             }
         }
 
-        return (licenses, exceptions);
+        return (licenses, exceptions, version);
     }
 
     [GeneratedRegex(@"^LicenseRef-[0-9a-z.\-]+\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ValidReference();
+
+    [GeneratedRegex(@"^# SPDX License List (\d+\.\d+\.\d+)\b", RegexOptions.CultureInvariant)]
+    private static partial Regex VersionInHeader();
 }

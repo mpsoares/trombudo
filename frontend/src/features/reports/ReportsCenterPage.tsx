@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
+import { useCompanyProfile } from '@/features/admin/company-profile'
 import { ExecutiveDigestCard } from '@/features/integrations/ExecutiveDigestCard'
 import { ReportsHistoryTab } from '@/features/reports/ReportsHistoryTab'
 import {
@@ -29,6 +30,7 @@ import {
   openAuthenticatedHtmlReport,
 } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
+import { Link } from '@/lib/router'
 import { toNumber } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -53,6 +55,8 @@ function buildQuery(params: Record<string, string | number | boolean | undefined
 
 export function ReportsCenterPage() {
   const auth = useAuth()
+  const company = useCompanyProfile()
+  const companyMissing = company.data !== undefined && !company.data.name
   const queryClient = useQueryClient()
 
   const [activeTab, setActiveTab] = useState<ReportTab>(auth.isAuditor ? 'executive' : 'technical')
@@ -757,8 +761,8 @@ export function ReportsCenterPage() {
               SBOM &amp; Interoperability Exports
             </CardTitle>
             <CardDescription>
-              Export CycloneDX 1.5 JSON, SPDX 2.3 JSON, CSV, or saved PDF/HTML SBOM snapshots directly
-              from stored project inventories.
+              Export CycloneDX 1.5 JSON, SPDX 2.3 or 3.0.1 JSON, CSV, or saved PDF/HTML SBOM snapshots directly
+              from stored project inventories. Most tools read SPDX 2.3. Choose 3.0.1 when someone asks for it.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -833,6 +837,26 @@ export function ReportsCenterPage() {
                   disabled={!sbomProjectId || busyAction !== null}
                   onClick={() =>
                     void runExport(
+                      'sbom-spdx3',
+                      () =>
+                        downloadAuthenticatedReport(
+                          `/api/v1/reports/sbom/${sbomProjectId}?format=spdx3-json`,
+                          `${selectedSbomProject?.slug ?? 'project'}-spdx3-${dateStamp}.json`,
+                        ),
+                      'Downloaded SPDX 3.0.1 SBOM.',
+                    )
+                  }
+                >
+                  <Download className="mr-1.5 h-3.5 w-3.5" />
+                  SPDX 3.0.1 JSON
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!sbomProjectId || busyAction !== null}
+                  onClick={() =>
+                    void runExport(
                       'sbom-csv',
                       () =>
                         downloadAuthenticatedReport(
@@ -849,12 +873,25 @@ export function ReportsCenterPage() {
               </div>
             </div>
 
+            {companyMissing && (
+              <p className="text-xs text-muted-foreground">
+                The SPDX 3.0.1 file will not name your company, because the company details are missing.{' '}
+                {auth.isAdmin ? (
+                  <Link to="/admin/company" className="underline">
+                    Enter them
+                  </Link>
+                ) : (
+                  'An Admin can enter them.'
+                )}
+              </p>
+            )}
+
             <div className="space-y-2 border-t pt-3">
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Saved Snapshots (Async via ReportGenerator)
               </p>
               <div className="flex flex-wrap gap-2">
-                {(['cyclonedx', 'spdx', 'pdf', 'html', 'csv'] as const).map((fmt) => (
+                {(['cyclonedx', 'spdx', 'spdx3', 'pdf', 'html', 'csv'] as const).map((fmt) => (
                   <Button
                     key={fmt}
                     type="button"
