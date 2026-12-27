@@ -91,8 +91,8 @@ export function ProductsTab() {
                       <div className="flex justify-end gap-2">
                         <Button type="button" variant="outline" size="sm" aria-label={`Edit ${product.name}`} onClick={() => setEditing(product)}>Edit</Button>
                         <Button type="button" variant="outline" size="sm" aria-label={`Delete ${product.name}`}
-                          disabled={remove.isPending || toNumber(product.cases) > 0}
-                          title={toNumber(product.cases) > 0 ? 'It has cases, and their records have to be kept.' : undefined}
+                          disabled={remove.isPending || toNumber(product.cases) + toNumber(product.releases) > 0}
+                          title={toNumber(product.cases) + toNumber(product.releases) > 0 ? 'It has cases or releases, and their records have to be kept.' : undefined}
                           onClick={() => { if (window.confirm(`Delete the product ${product.name}? Its projects stay.`)) remove.mutate(product) }}>
                           Delete
                         </Button>

@@ -38,7 +38,7 @@ internal static class ReleaseFreezer
         TrombaDbContext db, Project project, Upload upload, string version, bool acceptPartial, DateTimeOffset now, CancellationToken ct)
     {
         var isPartial = upload.Sbom.Skipped.Count > 0;
-        if (isPartial && !acceptPartial) return (null, Partial($"Not every package in the file for {project.Name} can be read. {string.Join(" ", upload.Sbom.Warnings)}"));
+        if (isPartial && !acceptPartial) return (null, Partial($"Not every package in the file for {project.Name} can be read. {string.Join(" ", upload.Sbom.Warnings.Where(w => w.StartsWith("Skipped ", StringComparison.Ordinal)))}"));
 
         // Only what names the project. What its scans said about themselves is not true for this file.
         var subject = new Project { Id = project.Id, Slug = project.Slug, Name = project.Name, RepositoryUrl = project.RepositoryUrl };

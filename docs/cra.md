@@ -23,7 +23,23 @@ The portal looks at the end of each active scan, every 6 hours by default. There
 
 The obligations count per product, not per repository. An Admin opens the tab **Products** and adds what the company sells: name, manufacturer, the projects it is built from, the EU countries where it is available, and whether the Act covers it. The manufacturer is filled in from the [company details](admin-console.md#1-company) and can be changed. **In scope** and **Out of scope** need a reason. A product that is not decided is treated as in scope.
 
-A company that sells no software can leave the list empty. A project in a product cannot be deleted, and neither can a product with a case. Archive a project instead.
+A company that sells no software can leave the list empty. A project in a product cannot be deleted, and neither can a product with a case or a release. Archive a project instead.
+
+## Keep what you released
+
+For each version you sell, an Admin opens the tab **Releases**, chooses the product and selects **Create release**. The release keeps the packages of every project in the product, and an SBOM of each in CycloneDX 1.6. Neither changes afterwards.
+
+1. Enter the version, the release date and the end of support. Support of less than five years needs a reason.
+2. For each project, choose where the packages come from:
+   - **The latest scan** of the default branch. If a newer scan arrives before you save, the portal refuses with a `409`, so you never keep something you did not see. A failed scan cannot be used.
+   - **An SBOM file**, for a version you sold earlier or a fix from another branch. The [formats of the SBOM import](sbom-import.md) work. The file changes nothing in the project. The portal keeps its name and SHA-256, but not the file or the vulnerabilities in it.
+3. If the packages have gaps, because a scan was partial or packages in the file could not be read, you have to accept that. The release shows **Has gaps** permanently.
+
+All files of one release can have 30 MiB together. **SBOM** downloads the kept file, which has the SHA-256 on the page.
+
+- **A mistake** cannot be corrected or deleted. Withdraw the release with a reason, and create a new one with another version. The withdrawn one stays in the list.
+- **How long it is kept:** for ten years after the release, or until the end of support if that is later. The page shows the date. Until then its product and projects cannot be deleted. The portal does not delete them afterwards either, and has no button for it yet.
+- **No check for new vulnerabilities yet.** The portal watches the current code of your projects only. A vulnerability in something that only an older release contains does not show up.
 
 ## Assess a vulnerability
 
@@ -67,7 +83,7 @@ When half of the time is over, 4 hours before the end of the first 24 hours, and
 
 ## Keep the records
 
-Cases are in the database of the portal and are not deleted. If a company is [removed](../deploy/helm/OPERATIONS.md#remove-a-company), its cases go with it, so copy what you need first.
+Cases and releases are in the database of the portal, so a backup of it contains them. They are not deleted. If a company is [removed](../deploy/helm/OPERATIONS.md#remove-a-company), they go with it, so copy the cases and download the SBOMs first.
 
 ## What is not covered yet
 
@@ -76,7 +92,7 @@ Cases are in the database of the portal and are not deleted. If a company is [re
 
 ## API
 
-All endpoints are for Auditors and Admins. Only an Admin can change products.
+All endpoints are for Auditors and Admins. Only an Admin can change products and releases.
 
 | Endpoint | Purpose |
 | :--- | :--- |
@@ -84,5 +100,8 @@ All endpoints are for Auditors and Admins. Only an Admin can change products.
 | `/api/v1/products` | `GET`, `POST`, and `GET`, `PUT`, `DELETE` with `/{id}` |
 | `GET` and `POST /api/v1/cra-cases` | List open cases by deadline (`closed=true` for closed ones), or open a case |
 | `/api/v1/cra-cases/{id}` | `GET`, `PUT` on `/decision`, `/details`, `/measure`, `/steps/{step}`, `POST` on `/close`, `/reopen`, and `GET /steps/{step}/draft` |
+| `/api/v1/products/{id}/releases` | `GET`, and `POST` as `multipart/form-data`: the details as JSON in the part `release`, and each SBOM file in a part named after the ID of its project |
+| `POST /api/v1/releases/{id}/withdraw` | Withdraw a release. Needs a `reason` |
+| `GET /api/v1/releases/{id}/sbom/{projectId}` | The kept SBOM, always the same bytes, with its SHA-256 as `ETag` |
 
-A change sends the `version` that was read. Times need a time zone, such as `2026-12-01T10:00:00Z`.
+A change of a product or a case sends the `version` that was read. Times need a time zone, such as `2026-12-01T10:00:00Z`.

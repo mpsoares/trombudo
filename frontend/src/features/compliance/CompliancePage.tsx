@@ -7,12 +7,14 @@ import { cn } from '@/lib/utils'
 import { CasePage } from './CasePage'
 import { CasesTab } from './CasesTab'
 import { ProductsTab } from './ProductsTab'
+import { ReleasesTab } from './ReleasesTab'
 import { SignalsTab } from './SignalsTab'
 
 const TABS = [
   { id: 'signals', label: 'Exploited vulnerabilities' },
   { id: 'cases', label: 'Cases' },
   { id: 'products', label: 'Products' },
+  { id: 'releases', label: 'Releases' },
 ] as const
 
 export function CompliancePage() {
@@ -45,7 +47,7 @@ export function CompliancePage() {
           </Link>
         ))}
       </nav>
-      {caseId ? <CasePage key={caseId} id={caseId} /> : current === 'cases' ? <CasesTab /> : current === 'products' ? <ProductsTab /> : <SignalsTab />}
+      {caseId ? <CasePage key={caseId} id={caseId} /> : current === 'cases' ? <CasesTab /> : current === 'products' ? <ProductsTab /> : current === 'releases' ? <ReleasesTab /> : <SignalsTab />}
       {/* On a case, the deadline comes first. */}
       {caseId && warning}
     </div>

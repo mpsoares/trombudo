@@ -23,7 +23,7 @@ export function useProducts(enabled = true) {
 export function useRefreshCompliance() {
   const queryClient = useQueryClient()
   return () => {
-    for (const key of ['cra-cases', 'cra-case', 'cra-draft', 'products', 'exploitation-signals', 'notifications']) {
+    for (const key of ['cra-cases', 'cra-case', 'cra-draft', 'products', 'releases', 'exploitation-signals', 'notifications']) {
       void queryClient.invalidateQueries({ queryKey: [key] })
     }
   }
@@ -78,11 +78,11 @@ export function ErrorText({ error }: { error: Error | null }) {
   return error && <p role="alert" className="text-sm text-destructive">{error.message}</p>
 }
 
-export function FormButtons({ onClose, pending, children }: { onClose: () => void; pending: boolean; children: ReactNode }) {
+export function FormButtons({ onClose, pending, disabled, children }: { onClose: () => void; pending: boolean; disabled?: boolean; children: ReactNode }) {
   return (
     <div className="flex justify-end gap-2">
       <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-      <Button type="submit" disabled={pending}>{pending ? 'Saving…' : children}</Button>
+      <Button type="submit" disabled={pending || disabled}>{pending ? 'Saving…' : children}</Button>
     </div>
   )
 }

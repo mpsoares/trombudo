@@ -6,7 +6,7 @@ export const complianceTour: Tour = {
     {
       id: 'compliance.tabs',
       title: 'Views',
-      shows: 'Exploited vulnerabilities to look at, the cases about them, and the products that your company sells.',
+      shows: 'Exploited vulnerabilities to look at, the cases about them, the products that your company sells, and the versions of them.',
       read: 'Work goes from left to right: a vulnerability is noticed, and someone opens a case for the product that contains it.',
       act: 'Start with Products when the list is empty. An Admin fills it in.',
     },
@@ -56,8 +56,15 @@ export const complianceTour: Tour = {
       id: 'compliance.products',
       title: 'Products',
       shows: 'What your company sells, the projects it is built from, and the EU countries where it is available.',
-      read: 'A product that nobody decided on is treated as in scope. One with cases cannot be deleted.',
+      read: 'A product that nobody decided on is treated as in scope. One with cases or releases cannot be deleted.',
       act: 'Put every project that you ship into a product. Otherwise its exploited vulnerabilities stay unassessed.',
+    },
+    {
+      id: 'compliance.releases',
+      title: 'Releases',
+      shows: 'The versions of a product that you sold, what each one contained, and until when you support it.',
+      read: 'Has gaps means that the list of packages was not complete when the release was created. The SHA-256 proves that an SBOM is still the same file.',
+      act: 'Create a release for each version that you ship, and download its SBOM when a customer or an authority asks. The portal does not check releases for new vulnerabilities yet.',
     },
   ],
 }

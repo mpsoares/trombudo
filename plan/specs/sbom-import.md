@@ -67,7 +67,7 @@ Today a project's inventory can only come from the Tromba CLI, which supports Nu
    * Longer than 200 characters (the `License` column) → `null`, counted.
    No `Obligations`, `Curation`, license or notice text are ever set from an SBOM.
 9. **Hashes.** CycloneDX `hashes[]` and SPDX `checksums[]` with algorithm `SHA-512`, `SHA-384`, `SHA-256`, `SHA-1` (SPDX spells `SHA256` etc.; normalize) → `PackageHashInput`. Others ignored silently.
-10. CycloneDX `vulnerabilities[]`, `services[]`, `compositions[]`, `annotations` and SPDX `snippets`/`files` are ignored. A non-empty CycloneDX `vulnerabilities[]` adds the warning `"The SBOM's vulnerabilities section was ignored; findings come from the portal's own vulnerability match."`
+10. CycloneDX `vulnerabilities[]`, `services[]`, `compositions[]`, `annotations` and SPDX `snippets`/`files` are ignored. A non-empty CycloneDX `vulnerabilities[]` adds the warning `"The SBOM's vulnerabilities section was ignored."`
 
 ### 3.3 Provenance
 
