@@ -1401,7 +1401,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Export a project's current default-branch SBOM in CycloneDX 1.5 JSON, SPDX 2.3 JSON, SPDX 3.0.1 JSON, or CSV. */
+        /** Export a project's current default-branch SBOM in CycloneDX 1.6 JSON, SPDX 2.3 JSON, SPDX 3.0.1 JSON, or CSV. */
         get: operations["ExportProjectSbom"];
         put?: never;
         post?: never;

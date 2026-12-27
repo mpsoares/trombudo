@@ -1,6 +1,6 @@
 # CycloneDX 1.6 SBOM Export (`REP-08`)
 
-Status: planned
+Status: built
 Scope: `[backend]` `[frontend]` `[docs]`
 Depends on: none open. Uses `ADM-02` (company details) and `REP-07` (`plan/specs/spdx3-export.md`)
 Locks: `openapi-client`, `route:/reports`
@@ -109,4 +109,7 @@ Tests in `CycloneDxExportTests` (unit) and `ReportingWorkspaceTests` / `Phase3Co
 
 ## 10. As Built
 
-Not built yet.
+Built as described. `CycloneDxBuilder` replaces `BuildCycloneDxJson`; `ReportFormats.NeedsOneProject` names the formats that describe one project.
+
+* The texts in Admin → Company also name CycloneDX now, outside the scope of section 2.
+* The commit, repository address and completeness rules moved from the SPDX 3 builder to `SbomSource`. The SPDX 3 output is the same.

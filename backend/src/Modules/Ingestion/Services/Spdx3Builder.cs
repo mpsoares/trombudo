@@ -16,20 +16,20 @@ public sealed class Spdx3Builder
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
-    private readonly Spdx3Source _source;
+    private readonly SbomSource _source;
     private readonly string _namespace;
     private readonly SpdxLicenseExporter _licenses = new();
     private readonly List<Dictionary<string, object>> _sbomElements = [];
     private readonly Dictionary<string, string> _licenseIds = new(StringComparer.Ordinal);
     private int _relationships;
 
-    private Spdx3Builder(Spdx3Source source)
+    private Spdx3Builder(SbomSource source)
     {
         _source = source;
         _namespace = $"https://tromba-portal.local/spdx/{Uri.EscapeDataString(source.Project.Slug)}/{Guid.NewGuid()}#";
     }
 
-    public static string Build(Spdx3Source source, DateTimeOffset generatedAt) => new Spdx3Builder(source).Build(generatedAt);
+    public static string Build(SbomSource source, DateTimeOffset generatedAt) => new Spdx3Builder(source).Build(generatedAt);
 
     private string Build(DateTimeOffset generatedAt)
     {
@@ -40,14 +40,14 @@ public sealed class Spdx3Builder
 
         var root = Element("software_Package", "project");
         root["name"] = project.Name;
-        root["software_packageVersion"] = ProjectVersion();
+        root["software_packageVersion"] = _source.ProjectVersion;
         root["software_primaryPurpose"] = "application";
         if (_source.Company is not null)
         {
             root["originatedBy"] = Refs(creator);
         }
 
-        if (RepositoryAddress() is { } repository)
+        if (_source.RepositoryAddress is { } repository)
         {
             root["externalRef"] = new[]
             {
@@ -126,23 +126,7 @@ public sealed class Spdx3Builder
         return organization;
     }
 
-    /// <summary>The scanned commit, else the default branch. An SBOM import without a commit has a made-up one.</summary>
-    private string ProjectVersion()
-    {
-        var scan = _source.BaselineScan;
-        var commit = scan?.SourceRevision ?? scan?.CommitSha;
-        return string.IsNullOrWhiteSpace(commit) || (scan!.Source == ScanSource.SbomImport && commit.StartsWith("sbom-", StringComparison.Ordinal))
-            ? _source.Project.DefaultBranch
-            : commit;
-    }
-
-    /// <summary>Without a user name, which Azure DevOps puts into its clone addresses. Null for <c>git@host:path</c>.</summary>
-    private string? RepositoryAddress() =>
-        Uri.TryCreate(_source.Project.RepositoryUrl, UriKind.Absolute, out var url) && url.Scheme is "http" or "https"
-            ? url.GetComponents(UriComponents.AbsoluteUri & ~UriComponents.UserInfo, UriFormat.UriEscaped)
-            : null;
-
-    private (Spdx3Package Package, Dictionary<string, object> Element) AddPackage(Spdx3Package package, int index)
+    private (SbomPackage Package, Dictionary<string, object> Element) AddPackage(SbomPackage package, int index)
     {
         var purl = ComplianceReportBuilder.BuildPurl(package.Ecosystem, package.Name, package.Version);
         var element = Element("software_Package", $"package-{index + 1}");
@@ -179,16 +163,13 @@ public sealed class Spdx3Builder
 
     /// <summary>One relationship for each way of use, because the scope is a property of the relationship.</summary>
     private void AddProjectDependencies(
-        Dictionary<string, object> root, List<(Spdx3Package Package, Dictionary<string, object> Element)> packages)
+        Dictionary<string, object> root, List<(SbomPackage Package, Dictionary<string, object> Element)> packages)
     {
         var completeness = _source.Completeness;
         var direct = packages.Where(p => !p.Package.IsTransitive).ToList();
         if (direct.Count == 0)
         {
-            // Indirect packages without a direct one cannot be all there is.
-            var none = completeness == "complete" && packages.Count == 0;
-            AddRelationship(root, "dependsOn", [none ? NoneElement : NoAssertionElement],
-                completeness == "complete" && !none ? "noAssertion" : completeness);
+            AddRelationship(root, "dependsOn", [completeness == "complete" ? NoneElement : NoAssertionElement], completeness);
             return;
         }
 
@@ -198,7 +179,7 @@ public sealed class Spdx3Builder
         }
     }
 
-    private static string? Scope(Spdx3Package package) => package switch
+    private static string? Scope(SbomPackage package) => package switch
     {
         { IsTestProject: true } => "test",
         { IsDev: true } => "development",
@@ -206,7 +187,7 @@ public sealed class Spdx3Builder
         _ => null
     };
 
-    private void AddLicense(Dictionary<string, object> element, string type, string? license, Spdx3Package package)
+    private void AddLicense(Dictionary<string, object> element, string type, string? license, SbomPackage package)
     {
         if (EffectiveLicense.IsMissing(license))
         {

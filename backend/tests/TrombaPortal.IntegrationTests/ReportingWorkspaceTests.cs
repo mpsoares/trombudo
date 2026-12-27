@@ -160,8 +160,10 @@ public sealed class ReportingWorkspaceTests(WebApplicationFactory<Program> root)
             await Task.Delay(50, cts.Token);
     }
 
-    [Fact]
-    public async Task Spdx3_IsTheSameFromEveryPath_AndNeedsOneProject()
+    [Theory]
+    [InlineData("spdx3", "application/spdx+json", "\"simplelicensing_licenseExpression\": \"{0}\"")]
+    [InlineData("cyclonedx", "application/vnd.cyclonedx+json", "\"id\": \"{0}\"")]
+    public async Task SbomForOneProject_IsTheSameFromEveryPath(string format, string contentType, string licenseText)
     {
         await using var app = Start();
         using var scope = app.Services.CreateScope();
@@ -189,24 +191,26 @@ public sealed class ReportingWorkspaceTests(WebApplicationFactory<Program> root)
         using var auditor = Client(app, AuthRoles.Auditor, "auditor@example.com");
         using var admin = Client(app, AuthRoles.Admin, "admin@example.com");
 
-        var direct = await dev.GetAsync($"/api/v1/reports/sbom/{projectId}?format=spdx3-json");
+        var direct = await dev.GetAsync($"/api/v1/reports/sbom/{projectId}?format={format}-json");
         Assert.Equal(HttpStatusCode.OK, direct.StatusCode);
-        Assert.Equal("application/spdx+json", direct.Content.Headers.ContentType?.MediaType);
-        Assert.Contains("payments-api-sbom-spdx3-", direct.Content.Headers.ContentDisposition?.ToString());
+        Assert.Equal(contentType, direct.Content.Headers.ContentType?.MediaType);
+        Assert.Contains($"payments-api-sbom-{format}-", direct.Content.Headers.ContentDisposition?.ToString());
         var expected = Comparable(await direct.Content.ReadAsStringAsync());
         Assert.Contains("Example GmbH", expected);
         Assert.Contains("\"deadbeef1234567\"", expected);
         Assert.DoesNotContain("jane.doe", expected);
         Assert.DoesNotContain("CVE-2026-4242", expected);
         Assert.Contains("\"complete\"", expected);
-        // Concluded for "curated" is MIT, declared is ISC. "identified" has only a concluded license.
-        foreach (var license in new[] { "GPL-3.0-only", "MIT", "ISC", "0BSD", "BSD-3-Clause" })
-            Assert.Contains($"\"simplelicensing_licenseExpression\": \"{license}\"", expected);
+        // "identified" has only a concluded license, 0BSD.
+        foreach (var license in new[] { "GPL-3.0-only", "MIT", "0BSD", "BSD-3-Clause" })
+            Assert.Contains(string.Format(licenseText, license), expected);
+        // What "curated" said before the curation.
+        Assert.Contains("\"ISC\"", expected);
 
-        var request = new GenerateReportRequest(ReportTypes.Sbom, "spdx3", ProjectId: projectId);
+        var request = new GenerateReportRequest(ReportTypes.Sbom, format, ProjectId: projectId);
         var export = await dev.PostAsJsonAsync("/api/v1/reports/export", request);
         Assert.Equal(HttpStatusCode.OK, export.StatusCode);
-        Assert.EndsWith(".spdx3.json", export.Content.Headers.ContentDisposition?.FileName?.Trim('"'));
+        Assert.EndsWith($".{format}.json", export.Content.Headers.ContentDisposition?.FileName?.Trim('"'));
         Assert.Equal(expected, Comparable(await export.Content.ReadAsStringAsync()));
 
         var artifact = await (await dev.PostAsJsonAsync("/api/v1/reports/artifacts", request)).Content.ReadFromJsonAsync<ReportArtifactResponse>();
@@ -226,14 +230,16 @@ public sealed class ReportingWorkspaceTests(WebApplicationFactory<Program> root)
             Assert.Contains("one project", await several.Content.ReadAsStringAsync());
         }
 
+        Assert.Equal(HttpStatusCode.Accepted, (await auditor.PostAsJsonAsync("/api/v1/reports/artifacts",
+            request with { ProjectId = null, Format = "spdx" })).StatusCode);
         Assert.Contains("SPDX-2.3", await dev.GetStringAsync($"/api/v1/reports/sbom/{projectId}?format=spdx"));
-        Assert.DoesNotContain("spdx3", await (await dev.PostAsJsonAsync("/api/v1/reports/export",
+        Assert.DoesNotContain("Example GmbH", await (await dev.PostAsJsonAsync("/api/v1/reports/export",
             request with { Format = "json" })).Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Without what differs in every file: the random part of the IDs and the time.</summary>
     private static string Comparable(string spdx) => System.Text.RegularExpressions.Regex.Replace(
-        spdx, "/[0-9a-f-]{36}#|\"created\": \"[^\"]+\"", "");
+        spdx, "/[0-9a-f-]{36}#|urn:uuid:[0-9a-f-]{36}|\"(created|timestamp)\": \"[^\"]+\"", "");
 
     [Fact]
     public async Task SyncExport_AsyncReportGenerator_Authorization_AndIdempotentCleanup()

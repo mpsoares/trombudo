@@ -50,6 +50,7 @@ public static class ReportFormats
     public const string Json = "json";
     public const string Csv = "csv";
     public const string Sarif = "sarif";
+    /// <summary>CycloneDX 1.6. One project per file.</summary>
     public const string CycloneDx = "cyclonedx";
     /// <summary>SPDX 2.3.</summary>
     public const string Spdx = "spdx";
@@ -74,6 +75,8 @@ public static class ReportFormats
             _ => null
         };
     }
+
+    public static bool NeedsOneProject(string? format) => format is CycloneDx or Spdx3;
 
     public static bool IsSupportedFor(string reportType, string format) => reportType switch
     {
@@ -125,9 +128,9 @@ public sealed record ReportModel(
     IReadOnlyList<ReportSuppressionItem> Suppressions,
     IReadOnlyList<ReportSbomItem> SbomComponents)
 {
-    /// <summary>Set only for <see cref="ReportFormats.Spdx3"/>. Not part of the JSON report.</summary>
+    /// <summary>Set only for a format that describes one project (<see cref="ReportFormats.NeedsOneProject"/>). Not part of the JSON report.</summary>
     [JsonIgnore]
-    public Spdx3Source? Spdx3 { get; init; }
+    public SbomSource? Sbom { get; init; }
 }
 
 public sealed record ReportMetadata(

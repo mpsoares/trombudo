@@ -436,8 +436,8 @@ public static class ReportModelBuilder
             Suppressions: suppressionItems,
             SbomComponents: sbomItems)
         {
-            Spdx3 = format == ReportFormats.Spdx3 && scope.ProjectId is { } projectId
-                ? await Spdx3Source.LoadAsync(db, projectId, scope.IncludeDev, scope.IncludeTest, scope.IncludeExcluded, ct)
+            Sbom = ReportFormats.NeedsOneProject(format) && scope.ProjectId is { } projectId
+                ? await SbomSource.LoadAsync(db, projectId, scope.IncludeDev, scope.IncludeTest, scope.IncludeExcluded, ct)
                 : null
         };
     }

@@ -141,7 +141,7 @@ Active Scanning is unchanged in what it checks: **every** package of every activ
 
 **Dashboard.** `assessmentHealth` puts each active project in exactly one bucket, worst first: failed, partial, filtered or split view, complete, or not reported. It also counts the unconfirmed findings and lists up to ten incomplete projects. `scope` gives the dependency and open-finding counts by production, dev, test and excluded.
 
-**CycloneDX export.** `scope` is `required` for production and `optional` for dev and test. Each component has `tromba:dependency-scope` (`production`, `dev` or `test`), `tromba:excluded` when excluded, and a `hashes` array of `{alg, content}` when the CLI sent digests. The BOM's metadata carries `tromba:assessment-status`, `tromba:report-view`, `tromba:assessment-id` and `tromba:source-revision` when known, and `tromba:inventory-incomplete` when the assessment was incomplete, so nobody mistakes a missing component for an absent one. SPDX, the findings CSV and the notices report are not changed.
+**CycloneDX export.** `scope` is `required` for production and `optional` for dev and test. Each component has `tromba:dependency-scope` (`production`, `dev` or `test`), `tromba:excluded` when excluded, and a `hashes` array of `{alg, content}` when the CLI sent digests. The BOM's metadata carries `tromba:assessment-status`, `tromba:report-view`, `tromba:assessment-id` and `tromba:source-revision` when known, and `tromba:inventory-incomplete` when the assessment was incomplete, so nobody mistakes a missing component for an absent one. `compositions` says how complete the dependencies are ([reporting.md](reporting.md#what-cyclonedx-and-spdx-3-files-say)). SPDX 2.3, the findings CSV and the notices report are not changed.
 
 **UI.**
 

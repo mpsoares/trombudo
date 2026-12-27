@@ -29,7 +29,7 @@ public static class ReportRenderers
     public static RenderedReport Render(ReportModel model, string format)
     {
         var (contentType, ext) = ReportFormats.FileMetadata(format);
-        var slugPart = (model.Spdx3?.Project.Slug ?? model.Metadata.ProjectSlug) is { } slug && !string.IsNullOrWhiteSpace(slug)
+        var slugPart = (model.Sbom?.Project.Slug ?? model.Metadata.ProjectSlug) is { } slug && !string.IsNullOrWhiteSpace(slug)
             ? SanitizeSlug(slug)
             : "org";
         var dateStamp = model.Metadata.GeneratedAtUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -45,10 +45,9 @@ public static class ReportRenderers
             ReportFormats.Pdf => ReportPdfRenderer.Render(model),
             ReportFormats.Sarif => Encoding.UTF8.GetBytes(RenderSarif(model)),
             ReportFormats.Notice => Encoding.UTF8.GetBytes(RenderNoticeTxt(model)),
-            ReportFormats.CycloneDx => Encoding.UTF8.GetBytes(RenderCycloneDx(model)),
+            ReportFormats.CycloneDx => Encoding.UTF8.GetBytes(CycloneDxBuilder.Build(SingleProject(model), model.Metadata.GeneratedAtUtc)),
             ReportFormats.Spdx => Encoding.UTF8.GetBytes(RenderSpdx(model)),
-            ReportFormats.Spdx3 => Encoding.UTF8.GetBytes(Spdx3Builder.Build(
-                model.Spdx3 ?? throw new InvalidOperationException("SPDX 3 needs a single project."), model.Metadata.GeneratedAtUtc)),
+            ReportFormats.Spdx3 => Encoding.UTF8.GetBytes(Spdx3Builder.Build(SingleProject(model), model.Metadata.GeneratedAtUtc)),
             _ => throw new InvalidOperationException($"Unsupported report format '{format}'.")
         };
 
@@ -426,19 +425,8 @@ public static class ReportRenderers
         return JsonSerializer.Serialize(sarif, PrettyJson);
     }
 
-    private static string RenderCycloneDx(ReportModel model)
-    {
-        var project = new Project
-        {
-            Slug = model.Metadata.ProjectSlug ?? "organization",
-            Name = model.Metadata.ProjectName ?? model.Metadata.ScopeLabel,
-            DefaultBranch = model.Metadata.Branch ?? "main"
-        };
-        var rows = model.SbomComponents.Select(c => new SbomExportRow(
-            c.Ecosystem, c.Name, c.Version, c.License, c.IsTransitive,
-            null, null, null, null, null, null, c.IsDev, c.IsTestProject, c.IsExcluded, c.Hashes)).ToList();
-        return ComplianceReportBuilder.BuildCycloneDxJson(project, rows, model.Metadata.GeneratedAtUtc);
-    }
+    private static SbomSource SingleProject(ReportModel model) =>
+        model.Sbom ?? throw new InvalidOperationException("This SBOM format needs a single project.");
 
     private static string RenderSpdx(ReportModel model)
     {

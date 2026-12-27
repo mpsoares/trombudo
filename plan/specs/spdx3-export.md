@@ -140,7 +140,7 @@ Tests in `Spdx3ExportTests` (unit) and `Phase3ComplianceReportsTests` / `Reporti
 
 ## 10. As Built
 
-Built as described. `Spdx3Source` loads the data for both paths and `Spdx3Builder` writes the file. Details that sections 1 to 6 leave open:
+Built as described. `SbomSource` (first named `Spdx3Source`) loads the data for both paths and `Spdx3Builder` writes the file. Details that sections 1 to 6 leave open:
 
 * The data license `CC0-1.0` is a license expression inside the document, so every reference resolves without a network.
 * `SpdxDocument` lists the SBOM, creator, tool and data license. `software_Sbom` lists everything else: packages, relationships and licenses.

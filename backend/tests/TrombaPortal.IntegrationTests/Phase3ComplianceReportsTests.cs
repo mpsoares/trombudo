@@ -121,13 +121,13 @@ public sealed class Phase3ComplianceReportsTests(WebApplicationFactory<Program> 
                 await db.SaveChangesAsync();
             }
 
-            // 2. SBOM exports: CycloneDX 1.5 JSON, SPDX 2.3 JSON, CSV
+            // 2. SBOM exports: CycloneDX 1.6 JSON, SPDX 2.3 JSON, CSV
             var cdxResp = await SendAsync(client, HttpMethod.Get, $"/api/v1/reports/sbom/{projectId}?format=cyclonedx-json", AuthRoles.Dev, actor);
             Assert.Equal(HttpStatusCode.OK, cdxResp.StatusCode);
             using (var cdxDoc = JsonDocument.Parse(await cdxResp.Content.ReadAsStringAsync()))
             {
                 Assert.Equal("CycloneDX", cdxDoc.RootElement.GetProperty("bomFormat").GetString());
-                Assert.Equal("1.5", cdxDoc.RootElement.GetProperty("specVersion").GetString());
+                Assert.Equal("1.6", cdxDoc.RootElement.GetProperty("specVersion").GetString());
                 var comp = Assert.Single(cdxDoc.RootElement.GetProperty("components").EnumerateArray());
                 Assert.Equal(pkgName, comp.GetProperty("name").GetString());
                 Assert.Equal($"pkg:npm/{pkgName}@3.1.4", comp.GetProperty("purl").GetString());

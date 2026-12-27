@@ -11,7 +11,7 @@ All new exports and snapshots are generated from a single normalized `ReportMode
 | **Executive Summary** | `executive` | `pdf`, `html`, `json`, `csv` | Posture by org/group/tier/team, burn-down trend, SLA/MTTR, blast-radius hotspots, quick wins, plus Weekly Executive Digest settings. |
 | **Technical & Vulnerabilities** | `technical` | `pdf`, `html`, `json`, `csv`, `sarif` | CLI-parity findings: severity, reachability (`reachable` / `unreachable` / `unknown`), EPSS/KEV, `fixedVersion`, `isDev` / `isTestProject` / `isExcluded`, and VEX status. |
 | **License & Compliance** | `license-compliance` | `pdf`, `html`, `notice` (`NOTICE.txt`), `csv`, `json` | License inventory with `licenseSource`, `obligations`, curation status, policy violations, risk-acceptance / VEX register, and upstream attribution notices. |
-| **SBOM & Interop** | `sbom` | `cyclonedx`, `spdx`, `spdx3`, `csv`, `json`, `html`, `pdf` | CycloneDX 1.5 JSON, SPDX 2.3 JSON, SPDX 3.0.1 JSON, CSV, or printable HTML/PDF snapshots with lockfile hashes and dependency scope. |
+| **SBOM & Interop** | `sbom` | `cyclonedx`, `spdx`, `spdx3`, `csv`, `json`, `html`, `pdf` | CycloneDX 1.6 JSON, SPDX 2.3 JSON, SPDX 3.0.1 JSON, CSV, or printable HTML/PDF snapshots with lockfile hashes and dependency scope. |
 | **History & Snapshots** | — | Download / Preview | Lists queued, completed, failed, and expired `ReportArtifacts` with `sourceRevision`, `assessmentId`, author, size, and expiration. |
 
 Every report lists all rows that match its scope and filters, in every format. The executive report lists all advisories, upgrades and projects without a recent scan, where the dashboard shows only the first ones. A PDF continues long text on the next line, so a report with thousands of rows has hundreds of pages; use CSV or JSON to work with the data. HTML and PDF reports have the Tromba logo in the header.
@@ -27,17 +27,19 @@ A technical report gives a finding a VEX status when an approved, unexpired supp
 | `spdx` | 2.3 | You are not sure. Most tools read it, and [SBOM import](sbom-import.md) does too |
 | `spdx3` | 3.0.1 (JSON-LD) | Somebody asks for SPDX 3, for example because of the German guideline BSI TR-03183-2 |
 
-An SPDX 3 file describes one project, so `spdx3` without a project is refused with `400`. The portal cannot import SPDX 3 files.
+The portal cannot import SPDX 3 files.
 
-What the SPDX 3 file says that the 2.3 file does not:
+### What CycloneDX and SPDX 3 files say
+
+CycloneDX files are version 1.6. A `cyclonedx` or `spdx3` file describes one project, so a request without a project is refused with `400`. Both formats say these things, which the SPDX 2.3 file does not:
 
 - **Creator:** your company, from the [company details](admin-console.md#1-company). Without them it is "Tromba Portal". The e-mail address of the project owner is never in the file.
-- **Two licenses per package:** *concluded* is the license the portal works with, after [curations and identification rules](license-compliance.md). *Declared* is what the package itself says. If only one of your rules or another project's scan knows the license, declared stays open.
+- **Two licenses per package:** *concluded* is the license the portal works with, after [curations and identification rules](license-compliance.md). *Declared* is what the package itself says. If only one of your rules or another project's scan knows the license, declared stays open. CycloneDX 1.6 has no room for two license expressions, so `licenses` holds the concluded one and the property `tromba:license-declared` the other.
 - **Hashes** from the lockfile, and whether a direct dependency is used at runtime, in development or in tests.
-- **Completeness:** `complete` only when the CLI reported a complete assessment with a full view. `incomplete` when the assessment was partial, failed or filtered, or when you left packages out of the export. Otherwise `noAssertion`, SPDX's value for "not known".
+- **Completeness:** `complete` only when the CLI reported a complete assessment with a full view. `incomplete` when the assessment was partial, failed or filtered, or when you left packages out of the export. Otherwise "not known": `noAssertion` in SPDX, `unknown` in CycloneDX.
 - **Indirect dependencies** are listed, but not linked, because the portal does not store which package brings them in.
 
-**The file does not fulfil BSI TR-03183-2.** The guideline also asks for data that the portal does not have: the file name of each component, who publishes it, whether it is executable or an archive, the SHA-512 of the delivered file, and the links between all packages.
+**Neither file fulfils BSI TR-03183-2.** The guideline also asks for data that the portal does not have: the file name of each component, who publishes it, whether it is executable or an archive, the SHA-512 of the delivered file, and the links between all packages.
 
 ### Licenses in SBOM files
 
@@ -56,7 +58,7 @@ What the SPDX 3 file says that the 2.3 file does not:
 **CycloneDX**
 
 - **Unknown license:** the component has no `licenses`.
-- **License on the SPDX License List:** `license.id`.
+- **License on the SPDX License List:** `license.id`. The list inside CycloneDX 1.6 is older than ours; newer IDs are written as `expression`.
 - **Combined license** (for example `MIT OR CC0-1.0`) or a `LicenseRef-` ID: `expression`.
 - **Anything else** (for example `MS-NET-LIBRARY`): `license.name` with the value the package gave. [SBOM import](sbom-import.md) reads a name as an unknown license.
 
