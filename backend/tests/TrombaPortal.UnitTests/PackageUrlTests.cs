@@ -1,4 +1,5 @@
 using TrombaPortal.Modules.Ingestion.Sbom;
+using TrombaPortal.Modules.Ingestion.Services;
 using Xunit;
 
 namespace TrombaPortal.UnitTests;
@@ -74,5 +75,18 @@ public sealed class PackageUrlTests
         Assert.False(PackageUrl.TryParse(raw, out var parsed, out var error, out _));
         Assert.Null(parsed);
         Assert.Equal(PackageUrlError.InvalidPurl, error);
+    }
+
+    [Theory]
+    [InlineData("maven", "org.apache.commons:commons-lang3", "3.14.0", "pkg:maven/org.apache.commons/commons-lang3@3.14.0")]
+    [InlineData("npm", "@angular/core", "18.2.0", "pkg:npm/%40angular/core@18.2.0")]
+    [InlineData("go", "golang.org/x/net", "0.17.0", "pkg:golang/golang.org/x/net@0.17.0")]
+    public void ExportedPurl_IsReadBackAsTheSamePackage(string ecosystem, string name, string version, string expected)
+    {
+        var purl = ComplianceReportBuilder.BuildPurl(ecosystem, name, version);
+
+        Assert.Equal(expected, purl);
+        Assert.True(PackageUrl.TryParse(purl, out var parsed, out _, out _));
+        Assert.Equal((ecosystem, name, version), (parsed!.Ecosystem, parsed.Name, parsed.Version));
     }
 }

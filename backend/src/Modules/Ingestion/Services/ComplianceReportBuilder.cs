@@ -70,7 +70,9 @@ public static class ComplianceReportBuilder
             _ => ecosystem.Trim().ToLowerInvariant()
         };
 
-        var encodedName = string.Join("/", name.Trim().Split('/').Select(Uri.EscapeDataString));
+        // Maven packages are stored as group:artifact. In a purl the group is the namespace.
+        var path = purlType == "maven" ? name.Trim().Replace(':', '/') : name.Trim();
+        var encodedName = string.Join("/", path.Split('/').Select(Uri.EscapeDataString));
         var encodedVer = Uri.EscapeDataString(version.Trim());
         return $"pkg:{purlType}/{encodedName}@{encodedVer}";
     }
