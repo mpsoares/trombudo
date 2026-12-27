@@ -189,4 +189,32 @@ public sealed class SbomParserTests
         Assert.Equal("sbom_too_many_components", result.Error!.Code);
         Assert.Equal(400, result.Error.StatusCode);
     }
+
+    [Theory]
+    // The concluded license wins, wherever it stands and whatever the other one is.
+    [InlineData("""{"license":{"id":"MIT","acknowledgement":"declared"}},{"license":{"id":"GPL-3.0-only","acknowledgement":"concluded"}}""", "GPL-3.0-only", false)]
+    [InlineData("""{"license":{"id":"MIT","acknowledgement":"concluded"}},{"license":{"id":"GPL-3.0-only"}}""", "MIT", false)]
+    [InlineData("""{"license":{"name":"Acme","acknowledgement":"declared"}},{"license":{"id":"MIT","acknowledgement":"concluded"}}""", "MIT", false)]
+    [InlineData("""{"expression":"MIT OR ISC","acknowledgement":"declared"},{"expression":"MIT","acknowledgement":"concluded"}""", "MIT", false)]
+    [InlineData("""{"expression":"MIT OR ISC","acknowledgement":"declared"},{"license":{"id":"ISC","acknowledgement":"concluded"}}""", "ISC", false)]
+    [InlineData("""{"license":{"id":"MIT","acknowledgement":"concluded"}},{"license":{"id":"ISC","acknowledgement":"concluded"}}""", "MIT AND ISC", false)]
+    // A concluded license that is not an SPDX ID is unknown. The declared one must not hide it.
+    [InlineData("""{"license":{"id":"MIT","acknowledgement":"declared"}},{"license":{"name":"Acme","acknowledgement":"concluded"}}""", null, true)]
+    // Nothing usable is concluded, so all entries count, as in files without the mark.
+    [InlineData("""{"license":{"id":"MIT","acknowledgement":"declared"}},{"license":{"id":"","acknowledgement":"concluded"}}""", "MIT", false)]
+    [InlineData("""{"license":{"id":"MIT","acknowledgement":"declared"}},{"license":{"id":"ISC","acknowledgement":"declared"}}""", "MIT AND ISC", false)]
+    [InlineData("""{"license":{"id":"MIT","acknowledgement":1}},{"license":{"id":"ISC"}}""", "MIT AND ISC", false)]
+    public void Parse_CycloneDxLicenses_TakesTheConcludedOne(string licenses, string? expected, bool warns)
+    {
+        var json = $$"""
+        {"bomFormat":"CycloneDX","specVersion":"1.6","components":[
+          {"type":"library","name":"a","version":"1.0.0","purl":"pkg:npm/a@1.0.0","licenses":[{{licenses}}]}]}
+        """;
+
+        var sbom = SbomParser.Parse(Encoding.UTF8.GetBytes(json)).Sbom;
+
+        Assert.NotNull(sbom);
+        Assert.Equal(expected, Assert.Single(sbom.Packages).License);
+        Assert.Equal(warns, sbom.Warnings.Any(w => w.Contains("not an SPDX ID", StringComparison.Ordinal)));
+    }
 }

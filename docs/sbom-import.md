@@ -31,7 +31,7 @@ Components are skipped (counted in `counts.skipped` and summarized in `warnings[
 
 - **Directness:** CycloneDX reads `dependencies[]` for `metadata.component.bom-ref`; SPDX reads `DEPENDS_ON` / `DEPENDENCY_OF` (falling back to `CONTAINS` if no `DEPENDS_ON` relationships exist) from the described subject. When no subject dependency graph is present, every imported package is marked direct and a warning is returned.
 - **Scope:** CycloneDX `scope == "excluded"` maps to `isDev = true`; all other CycloneDX scopes and SPDX packages leave `isDev = null`.
-- **Licenses:** CycloneDX reads `expression` first, then joins `license.id` entries with ` AND ` (name-only entries become unknown with a warning). SPDX reads `licenseConcluded`, then `licenseDeclared`, treating `NOASSERTION` and `NONE` as unknown and keeping `LicenseRef-*` values. Stored licenses get `LicenseSource = "sbom"`.
+- **Licenses:** when a CycloneDX file marks licenses of a package as `acknowledgement: concluded`, only those are read. A declared license beside them is ignored. Among the licenses read, `expression` comes first, then `license.id` entries are joined with ` AND ` (name-only entries become unknown with a warning). SPDX reads `licenseConcluded`, then `licenseDeclared`, treating `NOASSERTION` and `NONE` as unknown and keeping `LicenseRef-*` values. Stored licenses get `LicenseSource = "sbom"`.
 - **Hashes:** `SHA-512`, `SHA-384`, `SHA-256`, and `SHA-1` digests are imported onto the project dependency row.
 - **Ignored sections:** CycloneDX `vulnerabilities[]` is ignored (with a warning); findings always come from the portal's own feeds.
 
