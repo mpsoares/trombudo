@@ -492,7 +492,7 @@ public sealed class LicenseEvaluationTests(WebApplicationFactory<Program> root)
         Assert.Contains("SbomImport", fakeNotifier.Triggers);
 
         var polResp = await client.PostAsJsonAsync("/api/v1/license-policies",
-            new CreateLicensePolicyRequest("GPL-3.0-only", null, LicenseDecision.Denied), JsonOptions);
+            new CreateLicensePolicyRequest("GPL-3.0-only", null, LicenseDecision.Denied, "Copyleft denied globally"), JsonOptions);
         Assert.Equal(HttpStatusCode.Created, polResp.StatusCode);
         Assert.Contains("PolicyChange", fakeNotifier.Triggers);
     }
