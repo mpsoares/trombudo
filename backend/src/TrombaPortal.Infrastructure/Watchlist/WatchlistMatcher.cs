@@ -3,13 +3,10 @@ using TrombaPortal.Infrastructure.Entities;
 
 namespace TrombaPortal.Infrastructure.Watchlist;
 
-/// <summary>An advisory from a feed, merged across sources, before it is matched against watchlist rules.</summary>
-/// <param name="FeedKeywords">
-/// Normalized keywords whose NVD query returned this advisory. The feed already did the keyword matching
-/// for those, so they count as a hit without re-checking the text.
-/// </param>
+/// <summary>An advisory from one or more feeds, merged before it is matched against watchlist rules.</summary>
 public sealed record AdvisoryCandidate(
     string ExternalId,
+    IReadOnlyList<string> Aliases,
     string Title,
     string? Summary,
     string? Vendor,
@@ -18,8 +15,8 @@ public sealed record AdvisoryCandidate(
     decimal? CvssScore,
     bool IsKev,
     DateTimeOffset? PublishedAt,
-    string Source,
-    IReadOnlySet<string> FeedKeywords)
+    DateTimeOffset? ExploitedSince,
+    IReadOnlyList<string> Sources)
 {
     public string SearchText => $"{Vendor} {Product} {Title} {Summary}";
 }
@@ -27,6 +24,7 @@ public sealed record AdvisoryCandidate(
 public static class WatchlistMatcher
 {
     private static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(250);
+    public const int AgeWindowDays = 30;
 
     /// <summary>Lower-cases and collapses whitespace so "  Microsoft   IIS " equals "microsoft iis".</summary>
     public static string NormalizeKeyword(string? keyword) =>
@@ -58,8 +56,9 @@ public static class WatchlistMatcher
     }
 
     /// <summary>
-    /// Whether an enabled rule wants this advisory. CISA KEV entries carry no score and are known to be exploited,
-    /// so they pass MinSeverity; RequireKev narrows the rule to KEV entries only.
+    /// Whether an enabled rule wants this advisory. Every word of the keyword must appear as a whole word in
+    /// vendor, product, title or summary (never in IDs). Exploited advisories pass MinSeverity; unrated non-exploited
+    /// advisories never match; advisories must be published or known exploited no earlier than 30 days before StartedAt.
     /// </summary>
     public static bool Matches(WatchlistRule rule, AdvisoryCandidate candidate)
     {
@@ -68,9 +67,7 @@ public static class WatchlistMatcher
             return false;
         }
 
-        var keywordHit = candidate.FeedKeywords.Contains(NormalizeKeyword(rule.Keyword))
-            || TextMatches(rule.Keyword, candidate.SearchText);
-        if (!keywordHit)
+        if (!TextMatches(rule.Keyword, candidate.SearchText))
         {
             return false;
         }
@@ -80,17 +77,36 @@ public static class WatchlistMatcher
             return false;
         }
 
-        return candidate.IsKev || candidate.Severity >= rule.MinSeverity;
+        if (!candidate.IsKev)
+        {
+            if (candidate.Severity == FindingSeverity.Unknown || candidate.Severity < rule.MinSeverity)
+            {
+                return false;
+            }
+        }
+
+        var cutoff = rule.StartedAt.AddDays(-AgeWindowDays);
+        var recentPublished = candidate.PublishedAt.HasValue && candidate.PublishedAt.Value >= cutoff;
+        var recentExploited = candidate.ExploitedSince.HasValue && candidate.ExploitedSince.Value >= cutoff;
+        return recentPublished || recentExploited;
     }
+
+    /// <summary>All matching rules, oldest first, so the result does not depend on query order.</summary>
+    public static IReadOnlyList<WatchlistRule> AllMatches(IEnumerable<WatchlistRule> rules, AdvisoryCandidate candidate) =>
+        rules.OrderBy(r => r.CreatedAt).ThenBy(r => r.Id).Where(r => Matches(r, candidate)).ToList();
 
     /// <summary>The first matching rule, oldest first, so the result does not depend on query order.</summary>
     public static WatchlistRule? FirstMatch(IEnumerable<WatchlistRule> rules, AdvisoryCandidate candidate) =>
-        rules.OrderBy(r => r.CreatedAt).ThenBy(r => r.Id).FirstOrDefault(r => Matches(r, candidate));
+        AllMatches(rules, candidate).FirstOrDefault();
+
+    /// <summary>The oldest matching rule that asks for an Azure DevOps work item, if any.</summary>
+    public static WatchlistRule? FirstWorkItemRule(IEnumerable<WatchlistRule> rules, AdvisoryCandidate candidate) =>
+        AllMatches(rules, candidate).FirstOrDefault(r => r.CreateWorkItem);
 }
 
 public static class SystemAdvisoryIds
 {
-    /// <summary>Returns the canonical id for a CVE or GHSA, or null when the value is neither.</summary>
+    /// <summary>Returns the canonical id for a CVE, GHSA, or EUVD identifier, or null when the value is none of them.</summary>
     public static string? Normalize(string? value)
     {
         var id = value?.Trim();
@@ -106,14 +122,47 @@ public static class SystemAdvisoryIds
 
         // GitHub ids are "GHSA-" in capitals followed by three lower-case groups.
         var ghsa = Regex.Match(id, @"^GHSA-([a-z0-9]{4})-([a-z0-9]{4})-([a-z0-9]{4})$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        string Part(int group) => ghsa.Groups[group].Value.ToLowerInvariant();
-        return ghsa.Success ? $"GHSA-{Part(1)}-{Part(2)}-{Part(3)}" : null;
+        if (ghsa.Success)
+        {
+            string Part(int group) => ghsa.Groups[group].Value.ToLowerInvariant();
+            return $"GHSA-{Part(1)}-{Part(2)}-{Part(3)}";
+        }
+
+        if (Regex.IsMatch(id, @"^EUVD-\d{4}-\d{4,}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+        {
+            return id.ToUpperInvariant();
+        }
+
+        return null;
     }
+
+    public static bool IsCve(string? id) =>
+        id is not null && id.StartsWith("CVE-", StringComparison.Ordinal);
+
+    public static bool IsGhsa(string? id) =>
+        id is not null && id.StartsWith("GHSA-", StringComparison.Ordinal);
+
+    public static bool IsEuvd(string? id) =>
+        id is not null && id.StartsWith("EUVD-", StringComparison.Ordinal);
+
+    /// <summary>Canonical display priority: CVE (0) &lt; GHSA (1) &lt; EUVD (2) &lt; other (3).</summary>
+    public static int Rank(string id) =>
+        IsCve(id) ? 0 : IsGhsa(id) ? 1 : IsEuvd(id) ? 2 : 3;
+
+    public static string ChooseCanonical(IEnumerable<string> normalizedIds) =>
+        normalizedIds.OrderBy(Rank).ThenBy(x => x, StringComparer.Ordinal).First();
 
     /// <summary>Public page for an advisory, or null when the id has no well-known home.</summary>
     public static string? ReferenceUrl(string externalId) =>
         externalId.StartsWith("CVE-", StringComparison.Ordinal) ? $"https://nvd.nist.gov/vuln/detail/{externalId}"
         : externalId.StartsWith("GHSA-", StringComparison.Ordinal) ? $"https://github.com/advisories/{externalId}"
+        : externalId.StartsWith("EUVD-", StringComparison.Ordinal) ? $"https://euvd.enisa.europa.eu/vulnerability/{externalId}"
+        : null;
+
+    public static string? ReferenceSourceName(string externalId) =>
+        externalId.StartsWith("CVE-", StringComparison.Ordinal) ? "NVD"
+        : externalId.StartsWith("GHSA-", StringComparison.Ordinal) ? "GitHub"
+        : externalId.StartsWith("EUVD-", StringComparison.Ordinal) ? "EUVD"
         : null;
 }
 

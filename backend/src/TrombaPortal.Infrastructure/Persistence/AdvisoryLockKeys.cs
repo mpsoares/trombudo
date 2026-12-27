@@ -17,4 +17,5 @@ public static class AdvisoryLockKeys
     public const long LicenseEvaluation = 728391052L;
     // 728391053 is PackageHealthSyncService.AdvisoryLockKey.
     public const long CraDeadlines = 728391054L;
+    public const long WatchlistSync = 728391055L;
 }

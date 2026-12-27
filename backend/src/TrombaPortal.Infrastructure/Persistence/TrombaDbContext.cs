@@ -42,6 +42,7 @@ public sealed class TrombaDbContext(DbContextOptions<TrombaDbContext> options) :
     public DbSet<UpgradeCampaign> UpgradeCampaigns => Set<UpgradeCampaign>();
     public DbSet<ProjectBadge> ProjectBadges => Set<ProjectBadge>();
     public DbSet<WatchlistRule> WatchlistRules => Set<WatchlistRule>();
+    public DbSet<WatchlistSyncState> WatchlistSyncStates => Set<WatchlistSyncState>();
     public DbSet<SystemAdvisory> SystemAdvisories => Set<SystemAdvisory>();
     public DbSet<ReportArtifact> ReportArtifacts => Set<ReportArtifact>();
     public DbSet<ReportSettings> ReportSettings => Set<ReportSettings>();
