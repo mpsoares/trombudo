@@ -16,7 +16,7 @@ Ad hoc `route:<path>` locks (for example `route:/admin`) are added as rows here 
 
 ## Key Decisions
 
-Owner decisions (`ENV`, `A1`..`A7`, `B1`..`B6`, `MONO-01`, `MONO-COMP`, ...) live in `plan/DECISIONS.md`. Still open: `B4` (watchlist feed source).
+Owner decisions (`ENV`, `A1`..`A7`, `B1`..`B6`, `MONO-01`, `MONO-COMP`, ...) live in `plan/DECISIONS.md`.
 
 ## Specs Index
 
@@ -50,17 +50,19 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `plan/specs/tenant-admin.md` — Tenant admin interface: one tool for the operator to create, upgrade, suspend and remove companies (`MT-07`).
 * `plan/specs/cra.md` — EU Cyber Resilience Act: signals for exploited vulnerabilities, cases with legal deadlines, releases with a kept SBOM (`CRA-01`).
 * `plan/specs/email.md` — E-mail reminders about legal deadlines to named contacts (`NTF-02`).
+* `plan/specs/watchlist.md` — New vulnerabilities in products that are not packages, from NVD, ENISA EUVD and KEV (`P4-10`).
+* `plan/specs/decision-register.md` — A reason for license policies, and the export of all license and package decisions (`GOV-10`).
+* `plan/specs/cli-upload-parity.md` — The CLI uses the portal's VEX kinds and uploads package digests (`CLI-02`).
 * `plan/specs/_TEMPLATE.md` — Template for new specs.
 
 ## Active & Next Tasks
 
 | ID | Status | Scope | Branch | Owner | Spec / Ref | Done When |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **P4-10** | `[ ]` | `[backend]` `[frontend]` | — | — | — | Schema/matcher already in `main`; needs a spec (`WORKFLOW` §3) and decision `B4` before feed sync, endpoints, Outbox hook & `/watchlist` UI |
-| **CLI-02** | `[ ]` | `[cli]` | — | — | `cli/` | Send/read `vexKind` (`P4-06`); send package digests; verify upload parity for license evidence (`P4-07`, frozen) and the `portal:` config block against the Portal contract |
-| **GOV-10** | `[ ]` | `[backend]` `[frontend]` | — | — | — | Needs a spec (`WORKFLOW` §3): an Auditor exports the register of package decisions, license policies and identification rules, with who decided, when and why, complete for the chosen filters |
+| **P4-10** | `[ ]` | `[backend]` `[frontend]` | — | — | `watchlist.md` | Rules, the `WatchlistSync` job over NVD, EUVD and KEV, `/watchlist` and work items as specified |
+| **CLI-02** | `[ ]` | `[cli]` `[backend]` | — | — | `cli-upload-parity.md` | The CLI uses the portal's VEX kinds and uploads package digests |
+| **GOV-10** | `[ ]` | `[backend]` `[frontend]` | — | — | `decision-register.md` | License policies need a reason, and an Auditor exports the complete register of package decisions, license policies and identification rules |
 | **ADO-03** | `[ ]` | `[backend]` | — | — | `docs/background-jobs.md` | War room tickets state the earliest SLA deadline of the findings they cover, as tickets for findings already do (`ADO-01`) |
-| **CLI-10** | `[ ]` | `[backend]` `[frontend]` `[cli]` | — | — | `DECISIONS.md` `PORTAL-WINS` | Needs an owner decision, then a spec: whether the portal also sets `exclude_packages`, `exclude_paths`, `fail_on`, baselines and Trivy suppressions, which `PORTAL-WINS` leaves local |
 | **CRA-05** | `[x]` | `[backend]` `[frontend]` | `feat/cra-05-evidence-report` | `claude` | `cra.md` §3.4, §14 | An evidence report per product and period |
 
 ## Completed Milestones (Summary)
@@ -93,6 +95,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 
 ## Frozen / Deferred
 
+* `[x]` **CLI-10** — Closed without a build: gate settings and exclusions stay with the repository (`GATE-LOCAL`).
 * `[freeze]` **P4-07 CLI evidence** — Obligations, curation history & texts frozen until CLI sends them (`B2`).
 * `[defer]` **B6 Login** — Entra browser sign-in deferred until Azure app registration exists.
 * `[defer]` **PF-01** — Private feed checks (`--check-feeds` / `tromba feeds`).

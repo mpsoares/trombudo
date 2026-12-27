@@ -14,7 +14,7 @@ Owner decisions that specs and code cite by ID. One entry per decision; append, 
 | `B1` | 2026-12-17 | Reachability verdicts persist until the analysed revision changes; async upload via `POST /api/v1/projects/{slug}/reachability`, sharing one normaliser with scan ingest. |
 | `B2` | 2026-12-17 | The CLI sends `License` per package (kept on the project dependency row). The portal may enrich licenses separately on the shared package row. `P4-07` CLI evidence (obligations, curation history, texts) stays frozen. |
 | `B3` | 2026-12-17 | Package approvals: bulk and filtered audit records plus an explicit blacklist. Needs the CLI to read `blacklistedPackages[]` and the per-project license fix first. Superseded by `PKG-GATE`. |
-| `B4` | 2026-12-17 | **Open.** Watchlist feed source: KEV only, or KEV plus NVD keyword search. Decide before `P4-10` feed sync is specified. |
+| `B4` | 2026-12-17 | Superseded by `WATCHLIST-FEEDS`. Was open: watchlist feed source: KEV only, or KEV plus NVD keyword search. Decide before `P4-10` feed sync is specified. |
 | `B5` | 2026-12-17 | The portal owns package health for the stored SBOM (registry metadata, no CLI feed) and may later deny a package on health. |
 | `B6` | 2026-12-17 | Entra ID browser sign-in is deferred until an Azure app registration exists. Interactive sign-in is local accounts (`AUTH-01`); `Dev` auth stays loopback-only. |
 | `MONO-01` | 2026-12-18 | The CLI lives under `cli/` as a one-way pull of `mpsoares/tromba`. No backporting; contract changes get a note in `contracts/`. |
@@ -38,3 +38,6 @@ Owner decisions that specs and code cite by ID. One entry per decision; append, 
 | `EMAIL` | 2026-12-26 | "One for all": one mail service, run by the owner, sends the e-mails of all companies. Spec: `plan/specs/email.md`. |
 | `LIC-PORTAL` | 2026-12-26 | The portal derives license obligations itself from the effective license, instead of waiting for the CLI to send them. CLI evidence stays frozen (`B2`). |
 | `NVD` | 2026-12-27 | A stored finding that turns out to be `Critical` sends no alert, for now. Each company that wants an NVD API key gets its own. Commercial rating sources may follow later. Does not settle `B4`. Spec: `plan/specs/nvd-ratings.md`. |
+| `WATCHLIST-FEEDS` | 2026-12-27 | Settles `B4`. The watchlist (`P4-10`) starts with KEV and NVD keyword search. "I would also like to consider NVD 2.0 API and ENISA EUVD as a new source": the keyword search is NVD API 2.0. The spec proposes EUVD as a source from the start; the owner has not confirmed that yet. Spec: `plan/specs/watchlist.md`. |
+| `GATE-LOCAL` | 2026-12-27 | Closes `CLI-10`, confirms `PORTAL-WINS`. The portal sets none of these: gate thresholds (`fail_on` and similar), new-only mode and baselines, excluded packages and paths. They stay with the repository. |
+| `REGISTER-WHY` | 2026-12-27 | Creating, changing or deleting a license policy needs a reason from now on. Existing policies show "not recorded". Spec: `plan/specs/decision-register.md`. |

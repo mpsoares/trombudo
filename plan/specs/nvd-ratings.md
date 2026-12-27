@@ -28,7 +28,7 @@ The work is two tasks:
 * **Allowed, `SBOM-08`:** `backend/src/Modules/Scanning/**`, the severity assignment in `ScanIngestionService`, `Finding.SeveritySource` and its migration, `TrombaTelemetry.RecordFeedFailure`, the notice in `AdvisoryFeedsCard` and the finding details drawer, tests, docs.
 * **Allowed, `SBOM-09`:** the advisory feed settings in `backend/src/Modules/Integrations/**`, `NvdRatings`, its callers and the test endpoint in `backend/src/Modules/Scanning/**`, `AdvisoryFeedSettings` and its migration, `SecretRedactor`, `AdvisoryFeedsCard`, `docker-compose.yml`, `.env.example`, `deploy/helm/**`, tests, docs.
 * **Forbidden:** `cli/**`, `operator/**`, the GitHub token's endpoints and behavior.
-* **Non-goals:** a copy of the NVD database, CPE matching, finding vulnerabilities through NVD, and NVD keyword search. Decision `B4` stays open; this spec does not settle it.
+* **Non-goals:** a copy of the NVD database, CPE matching, finding vulnerabilities through NVD, and NVD keyword search. Keyword search belongs to the watchlist (`watchlist.md`, decision `WATCHLIST-FEEDS`).
 
 ## 3. Rules
 
@@ -152,7 +152,7 @@ Checked on 2026-12-27 with a sample of 24 Go `stdlib` CVEs:
 | Source | Rated | Why not now |
 | :--- | :--- | :--- |
 | Red Hat security data | 23 | Rates the impact on Red Hat products on its own scale |
-| EUVD (ENISA) | 21 | Terms of use and limits not confirmed |
+| EUVD (ENISA) | 21 | Request limits not published. Reuse is allowed if the source is named; the watchlist will use it (`watchlist.md`) |
 | CVE Program records | 21 | One request per CVE; NVD already takes in these ratings |
 | GitHub, unreviewed advisories | 20 | One request per CVE |
 | CIRCL Vulnerability-Lookup | 19 of 22 answered | Refused two requests as too many |
