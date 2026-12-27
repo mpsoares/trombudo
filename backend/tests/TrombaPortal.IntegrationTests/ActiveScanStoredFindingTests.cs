@@ -1,3 +1,5 @@
+using System.Net;
+using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -6,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
+using TrombaPortal.Modules.Scanning;
 using TrombaPortal.Modules.Scanning.Services;
 using Xunit;
 
@@ -78,7 +81,73 @@ public sealed class ActiveScanStoredFindingTests(WebApplicationFactory<Program> 
         Assert.Equal(FindingStatus.Open, findings.Single(f => f.ExternalId == "GHSA-kept").Status);
     }
 
-    private WebApplicationFactory<Program> Start(IVulnerabilityFeedClient feed) => root.WithWebHostBuilder(builder =>
+    [Theory]
+    [InlineData(ScanSource.SbomImport, FindingSeverity.Unknown, FindingSeverity.High)]
+    [InlineData(ScanSource.SbomImport, FindingSeverity.Low, FindingSeverity.High)] // NVD changed its rating.
+    [InlineData(ScanSource.CI, FindingSeverity.Unknown, FindingSeverity.High)]
+    [InlineData(ScanSource.CI, FindingSeverity.Low, FindingSeverity.Low)] // The CLI rated it.
+    public async Task Scan_TakesTheNvdRatingOfAnUnratedAdvisory(ScanSource baseline, FindingSeverity stored, FindingSeverity expected)
+    {
+        await using var app = Start(Unrated, _ => NvdAnswer("HIGH"));
+        var findingId = await SeedAsync(app, baseline, Cve, FindingStatus.Open, severity: stored);
+
+        var (finding, summary) = await ScanAsync(app, findingId);
+
+        Assert.Equal(expected, finding.Severity);
+        Assert.Equal(1, summary.GetProperty(expected == FindingSeverity.High ? "highFindings" : "lowFindings").GetInt32());
+    }
+
+    [Fact]
+    public async Task Scan_KeepsTheStoredSeverityWhenNvdFails()
+    {
+        await using var app = Start(Unrated, _ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+        var findingId = await SeedAsync(app, ScanSource.SbomImport, Cve, FindingStatus.Open);
+
+        var (finding, summary) = await ScanAsync(app, findingId);
+
+        Assert.Equal(FindingSeverity.High, finding.Severity);
+        Assert.Equal((1, 0), (summary.GetProperty("highFindings").GetInt32(), summary.GetProperty("unknownFindings").GetInt32()));
+    }
+
+    [Fact]
+    public async Task RatingArrivesAfterThePause_AlthoughThePackageIsStillCached()
+    {
+        var clock = new SkippingClock();
+        var failing = true;
+        var requests = 0;
+        await using var app = Start(Unrated, _ =>
+        {
+            requests++;
+            return failing ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) : NvdAnswer("HIGH");
+        }, clock);
+        var findingId = await SeedAsync(app, ScanSource.SbomImport, Cve, FindingStatus.Open, severity: FindingSeverity.Unknown);
+
+        Assert.Equal(FindingSeverity.Unknown, (await ScanAsync(app, findingId)).Finding.Severity);
+        failing = false;
+        Assert.Equal(FindingSeverity.Unknown, (await ScanAsync(app, findingId)).Finding.Severity);
+        Assert.Equal(1, requests);
+        clock.Now += TimeSpan.FromMinutes(31);
+        Assert.Equal(FindingSeverity.High, (await ScanAsync(app, findingId)).Finding.Severity);
+    }
+
+    private static Feed Unrated => new(new FeedAdvisory(Cve, FindingSeverity.Unknown, null, Cve));
+
+    private static HttpResponseMessage NvdAnswer(string severity) => new(HttpStatusCode.OK)
+    {
+        Content = new StringContent($$$"""{"vulnerabilities":[{"cve":{"id":"{{{Cve}}}","metrics":{"cvssMetricV31":[{"source":"nvd@nist.gov","cvssData":{"baseSeverity":"{{{severity}}}"}}]} } }]}""")
+    };
+
+    private static async Task<(Finding Finding, JsonElement Summary)> ScanAsync(WebApplicationFactory<Program> app, Guid findingId)
+    {
+        using var scope = app.Services.CreateScope();
+        Assert.True((await scope.ServiceProvider.GetRequiredService<ActiveScanCoordinator>().RunOnceAsync(CancellationToken.None)).LockAcquired);
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        var summary = await db.Scans.Where(s => s.Source == ScanSource.ActiveScan).OrderByDescending(s => s.ScannedAt).Select(s => s.SummaryJson).FirstAsync();
+        return (await db.Findings.AsNoTracking().SingleAsync(f => f.Id == findingId), JsonDocument.Parse(summary).RootElement);
+    }
+
+    private WebApplicationFactory<Program> Start(IVulnerabilityFeedClient feed, Func<HttpRequestMessage, HttpResponseMessage>? nvd = null,
+        TimeProvider? clock = null) => root.WithWebHostBuilder(builder =>
     {
         builder.UseSetting("ConnectionStrings:DefaultConnection", _connection);
         builder.UseSetting("Database:AutoMigrate", "true");
@@ -89,10 +158,16 @@ public sealed class ActiveScanStoredFindingTests(WebApplicationFactory<Program> 
         {
             services.RemoveAll<IVulnerabilityFeedClient>();
             services.AddSingleton(feed);
+            if (nvd is null) return;
+            services.PostConfigure<ScanningOptions>(o => o.NvdEnabled = true);
+            services.AddHttpClient(NvdRatings.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new NvdHandler(nvd));
+            if (clock is not null)
+                services.AddSingleton(sp => ActivatorUtilities.CreateInstance<NvdRatings>(sp, clock));
         });
     });
 
-    private static async Task<Guid> SeedAsync(WebApplicationFactory<Program> app, ScanSource baseline, string externalId, FindingStatus status, string? fixedVersion = null)
+    private static async Task<Guid> SeedAsync(WebApplicationFactory<Program> app, ScanSource baseline, string externalId, FindingStatus status, string? fixedVersion = null,
+        FindingSeverity severity = FindingSeverity.High)
     {
         using var scope = app.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
@@ -111,12 +186,24 @@ public sealed class ActiveScanStoredFindingTests(WebApplicationFactory<Program> 
         var finding = new Finding
         {
             Id = Guid.NewGuid(), ProjectId = project.Id, PackageId = package.Id, Type = FindingType.Vulnerability, ExternalId = externalId,
-            Severity = FindingSeverity.High, FixedVersion = fixedVersion, Status = status, FirstSeenAt = now, LastSeenAt = now
+            Severity = severity, FixedVersion = fixedVersion, Status = status, FirstSeenAt = now, LastSeenAt = now
         };
         db.AddRange(project, scan, package, finding,
             new ProjectDependency { ProjectId = project.Id, PackageId = package.Id, LastSeenScanId = scan.Id });
         await db.SaveChangesAsync();
         return finding.Id;
+    }
+
+    private sealed class NvdHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(respond(request));
+    }
+
+    private sealed class SkippingClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 
     private sealed class Feed(FeedAdvisory advisory) : IVulnerabilityFeedClient

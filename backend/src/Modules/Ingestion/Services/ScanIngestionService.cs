@@ -635,7 +635,7 @@ public sealed class ScanIngestionService(
                     if (existingByKey.TryGetValue(findingKey, out var existing))
                     {
                         existing.Type = incoming.Type;
-                        existing.Severity = incoming.Severity;
+                        existing.Severity = KeepRating(existing, incoming.Severity);
                         existing.FixedVersion = incoming.FixedVersion;
                         existing.Aliases = incoming.Aliases;
                         ApplyThreatIntel(existing, incoming);
@@ -977,7 +977,7 @@ public sealed class ScanIngestionService(
                         if (existingByKey.TryGetValue(findingKey, out var existing))
                         {
                             existing.Type = incoming.Type;
-                            existing.Severity = incoming.Severity;
+                            existing.Severity = KeepRating(existing, incoming.Severity);
                             existing.FixedVersion = incoming.FixedVersion;
                             existing.Aliases = incoming.Aliases;
                             ApplyThreatIntel(existing, incoming);
@@ -1532,6 +1532,13 @@ public sealed class ScanIngestionService(
 
         return result;
     }
+
+    /// <summary>
+    /// A report without a severity does not clear a known one. The next active scan would set it again, and every rise
+    /// in severity starts a new SLA window, so the deadline would never be reached.
+    /// </summary>
+    private static FindingSeverity KeepRating(Finding existing, FindingSeverity incoming) =>
+        incoming == FindingSeverity.Unknown ? existing.Severity : incoming;
 
     /// <summary>
     /// A client that ran without threat intel sends no EPSS score and no KEV flag, the same as one that looked and found none.

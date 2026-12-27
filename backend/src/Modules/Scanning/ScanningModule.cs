@@ -2,6 +2,7 @@ using System.Net;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using TrombaPortal.Modules.Scanning.Endpoints;
 using TrombaPortal.Modules.Scanning.Services;
 using TrombaPortal.Modules.Scanning.Services.LicenseEvaluation;
@@ -30,6 +31,16 @@ public static class ScanningModule
             client.DefaultRequestHeaders.UserAgent.ParseAdd("TrombaPortal/1.0");
         });
 
+        services.AddHttpClient(NvdRatings.HttpClientName, client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(30);
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("TrombaPortal/1.0");
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
+        });
+
         services.AddHttpClient(HttpPackageRegistryClient.HttpClientName, client =>
         {
             client.Timeout = TimeSpan.FromSeconds(20);
@@ -40,6 +51,8 @@ public static class ScanningModule
         });
 
         services.AddScoped<IVulnerabilityFeedClient, HttpVulnerabilityFeedClient>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<NvdRatings>();
         services.AddSingleton<TyposquatMatcher>();
         services.AddScoped<IPackageRegistryClient, HttpPackageRegistryClient>();
         services.Configure<ScanningOptions>(o =>

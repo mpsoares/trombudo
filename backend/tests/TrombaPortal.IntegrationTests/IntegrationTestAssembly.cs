@@ -10,6 +10,9 @@ internal static class IntegrationTestAssembly
     [ModuleInitializer]
     internal static void ConfigureTestHost()
     {
+        // No test may call NVD. A test that needs ratings enables them with a handler of its own.
+        Environment.SetEnvironmentVariable("Scanning__NvdEnabled", "false");
+
         if (Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") != "Testing")
             return;
 

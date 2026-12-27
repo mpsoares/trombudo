@@ -123,20 +123,16 @@ public sealed class ActiveScanCoordinator(
                         decimal? newEpss = epssScores.TryGetValue(cveLookup, out var score) ? score : null;
                         var severity = adv.Severity;
 
-                        switch (severity)
-                        {
-                            case FindingSeverity.Critical: projectCritical++; break;
-                            case FindingSeverity.High: projectHigh++; break;
-                            case FindingSeverity.Medium: projectMedium++; break;
-                            case FindingSeverity.Low: projectLow++; break;
-                            default: projectUnknown++; break;
-                        }
-
                         var key = (dep.PackageId, adv.ExternalId);
                         if (existingByKey.TryGetValue(key, out var existing))
                         {
                             var previousEpss = existing.EpssScore;
-                            existing.Severity = severity != FindingSeverity.Unknown ? severity : existing.Severity;
+                            // NVD only fills a gap in what the CLI reported.
+                            if (severity != FindingSeverity.Unknown
+                                && (isImportFed || !adv.IsRatedByNvd || existing.Severity == FindingSeverity.Unknown))
+                            {
+                                existing.Severity = severity;
+                            }
                             // An uploaded value belongs to the CLI. For an imported SBOM the value came from here, so a newer one corrects it.
                             existing.FixedVersion = isImportFed
                                 ? adv.FixedVersion ?? existing.FixedVersion
@@ -260,6 +256,16 @@ public sealed class ActiveScanCoordinator(
                                 });
                                 outboxEventsTotal++;
                             }
+                        }
+
+                        // The stored severity, which can be known although no feed has it right now.
+                        switch (existingByKey[key].Severity)
+                        {
+                            case FindingSeverity.Critical: projectCritical++; break;
+                            case FindingSeverity.High: projectHigh++; break;
+                            case FindingSeverity.Medium: projectMedium++; break;
+                            case FindingSeverity.Low: projectLow++; break;
+                            default: projectUnknown++; break;
                         }
                     }
                 }

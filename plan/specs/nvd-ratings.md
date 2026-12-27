@@ -1,6 +1,6 @@
 # Severity Ratings from NVD (`SBOM-08`, `SBOM-09`)
 
-Status: planned
+Status: partial
 Scope: `[backend]` `[frontend]` `[infra]` `[docs]`
 Depends on: `SBOM-07`; decision `NVD`
 Locks: `SBOM-08`: none. `SBOM-09`: `migrations`, `openapi-client`, `route:/admin`
@@ -172,4 +172,5 @@ If NVD proves unreliable, CVE Program records are the first candidate for a seco
 
 ## 12. As Built
 
-Not built yet.
+- **`SBOM-08` (ratings):** Built. `NvdRatings` asks NVD and holds the gate, the pause and the cache; `FeedSyncService` applies the ratings when a snapshot is loaded, and `FeedAdvisory.IsRatedByNvd` marks them. `FeedSync` asks for all unrated CVEs of the inventory together at the end of its run. The notice also appears for a finding with another identifier when its advisory has a CVE alias. A finding without a CVE ID stays `Unknown`. No migration.
+- **`SBOM-09` (API key):** Not built yet.

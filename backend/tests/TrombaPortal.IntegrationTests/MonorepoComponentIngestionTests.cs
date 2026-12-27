@@ -9,6 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Ingestion.Contracts;
@@ -107,6 +108,40 @@ public sealed class MonorepoComponentIngestionTests(WebApplicationFactory<Progra
         var resp = await client.SendAsync(msg);
         Assert.Equal(HttpStatusCode.Created, resp.StatusCode);
         return (await resp.Content.ReadFromJsonAsync<CreateScanResponse>(JsonOptions))!;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AnUploadWithoutASeverity_KeepsTheStoredOneAndItsDeadline(bool withComponents)
+    {
+        await using var app = Start();
+        var apiKey = await CreateGlobalApiKeyAsync(app);
+        using var client = app.CreateClient();
+        var minute = 0;
+
+        async Task<(FindingSeverity Severity, DateTimeOffset? DueAt)> UploadAsync(FindingSeverity severity)
+        {
+            var package = new ScanPackageInput("npm", "unrated-lib", "1.0.0");
+            var scan = await PostScanAsync(client, apiKey, new CreateScanRequest(
+                ProjectSlug: "unrated", ProjectName: "Unrated", CreateProject: true, DefaultBranch: "main", RepositoryUrl: null, Branch: "main",
+                CommitSha: new string('a', 40), ScannedAt: DateTimeOffset.UtcNow.AddHours(-1).AddMinutes(++minute),
+                ScanRoot: withComponents ? "" : null,
+                Components: withComponents ? [new ScanComponentInput("package.json", "npm-package", "npm", "app", [], null, "production", "default")] : null,
+                Packages: [withComponents ? package with { Components = [new ScanPackageComponentInput("package.json")] } : package],
+                Findings: [new ScanFindingInput("npm", "unrated-lib", "1.0.0", FindingType.Vulnerability, "CVE-2026-1002", severity)]));
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            var finding = await db.Findings.AsNoTracking().SingleAsync(f => f.ProjectId == scan.ProjectId);
+            var checkpoint = await db.Set<SlaCheckpoint>().AsNoTracking().Where(c => c.FindingId == finding.Id).OrderByDescending(c => c.At).FirstAsync();
+            return (finding.Severity, checkpoint.Clock.DueAt);
+        }
+
+        var rated = await UploadAsync(FindingSeverity.High);
+        Assert.NotNull(rated.DueAt);
+
+        Assert.Equal(rated, await UploadAsync(FindingSeverity.Unknown));
+        Assert.Equal(FindingSeverity.Medium, (await UploadAsync(FindingSeverity.Medium)).Severity);
     }
 
     [Fact]

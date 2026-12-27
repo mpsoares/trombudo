@@ -13,6 +13,8 @@ public sealed class ScanningOptions
     public string OsvVulnUrlTemplate { get; set; } = "https://api.osv.dev/v1/vulns/{0}";
     public string EpssApiUrl { get; set; } = "https://api.first.org/data/v1/epss";
     public string CisaKevUrl { get; set; } = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json";
+    public string NvdCveUrl { get; set; } = "https://services.nvd.nist.gov/rest/json/cves/2.0";
+    public bool NvdEnabled { get; set; } = true;
 
     public string NuGetRegistrationBaseUrl { get; set; } = "https://api.nuget.org/v3/registration5-gz-semver2/";
     public string NpmRegistryBaseUrl { get; set; } = "https://registry.npmjs.org/";

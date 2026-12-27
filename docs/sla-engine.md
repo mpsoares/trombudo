@@ -78,7 +78,7 @@ Every transition returns a new clock. Keep its return value. Use actual timestam
 | Event | Call | Result |
 | --- | --- | --- |
 | New finding | `new SlaClock(firstSeenAt, applied)` | Starts a new episode. |
-| Severity increase or KEV added | `clock.Escalate(at, newRule)` | Starts the new window at escalation. Preserves an earlier warning and deadline as caps. |
+| Severity increase or KEV added | `clock.Escalate(at, newRule)` | Starts the new window at escalation. Preserves an earlier warning and deadline as caps. A finding that was `Unknown` therefore gets its window when its first rating arrives. An upload without a severity does not clear a known one. |
 | Policy edit or changed reachability | `clock.Recalculate(at, newRule)` | Re-evaluates active time since the current start, preserving escalation caps. |
 | Approved suppression becomes effective | `clock.Pause(at)` | Stops elapsed SLA time while retaining the original due date for the calculation. |
 | Last applicable suppression ends | `clock.Resume(at)` | Moves warning and deadline by time paused, including any escalation caps. |

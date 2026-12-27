@@ -78,7 +78,7 @@ Exported via OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is configured (no Prometheu
 | `tromba.cra.overdue_steps` | ObservableGauge | `{step}` | *(none)* |
 | `tromba.cra.unassessed_signals` | ObservableGauge | `{signal}` | *(none)* |
 | `tromba.outbox.azdo_retries` | Counter | `{retry}` | `reason` (`http`, `network`, `timeout`, `credential`, `other`) |
-| `tromba.feeds.failures` | Counter | `{failure}` | `feed` (`osv`, `kev`, `epss`, `ghsa`) |
+| `tromba.feeds.failures` | Counter | `{failure}` | `feed` (`osv`, `kev`, `epss`, `ghsa`, `nvd`) |
 | `tromba.auth.rejections` | Counter | `{rejection}` | `status_code` (`401`, `403`), `scheme` (`session`, `bearer`, `apikey`, `dev`, `anonymous`) |
 
 ## Health endpoints & Admin diagnostics
