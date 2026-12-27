@@ -2,7 +2,7 @@
 
 Status: planned
 Scope: `[backend]` `[frontend]` `[infra]` `[docs]`
-Depends on: `SBOM-07`. The open questions in section 11 should be answered before the task they name starts.
+Depends on: `SBOM-07`; decision `NVD`
 Locks: `SBOM-08`: none. `SBOM-09`: `migrations`, `openapi-client`, `route:/admin`
 Contract impact: none. The rule for uploads in section 3 changes what the portal stores, not the request or the response.
 
@@ -56,7 +56,7 @@ The work is two tasks:
 14. An upload with severity `Unknown` does not replace a stored severity for the same finding. Without this rule, each upload would clear the rating and the next `ActiveScan` would set it again. Every such rise starts a new SLA window, so the deadline could move forever.
 15. The severity counts of an `ActiveScan` use the severity the finding ends up with, not the one the feed returned.
 16. The SLA window of a finding that gets its first rating starts when the rating arrives, not when the finding was first seen. This is what `SlaClock.Escalate` does today.
-17. A stored finding that goes from `Unknown` to `Critical` raises no `NewCriticalFinding` event, as today. See question 1 in section 11.
+17. A stored finding that goes from `Unknown` to `Critical` raises no `NewCriticalFinding` event, as today (decision `NVD`).
 
 ### Limits and failures
 
@@ -67,7 +67,7 @@ The work is two tasks:
 
 ### API key (`SBOM-09`)
 
-22. The saved key is used first, then `NVD_API_KEY` from the environment, then no key.
+22. The saved key is used first, then `NVD_API_KEY` from the environment, then no key. Each company that wants a key requests its own and enters it in its own portal (decision `NVD`). NVD does not allow a key to be shared with other organizations.
 23. A key that NVD rejects, or a saved key that cannot be decrypted, is a failure under rules 20 and 21. The portal does not switch to another key or to no key on its own.
 24. The key is sent only to `NvdCveUrl`, in the `apiKey` request header, never in the address. The HTTP client does not follow redirects, because .NET would send a custom header on to the new address.
 
@@ -145,11 +145,6 @@ Tests use recorded NVD answers. No test calls NVD.
 
 ## 11. Out of Scope / Follow-ups
 
-### Open questions for the owner
-
-1. **Alerts (`SBOM-08`):** should a stored finding that goes from `Unknown` to `Critical` raise `NewCriticalFinding` once? Without it, nobody is told that an old finding turned out to be critical. With it, the first run after the update can create many notifications and Azure DevOps work items at once: Go 1.20.0 alone has 8 critical CVEs. The spec keeps today's behavior, no event.
-2. **Keys for several companies (`SBOM-09`):** NVD's terms say that a key must not be used by, or shared with, people or organizations other than the one that requested it. Activating a second key for the same e-mail address ends the first one. Who requests the key for each company's installation: the company itself, or the owner who runs them all?
-
 ### Other sources considered
 
 Checked on 2026-12-27 with a sample of 24 Go `stdlib` CVEs:
@@ -170,6 +165,8 @@ If NVD proves unreliable, CVE Program records are the first candidate for a seco
 
 ### Follow-ups
 
+* Commercial sources of ratings. The owner is open to them later (decision `NVD`); each needs a spec that covers its terms of use.
+* An alert when a stored finding goes from `Unknown` to `Critical`. Left out for now, because the first run could create many notifications and Azure DevOps work items at once.
 * Showing which source a finding's severity came from.
 * Updating a severity in a CLI-fed project when NVD changes its rating later. Rule 13 fills it only once.
 

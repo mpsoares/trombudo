@@ -37,3 +37,4 @@ Owner decisions that specs and code cite by ID. One entry per decision; append, 
 | `CRA` | 2026-12-26 | For the EU Cyber Resilience Act: a product can cover several projects; only Auditor and Admin see cases; deadlines reach named contacts by e-mail, as a task of its own (`NTF-02`; Teams stays out, `A6`); severe incidents are covered too, opened by hand only. Spec: `plan/specs/cra.md`. |
 | `EMAIL` | 2026-12-26 | "One for all": one mail service, run by the owner, sends the e-mails of all companies. Spec: `plan/specs/email.md`. |
 | `LIC-PORTAL` | 2026-12-26 | The portal derives license obligations itself from the effective license, instead of waiting for the CLI to send them. CLI evidence stays frozen (`B2`). |
+| `NVD` | 2026-12-27 | A stored finding that turns out to be `Critical` sends no alert, for now. Each company that wants an NVD API key gets its own. Commercial rating sources may follow later. Does not settle `B4`. Spec: `plan/specs/nvd-ratings.md`. |
