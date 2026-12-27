@@ -11,8 +11,8 @@ using Xunit;
 
 namespace TrombaPortal.IntegrationTests;
 
-/// <summary>What a scan does with the fixed version a finding already has.</summary>
-public sealed class ActiveScanFixedVersionTests(WebApplicationFactory<Program> root)
+/// <summary>What a scan does with a finding that is already stored.</summary>
+public sealed class ActiveScanStoredFindingTests(WebApplicationFactory<Program> root)
     : IClassFixture<WebApplicationFactory<Program>>, IAsyncLifetime
 {
     private const string Cve = "CVE-2026-5150";
@@ -46,8 +46,8 @@ public sealed class ActiveScanFixedVersionTests(WebApplicationFactory<Program> r
     [InlineData(ScanSource.CI, null, "5.7.2", "5.7.2")]
     public async Task Scan_UpdatesTheStoredFixedVersion(ScanSource baseline, string? stored, string? fromFeed, string expected)
     {
-        await using var app = Start(new Feed(fromFeed));
-        var findingId = await SeedAsync(app, baseline, stored);
+        await using var app = Start(new Feed(new FeedAdvisory(Cve, FindingSeverity.High, fromFeed, Cve)));
+        var findingId = await SeedAsync(app, baseline, Cve, FindingStatus.Open, stored);
 
         using (var scope = app.Services.CreateScope())
         {
@@ -58,6 +58,24 @@ public sealed class ActiveScanFixedVersionTests(WebApplicationFactory<Program> r
         using var check = app.Services.CreateScope();
         var finding = await check.ServiceProvider.GetRequiredService<TrombaDbContext>().Findings.AsNoTracking().SingleAsync(f => f.Id == findingId);
         Assert.Equal(expected, finding.FixedVersion);
+    }
+
+    [Theory]
+    [InlineData(ScanSource.SbomImport, FindingStatus.Open, FindingStatus.Resolved)]
+    [InlineData(ScanSource.SbomImport, FindingStatus.Suppressed, FindingStatus.Suppressed)] // Someone accepted this risk.
+    [InlineData(ScanSource.CI, FindingStatus.Open, FindingStatus.Open)] // The CLI reported it.
+    public async Task Scan_ResolvesTheDuplicateOfAMergedAdvisory(ScanSource baseline, FindingStatus stored, FindingStatus expected)
+    {
+        await using var app = Start(new Feed(new FeedAdvisory("GHSA-kept", FindingSeverity.High, null, null, "GHSA-kept") { MergedIds = ["RUSTSEC-1"] }));
+        var duplicateId = await SeedAsync(app, baseline, "RUSTSEC-1", stored);
+
+        using (var scope = app.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<ActiveScanCoordinator>().RunOnceAsync(CancellationToken.None);
+
+        using var check = app.Services.CreateScope();
+        var findings = await check.ServiceProvider.GetRequiredService<TrombaDbContext>().Findings.AsNoTracking().ToListAsync();
+        Assert.Equal(expected, findings.Single(f => f.Id == duplicateId).Status);
+        Assert.Equal(FindingStatus.Open, findings.Single(f => f.ExternalId == "GHSA-kept").Status);
     }
 
     private WebApplicationFactory<Program> Start(IVulnerabilityFeedClient feed) => root.WithWebHostBuilder(builder =>
@@ -74,7 +92,7 @@ public sealed class ActiveScanFixedVersionTests(WebApplicationFactory<Program> r
         });
     });
 
-    private static async Task<Guid> SeedAsync(WebApplicationFactory<Program> app, ScanSource baseline, string? fixedVersion)
+    private static async Task<Guid> SeedAsync(WebApplicationFactory<Program> app, ScanSource baseline, string externalId, FindingStatus status, string? fixedVersion = null)
     {
         using var scope = app.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
@@ -92,8 +110,8 @@ public sealed class ActiveScanFixedVersionTests(WebApplicationFactory<Program> r
         var package = new Package { Id = Guid.NewGuid(), Ecosystem = "npm", Name = "semver", Version = "5.7.1" };
         var finding = new Finding
         {
-            Id = Guid.NewGuid(), ProjectId = project.Id, PackageId = package.Id, Type = FindingType.Vulnerability, ExternalId = Cve,
-            Severity = FindingSeverity.High, FixedVersion = fixedVersion, Status = FindingStatus.Open, FirstSeenAt = now, LastSeenAt = now
+            Id = Guid.NewGuid(), ProjectId = project.Id, PackageId = package.Id, Type = FindingType.Vulnerability, ExternalId = externalId,
+            Severity = FindingSeverity.High, FixedVersion = fixedVersion, Status = status, FirstSeenAt = now, LastSeenAt = now
         };
         db.AddRange(project, scan, package, finding,
             new ProjectDependency { ProjectId = project.Id, PackageId = package.Id, LastSeenScanId = scan.Id });
@@ -101,11 +119,11 @@ public sealed class ActiveScanFixedVersionTests(WebApplicationFactory<Program> r
         return finding.Id;
     }
 
-    private sealed class Feed(string? fixedVersion) : IVulnerabilityFeedClient
+    private sealed class Feed(FeedAdvisory advisory) : IVulnerabilityFeedClient
     {
         public Task<Dictionary<Guid, IReadOnlyList<FeedAdvisory>>> QueryOsvAsync(IReadOnlyList<FeedPackageQuery> packages, CancellationToken ct) =>
             Task.FromResult(packages.ToDictionary(p => p.PackageId,
-                IReadOnlyList<FeedAdvisory> (_) => [new FeedAdvisory(Cve, FindingSeverity.High, fixedVersion, Cve)]));
+                IReadOnlyList<FeedAdvisory> (_) => [advisory]));
 
         public Task<HashSet<string>> FetchKevCvesAsync(CancellationToken ct) => Task.FromResult(new HashSet<string>());
 
