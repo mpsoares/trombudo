@@ -57,6 +57,7 @@ public static class CraReport
     ];
 
     public static bool IsTyped(CraField field) => Find(field).IsTyped;
+    public static string Label(CraField field) => Find(field).Label;
     public static int? MaxLength(CraField field) => Find(field).MaxLength;
     public static bool Applies(CraField field, CraCaseKind kind) => (Find(field).Kind ?? kind) == kind;
 

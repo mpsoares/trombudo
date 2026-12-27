@@ -57,7 +57,7 @@ export const complianceTour: Tour = {
       title: 'Products',
       shows: 'What your company sells, the projects it is built from, and the EU countries where it is available.',
       read: 'A product that nobody decided on is treated as in scope. One with cases or releases cannot be deleted.',
-      act: 'Put every project that you ship into a product. Otherwise its exploited vulnerabilities stay unassessed.',
+      act: 'Put every project that you ship into a product. Otherwise its exploited vulnerabilities stay unassessed. Download the evidence report when an authority asks what you did.',
     },
     {
       id: 'compliance.releases',

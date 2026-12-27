@@ -1,6 +1,6 @@
 # Cyber Resilience Act (`CRA-01`)
 
-Status: partial
+Status: built
 Scope: `[backend]` `[frontend]` `[docs]`
 Depends on: decision `CRA`. `CRA-03` is not used for real before `NTF-02` (e-mail)
 Locks: `migrations`, `openapi-client` (each task claims them when it starts)
@@ -138,6 +138,7 @@ Errors are `ProblemDetails`. Dates without a time zone are refused.
 | `GET /api/v1/exploitation-signals` | `RequireAuditor` | `200`, paged, newest first; filter by project. `CRA-03` adds the products and cases of each, and the filter `unassessed` |
 | `GET /api/v1/products`, `GET /api/v1/products/{id}` | `RequireAuditor` | `200` |
 | `POST /api/v1/products`, `PUT` and `DELETE /api/v1/products/{id}` | `RequireAdmin` | `201`, `200`, `204`; `409` for a used name, or for deleting what has to be kept |
+| `GET /api/v1/products/{id}/evidence?from=&to=&format=` | `RequireAuditor` | `200`, a file as `pdf`, `html` or `json`; `400` for a wrong period or format |
 | `GET /api/v1/cra-cases`, `GET /api/v1/cra-cases/{id}` | `RequireAuditor` | `200` with the deadlines and their state |
 | `POST /api/v1/cra-cases` | `RequireAuditor` | `201`; `409` if the product has an open case for this advisory |
 | `PUT /api/v1/cra-cases/{id}/decision`, `PUT .../details` (title and typed fields), `PUT .../measure`, `PUT .../steps/{step}`, `POST .../close`, `POST .../reopen` | `RequireAuditor` | `200`; `400` for a missing reason or time; `409` for an old `version`, a closed case or a second open case |
@@ -164,7 +165,7 @@ Errors are `ProblemDetails`. Dates without a time zone are refused.
 
 ## 8. Audit, Security & Observability
 
-* Audit actions: `ExploitationSignal.Raised`, `Product.Created`, `Product.Updated`, `Product.Deleted`, `CraCase.Opened`, `CraCase.Decided`, `CraCase.DetailsChanged`, `CraCase.MeasureRecorded`, `CraCase.StepRecorded`, `CraCase.Closed`, `CraCase.Reopened`, `Release.Created`, `Release.Withdrawn`.
+* Audit actions: `ExploitationSignal.Raised`, `Product.Created`, `Product.Updated`, `Product.Deleted`, `CraCase.Opened`, `CraCase.Decided`, `CraCase.DetailsChanged`, `CraCase.MeasureRecorded`, `CraCase.StepRecorded`, `CraCase.Closed`, `CraCase.Reopened`, `Release.Created`, `Release.Withdrawn`, `ProductEvidence.Exported`.
 * **A case describes a hole that is open and being used.** Its text is never written to logs, traces, the outbox, tickets or the weekly digest, and a Dev cannot read it. The audit log gets the case ID and the decision, not the text.
 * Metrics: `tromba.cra.open_cases`, `tromba.cra.overdue_steps`, `tromba.cra.unassessed_signals`, without names in labels.
 * **Removing a company** deletes its database and with it these records. The tenant admin tool keeps only the last backups. The guide has to say that whoever needs the records exports the evidence report and the SBOMs first.
@@ -203,7 +204,7 @@ Errors are `ProblemDetails`. Dates without a time zone are refused.
 16. A baseline that moved gets `409`, a failed one `422`, a partial one works only with `acceptPartial`.
 17. A release from an uploaded SBOM changes neither the baseline nor the findings, and its stored SBOM contains no vulnerabilities even if the file did.
 
-`CRA-05`, `CraReportTests`:
+`CRA-05`, `ProductEvidenceTests`:
 
 18. The report has every release and case of the period, and names what the portal does not contain.
 
@@ -288,4 +289,14 @@ A lawyer has to answer whether Tromba itself is a product under the CRA. The por
 * The tests for criteria 13 and 14 are in `ExploitationSignalTests`.
 * **Measured** with 50 releases of 2,000 packages (100,000 rows) and feeds that answer at once: a run takes 1.2 to 2.6 seconds, and 0.2 seconds without releases. OSV gets one request for each 100 different packages, plus one for each vulnerability, so real runs depend on how much the releases have in common.
 
-Not built: `CRA-05`.
+**`CRA-05`** (2026-12-27): section 3.4, with these choices:
+
+* `GET /api/v1/products/{id}/evidence` builds the report on request. It is not a report of the reports workspace, because those are kept as files, and the texts of cases must not be. The audit log gets the product, the period and the format.
+* The loader is `Infrastructure/Governance/ProductEvidence`. The endpoint and the renderers are in `Modules/Ingestion`, where the PDF code is. HTML and PDF are made from the same list of blocks. JSON has the data itself.
+* The period chooses releases that came out by its end and were still supported at its start, and cases that were open in it. The start of a case is the earlier of `AwareAt` and `OpenedAt`. The number of the others is stated. All states are as of the time of creation, because the portal does not keep earlier ones.
+* "Fixed" is not used. The report names the first release after all affected ones that lacks the advisory under each of its IDs. The release counts only if it was checked, was not withdrawn, has no gaps and has the same projects. An advisory that the feeds dropped is shown as no longer reported.
+* A recorded step stays in the report after the decision changed to "does not have to be reported".
+* Approvals are those of vulnerabilities and packages, for the projects of the product and of its releases, and for the whole company. Deleted ones are only in the audit log, and the report says so.
+* No format shortens a list or a text, however long the PDF gets. Each vulnerability keeps what was found in each release: package version, project, severity, exploited or not, fixed version, first seen, and whether the last check still found it. Withdrawn releases are included, as of their last check.
+* The PDF says on its first page if letters were replaced.
+* **Measured** with 50 releases that have 400 vulnerabilities each (20,000 rows): under 0.5 seconds for each format.

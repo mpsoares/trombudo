@@ -112,7 +112,7 @@ The tenant admin tool has a button for it. By hand:
 
 ## Remove a company
 
-This cannot be undone. Make a backup first, unless the company wants all its data deleted. Its [cases about exploited vulnerabilities](../../docs/cra.md#keep-the-records) and its [releases with their SBOMs](../../docs/cra.md#keep-what-you-released) go too. The law asks for some of them for ten years, so the company should copy the cases and download the SBOMs first.
+This cannot be undone. Make a backup first, unless the company wants all its data deleted. Its [cases about exploited vulnerabilities](../../docs/cra.md#keep-the-records) and its [releases with their SBOMs](../../docs/cra.md#keep-what-you-released) go too. The law asks for some of them for ten years, so the company should download the [evidence report](../../docs/cra.md#download-the-evidence-report) of each product and the SBOMs first.
 
 The tenant admin tool has a button for it, once the company is suspended. It does steps 1 and 2; steps 3 and 4 stay with you, and so do the backups in the tool. By hand:
 

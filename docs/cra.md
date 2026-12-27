@@ -91,12 +91,31 @@ When half of the time is over, 4 hours before the end of the first 24 hours, and
 
 ## Keep the records
 
-Cases and releases are in the database of the portal, so a backup of it contains them. They are not deleted. If a company is [removed](../deploy/helm/OPERATIONS.md#remove-a-company), they go with it, so copy the cases and download the SBOMs first.
+Cases and releases are in the database of the portal, so a backup of it contains them. They are not deleted. If a company is [removed](../deploy/helm/OPERATIONS.md#remove-a-company), they go with it, so download the evidence report of each product and the SBOMs first.
+
+### Download the evidence report
+
+On **Products**, choose **Evidence report**, a period and a format. Auditors and Admins can do this. The report has:
+
+- the product, its scope and the reason for it
+- each release that was supported in the period, with its dates and the SHA-256 of its SBOMs
+- the known vulnerabilities of these releases, with what was found in each one. For a withdrawn release this is from its last check
+- each case that was open in the period, with its times, references, texts and history
+- the vulnerabilities that somebody accepted, with the reasons
+
+Read it with these limits in mind:
+
+- **It says first what the portal does not have**, such as the risk assessment and the declaration of conformity.
+- **The period only chooses what is listed.** What the report says about it is as of the moment you create it. The first page has that time, and how many releases and cases are outside the period.
+- **A release is never called fixed.** The report names the first later release that no longer has the vulnerability. That release has to be checked, without gaps, and with the same projects.
+- **Deleted approvals are missing.** Only the audit log still has them.
+- **PDF or JSON:** the PDF replaces letters that its font does not have, such as `ł`, and says so. HTML and JSON have the exact text.
+- **Keep it confidential.** It has the full text of the cases. The portal keeps no copy. The audit log has only the product, the period and the format.
 
 ## What is not covered yet
 
 - Versions that you sold and that are not in the portal as a release. Upload an SBOM of each one that customers still use.
-- A report with all cases as evidence. Plan: [`plan/specs/cra.md`](../plan/specs/cra.md).
+- The risk assessment, the technical documentation and the declaration of conformity. Keep them elsewhere.
 
 ## API
 
@@ -106,6 +125,7 @@ All endpoints are for Auditors and Admins. Only an Admin can change products and
 | :--- | :--- |
 | `GET /api/v1/exploitation-signals` | The entries, newest first. Optional: `projectId`, `unassessed`, `page`, `pageSize` (at most 100) |
 | `/api/v1/products` | `GET`, `POST`, and `GET`, `PUT`, `DELETE` with `/{id}` |
+| `GET /api/v1/products/{id}/evidence` | The evidence report. Needs `from` and `to` (days in UTC, both included). Optional: `format`, one of `pdf`, `html` and `json` |
 | `GET` and `POST /api/v1/cra-cases` | List open cases by deadline (`closed=true` for closed ones), or open a case |
 | `/api/v1/cra-cases/{id}` | `GET`, `PUT` on `/decision`, `/details`, `/measure`, `/steps/{step}`, `POST` on `/close`, `/reopen`, and `GET /steps/{step}/draft` |
 | `/api/v1/products/{id}/releases` | `GET`, and `POST` as `multipart/form-data`: the details as JSON in the part `release`, and each SBOM file in a part named after the ID of its project |

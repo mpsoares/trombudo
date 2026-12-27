@@ -160,15 +160,8 @@ public static class ReportRenderers
         return sb.ToString();
     }
 
-    public static string RenderHtml(ReportModel model)
-    {
-        static string H(string? s) => WebUtility.HtmlEncode(s ?? "");
-        var m = model.Metadata;
-        var s = model.Summary;
-        var sb = new StringBuilder(16384);
-        sb.AppendLine("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"/>");
-        sb.AppendLine($"<title>{H(m.Title)}</title>");
-        sb.AppendLine("""
+    /// <summary>The look of every HTML report.</summary>
+    internal const string HtmlStyle = """
 <style>
   :root { --ink:#0f172a; --muted:#475569; --border:#e2e8f0; --bg:#f8fafc; --accent:#1e293b; }
   * { box-sizing:border-box; }
@@ -192,8 +185,19 @@ public static class ReportRenderers
   .sev-Medium { background:#fef3c7; color:#92400e; border-color:#fde68a; }
   .sev-Low { background:#e0f2fe; color:#075985; border-color:#bae6fd; }
   @media print { body { padding:0; } .header { -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
-</style></head><body>
-""");
+</style>
+""";
+
+    public static string RenderHtml(ReportModel model)
+    {
+        static string H(string? s) => WebUtility.HtmlEncode(s ?? "");
+        var m = model.Metadata;
+        var s = model.Summary;
+        var sb = new StringBuilder(16384);
+        sb.AppendLine("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"/>");
+        sb.AppendLine($"<title>{H(m.Title)}</title>");
+        sb.AppendLine(HtmlStyle).AppendLine("</head><body>");
+
         sb.AppendLine("<div class=\"header\">");
         sb.AppendLine(ReportBrand.LogoOnDark);
         sb.AppendLine($"<h1>{H(m.Title)}</h1><div class=\"meta\">");
