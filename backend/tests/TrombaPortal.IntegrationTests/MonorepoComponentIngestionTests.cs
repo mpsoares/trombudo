@@ -147,6 +147,67 @@ public sealed class MonorepoComponentIngestionTests(WebApplicationFactory<Progra
         Assert.Equal(FindingSeverity.Medium, (await UploadAsync(FindingSeverity.Medium)).Severity);
     }
 
+    [Theory]
+    [InlineData("no components")]
+    [InlineData("components")]
+    [InlineData("from before components")]
+    public async Task AnUploadThatChangesAFinding_UpdatesItsSlaClock(string project)
+    {
+        await using var app = Start();
+        var apiKey = await CreateGlobalApiKeyAsync(app);
+        using var client = app.CreateClient();
+        var withComponents = project == "components";
+        var minute = 0;
+
+        async Task<(int Count, SlaCheckpoint Latest)> UploadAsync(FindingSeverity? severity, bool isKev = false)
+        {
+            var package = new ScanPackageInput("npm", "clock-lib", "1.0.0");
+            var scan = await PostScanAsync(client, apiKey, new CreateScanRequest(
+                ProjectSlug: "clock", ProjectName: "Clock", CreateProject: true, DefaultBranch: "main", RepositoryUrl: null, Branch: "main",
+                CommitSha: new string('a', 40), ScannedAt: DateTimeOffset.UtcNow.AddHours(-1).AddMinutes(++minute),
+                ScanRoot: withComponents ? "" : null,
+                Components: withComponents ? [new ScanComponentInput("package.json", "npm-package", "npm", "app", [], null, "production", "default")] : null,
+                Packages: [withComponents ? package with { Components = [new ScanPackageComponentInput("package.json")] } : package],
+                Findings: severity is { } s
+                    ? [new ScanFindingInput("npm", "clock-lib", "1.0.0", FindingType.Vulnerability, "CVE-2026-1004", s, IsKev: isKev)]
+                    : []));
+            using var scope = app.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            if (project == "from before components" && minute == 1)
+            {
+                // The migration gave these projects an Unattributed component.
+                db.ProjectComponents.Add(new ProjectComponent
+                {
+                    Id = Guid.NewGuid(), ProjectId = scan.ProjectId, Path = string.Empty, Kind = ComponentKind.Unattributed,
+                    Name = "Unattributed (before components)", Status = ComponentStatus.Active,
+                    FirstSeenAt = DateTimeOffset.UtcNow, LastSeenAt = DateTimeOffset.UtcNow
+                });
+                await db.SaveChangesAsync();
+            }
+
+            var checkpoints = await db.Set<SlaCheckpoint>().AsNoTracking().Where(c => c.Finding.ProjectId == scan.ProjectId)
+                .OrderBy(c => c.At).ThenBy(c => c.Id).ToListAsync();
+            return (checkpoints.Count, checkpoints[^1]);
+        }
+
+        Assert.Null((await UploadAsync(FindingSeverity.Unknown)).Latest.Clock.DueAt);
+
+        var high = (await UploadAsync(FindingSeverity.High)).Latest;
+        Assert.Equal(FindingSeverity.High, high.Severity);
+        Assert.NotNull(high.Clock.DueAt);
+
+        var critical = (await UploadAsync(FindingSeverity.Critical)).Latest;
+        Assert.Equal(FindingSeverity.Critical, critical.Severity);
+        Assert.True(critical.Clock.DueAt < high.Clock.DueAt);
+
+        var kev = await UploadAsync(FindingSeverity.Critical, isKev: true);
+        Assert.True(kev.Latest.IsKev);
+        Assert.Equal(kev.Count, (await UploadAsync(FindingSeverity.Critical, isKev: true)).Count);
+
+        Assert.NotNull((await UploadAsync(null)).Latest.ResolvedAt);
+        Assert.Null((await UploadAsync(FindingSeverity.Critical, isKev: true)).Latest.ResolvedAt);
+    }
+
     [Fact]
     public async Task FullPartialLegacyReactivateIncompleteAndTolerantIngest_MeetComp01Criteria()
     {

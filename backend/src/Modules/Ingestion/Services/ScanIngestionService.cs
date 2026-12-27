@@ -355,6 +355,9 @@ public sealed class ScanIngestionService(
             project.BaselineScanId = scan.Id;
         }
 
+        // Findings saved before the SLA recorder runs at the end of the upload.
+        Guid[] savedFindings = [];
+
         // Persist Project & Scan first so foreign keys on ProjectDependencies and Findings are satisfied.
         await db.SaveChangesAsync(ct);
 
@@ -672,6 +675,7 @@ public sealed class ScanIngestionService(
                     }
                 }
 
+                savedFindings = SlaRecorder.ChangedFindings(db);
                 await db.SaveChangesAsync(ct);
 
                 // Replace covered component links and attribute findings from active ComponentDependencies (§3.3.1, §3.4.5).
@@ -1053,6 +1057,7 @@ public sealed class ScanIngestionService(
 
                 if (unattributed is not null && !inventoryKept)
                 {
+                    savedFindings = SlaRecorder.ChangedFindings(db);
                     await db.SaveChangesAsync(ct);
                     await db.FindingComponents
                         .Where(fc => fc.ComponentId == unattributed.Id)
@@ -1137,7 +1142,7 @@ public sealed class ScanIngestionService(
             });
         }
 
-        await SlaRecorder.SaveAsync(db, scannedAt, ct);
+        await SlaRecorder.SaveAsync(db, scannedAt, ct, changedEarlier: savedFindings);
         // Also covers findings this scan did not list, whichever folder they are in.
         if (shouldUpdateBaseline) await ApprovedSuppressions.ReopenEndedAsync(db, project.Id, now, ct);
         await tx.CommitAsync(ct);
