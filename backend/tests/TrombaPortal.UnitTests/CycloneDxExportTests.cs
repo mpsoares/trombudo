@@ -14,7 +14,8 @@ namespace TrombaPortal.UnitTests;
 /// <summary>Rules: <c>plan/specs/cyclonedx-16-export.md</c>. The schemas are from release 1.6.2 of CycloneDX/specification, unchanged.</summary>
 public sealed class CycloneDxExportTests
 {
-    private static readonly JsonSchema Schema = LoadSchema();
+    private static readonly JsonSchema Schema = ReadSchema("bom-1.6.schema.json");
+    private static readonly EvaluationOptions SchemaOptions = LoadReferencedSchemas();
     private static readonly JsonSerializerOptions Relaxed = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private static readonly SbomPackage[] EveryKind =
@@ -28,13 +29,19 @@ public sealed class CycloneDxExportTests
         Package("unknown", null, null) with { IsTransitive = true },
     ];
 
-    private static JsonSchema LoadSchema()
+    private static JsonSchema ReadSchema(string name) =>
+        JsonSchema.FromText(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "cyclonedx", name)));
+
+    /// <summary>
+    /// Not in <c>SchemaRegistry.Global</c>: every evaluation copies that registry, and fails if another test class, which runs in
+    /// parallel, adds to it at the same time.
+    /// </summary>
+    private static EvaluationOptions LoadReferencedSchemas()
     {
-        static JsonSchema Read(string name) =>
-            JsonSchema.FromText(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "cyclonedx", name)));
-        SchemaRegistry.Global.Register(Read("spdx.schema.json"));
-        SchemaRegistry.Global.Register(Read("jsf-0.82.schema.json"));
-        return Read("bom-1.6.schema.json");
+        var options = new EvaluationOptions();
+        options.SchemaRegistry.Register(ReadSchema("spdx.schema.json"));
+        options.SchemaRegistry.Register(ReadSchema("jsf-0.82.schema.json"));
+        return options;
     }
 
     private static SbomPackage Package(string name, string? concluded = "MIT", string? declared = "MIT", params string[] hashes) =>
@@ -60,7 +67,7 @@ public sealed class CycloneDxExportTests
         return doc.RootElement.Clone();
     }
 
-    private static bool IsValid(string json) => Schema.Evaluate(JsonNode.Parse(json)).IsValid;
+    private static bool IsValid(string json) => Schema.Evaluate(JsonNode.Parse(json), SchemaOptions).IsValid;
     private static string Compact(JsonElement e) => JsonSerializer.Serialize(e, Relaxed);
     private static List<string> Texts(JsonElement e) => e.EnumerateArray().Select(v => v.GetString()!).ToList();
 
