@@ -748,6 +748,7 @@ public static class DashboardAndTriageEndpoints
                 f.IsUnconfirmed,
                 f.IsNonProduction,
                 f.Aliases,
+                f.SeveritySource,
             })
             .ToListAsync(ct);
 
@@ -800,7 +801,8 @@ public static class DashboardAndTriageEndpoints
                 IsNonProduction: r.IsNonProduction,
                 Components: comps,
                 ComponentCount: compCount,
-                Suppression: suppressions.Get(r.ProjectId, r.Type, r.ExternalId, r.Aliases, r.Ecosystem, r.PackageName, r.PackageVersion));
+                Suppression: suppressions.Get(r.ProjectId, r.Type, r.ExternalId, r.Aliases, r.Ecosystem, r.PackageName, r.PackageVersion),
+                SeveritySource: r.SeveritySource);
         }).ToList();
     }
 

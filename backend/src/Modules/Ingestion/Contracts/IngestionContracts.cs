@@ -579,7 +579,8 @@ public sealed record FindingListItem(
     bool IsNonProduction = false,
     IReadOnlyList<FindingComponentRef>? Components = null,
     int ComponentCount = 0,
-    FindingSuppression? Suppression = null)
+    FindingSuppression? Suppression = null,
+    FindingSeveritySource? SeveritySource = null)
 {
     public DateTimeOffset? SlaDueAt => Sla?.DueAt;
 }

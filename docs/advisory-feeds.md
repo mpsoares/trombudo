@@ -6,6 +6,8 @@ Opening a supported public advisory sends its identifier to OSV and, for GHSA or
 
 Scans take a severity from OSV, then from the GitHub advisory that OSV names, then from [NVD](https://nvd.nist.gov/). NVD receives only the CVE identifiers that the first two do not rate, up to 100 in one request, and its answers are kept in memory for 6 hours. No key is needed; an [NVD API key](#nvd-api-key) is optional. NIST's own rating is used if there is one, otherwise the highest rating that NVD lists from others. If NVD fails, scans continue without it, findings keep the severity they have, and the portal tries again after 30 minutes. Set `Scanning__NvdEnabled=false` on the API if it may not reach NVD.
 
+**Severity from** in the finding details says who gave the current severity: an uploaded report, OSV or GitHub, or NVD. **Not recorded** means that the severity is from before the portal stored this; the next upload that rates the finding, or the next scan that sets its severity, fills it in. **Not rated** means that nobody has rated the vulnerability yet. The API returns it as `severitySource` (`Report`, `Advisory`, `Nvd` or `null`).
+
 This product uses the NVD API but is not endorsed or certified by the NVD.
 
 The API caches complete results in memory for 30 minutes. Partial results identify the unavailable source and are retried on reopening. A lookup failure leaves the local finding and its available actions visible.

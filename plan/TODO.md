@@ -42,7 +42,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `plan/specs/monorepo-components.md` — Repository components (`.csproj`/`package.json`), classification overrides, per-component attribution, partial scans, SLA exclusion (`COMP-01`..`COMP-04`, `CLI-04`).
 * `plan/specs/package-health.md` — Portal-owned package health for stored SBOMs: deprecated, unlisted, abandoned, typosquat; information only (`PH-01`, `PH-02`; replaces `P4-09`).
 * `plan/specs/sbom-import.md` — Create a project and import a CycloneDX/SPDX JSON SBOM (portal UI or pipeline API key) as its baseline inventory; vulnerability findings from `ActiveScan`, license findings from a portal evaluation job, registry license fill-in (`SBOM-01`..`SBOM-04`).
-* `plan/specs/nvd-ratings.md` — Severity from NVD when OSV and GitHub have none, and an optional NVD API key (`SBOM-08`, `SBOM-09`).
+* `plan/specs/nvd-ratings.md` — Severity from NVD when OSV and GitHub have none, and an optional NVD API key (`SBOM-08`..`SBOM-10`).
 * `plan/specs/scan-comparison.md` — Stored finding lists per scan, and naming what a pull request scan adds or resolves (`ING-06`).
 * `plan/specs/notifications.md` — In-app list of the events the portal records (`NTF-01`).
 * `plan/specs/page-tours.md` — A tour that explains every section of the open page (`UX-01`).
@@ -99,6 +99,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **SBOM-06** | `[x]` | `[backend]` `[docs]` | `fix/sbom-06-maven-purl-fixed-version` | `claude` | `sbom-import.md` | Exported SBOMs name Maven and Go packages with a valid purl, and a finding gets the fixed version of its own package and release line |
 | **SBOM-07** | `[x]` | `[backend]` `[docs]` | `fix/sbom-07-osv-ratings-and-duplicates` | `claude` | `sbom-import.md` | Unrated Go, Python and Cargo advisories take the rating of the GitHub advisory they name, and several records of one vulnerability are one finding and count once |
 | **SBOM-08** | `[x]` | `[backend]` `[frontend]` `[docs]` | `feat/sbom-08-nvd-ratings` | `claude` | `nvd-ratings.md` | Findings without a severity in OSV and GitHub take the one from NVD; an upload without a severity no longer clears a stored one |
+| **SBOM-10** | `[x]` | `[backend]` `[frontend]` `[docs]` | `feat/sbom-10-severity-source` | `claude` | `nvd-ratings.md` | After `SBOM-08`: the finding details and the API say who gave the severity: an uploaded report, OSV or GitHub, or NVD |
 | **SBOM-09** | `[x]` | `[backend]` `[frontend]` `[infra]` `[docs]` | `feat/sbom-09-nvd-api-key` | `claude` | `nvd-ratings.md` | After `SBOM-08`: an Admin can save an optional NVD API key, for installations that share an outbound address |
 | **REP-02** | `[x]` | `[backend]` | `feat/rep-02-report-grade` | `claude` | `docs/reporting.md` | The health grade in a report is the dashboard's grade for the projects in scope and no longer changes with finding filters; an executive report for one project covers only that project |
 | **ADO-01** | `[x]` | `[backend]` `[infra]` | `feat/ado-01-ticket-context` | `claude` | `docs/background-jobs.md` | Azure DevOps work items for a finding name its components and SLA date and link back to it when `PORTAL_PUBLIC_URL` is set |
