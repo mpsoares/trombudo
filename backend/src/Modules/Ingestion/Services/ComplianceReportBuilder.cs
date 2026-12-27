@@ -759,7 +759,7 @@ public static class ComplianceReportBuilder
 
     private static string Csv(string value) => CsvText.Cell(value);
 
-    private static string WrapPrintableHtml(string title, string innerBody) => $$"""
+    internal static string WrapPrintableHtml(string title, string innerBody) => $$"""
 <!DOCTYPE html>
 <html lang="en">
 <head>
