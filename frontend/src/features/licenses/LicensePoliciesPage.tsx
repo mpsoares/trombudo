@@ -177,6 +177,7 @@ export function LicensePoliciesPage() {
                     <TableHead>SPDX ID</TableHead>
                     <TableHead>Scope</TableHead>
                     <TableHead>Decision</TableHead>
+                    <TableHead>Reason</TableHead>
                     <TableHead>Updated By</TableHead>
                     <TableHead>Updated At</TableHead>
                     {auth.isAuditor && <TableHead className="text-right">Actions</TableHead>}
@@ -224,6 +225,13 @@ export function LicensePoliciesPage() {
                           >
                             {policy.decision}
                           </Badge>
+                        )}
+                      </TableCell>
+                      <TableCell className="max-w-xs whitespace-normal break-words text-xs">
+                        {policy.reason ? (
+                          <span className="text-foreground">{policy.reason}</span>
+                        ) : (
+                          <span className="italic text-muted-foreground">Not recorded</span>
                         )}
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground">

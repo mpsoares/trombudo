@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { components } from '@/api/schema'
 import { Badge } from '@/components/ui/badge'
@@ -18,6 +19,9 @@ export function PolicyPreviewDialog({ draft, onClose, onSaved }: {
 }) {
   const { scope, request } = draft
   const { policyId, projectId, spdxId, decision, remove } = request
+  const [reason, setReason] = useState('')
+  const trimmedReason = reason.trim()
+  const reasonValid = trimmedReason.length >= 3 && trimmedReason.length <= 1000
   const queryClient = useQueryClient()
   const preview = useQuery({
     queryKey: ['license-policy-preview', request],
@@ -33,17 +37,26 @@ export function PolicyPreviewDialog({ draft, onClose, onSaved }: {
 
   const save = useMutation({
     mutationFn: async () => {
+      if (trimmedReason.length < 3 || trimmedReason.length > 1000) {
+        throw new Error('Reason must be between 3 and 1,000 characters.')
+      }
       if (remove && policyId) {
-        const { error } = await apiClient.DELETE('/api/v1/license-policies/{id}', { params: { path: { id: policyId } } })
+        const { error } = await apiClient.DELETE('/api/v1/license-policies/{id}', {
+          params: { path: { id: policyId } },
+          body: { reason: trimmedReason },
+        })
         if (error) throw new Error(extractErrorMessage(error, 'Could not delete the policy.'))
         return
       }
       if (!decision) throw new Error('Choose a decision.')
       const { error } = policyId
         ? await apiClient.PUT('/api/v1/license-policies/{id}', {
-            params: { path: { id: policyId } }, body: { decision },
+            params: { path: { id: policyId } },
+            body: { decision, reason: trimmedReason },
           })
-        : await apiClient.POST('/api/v1/license-policies', { body: { projectId, spdxId, decision } })
+        : await apiClient.POST('/api/v1/license-policies', {
+            body: { projectId, spdxId, decision, reason: trimmedReason },
+          })
       if (error) throw new Error(extractErrorMessage(error, 'Could not save the policy.'))
     },
     onSuccess: () => {
@@ -135,6 +148,36 @@ export function PolicyPreviewDialog({ draft, onClose, onSaved }: {
               Based on active projects’ current inventories. Each package version is counted once across projects.
               Local rules and future scans can change CI results.
             </p>
+            <div className="space-y-1.5 border-t pt-3">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="policy-reason" className="text-sm font-medium">
+                  Reason *
+                </label>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {trimmedReason.length}/1000
+                </span>
+              </div>
+              <textarea
+                id="policy-reason"
+                rows={3}
+                maxLength={1000}
+                required
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                disabled={save.isPending}
+                placeholder={
+                  remove
+                    ? 'Why is this license policy being removed? (min. 3 characters)'
+                    : policyId
+                      ? 'Why is this license decision being changed? (min. 3 characters)'
+                      : 'Why is this license policy being added? (min. 3 characters)'
+                }
+                className="flex w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+              />
+              <p className="text-xs text-muted-foreground">
+                Required (3–1,000 characters). Recorded in the audit log and Decision register.
+              </p>
+            </div>
           </>
         )}
         {save.isError && <p role="alert" className="text-destructive">{save.error.message}</p>}
@@ -142,7 +185,7 @@ export function PolicyPreviewDialog({ draft, onClose, onSaved }: {
           <Button variant="outline" onClick={onClose} disabled={save.isPending}>{policyId ? 'Cancel' : 'Back to edit'}</Button>
           {preview.isError
             ? <Button onClick={() => preview.refetch()} disabled={preview.isFetching}>Retry preview</Button>
-            : <Button variant={remove ? 'destructive' : 'default'} disabled={!impact || preview.isFetching || save.isPending}
+            : <Button variant={remove ? 'destructive' : 'default'} disabled={!impact || preview.isFetching || save.isPending || !reasonValid}
                 onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : action}</Button>}
         </div>
       </div>

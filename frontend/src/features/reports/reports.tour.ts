@@ -35,6 +35,13 @@ export const reportsTour: Tour = {
       act: 'Choose a project or group and generate a file. The snapshots need the Auditor or Admin role.',
     },
     {
+      id: 'reports.decision-register',
+      title: 'Decision register',
+      shows: 'Every package decision, license policy, and license identification rule — both in force and ended — with who decided, when, why, and how it ended.',
+      read: 'Suppressions stay in the risk-acceptance register above. Missing historical values read Not recorded and every matching row is included.',
+      act: 'Filter by type, state, project, or UTC date window, then export printable HTML, CSV, or JSON.',
+    },
+    {
       id: 'reports.sbom',
       title: 'SBOM export',
       shows: 'The full package list of one project, as a software bill of materials (SBOM).',

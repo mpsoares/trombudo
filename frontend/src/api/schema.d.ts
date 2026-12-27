@@ -1576,6 +1576,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports/decisions/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Export the complete register of package decisions, license policies, and license identification rules in HTML, CSV, or JSON. */
+        get: operations["ExportDecisionsRegister"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reports/export": {
         parameters: {
             query?: never;
@@ -2753,6 +2770,7 @@ export interface components {
             /** Format: uuid */
             projectId: null | string;
             decision: null | components["schemas"]["LicenseDecision"];
+            reason?: null | string;
         };
         CreateProjectGroupRequest: {
             slug: string;
@@ -2959,6 +2977,9 @@ export interface components {
             note?: null | string;
             awareAt?: null | string;
             changeReason?: null | string;
+        };
+        DeleteLicensePolicyRequest: {
+            reason?: null | string;
         };
         /**
          * @default Production
@@ -3636,6 +3657,7 @@ export interface components {
             projectId: null | string;
             projectSlug: null | string;
             decision: components["schemas"]["LicenseDecision"];
+            reason: null | string;
             updatedBy: string;
             /** Format: date-time */
             updatedAt: string;
@@ -5118,6 +5140,7 @@ export interface components {
         };
         UpdateLicensePolicyRequest: {
             decision: null | components["schemas"]["LicenseDecision"];
+            reason?: null | string;
         };
         UpdateNvdApiKey: {
             apiKey?: null | string;
@@ -7554,7 +7577,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteLicensePolicyRequest"];
+            };
+        };
         responses: {
             /** @description No Content */
             204: {
@@ -7562,6 +7589,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
             };
             /** @description Unauthorized */
             401: {
@@ -10505,6 +10541,67 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ExportDecisionsRegister: {
+        parameters: {
+            query?: {
+                format?: string;
+                type?: string[];
+                state?: string;
+                projectId?: string;
+                from?: string;
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
         };
     };
