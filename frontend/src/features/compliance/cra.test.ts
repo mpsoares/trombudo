@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { changeText, fromInput, problemMessage, stepStateText, timeLeft } from './cra.ts'
+import { addYears, changeText, fromInput, problemMessage, stepStateText, timeLeft } from './cra.ts'
 
 const at = (text: string) => Date.parse(text)
 
@@ -31,6 +31,13 @@ test('a refusal says what is wrong and what to do', () => {
   assert.equal(problemMessage({ title: 'Someone else changed this case', detail: 'Reload the page.' }), 'Someone else changed this case. Reload the page.')
   assert.equal(problemMessage({ title: 'x', errors: { note: ['Explain why.'], reason: ['Choose one.'] } }), 'Explain why. Choose one.')
   assert.equal(problemMessage(undefined), 'The portal did not answer. Try again.')
+})
+
+test('five years are counted as the portal counts them', () => {
+  assert.equal(addYears('2026-01-31', 5), '2031-01-31')
+  assert.equal(addYears('2024-02-29', 5), '2029-02-28')
+  assert.equal(addYears('2024-02-29', 4), '2028-02-29')
+  assert.equal(addYears('', 5), '')
 })
 
 test('done is only called in time when there was a deadline', () => {

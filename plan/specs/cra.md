@@ -46,7 +46,7 @@ Two points need a lawyer. Neither decides how `CRA-03` is built: from when the 1
 
 ## 2. Scope
 
-* **Allowed:** `backend/src/Modules/Governance/**` (products, cases, releases), the signal step and the release check in `backend/src/Modules/Scanning/**`, notifications, `DeleteProjectAsync`, a `/compliance` page, the reports workspace.
+* **Allowed:** `backend/src/Modules/Governance/**` (products, cases), `backend/src/Modules/Ingestion/**` (releases), the signal step and the release check in `backend/src/Modules/Scanning/**`, notifications, `DeleteProjectAsync`, a `/compliance` page, the reports workspace.
 * **Forbidden:** changing findings, SLA dates, scores or the policy answer to the CLI. A signal or a case is information about a finding and never edits it.
 * **Non-goals:** sending anything to an authority; the risk assessment, the EU declaration of conformity, CE marking and conformity assessment; a general engine for deadlines of any law.
 
@@ -122,8 +122,8 @@ EF migrations, one per task.
 | `cra_cases` | `CRA-03` | `Id`, `Number` (generated, the neutral name of the case), `ProductId` (`Restrict`), `Kind`, `Title`, `AdvisoryId` (null), `Status`, `Decision` (null), `DecisionReason` (null), `DecisionNote` (null), `AwareAt` (null), `MeasureAvailableAt` (null), `FieldsJson` (typed fields of the reports), `OpenedAt`, `ClosedAt` (null), `Version` (concurrency, grows with every change of the case or its steps). Unique (`ProductId`, `AdvisoryId`) while not closed |
 | `cra_case_steps` | `CRA-03` | `CaseId`, `Step`, `DoneAt` (null), `Reference` (null), `NotDoneReason` (null), `Text` (null). Primary key (`CaseId`, `Step`) |
 | `cra_case_events` | `CRA-03` | `Id`, `CaseId`, `At`, `By`, `Action`, `DetailsJson`. Only added to |
-| `releases` | `CRA-04` | `Id`, `ProductId` (`Restrict`), `Version`, `ReleasedAt`, `SupportEndsAt`, `SupportReason` (null), `IsSubstantialModification`, `WithdrawnAt` (null), `WithdrawnReason` (null), `CreatedBy`, `CreatedAt`. Unique (`ProductId`, `Version`) |
-| `release_projects` | `CRA-04` | `ReleaseId`, `ProjectId` (`Restrict`), `ScanId` (null for an upload), `CommitSha` (null), `UploadSha256` (null), `UploadFileName` (null), `IsPartial`, `SbomJson`, `SbomSha256`. Primary key (`ReleaseId`, `ProjectId`) |
+| `releases` | `CRA-04` | `Id`, `ProductId` (`Restrict`), `Version`, `ReleasedOn`, `SupportEndsOn` (dates), `SupportReason` (null), `IsSubstantialModification`, `WithdrawnAt` (null), `WithdrawnReason` (null), `CreatedBy`, `CreatedAt`. Unique (`ProductId`, `Version`) |
+| `release_projects` | `CRA-04` | `ReleaseId`, `ProjectId` (`Restrict`), `ScanId` (null for an upload), `CommitSha` (null), `UploadSha256` (null), `UploadFileName` (null), `IsPartial`, `SbomJson` (`text`, because `jsonb` would rewrite it), `SbomSha256`. Primary key (`ReleaseId`, `ProjectId`) |
 | `release_packages` | `CRA-04` | `ReleaseId`, `ProjectId`, `PackageId` (FK), `IsTransitive`, `IsDev`, `License`. Index on `PackageId` |
 | `release_findings` | `CRA-04` | `ReleaseId`, `PackageId`, `AdvisoryId`, `Severity`, `IsKev`, `FixedVersion`, `FirstSeenAt`, `LastSeenAt`. Primary key (`ReleaseId`, `PackageId`, `AdvisoryId`) |
 
@@ -143,7 +143,7 @@ Errors are `ProblemDetails`. Dates without a time zone are refused.
 | `PUT /api/v1/cra-cases/{id}/decision`, `PUT .../details` (title and typed fields), `PUT .../measure`, `PUT .../steps/{step}`, `POST .../close`, `POST .../reopen` | `RequireAuditor` | `200`; `400` for a missing reason or time; `409` for an old `version`, a closed case or a second open case |
 | `GET /api/v1/cra-cases/{id}/steps/{step}/draft` | `RequireAuditor` | `200` with the prepared text and the missing fields |
 | `GET /api/v1/products/{id}/releases` | `RequireAuditor` | `200` |
-| `POST /api/v1/products/{id}/releases` | `RequireAdmin` | Multipart, with a scan ID or a file for each project. `201`; `400` for a file that cannot be read; `409` for a used version or a moved baseline; `422` for a failed or missing baseline |
+| `POST /api/v1/products/{id}/releases` | `RequireAdmin` | Multipart, with a scan ID or a file for each project. `201`; `400` for a file that cannot be read; `409` for a used version or a moved baseline; `413` over 30 MiB in total; `422` for a failed or missing baseline, or for gaps that were not accepted |
 | `POST /api/v1/releases/{id}/withdraw` | `RequireAdmin` | `200` |
 | `GET /api/v1/releases/{id}/sbom/{projectId}` | `RequireAuditor` | `200`, the stored bytes, with the SHA-256 as `ETag` |
 
@@ -263,4 +263,15 @@ A lawyer has to answer whether Tromba itself is a product under the CRA. The por
 * The draft offers the required fields of the glossary and the optional ones that belong to them. The form of ENISA has more optional fields, so the page links to the glossary.
 * The steps of a case were not tried on the real platform of ENISA, and no reminder was sent through a real mail service.
 
-Not built: `CRA-04` and `CRA-05`.
+**`CRA-04`, first part** (2026-12-27): rules 1 to 5 and 7 to 9 of section 3.3, with these choices:
+
+* The endpoints and the freezing are in `Modules/Ingestion`, not in Governance. They need `SbomSource`, `CycloneDxBuilder` and `SbomParser`, and the modules do not reference each other.
+* The request names every project of the product exactly once. A product without projects cannot have a release.
+* A file with packages that the portal cannot read counts as partial, like a partial scan. Both need `acceptPartial`, and the refusal names the gaps of all projects at once. A baseline that came from an SBOM import does not count as partial, because only the audit log knows what the import skipped. Its SBOM says `unknown`.
+* The SBOM of an uploaded file carries the version of the release. That of a baseline carries the commit, like the export of the project.
+* New packages from a file get no license on the shared `packages` row, because approvals of other projects read it. The license is on `release_packages`. NuGet packages take the spelling that the portal already has, because later scans take theirs from the same table.
+* `IsDev` is also true for packages that only tests use.
+* A release has no endpoint to delete it, so rule 7 holds for good. A withdrawn release keeps its version.
+* The audit log names the product, the version, the dates, the reasons and the hashes.
+
+Not built: the second part of `CRA-04` (rule 6, `release_findings`, acceptance criteria 13 and 14, and the measurement of `ActiveScan` in section 4), and `CRA-05`.

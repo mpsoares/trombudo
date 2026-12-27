@@ -94,3 +94,63 @@ public sealed class CraCaseEvent
     public string Action { get; set; } = string.Empty;
     public string DetailsJson { get; set; } = "{}";
 }
+
+/// <summary>
+/// A version of a product that was sold. What it contained never changes afterwards, so only a withdrawal is ever written to it.
+/// Rules: <c>plan/specs/cra.md</c>, section 3.3.
+/// </summary>
+public sealed class Release
+{
+    public Guid Id { get; set; }
+    public Guid ProductId { get; set; }
+    public string Version { get; set; } = string.Empty;
+    public DateOnly ReleasedOn { get; set; }
+    public DateOnly SupportEndsOn { get; set; }
+    /// <summary>Why the support is shorter than five years.</summary>
+    public string? SupportReason { get; set; }
+    public bool IsSubstantialModification { get; set; }
+    public DateTimeOffset? WithdrawnAt { get; set; }
+    public string? WithdrawnReason { get; set; }
+    public string CreatedBy { get; set; } = string.Empty;
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public Product Product { get; set; } = null!;
+    public List<ReleaseProject> Projects { get; set; } = [];
+
+    /// <summary>The law asks for ten years, or for the support period if that is longer.</summary>
+    public static DateOnly KeptUntil(DateOnly releasedOn, DateOnly supportEndsOn) =>
+        releasedOn.AddYears(10) is var tenYears && tenYears > supportEndsOn ? tenYears : supportEndsOn;
+}
+
+/// <summary>One project in a release. It comes from a scan or from an uploaded SBOM, never from both.</summary>
+public sealed class ReleaseProject
+{
+    public Guid ReleaseId { get; set; }
+    public Guid ProjectId { get; set; }
+    /// <summary>The baseline that was frozen. Null for an uploaded SBOM.</summary>
+    public Guid? ScanId { get; set; }
+    public string? CommitSha { get; set; }
+    public string? UploadSha256 { get; set; }
+    public string? UploadFileName { get; set; }
+    /// <summary>The list of packages is known to have gaps, and an Admin accepted that.</summary>
+    public bool IsPartial { get; set; }
+    /// <summary>The CycloneDX file exactly as it is served. Text and not jsonb, which would rewrite it and break the hash.</summary>
+    public string SbomJson { get; set; } = string.Empty;
+    /// <summary>Of <see cref="SbomJson"/> in UTF-8.</summary>
+    public string SbomSha256 { get; set; } = string.Empty;
+
+    public Release Release { get; set; } = null!;
+    public Project Project { get; set; } = null!;
+}
+
+public sealed class ReleasePackage
+{
+    public Guid ReleaseId { get; set; }
+    public Guid ProjectId { get; set; }
+    public Guid PackageId { get; set; }
+    public bool IsTransitive { get; set; }
+    /// <summary>True for a package that only builds or tests the product. Null when that is not known.</summary>
+    public bool? IsDev { get; set; }
+    /// <summary>As it was known then. The license on the shared package can change.</summary>
+    public string? License { get; set; }
+}

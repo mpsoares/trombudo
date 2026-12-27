@@ -239,15 +239,13 @@ internal static class SbomImportEndpoints
         return ToHttpResult(result);
     }
 
-    private static async Task<(IFormCollection? Form, byte[]? Bytes, string? FileName, IResult? Error)> ReadMultipartAsync(
-        HttpRequest request,
-        long maxFileBytes,
-        CancellationToken ct)
+    /// <summary>Reads a form whose files have at most <paramref name="maxFileBytes"/> together. The form is null when there is an error.</summary>
+    internal static async Task<(IFormCollection? Form, IResult? Error)> ReadFormAsync(HttpRequest request, long maxFileBytes, int maxValueLength, CancellationToken ct)
     {
         if (!request.HasFormContentType)
         {
             TrombaTelemetry.RecordIngestFailure("validation", "sbom");
-            return (null, null, null, Results.Problem(
+            return (null, Results.Problem(
                 title: "Invalid content type",
                 detail: "SBOM imports must be sent as multipart/form-data.",
                 statusCode: StatusCodes.Status400BadRequest));
@@ -257,7 +255,7 @@ internal static class SbomImportEndpoints
         if (request.ContentLength is { } contentLen && contentLen > multipartLimit)
         {
             TrombaTelemetry.RecordIngestFailure("sbom_too_large", "sbom");
-            return (null, null, null, TooLargeProblem(maxFileBytes));
+            return (null, TooLargeProblem(maxFileBytes));
         }
 
         // Allow request body size up to multipartLimit (and keep Kestrel cap consistent if lower).
@@ -267,33 +265,44 @@ internal static class SbomImportEndpoints
             maxBodyFeature.MaxRequestBodySize = multipartLimit;
         }
 
-        IFormCollection form;
         try
         {
-            form = await request.ReadFormAsync(new FormOptions
+            return (await request.ReadFormAsync(new FormOptions
             {
                 MultipartBodyLengthLimit = multipartLimit,
-                ValueLengthLimit = 4096,
+                ValueLengthLimit = maxValueLength,
                 ValueCountLimit = 64
-            }, ct);
+            }, ct), null);
         }
         catch (InvalidDataException ex) when (ex.Message.Contains("length limit", StringComparison.OrdinalIgnoreCase))
         {
             TrombaTelemetry.RecordIngestFailure("sbom_too_large", "sbom");
-            return (null, null, null, TooLargeProblem(maxFileBytes));
+            return (null, TooLargeProblem(maxFileBytes));
         }
         catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
         {
             TrombaTelemetry.RecordIngestFailure("sbom_too_large", "sbom");
-            return (null, null, null, TooLargeProblem(maxFileBytes));
+            return (null, TooLargeProblem(maxFileBytes));
         }
         catch (InvalidDataException ex)
         {
             TrombaTelemetry.RecordIngestFailure("validation", "sbom");
-            return (null, null, null, Results.Problem(
+            return (null, Results.Problem(
                 title: "Invalid multipart form",
                 detail: ex.Message,
                 statusCode: StatusCodes.Status400BadRequest));
+        }
+    }
+
+    private static async Task<(IFormCollection? Form, byte[]? Bytes, string? FileName, IResult? Error)> ReadMultipartAsync(
+        HttpRequest request,
+        long maxFileBytes,
+        CancellationToken ct)
+    {
+        var (form, error) = await ReadFormAsync(request, maxFileBytes, 4096, ct);
+        if (form is null)
+        {
+            return (null, null, null, error);
         }
 
         var matchingFiles = form.Files
@@ -336,10 +345,10 @@ internal static class SbomImportEndpoints
         return (form, ms.ToArray(), file.FileName, null);
     }
 
-    private static IResult TooLargeProblem(long maxFileBytes) =>
+    internal static IResult TooLargeProblem(long maxFileBytes) =>
         Results.Problem(
             title: "SBOM file too large",
-            detail: $"SBOM file exceeds the maximum allowed size of {maxFileBytes} bytes.",
+            detail: $"The upload exceeds the maximum allowed size of {maxFileBytes} bytes.",
             statusCode: StatusCodes.Status413PayloadTooLarge,
             extensions: new Dictionary<string, object?> { ["code"] = "sbom_too_large" });
 

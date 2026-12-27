@@ -6,6 +6,9 @@ export type CraCaseItem = Schemas['CraCaseItem']
 export type CraStep = Schemas['CraStep']
 export type CraStepResponse = Schemas['CraStepResponse']
 export type CraStepState = Schemas['CraStepState']
+export type Release = Schemas['ReleaseResponse']
+export type CreatedRelease = Schemas['CreateReleaseResponse']
+export type ProjectDetail = Schemas['ProjectDetailResponse']
 export type Product = Schemas['ProductResponse']
 export type Decision = NonNullable<Schemas['CraDecision']>
 export type NotReportableReason = NonNullable<Schemas['CraNotReportableReason']>
@@ -103,6 +106,17 @@ export function problemMessage(error: unknown): string {
   if (problem.errors) return Object.values(problem.errors).flat().join(' ')
   if (!problem.title) return 'The portal did not answer. Try again.'
   return problem.detail ? `${problem.title.replace(/\.$/, '')}. ${problem.detail}` : `${problem.title.replace(/\.$/, '')}.`
+}
+
+/** The packages have gaps, and nobody accepted that yet. */
+export const isPartialRefusal = (error: unknown): boolean => (error as { code?: string } | null | undefined)?.code === 'release_partial'
+
+/** For dates such as 2026-12-31. The last day of February stays in February, as the portal counts it. */
+export function addYears(date: string, years: number): string {
+  const [year, month, day] = date.split('-').map(Number)
+  if (!year || !month || !day) return ''
+  const isLeap = new Date(Date.UTC(year + years, 1, 29)).getUTCMonth() === 1
+  return `${String(year + years).padStart(4, '0')}${month === 2 && day === 29 && !isLeap ? '-02-28' : date.slice(-6)}`
 }
 
 /** Splits a name from the API into words, such as DecisionNote. */

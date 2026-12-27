@@ -163,7 +163,7 @@ public static class SbomParser
             && vulns.ValueKind == JsonValueKind.Array
             && vulns.GetArrayLength() > 0)
         {
-            warnings.Add("The SBOM's vulnerabilities section was ignored; findings come from the portal's own vulnerability match.");
+            warnings.Add("The SBOM's vulnerabilities section was ignored.");
         }
 
         // Flatten components[] recursively, excluding metadata.component.

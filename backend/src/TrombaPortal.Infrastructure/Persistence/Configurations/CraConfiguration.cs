@@ -86,3 +86,49 @@ public sealed class CraCaseEventConfiguration : IEntityTypeConfiguration<CraCase
         builder.HasIndex(x => new { x.CaseId, x.At });
     }
 }
+
+public sealed class ReleaseConfiguration : IEntityTypeConfiguration<Release>
+{
+    public void Configure(EntityTypeBuilder<Release> builder)
+    {
+        builder.ToTable("releases");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Version).HasMaxLength(100).IsRequired();
+        builder.Property(x => x.SupportReason).HasMaxLength(2000);
+        // Of two withdrawals at the same time, the second one is refused.
+        builder.Property(x => x.WithdrawnAt).IsConcurrencyToken();
+        builder.Property(x => x.WithdrawnReason).HasMaxLength(2000);
+        builder.Property(x => x.CreatedBy).HasMaxLength(256).IsRequired();
+        builder.HasIndex(x => new { x.ProductId, x.Version }).IsUnique();
+        // Releases have to be kept, so nothing they consist of can be deleted.
+        builder.HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class ReleaseProjectConfiguration : IEntityTypeConfiguration<ReleaseProject>
+{
+    public void Configure(EntityTypeBuilder<ReleaseProject> builder)
+    {
+        builder.ToTable("release_projects");
+        builder.HasKey(x => new { x.ReleaseId, x.ProjectId });
+        builder.Property(x => x.CommitSha).HasMaxLength(64);
+        builder.Property(x => x.UploadSha256).HasMaxLength(64);
+        builder.Property(x => x.UploadFileName).HasMaxLength(255);
+        builder.Property(x => x.SbomJson).HasColumnType("text").IsRequired();
+        builder.Property(x => x.SbomSha256).HasMaxLength(64).IsRequired();
+        builder.HasOne(x => x.Release).WithMany(x => x.Projects).HasForeignKey(x => x.ReleaseId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.Project).WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class ReleasePackageConfiguration : IEntityTypeConfiguration<ReleasePackage>
+{
+    public void Configure(EntityTypeBuilder<ReleasePackage> builder)
+    {
+        builder.ToTable("release_packages");
+        builder.HasKey(x => new { x.ReleaseId, x.ProjectId, x.PackageId });
+        builder.Property(x => x.License).HasMaxLength(200);
+        builder.HasOne<ReleaseProject>().WithMany().HasForeignKey(x => new { x.ReleaseId, x.ProjectId }).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Package>().WithMany().HasForeignKey(x => x.PackageId).OnDelete(DeleteBehavior.Restrict);
+    }
+}

@@ -25,7 +25,8 @@ public sealed record SbomSource(
     Scan? BaselineScan,
     CompanyProfile? Company,
     IReadOnlyList<SbomPackage> Packages,
-    bool PackagesLeftOut)
+    bool PackagesLeftOut,
+    string? KnownVersion = null)
 {
     public const string NotKnown = "noAssertion";
 
@@ -105,15 +106,18 @@ public sealed record SbomSource(
             && (Packages.Count == 0 || Packages.Any(p => !p.IsTransitive)) ? "complete"
         : NotKnown;
 
-    /// <summary>The scanned commit, else the default branch. An SBOM import without a commit has a made-up one.</summary>
-    public string ProjectVersion
+    /// <summary><see cref="KnownVersion"/>, else the scanned commit, else the default branch.</summary>
+    public string ProjectVersion => KnownVersion ?? Commit ?? Project.DefaultBranch;
+
+    /// <summary>The scanned commit. Null when it is not known: an SBOM import without a commit has a made-up one.</summary>
+    public string? Commit
     {
         get
         {
             var commit = BaselineScan?.SourceRevision ?? BaselineScan?.CommitSha;
             return string.IsNullOrWhiteSpace(commit)
                 || (BaselineScan!.Source == ScanSource.SbomImport && commit.StartsWith("sbom-", StringComparison.Ordinal))
-                ? Project.DefaultBranch
+                ? null
                 : commit;
         }
     }
