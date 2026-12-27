@@ -110,9 +110,7 @@ public static class ComplianceReportBuilder
                 // stays "required".
                 scope = depScope == DependencyScope.Production ? "required" : "optional",
                 hashes = hashes.Count == 0 ? null : hashes,
-                licenses = string.IsNullOrWhiteSpace(d.License)
-                    ? null
-                    : new[] { new { license = new { id = d.License } } },
+                license = SpdxLicenseExporter.ToCycloneDx(d.License),
                 properties
             };
         }).ToList();
@@ -134,16 +132,19 @@ public static class ComplianceReportBuilder
             metadata["properties"] = assessmentProperties;
         }
 
-        metadata["component"] = new Dictionary<string, object?>
+        var subject = new Dictionary<string, object?>
         {
             ["type"] = "application",
             ["bom-ref"] = rootRef,
             ["name"] = project.Name,
-            ["version"] = project.DefaultBranch,
-            ["externalReferences"] = string.IsNullOrWhiteSpace(project.RepositoryUrl)
-                ? null
-                : new[] { new { type = "vcs", url = project.RepositoryUrl } }
+            ["version"] = project.DefaultBranch
         };
+        if (!string.IsNullOrWhiteSpace(project.RepositoryUrl))
+        {
+            subject["externalReferences"] = new[] { new { type = "vcs", url = project.RepositoryUrl } };
+        }
+
+        metadata["component"] = subject;
 
         var doc = new Dictionary<string, object?>
         {
@@ -168,7 +169,11 @@ public static class ComplianceReportBuilder
                     component["hashes"] = c.hashes;
                 }
 
-                component["licenses"] = c.licenses;
+                if (c.license is not null)
+                {
+                    component["licenses"] = new[] { c.license };
+                }
+
                 component["properties"] = c.properties;
                 return component;
             }).ToList(),

@@ -5,7 +5,7 @@ using TrombaPortal.Infrastructure.Governance;
 namespace TrombaPortal.Modules.Ingestion.Services;
 
 /// <summary>
-/// Turns stored license values into expressions an SPDX document accepts. Use one instance per document: a value that is not on
+/// Turns stored license values into what an SPDX or CycloneDX document accepts. Use one instance per SPDX document: a value that is not on
 /// the SPDX license list becomes a <c>LicenseRef-</c>, and the document has to declare each of those once (<see cref="Extracted"/>).
 /// </summary>
 internal sealed partial class SpdxLicenseExporter
@@ -16,6 +16,7 @@ internal sealed partial class SpdxLicenseExporter
 
     private readonly Dictionary<string, string> _refIdByKey = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _refIds = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, int> _lastSuffix = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<(string Id, string Declared)> _extracted = [];
 
     /// <summary>Every <c>LicenseRef-</c> used so far, with the value it stands for.</summary>
@@ -30,14 +31,47 @@ internal sealed partial class SpdxLicenseExporter
 
         var raw = license!.Trim();
 
-        // These name no license, only "see this package's own terms", so two packages with the same text do not share one.
-        if (raw.StartsWith("SEE LICENSE", StringComparison.OrdinalIgnoreCase) || raw.Equals("UNLICENSED", StringComparison.OrdinalIgnoreCase))
+        if (IsOwnTerms(raw))
         {
             return Reference(raw, $"{packageName}-{packageVersion}-{raw}");
         }
 
         return IsExpression(raw, 0) ? Render(raw, nested: false) : Reference(raw, raw);
     }
+
+    /// <summary>
+    /// The entry of a CycloneDX <c>licenses</c> array, or null when the license is unknown. <c>id</c> takes only an ID on the SPDX
+    /// list, so anything else is an <c>expression</c>, or a <c>name</c> when it is not one.
+    /// </summary>
+    public static object? ToCycloneDx(string? license)
+    {
+        if (EffectiveLicense.IsMissing(license))
+        {
+            return null;
+        }
+
+        var raw = license!.Trim();
+        if (IsOwnTerms(raw) || !IsExpression(raw, 0))
+        {
+            return new { license = new { name = raw } };
+        }
+
+        var single = LicenseExpressionEvaluator.StripOuterParens(raw).Value;
+        if (Listed.Licenses.TryGetValue(single, out var id))
+        {
+            return new { license = new { id } };
+        }
+
+        return Split(single).Parts.Count > 1 || ListedId(single) is not null || ValidReference().IsMatch(single)
+            ? new { expression = new SpdxLicenseExporter().Render(raw, nested: false) }
+            : new { license = new { name = raw } };
+    }
+
+    /// <summary>
+    /// These name no license, only "see this package's own terms", so two packages with the same text do not share one.
+    /// </summary>
+    private static bool IsOwnTerms(string license) =>
+        license.StartsWith("SEE LICENSE", StringComparison.OrdinalIgnoreCase) || license.Equals("UNLICENSED", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Letters, digits, <c>-</c> and <c>.</c> are all that an SPDX identifier may contain.</summary>
     public static string SafeId(string raw)
@@ -112,10 +146,14 @@ internal sealed partial class SpdxLicenseExporter
 
         var wanted = ValidReference().IsMatch(declared) ? RefPrefix + declared[RefPrefix.Length..] : RefPrefix + SafeId(name);
         var id = wanted;
-        for (var i = 2; !_refIds.Add(id); i++)
+        // Continues from the last suffix, so many names that end up as the same ID stay cheap.
+        var suffix = _lastSuffix.GetValueOrDefault(wanted, 1);
+        while (!_refIds.Add(id))
         {
-            id = $"{wanted}-{i}";
+            id = $"{wanted}-{++suffix}";
         }
+
+        _lastSuffix[wanted] = suffix;
 
         _refIdByKey[name] = id;
         _extracted.Add((id, declared));

@@ -20,13 +20,22 @@ The health grade in every report is the [dashboard's](dashboard.md) grade for th
 
 A technical report gives a finding a VEX status when an approved, unexpired suppression covers it, using the same [matching rules](suppression-taxonomy.md#how-a-rule-is-matched) as the finding itself. If several approvals cover it, the one that lasts longest is shown. Requests awaiting review and rejected or expired rules give no VEX status.
 
-### Licenses in SPDX files
+### Licenses in SBOM files
+
+**SPDX**
 
 - **Unknown license:** written as `NOASSERTION`, SPDX's value for "not known".
 - **License that is not on the SPDX License List** (for example `MS-NET-LIBRARY` or `SEE LICENSE IN LICENSE.txt`): written as a `LicenseRef-` ID and listed under `hasExtractedLicensingInfos` with the value the package gave. The license text itself is not included. `UNLICENSED` and `SEE LICENSE IN ...` get one ID per package version, because each package has its own terms.
 - **Repository address:** `downloadLocation` is filled only for an `http(s)` address; anything else becomes `NOASSERTION`.
 
-The license list is a file in the backend (`spdx-license-list.txt`, version 3.29.0). A license added to SPDX later is exported as a `LicenseRef-` until that file is updated.
+**CycloneDX**
+
+- **Unknown license:** the component has no `licenses`.
+- **License on the SPDX License List:** `license.id`.
+- **Combined license** (for example `MIT OR CC0-1.0`) or a `LicenseRef-` ID: `expression`.
+- **Anything else** (for example `MS-NET-LIBRARY`): `license.name` with the value the package gave. [SBOM import](sbom-import.md) reads a name as an unknown license.
+
+The license list is a file in the backend (`spdx-license-list.txt`, version 3.29.0). A license added to SPDX later is exported as one that is not on the list until that file is updated.
 
 ### SARIF for code scanning tools
 
