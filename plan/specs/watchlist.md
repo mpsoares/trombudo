@@ -26,6 +26,7 @@ A company also runs products that no scan sees: Keycloak, IIS, PostgreSQL, Kuber
 2. The keyword is compared as `WatchlistMatcher.NormalizeKeyword` returns it. It is unique in that form, has 3 to 100 characters, and cannot be changed. For another keyword, delete the rule and add a new one.
 3. At most 50 rules are enabled at a time, because each needs at least one NVD request and those are 6 seconds apart.
 4. Deleting a rule keeps its advisories, their notes and their work items.
+5. A rule has a start time, `StartedAt`: when it was created, or when it last started over. It starts over when it is enabled again, when its minimum severity is lowered, and when "only if exploited" is turned off. Starting over clears its saved times (3.3.3).
 
 ### 3.2 Sources
 
@@ -47,7 +48,7 @@ Checked against the live services on 2026-12-27:
 
 1. NVD requests go through the single `NvdRatings` instance and share its gate, 6-second spacing, key and 30-minute pause. The gate is released after each request, so that ratings for scans do not wait for the whole watchlist.
 2. EUVD requests go out one at a time, at least 1 second apart. After a failure, EUVD is left alone for 30 minutes.
-3. The portal remembers, for each rule and source, the start of the last successful run. The next run asks for changes since then, minus one day of overlap. A failure does not move this time, so nothing is skipped. A longer gap is split into windows of at most 120 days for NVD.
+3. The portal remembers, for each rule and source, the start of the last successful run. The next run asks for changes since then, minus one day of overlap. Without a saved time it asks for changes since 30 days before `StartedAt`. A failure does not move this time, so nothing is skipped. A longer gap is split into windows of at most 120 days for NVD.
 4. All pages of a result are read. A result that could not be read completely counts as a failure for that rule and source.
 5. One source failing does not stop the others. The run then ends as `Failed` and names the source, but keeps what the others found.
 6. An entry that is only in the ENISA KEV list and was added since the last run is looked up with `GET /api/enisaid?id=<CVE>` to get its text, and is then matched like the others.
@@ -55,12 +56,12 @@ Checked against the live services on 2026-12-27:
 
 ### 3.4 Matching
 
-1. Results for the same vulnerability are merged before matching. IDs are the same if any alias is. The ID shown is the CVE, otherwise the GHSA, otherwise the EUVD ID.
+1. Results for the same vulnerability are merged before matching. Two records are the same if they share an ID or alias, but records with different CVEs are never merged, because one GHSA can cover several CVEs. The ID shown is the CVE, otherwise the GHSA, otherwise the EUVD ID.
 2. Every word of the keyword must appear as a whole word in vendor, product, title or summary, whichever source returned the result. `WatchlistMatcher` no longer trusts `FeedKeywords`, because the text search of EUVD also looks in IDs. The field is removed.
 3. **Severity:** NVD's rating as `NvdRatings` reads it, otherwise the score of EUVD (9.0 Critical, 7.0 High, 4.0 Medium, above 0 Low), otherwise `Unknown`.
 4. **Exploited:** in the CISA catalogue or the ENISA list. An exploited advisory passes the minimum severity.
 5. An advisory without a rating that is not exploited does not match. When it gets a rating, the source reports it as changed and it is checked again.
-6. **Age:** an advisory counts if it was published, or became known to be exploited, no earlier than 30 days before the rule was created. Sources also return old CVEs whose record was edited, and those are ignored.
+6. **Age:** an advisory counts if it was published, or became known to be exploited, no earlier than 30 days before the rule's `StartedAt`. Sources also return old CVEs whose record was edited, and those are ignored.
 7. Several rules can match one advisory. The oldest is recorded, as `WatchlistMatcher.FirstMatch` does. A work item is created if any matching rule asks for one, with the area path and tags of the oldest such rule.
 
 ### 3.5 Advisories
@@ -74,7 +75,8 @@ Checked against the live services on 2026-12-27:
 ### 3.6 Events and work items
 
 1. A new match, and a return to `New` under rule 3.5.3, records one `SystemAdvisoryMatched` event for the portal. If a matching rule asks for a work item and the advisory has none, a second event goes to Azure DevOps.
-2. **First run of a rule:** its matches are stored and one event says how many there are. No work items are created. The same applies after a rule is enabled again, or after its minimum severity is lowered or "only if exploited" is turned off: its saved times are cleared and it starts over. Advisories that are already stored are not reported again.
+2. **First run:** a source without a saved time for a rule is in its first run for that rule. The new matches it brings are stored, one event says how many there are, and no work items are created. This is decided for each source: if NVD fails in the first run and answers in the second, its backlog is still a first run. An advisory that several sources return counts as a normal match only if one of them is past its first run. Advisories that are already stored are not reported again.
+   Event keys: `watchlist:<advisory id>` for a new match, `watchlist:<advisory id>:exploited` for a return to `New`, and `watchlist-first:<rule id>:<source>:<StartedAt>` for a first run. The Azure DevOps event adds `:ticket`, so that each key is used once.
 3. Work items use the **global** Azure DevOps integration, because an advisory belongs to no project. The rule's area path replaces that of the integration, and its tags are added. The switch in the rule decides, not the automatic creation settings of the integration, which are about findings.
 4. The marker tag `tromba-advisory-<id>` finds the work item again after a lost response.
 5. Without an enabled global integration, the message goes to the dead letters with that reason. The rule form warns about it before saving.
@@ -83,7 +85,7 @@ Checked against the live services on 2026-12-27:
 
 EF migration `CompleteWatchlist`:
 
-* `watchlist_rules`: drop `NotifyTeams` (`A6`). Store the keyword normalized, with a unique index on `Keyword`.
+* `watchlist_rules`: drop `NotifyTeams` (`A6`). Add `StartedAt timestamptz not null`. Store the keyword normalized, with a unique index on `Keyword`.
 * `system_advisories`: drop `TeamsNotifiedAt`. Add `Aliases text[] not null default '{}'` with a GIN index, `ExploitedSince timestamptz null` and `Sources text[] not null`, which replaces `Source`.
 * `watchlist_sync_states`: `RuleId uuid` (FK, cascade), `Source varchar(20)` (`Nvd`, `Euvd`, `CisaKev`, `EnisaKev`), `LastSucceededAt timestamptz null`, `LastError varchar(500) null`, `LastErrorAt timestamptz null`. Primary key (`RuleId`, `Source`).
 
@@ -93,7 +95,7 @@ Both existing tables are empty everywhere, because nothing writes them.
 
 ## 5. Endpoints
 
-Rules, `RequireAdmin`:
+Rules. Reading needs `RequireDev`, because the page filters by rule and explains an empty list; changing needs `RequireAdmin`:
 
 * `GET /api/v1/watchlist-rules`: all rules, each with its number of advisories and, for each source, the last success and the last error.
 * `POST /api/v1/watchlist-rules`: `201`. `400` names the field. `409` for a keyword that exists, or for a 51st enabled rule. Queues a `WatchlistSync` run.
@@ -151,13 +153,15 @@ Tests use recorded answers. No test calls a real source.
 8. A gap of 200 days causes two NVD windows, none longer than 120 days.
 9. The watchlist and a scan at the same time send NVD requests at least 6 seconds apart, tested with a fake clock.
 10. The first run of a rule with 40 matches records one event and creates no work item. A later match records an event and creates one work item in the rule's area path.
-11. A dismissed advisory that becomes exploited is `New` again.
-12. Without a global integration, the work item message is a dead letter that says why.
+11. When NVD fails in the first run of a rule and answers in the second, its matches give one event and no work items.
+12. Two CVEs that share a GHSA stay two advisories. A rule that starts over after a year asks for 30 days, not for a year.
+13. A dismissed advisory that becomes exploited is `New` again.
+14. Without a global integration, the work item message is a dead letter that says why.
 
 `WatchlistEndpointTests`:
 
-13. Only an Admin manages rules. A Dev reads advisories and gets `403` for a status change. Dismissing without notes is `400`.
-14. A second rule with the same keyword in other capitals, and a 51st enabled rule, are `409`.
+15. Only an Admin changes rules. A Dev reads rules and advisories and gets `403` for a status change. Dismissing without notes is `400`.
+16. A second rule with the same keyword in other capitals, and a 51st enabled rule, are `409`.
 
 Once by hand against live data: rules for `keycloak`, `microsoft iis` and `postgresql` give plausible matches.
 

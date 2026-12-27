@@ -30,7 +30,7 @@ The portal and the CLI use one translation of VEX kinds, the one in the portal, 
 
 1. The CLI takes the kind of an approved suppression from `vexKind`. If it is missing or not one of `false-positive`, `not-affected`, `mitigated` and `risk-accepted`, the kind is `risk-accepted`, the weakest claim.
 2. Rules of the repository are sent with `kind`, in a scan and in `tromba sync`, and without `reasonType`. A rule without a kind is sent as `risk-accepted`, which is what the CLI already takes it for.
-3. `MapReasonToKind` and `MapKindToReason` are deleted. A cached policy without `vexKind` falls under rule 1 until the next fetch.
+3. `MapReasonToKind` and `MapKindToReason` are deleted. A cached policy that has a suppression without `vexKind` counts as no cache: the CLI fetches without the stored ETag. Otherwise the portal would answer `304` and the old copy would stay.
 4. `POST /api/v1/policy/sync` reads `kind` and `reasonType` as `POST /api/v1/scans` does: either, or both if they agree. With neither, the rule is a `Temporary` one. An unknown value, or two that disagree, is `400` and names the rule.
 
 ### 3.2 Digests
@@ -74,15 +74,16 @@ CLI (`PortalSuppressionTests`, `PortalSyncTests`, `PortalComponentPayloadTests`)
 2. Each of the four kinds in `suppressions.yaml` is sent as `kind`, in a scan and in a sync.
 3. A package in two lockfiles with the same digest is sent with one, and with different digests with both.
 4. A package with 20 different digests is sent with 8, SHA-512 first. A malformed digest is left out and the rest are sent.
-5. Two scans of the same files send the digests in the same order.
+5. A cached policy without `vexKind` is fetched again without `If-None-Match`.
+6. Two scans of the same files send the digests in the same order.
 
 Portal (`SuppressionApprovalTests`):
 
-6. A sync with `kind: not-affected` requests a `NotExploitable` suppression. An unknown kind, and a kind that disagrees with `reasonType`, are `400` and request nothing.
+7. A sync with `kind: not-affected` requests a `NotExploitable` suppression. An unknown kind, and a kind that disagrees with `reasonType`, are `400` and request nothing.
 
 Both together, once by hand:
 
-7. After a scan of a project with a `package-lock.json`, its CycloneDX file from the portal has the digests of the lockfile.
+8. After a scan of a project with a `package-lock.json`, its CycloneDX file from the portal has the digests of the lockfile.
 
 ## 11. Out of Scope / Follow-ups
 

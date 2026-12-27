@@ -152,7 +152,7 @@ Checked on 2026-12-27 with a sample of 24 Go `stdlib` CVEs:
 | Source | Rated | Why not now |
 | :--- | :--- | :--- |
 | Red Hat security data | 23 | Rates the impact on Red Hat products on its own scale |
-| EUVD (ENISA) | 21 | Request limits not published. Reuse is allowed if the source is named; the watchlist will use it (`watchlist.md`) |
+| EUVD (ENISA) | 21 | Request limits not published. Reuse is allowed if the source is named; the watchlist is proposed to use it (`watchlist.md`) |
 | CVE Program records | 21 | One request per CVE; NVD already takes in these ratings |
 | GitHub, unreviewed advisories | 20 | One request per CVE |
 | CIRCL Vulnerability-Lookup | 19 of 22 answered | Refused two requests as too many |

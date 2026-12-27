@@ -39,8 +39,9 @@ An Auditor can hand over one file that shows every decision on packages and lice
 1. A row is one decision and the time it applied: from when it was made until it was changed, replaced, revoked or deleted, or until its project was deleted. Changing a license policy ends one row and starts the next.
 2. A decision in force comes from its table. One that has ended comes from `package_decisions` or, if it is gone there, from `audit_logs`. A decision appears once, also when both have it.
 3. A row whose project no longer exists keeps the slug the project had, taken from the audit log.
-4. A value that was never stored reads "Not recorded". It is never left empty and never guessed. This also applies to package decisions without notes, and to the reason why a package decision or identification rule ended, which nobody is asked for.
-5. An audit entry that cannot be read as a decision appears as a row with its ID, time and actor and the text "Details could not be read". It is not skipped.
+4. `Replaced` and `Revoked` look the same in `package_decisions`. A decision was replaced if a later audit entry names its ID in `replaces`, and revoked if there is a `PackageDecision.Revoked` entry for it.
+5. A value that was never stored reads "Not recorded". It is never left empty and never guessed. This also applies to package decisions without notes, and to the reason why a package decision or identification rule ended, which nobody is asked for.
+6. An audit entry that cannot be read as a decision appears as a row with its ID, time and actor and the text "Details could not be read". It is not skipped.
 
 ### 3.3 Completeness
 
@@ -88,7 +89,7 @@ None.
 * `LicensePolicy.Created|Updated|Deleted` get `reason` in their details.
 * The export writes `Report.Exported` with the type `decision-register`, the filters, the format and the number of rows.
 * CSV cells go through `CsvText.Cell`, and HTML is encoded: names, notes and reasons are free text.
-* Reasons and notes can contain names of people, so the register is not for Devs.
+* The register shows history from the audit log, which only Auditors and Admins can read, so the register has the same limit. Devs still see the decisions in force, with their reasons, in `/licenses`.
 
 ## 9. Docs to Update
 

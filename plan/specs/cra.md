@@ -212,7 +212,7 @@ Errors are `ProblemDetails`. Dates without a time zone are refused.
 
 * **Creating a release from a pipeline.** People forget to do it by hand. It needs a new endpoint for API keys and a CLI command, with the lock `portal-contract`.
 * **E-mail to named contacts.** `NTF-02`, section 13.
-* **More sources than KEV.** KEV is a US list. ENISA's European vulnerability database is an obvious second source, and it publishes a list that joins CISA KEV with the EU's own (`GET /api/kev/dump`; 32 of 1,902 entries were in the EU list only on 2026-12-27). The watchlist will use it (`watchlist.md`), but not for signals.
+* **More sources than KEV.** KEV is a US list. ENISA's European vulnerability database is an obvious second source, and it publishes a list that joins CISA KEV with the EU's own (`GET /api/kev/dump`; 32 of 1,902 entries were in the EU list only on 2026-12-27). The watchlist is proposed to use it (`watchlist.md`), but not for signals.
 * **Newer SBOM formats.** BSI TR-03183-2 asks for CycloneDX 1.6 or SPDX 3.0.1 and more fields. Both are built (`REP-07`, `REP-08`), but several fields need data the portal does not have (`plan/specs/spdx3-export.md`, section 5). The Commission may still prescribe a format (Art. 13(24)); none was found by 2026-12-26.
 * **Sending to ENISA**, once its platform offers an interface.
 * **A public page for fixed vulnerabilities** and advisories in CSAF or VEX.

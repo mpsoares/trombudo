@@ -92,10 +92,10 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `[x]` **SLA and work items (`SLA-04`, `SLA-05`, `SLA-06`, `ADO-01`, `ADO-02`):** SLA clocks that follow approvals and every upload, and Azure DevOps work items with context (`docs/sla-engine.md`).
 * `[x]` **Separate companies (`MT-01`, `MT-02`, `MT-03`, `MT-04`, `MT-05`, `MT-06`, `MT-07`, `MT-08`, `MT-09`, `MT-10`, `MT-11`, `MT-12`, `MT-13`):** Helm chart with one installation for each company, isolation test in CI, tenant admin tool and UAT in minikube (`deploy/helm/README.md`).
 * `[x]` **Cyber Resilience Act (`CRA-01`..`CRA-04`):** spec, signals for exploited vulnerabilities, products and cases with deadlines, releases with a kept SBOM and checks for new vulnerabilities (`docs/cra.md`).
+* `[x]` **CLI-10** — Closed without a build: gate settings and exclusions stay with the repository (`GATE-LOCAL`).
 
 ## Frozen / Deferred
 
-* `[x]` **CLI-10** — Closed without a build: gate settings and exclusions stay with the repository (`GATE-LOCAL`).
 * `[freeze]` **P4-07 CLI evidence** — Obligations, curation history & texts frozen until CLI sends them (`B2`).
 * `[defer]` **B6 Login** — Entra browser sign-in deferred until Azure app registration exists.
 * `[defer]` **PF-01** — Private feed checks (`--check-feeds` / `tromba feeds`).
