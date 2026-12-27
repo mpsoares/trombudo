@@ -20,6 +20,14 @@ The health grade in every report is the [dashboard's](dashboard.md) grade for th
 
 A technical report gives a finding a VEX status when an approved, unexpired suppression covers it, using the same [matching rules](suppression-taxonomy.md#how-a-rule-is-matched) as the finding itself. If several approvals cover it, the one that lasts longest is shown. Requests awaiting review and rejected or expired rules give no VEX status.
 
+### Licenses in SPDX files
+
+- **Unknown license:** written as `NOASSERTION`, SPDX's value for "not known".
+- **License that is not on the SPDX License List** (for example `MS-NET-LIBRARY` or `SEE LICENSE IN LICENSE.txt`): written as a `LicenseRef-` ID and listed under `hasExtractedLicensingInfos` with the value the package gave. The license text itself is not included. `UNLICENSED` and `SEE LICENSE IN ...` get one ID per package version, because each package has its own terms.
+- **Repository address:** `downloadLocation` is filled only for an `http(s)` address; anything else becomes `NOASSERTION`.
+
+The license list is a file in the backend (`spdx-license-list.txt`, version 3.29.0). A license added to SPDX later is exported as a `LicenseRef-` until that file is updated.
+
 ### SARIF for code scanning tools
 
 - **Location:** the manifests of the affected [components](monorepo-components.md), direct dependencies first, relative to the repository root. The portal does not store line numbers, so results point at line 1. GitHub shows only the first location. For exact lines, use the [CLI's SARIF](../cli/docs/output-formats.md#sarif-locations). A finding without a known component names its package instead of a file, which GitHub may not accept.

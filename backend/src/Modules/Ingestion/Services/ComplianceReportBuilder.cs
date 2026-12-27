@@ -222,17 +222,8 @@ public static class ComplianceReportBuilder
 
     public static string BuildSpdxJson(Project project, IReadOnlyList<SbomExportRow> deps, DateTimeOffset generatedAt)
     {
-        static string SafeSpdxId(string raw)
-        {
-            var sb = new StringBuilder(raw.Length);
-            foreach (var ch in raw)
-            {
-                sb.Append(char.IsAsciiLetterOrDigit(ch) || ch is '-' or '.' ? ch : '-');
-            }
-            return sb.ToString();
-        }
-
-        var rootSpdxId = $"SPDXRef-Project-{SafeSpdxId(project.Slug)}";
+        var licenses = new SpdxLicenseExporter();
+        var rootSpdxId = $"SPDXRef-Project-{SpdxLicenseExporter.SafeId(project.Slug)}";
         var packages = new List<Dictionary<string, object?>>
         {
             new()
@@ -240,7 +231,10 @@ public static class ComplianceReportBuilder
                 ["SPDXID"] = rootSpdxId,
                 ["name"] = project.Name,
                 ["versionInfo"] = project.DefaultBranch,
-                ["downloadLocation"] = project.RepositoryUrl ?? "NOASSERTION",
+                // SPDX wants a URL here, and a repository can be stored as git@host:path.
+                ["downloadLocation"] = Uri.TryCreate(project.RepositoryUrl, UriKind.Absolute, out var url) && url.Scheme is "http" or "https"
+                    ? project.RepositoryUrl
+                    : "NOASSERTION",
                 ["filesAnalyzed"] = false,
                 ["primaryPackagePurpose"] = "APPLICATION"
             }
@@ -259,8 +253,8 @@ public static class ComplianceReportBuilder
         for (var i = 0; i < deps.Count; i++)
         {
             var d = deps[i];
-            var pkgSpdxId = $"SPDXRef-Package-{i + 1}-{SafeSpdxId(d.Name)}";
-            var license = string.IsNullOrWhiteSpace(d.License) ? "NOASSERTION" : d.License;
+            var pkgSpdxId = $"SPDXRef-Package-{i + 1}-{SpdxLicenseExporter.SafeId(d.Name)}";
+            var license = licenses.Convert(d.License, d.Name, d.Version);
 
             packages.Add(new Dictionary<string, object?>
             {
@@ -300,12 +294,22 @@ public static class ComplianceReportBuilder
             ["documentNamespace"] = $"https://tromba-portal.local/spdx/{project.Slug}/{Guid.NewGuid()}",
             ["creationInfo"] = new Dictionary<string, object?>
             {
-                ["created"] = generatedAt.ToString("O"),
+                // The only date form SPDX 2 allows: UTC, whole seconds, "Z".
+                ["created"] = generatedAt.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
                 ["creators"] = new[] { "Tool: Tromba-Portal-1.0" }
             },
             ["packages"] = packages,
             ["relationships"] = relationships
         };
+        if (licenses.Extracted.Count > 0)
+        {
+            doc["hasExtractedLicensingInfos"] = licenses.Extracted.Select(l => new
+            {
+                licenseId = l.Id,
+                name = l.Declared,
+                extractedText = $"The package gives its license as \"{l.Declared}\", which is not on the SPDX License List. The license text is not included here."
+            }).ToList();
+        }
 
         return JsonSerializer.Serialize(doc, PrettyJson);
     }
