@@ -2,11 +2,11 @@
 
 Status: planned
 Scope: `[backend]` `[frontend]` `[docs]`
-Depends on: `REP-06` (its `SpdxLicenseExporter` is reused)
+Depends on: `ADM-02` (company details, `plan/specs/company-profile.md`)
 Locks: `openapi-client`, `route:/reports`
 Contract impact: none. The report endpoints are not called by the CLI.
 
-**Baseline (2026-12-27, `fix/rep-06-valid-spdx` at `14aab79`):**
+**Baseline (2026-12-27, `main` at `e051a91`):**
 
 * `ComplianceReportBuilder.BuildSpdxJson` writes SPDX 2.3 and `BuildCycloneDxJson` writes CycloneDX 1.5.
 * There are two ways to an SBOM file: the instant download (`GET /api/v1/reports/sbom/{projectId}`) and the workspace (`POST /api/v1/reports/export` and `/artifacts`, through `ReportRenderers`). The workspace path builds a stand-in `Project` without repository address or assessment status, and can cover several projects.
@@ -72,11 +72,12 @@ Lockfile digests go on the package as `verifiedUsing`, with all stored algorithm
 4. Each `LicenseRef-` gets one `simplelicensing_SimpleLicensingText` with the wording of the 2.3 file. An expression maps exactly the references it contains (`simplelicensing_customIdToUri`).
 5. An unknown license points to SPDX's "no assertion" license. The SPDX pages disagree on its address (`ExpandedLicensing/NoAssertionLicense` or `Licensing/NoAssertion`), so the official schema and context decide.
 
-### 4.4 Creator of the SBOM
+### 4.4 Company
 
-SPDX requires a creator, and BSI wants an e-mail address or a web address for it. The portal stores no company name or address.
-
-**Proposed, owner to confirm:** an `Organization` identified by the project's repository address, if it is `http(s)`; otherwise a `SoftwareAgent` "Tromba Portal". User name and password in an address are removed. The project's `OwnerEmail` is **not** used: no export contains it today, it can be a personal address, and SBOMs are handed to customers.
+1. The creator of the SBOM is an `Organization` with the name from the company details (`ADM-02`). It is identified by the contact e-mail if there is one, else by the website; BSI wants one of the two, e-mail first.
+2. The project's package names the same organization as `originatedBy`, which is BSI's component creator. Dependencies get none.
+3. Without company details the creator is a `SoftwareAgent` "Tromba Portal", and the project has no `originatedBy`.
+4. The project's `OwnerEmail` is never written. It can be a personal address, and SBOMs are handed to customers. The repository address is not used to identify the company.
 
 ### 4.5 One result from both paths
 
@@ -88,12 +89,12 @@ Read in the [document itself](https://www.bsi.bund.de/SharedDocs/Downloads/EN/BS
 
 | Field | BSI | In the file |
 | :--- | :--- | :--- |
-| SBOM creator | Required | Partly: web address of the repository (4.4) |
+| SBOM creator | Required | Yes, once the company details are entered (4.4) |
 | Timestamp | Required | Yes |
 | SBOM-URI | If it exists | Yes: the ID of the SBOM. It is an identifier, not a page |
 | Component name | Required | Yes |
 | Component version | Required | Dependencies yes. For the project a commit or branch until releases exist (`CRA-04`) |
-| Component creator | Required | **No.** The portal does not store who publishes a package |
+| Component creator | Required | Partly: the project yes (4.4). Dependencies no, the portal does not store who publishes a package |
 | File name | Required | **No.** Not stored |
 | Dependencies and their completeness | Required, recursive | Partly: direct ones, and the completeness. Links between packages are not stored |
 | Distribution licences | Required | Partly: SPDX IDs yes. Our `LicenseRef-` IDs do not name who assigned them, and the ScanCode license list is not consulted |
@@ -108,7 +109,7 @@ Read in the [document itself](https://www.bsi.bund.de/SharedDocs/Downloads/EN/BS
 
 ## 6. UI
 
-`/reports`, tab **SBOM & Interop**: a button **SPDX 3.0.1 JSON** beside **SPDX 2.3 JSON**, `spdx3` in the row of saved snapshots, and the description and page tour name both versions and say that 2.3 is the one most tools read.
+`/reports`, tab **SBOM & Interop**: a button **SPDX 3.0.1 JSON** beside **SPDX 2.3 JSON**, `spdx3` in the row of saved snapshots, and the description and page tour name both versions and say that 2.3 is the one most tools read. Without company details a line says that the file will not name the company, with a link to `/admin/company` for Admins.
 
 ## 7. Docs to Update
 
@@ -129,11 +130,11 @@ Tests in `Spdx3ExportTests` (unit) and `Phase3ComplianceReportsTests` / `Reporti
 7. Both paths give the same elements (4.5). The JSON report does not change.
 8. `spdx3` without a project is a `400`. `spdx` and `spdx-json` still give 2.3, and the existing `SpdxExportTests` pass unchanged.
 9. No vulnerability data and no `OwnerEmail` in the file.
+10. The creator follows 4.4 with an e-mail, with only a website, and without company details.
 
 ## 9. Out of Scope / Follow-ups
 
 * CycloneDX 1.6, SPDX 3 import, SPDX 3.1 once it is released.
-* A company name and address in the settings, for the SBOM creator.
 * Links between packages, publishers and file names. They need new data from the CLI (`portal-contract`).
 * The frozen SBOM of a release (`CRA-04`) can use this format later.
 
