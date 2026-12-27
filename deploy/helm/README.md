@@ -38,7 +38,7 @@ All companies share one domain. Create once a DNS entry `*.portal.example` that 
      --from-file=database-password --from-file=bootstrap-admin-password
    ```
 
-   The label makes Kubernetes refuse pods with more rights than the portal needs. A line break at the end of a file becomes part of the password. The Admin password needs 12 to 128 characters. An optional `github-token` is used for GitHub advisories, and `smtp-password` for [e-mail](#e-mail).
+   The label makes Kubernetes refuse pods with more rights than the portal needs. A line break at the end of a file becomes part of the password. The Admin password needs 12 to 128 characters. An optional `github-token` is used for GitHub advisories, an optional `nvd-api-key` for [severities from NVD](../../docs/advisory-feeds.md), and `smtp-password` for [e-mail](#e-mail).
 
 3. **Values.** Create `acme.yaml`. It holds no passwords, so it can be kept in a private repository:
 

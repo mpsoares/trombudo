@@ -22,6 +22,8 @@ public sealed class AdvisoryService(TrombaDbContext db, IDataProtectionProvider 
     public const string ClientName = "Advisories";
     private const string GitHub = "https://api.github.com/advisories";
     private readonly IDataProtector protector = protection.CreateProtector("TrombaPortal.GitHubAdvisories.v1");
+    private readonly IDataProtector nvdProtector = protection.CreateProtector("TrombaPortal.NvdApiKey.v1");
+    private string? EnvironmentNvdKey => configuration["NVD_API_KEY"]?.Trim();
     private string? EnvironmentToken => configuration["GITHUB_TOKEN"]?.Trim();
 
     public static bool IsSupported(string id) => id.Length <= 100 && Regex.IsMatch(id,
@@ -32,9 +34,25 @@ public sealed class AdvisoryService(TrombaDbContext db, IDataProtectionProvider 
         db.AdvisoryFeedSettings.Where(x => x.Id == 1).Select(x => x.ProtectedGitHubToken).SingleOrDefaultAsync(ct);
 
     public async Task<AdvisoryFeedStatus> StatusAsync(CancellationToken ct) =>
-        new(await SavedAsync(ct) is not null, !string.IsNullOrEmpty(EnvironmentToken));
+        new(await SavedAsync(ct) is not null, !string.IsNullOrEmpty(EnvironmentToken),
+            await SavedNvdKeyAsync(ct) is not null, !string.IsNullOrEmpty(EnvironmentNvdKey));
 
-    public async Task<AdvisoryFeedStatus> UpdateAsync(string? token, string actor, CancellationToken ct)
+    private Task<string?> SavedNvdKeyAsync(CancellationToken ct) =>
+        db.AdvisoryFeedSettings.Where(x => x.Id == 1).Select(x => x.ProtectedNvdApiKey).SingleOrDefaultAsync(ct);
+
+    /// <summary>The saved key, else the one of the server, else none. An unreadable saved key throws instead of being skipped.</summary>
+    public async Task<string?> ReadNvdKeyAsync(CancellationToken ct) =>
+        await SavedNvdKeyAsync(ct) is { } saved ? nvdProtector.Unprotect(saved) : EnvironmentNvdKey;
+
+    public Task<AdvisoryFeedStatus> UpdateNvdKeyAsync(string? key, string actor, CancellationToken ct) =>
+        SaveAsync(settings => settings.ProtectedNvdApiKey = key is null ? null : nvdProtector.Protect(key),
+            key is null ? "Integration.NvdApiKey.Cleared" : "Integration.NvdApiKey.Updated", actor, ct);
+
+    public Task<AdvisoryFeedStatus> UpdateAsync(string? token, string actor, CancellationToken ct) =>
+        SaveAsync(settings => settings.ProtectedGitHubToken = token is null ? null : protector.Protect(token),
+            token is null ? "Integration.AdvisoryFeeds.Cleared" : "Integration.AdvisoryFeeds.Updated", actor, ct);
+
+    private async Task<AdvisoryFeedStatus> SaveAsync(Action<AdvisoryFeedSettings> change, string action, string actor, CancellationToken ct)
     {
         var settings = await db.AdvisoryFeedSettings.SingleOrDefaultAsync(x => x.Id == 1, ct);
         if (settings is null)
@@ -42,15 +60,15 @@ public sealed class AdvisoryService(TrombaDbContext db, IDataProtectionProvider 
             settings = new AdvisoryFeedSettings { Id = 1 };
             db.AdvisoryFeedSettings.Add(settings);
         }
-        settings.ProtectedGitHubToken = token is null ? null : protector.Protect(token);
+        change(settings);
         db.AuditLogs.Add(new AuditLog
         {
             Id = Guid.NewGuid(), Actor = actor, EntityType = nameof(AdvisoryFeedSettings), EntityId = "1",
-            Action = token is null ? "Integration.AdvisoryFeeds.Cleared" : "Integration.AdvisoryFeeds.Updated",
+            Action = action,
             Timestamp = DateTimeOffset.UtcNow
         });
         await db.SaveChangesAsync(ct);
-        return new(token is not null, !string.IsNullOrEmpty(EnvironmentToken));
+        return await StatusAsync(ct);
     }
 
     private async Task<HttpRequestMessage> GitHubRequest(string suffix, CancellationToken ct)

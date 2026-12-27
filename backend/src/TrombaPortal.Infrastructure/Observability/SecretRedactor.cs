@@ -71,7 +71,7 @@ public static partial class SecretRedactor
     [GeneratedRegex(@"\b(Bearer|Basic)\s+[A-Za-z0-9\-._~+/=]{4,}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex AuthorizationSchemePattern();
 
-    [GeneratedRegex(@"\b((?:X-Api-Key|Authorization|Cookie|Set-Cookie|PersonalAccessToken|GitHubToken|Password|PasswordHash)\s*[:=]\s*)([^\s,;""']+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b((?:X-Api-Key|Authorization|Cookie|Set-Cookie|PersonalAccessToken|GitHubToken|(?:Nvd)?ApiKey|NVD_API_KEY|Password|PasswordHash)\s*[:=]\s*)([^\s,;""']+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex HeaderAssignmentPattern();
 
     [GeneratedRegex(@"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{8,}|\bgithub_pat_[A-Za-z0-9_]{8,}|\btrmb_[A-Za-z0-9_\-]{6,}|\bdp:v1:[A-Za-z0-9\-._~+/=]{8,}", RegexOptions.CultureInvariant)]

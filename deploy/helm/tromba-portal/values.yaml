@@ -15,6 +15,7 @@ image:
 #   database-password           password of database.user
 #   bootstrap-admin-password    first sign-in of bootstrapAdminEmail; that person has to change it
 #   github-token                optional, for GitHub advisories
+#   nvd-api-key                 optional, this company's own key for severities from NVD
 #   smtp-password               only with email.userName
 #   postgres-superuser-password only with postgresql.enabled
 secretName: ""

@@ -39,6 +39,7 @@ services:
       DataProtection__KeyDirectory: /var/lib/tromba/keys
       Reports__StorageDirectory: /var/lib/tromba/reports
       GITHUB_TOKEN: ${TROMBA_GITHUB_TOKEN:-}
+      NVD_API_KEY: ${TROMBA_NVD_API_KEY:-}
       Auth__EnableDevAuth: ${AUTH_ENABLE_DEV_AUTH:-true}
       Auth__BootstrapApiKey: ${TROMBA_UAT_API_KEY:-trmb_uat_local_dev_key}
       # Local accounts (AUTH-01). Empty AUTH_MODE keeps today's behaviour: Dev role header on Development, otherwise Entra ID.

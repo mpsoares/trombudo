@@ -73,9 +73,9 @@ export const adminTours: Record<AdminSection, Tour> = {
       {
         id: 'admin.advisories',
         title: 'Advisory feeds',
-        shows: 'How the portal signs in to GitHub to read advisory details.',
-        read: 'It works without a token too, but GitHub then allows fewer requests.',
-        act: 'Save a GitHub token, test the access, or clear the token. A saved token is never shown again.',
+        shows: 'How the portal signs in to GitHub, for advisory details, and to NVD, for severities.',
+        read: 'Both work without a token or key too, but then allow fewer requests.',
+        act: 'Save a GitHub token or an NVD key, test the access, or clear it. A saved value is never shown again.',
       },
     ],
   },

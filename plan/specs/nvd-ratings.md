@@ -1,6 +1,6 @@
 # Severity Ratings from NVD (`SBOM-08`, `SBOM-09`)
 
-Status: partial
+Status: built
 Scope: `[backend]` `[frontend]` `[infra]` `[docs]`
 Depends on: `SBOM-07`; decision `NVD`
 Locks: `SBOM-08`: `migrations`. `SBOM-09`: `migrations`, `openapi-client`, `route:/admin`
@@ -26,7 +26,7 @@ The work is two tasks:
 ## 2. Scope
 
 * **Allowed, `SBOM-08`:** `backend/src/Modules/Scanning/**`, the severity assignment in `ScanIngestionService`, `Finding.SeveritySource` and its migration, `TrombaTelemetry.RecordFeedFailure`, the notice in `AdvisoryFeedsCard` and the finding details drawer, tests, docs.
-* **Allowed, `SBOM-09`:** the advisory feed settings in `backend/src/Modules/Integrations/**`, `AdvisoryFeedSettings` and its migration, `SecretRedactor`, `AdvisoryFeedsCard`, `docker-compose.yml`, `.env.example`, `deploy/helm/**`, tests, docs.
+* **Allowed, `SBOM-09`:** the advisory feed settings in `backend/src/Modules/Integrations/**`, `NvdRatings`, its callers and the test endpoint in `backend/src/Modules/Scanning/**`, `AdvisoryFeedSettings` and its migration, `SecretRedactor`, `AdvisoryFeedsCard`, `docker-compose.yml`, `.env.example`, `deploy/helm/**`, tests, docs.
 * **Forbidden:** `cli/**`, `operator/**`, the GitHub token's endpoints and behavior.
 * **Non-goals:** a copy of the NVD database, CPE matching, finding vulnerabilities through NVD, and NVD keyword search. Decision `B4` stays open; this spec does not settle it.
 
@@ -60,7 +60,7 @@ The work is two tasks:
 
 ### Limits and failures
 
-18. NVD allows 5 requests per rolling 30 seconds without a key and 50 with one, and recommends 6 seconds between requests. One gate for the whole process spaces requests by 6 seconds, with or without a key. `FeedSync`, `ActiveScan` and the connection test share it.
+18. NVD allows 5 requests per rolling 30 seconds without a key and 50 with one, and recommends 6 seconds between requests. One gate for the whole process spaces requests by 6 seconds, with or without a key. It is released after each request, so that a connection test does not wait for a whole run. `FeedSync`, `ActiveScan` and the connection test share it.
 19. Any status other than `200` is a failure. NVD answers `404` for an invalid key and for too many IDs, so `404` never means "CVE not found". A CVE that NVD does not know is missing from a `200` answer.
 20. After a failure, NVD is skipped for 30 minutes. `FeedSync` and `ActiveScan` continue and succeed without it.
 21. A failure is logged with the status and NVD's `message` header, and counted. It is never treated as "no rating" and never cached as one.
@@ -83,7 +83,7 @@ The work is two tasks:
 
 * `GET /api/v1/integrations/advisory-feeds`: `AdvisoryFeedStatus` also returns `hasSavedNvdKey` and `hasEnvironmentNvdKey`.
 * `PUT /api/v1/integrations/advisory-feeds/nvd`: body `UpdateNvdApiKey(string? ApiKey = null, bool ClearSavedKey = false)`. Returns `200` with `AdvisoryFeedStatus`. Returns `400` when both or neither are given, when the key is longer than 512 characters, or when it has spaces or characters outside printable ASCII.
-* `POST /api/v1/integrations/advisory-feeds/nvd/test`: asks NVD for one fixed CVE with the key in effect. Returns `204` on success, `502` when NVD fails or rejects the key (the title says which), and `503` when the saved key cannot be read. It ignores the 30 minute pause, and a success ends it.
+* `POST /api/v1/integrations/advisory-feeds/nvd/test`: asks NVD for one fixed CVE with the key in effect. Returns `204` on success, `502` when NVD fails or rejects the key (the title says which), `503` when the saved key cannot be read, and `409` when `NvdEnabled` is `false`. It ignores the 30 minute pause, and a success ends it.
 
 The key has its own `PUT`, because the existing one treats a missing GitHub token as a request to clear it.
 
@@ -172,4 +172,4 @@ If NVD proves unreliable, CVE Program records are the first candidate for a seco
 ## 12. As Built
 
 - **`SBOM-08` (ratings):** Built. `NvdRatings` asks NVD and holds the gate, the pause and the cache; `FeedSyncService` applies the ratings when a snapshot is loaded, and `FeedAdvisory.IsRatedByNvd` marks them. `FeedSync` asks for all unrated CVEs of the inventory together at the end of its run. The notice also appears for a finding with another identifier when its advisory has a CVE alias. A finding without a CVE ID stays `Unknown`. Migration `AddFindingSeveritySource`; the column was added to the spec during the build.
-- **`SBOM-09` (API key):** Not built yet.
+- **`SBOM-09` (API key):** Built. `AdvisoryService` holds the key next to the GitHub token; `NvdRatings` reads it before each request. The test endpoint lives in the Scanning module, because it shares the gate, and Scanning may use Integrations but not the reverse. The `409` for a server with NVD turned off was added during the build. A failed connection test is logged, but it neither starts a pause nor counts as a feed failure. The access in use reads "Anonymous" without a key, as for GitHub. Migration `AddNvdApiKey`.

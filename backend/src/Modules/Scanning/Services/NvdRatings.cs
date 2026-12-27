@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Caching.Memory;
@@ -8,6 +9,8 @@ using TrombaPortal.Infrastructure.Observability;
 
 namespace TrombaPortal.Modules.Scanning.Services;
 
+public enum NvdTestResult { Reachable, KeyRejected, Failed, Disabled }
+
 /// <summary>
 /// Severities from NVD, for CVEs that OSV and GitHub do not rate. One instance serves the whole process, because NVD limits
 /// the requests of an address, not of a caller. NVD being down never fails the caller; it only gets fewer ratings.
@@ -17,6 +20,7 @@ public sealed partial class NvdRatings(IHttpClientFactory clients, IMemoryCache 
 {
     public const string HttpClientName = "Nvd";
     private const int MaxIdsPerRequest = 100; // NVD answers 404 to more.
+    private const string TestCve = "CVE-2021-44228";
     private const string Nist = "nvd@nist.gov";
     private static readonly TimeSpan Lifetime = TimeSpan.FromHours(6);
     private static readonly TimeSpan Spacing = TimeSpan.FromSeconds(6);
@@ -28,48 +32,66 @@ public sealed partial class NvdRatings(IHttpClientFactory clients, IMemoryCache 
     private DateTimeOffset pausedUntil;
 
     /// <summary>The severity of each CVE that NVD answered for. <c>Unknown</c> means NVD has no rating; a missing CVE means there was no answer.</summary>
-    public async Task<Dictionary<string, FindingSeverity>> GetAsync(IEnumerable<string> cves, CancellationToken ct)
+    /// <param name="readKey">Called before each request. If it throws, the request counts as failed; it is never sent without the key.</param>
+    public async Task<Dictionary<string, FindingSeverity>> GetAsync(IEnumerable<string> cves,
+        Func<CancellationToken, Task<string?>> readKey, CancellationToken ct)
     {
         var ratings = new Dictionary<string, FindingSeverity>(StringComparer.OrdinalIgnoreCase);
         if (!options.Value.NvdEnabled) return ratings;
 
         var wanted = cves.Where(cve => CvePattern().IsMatch(cve)).Select(cve => cve.ToUpperInvariant()).Distinct().ToArray();
-        if (ReadCache(wanted, ratings).Length == 0) return ratings;
+        while (ReadCache(wanted, ratings).Length > 0)
+        {
+            // Released after each request, so that a connection test does not wait for a whole run.
+            await gate.WaitAsync(ct);
+            try
+            {
+                // Another caller may have asked for the same CVEs, or failed, while this one waited.
+                var batch = ReadCache(wanted, ratings).Take(MaxIdsPerRequest).ToArray();
+                if (batch.Length == 0 || clock.GetUtcNow() < pausedUntil) break;
+
+                var found = await FetchAsync(batch, readKey, ct);
+                foreach (var cve in batch)
+                    ratings[cve] = cache.Set(CacheKey(cve), found.GetValueOrDefault(cve), Lifetime);
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                pausedUntil = clock.GetUtcNow() + PauseAfterFailure;
+                TrombaTelemetry.RecordFeedFailure("nvd");
+                logger.LogWarning(ex, "Could not read severities from NVD. The next attempt is in {Minutes} minutes or later.", PauseAfterFailure.TotalMinutes);
+                break;
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
+
+        return ratings;
+    }
+
+    /// <summary>Asks for one CVE, also during the pause after a failure. A success ends that pause. An unreadable key throws.</summary>
+    public async Task<NvdTestResult> TestAsync(Func<CancellationToken, Task<string?>> readKey, CancellationToken ct)
+    {
+        if (!options.Value.NvdEnabled) return NvdTestResult.Disabled;
 
         await gate.WaitAsync(ct);
         try
         {
-            // Another caller may have asked for the same CVEs while this one waited.
-            foreach (var batch in ReadCache(wanted, ratings).Chunk(MaxIdsPerRequest))
-            {
-                if (clock.GetUtcNow() < pausedUntil) break;
-                var wait = nextRequestAt - clock.GetUtcNow();
-                if (wait > TimeSpan.Zero) await Task.Delay(wait, clock, ct);
-
-                try
-                {
-                    var found = await FetchAsync(batch, ct);
-                    foreach (var cve in batch)
-                        ratings[cve] = cache.Set(CacheKey(cve), found.GetValueOrDefault(cve), Lifetime);
-                }
-                catch (Exception ex) when (!ct.IsCancellationRequested)
-                {
-                    pausedUntil = clock.GetUtcNow() + PauseAfterFailure;
-                    TrombaTelemetry.RecordFeedFailure("nvd");
-                    logger.LogWarning(ex, "Could not read severities from NVD. The next attempt is in {Minutes} minutes or later.", PauseAfterFailure.TotalMinutes);
-                }
-                finally
-                {
-                    nextRequestAt = clock.GetUtcNow() + Spacing;
-                }
-            }
+            await FetchAsync([TestCve], readKey, ct);
+            pausedUntil = default;
+            return NvdTestResult.Reachable;
+        }
+        catch (Exception ex) when (ex is not CryptographicException && !ct.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "The NVD connection test failed.");
+            return ex is HttpRequestException && ex.Message.Contains("apiKey", StringComparison.OrdinalIgnoreCase)
+                ? NvdTestResult.KeyRejected : NvdTestResult.Failed;
         }
         finally
         {
             gate.Release();
         }
-
-        return ratings;
     }
 
     private string[] ReadCache(string[] cves, Dictionary<string, FindingSeverity> ratings)
@@ -81,16 +103,36 @@ public sealed partial class NvdRatings(IHttpClientFactory clients, IMemoryCache 
 
     private static string CacheKey(string cve) => "nvd:" + cve;
 
-    private async Task<Dictionary<string, FindingSeverity>> FetchAsync(string[] cves, CancellationToken ct)
+    /// <summary>One request. The caller holds the gate.</summary>
+    private async Task<Dictionary<string, FindingSeverity>> FetchAsync(string[] cves, Func<CancellationToken, Task<string?>> readKey, CancellationToken ct)
     {
-        using var response = await clients.CreateClient(HttpClientName).GetAsync($"{options.Value.NvdCveUrl}?cveIds={string.Join(',', cves)}", ct);
-        if (!response.IsSuccessStatusCode)
-        {
-            // NVD explains itself in a header, also when 404 stands for something other than "not found".
-            var message = response.Headers.TryGetValues("message", out var values) ? string.Join(' ', values) : "no message";
-            throw new HttpRequestException($"NVD answered {(int)response.StatusCode}: {message}", null, response.StatusCode);
-        }
+        var key = await readKey(ct);
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{options.Value.NvdCveUrl}?cveIds={string.Join(',', cves)}");
+        if (!string.IsNullOrEmpty(key)) request.Headers.Add("apiKey", key);
 
+        var wait = nextRequestAt - clock.GetUtcNow();
+        if (wait > TimeSpan.Zero) await Task.Delay(wait, clock, ct);
+        try
+        {
+            using var response = await clients.CreateClient(HttpClientName).SendAsync(request, ct);
+            if (!response.IsSuccessStatusCode)
+            {
+                // NVD explains itself in a header, also when 404 stands for something other than "not found".
+                var message = response.Headers.TryGetValues("message", out var values) ? string.Join(' ', values) : "no message";
+                if (!string.IsNullOrEmpty(key)) message = message.Replace(key, SecretRedactor.Redacted, StringComparison.OrdinalIgnoreCase);
+                throw new HttpRequestException($"NVD answered {(int)response.StatusCode}: {message}", null, response.StatusCode);
+            }
+
+            return await ReadAsync(response, ct);
+        }
+        finally
+        {
+            nextRequestAt = clock.GetUtcNow() + Spacing;
+        }
+    }
+
+    private static async Task<Dictionary<string, FindingSeverity>> ReadAsync(HttpResponseMessage response, CancellationToken ct)
+    {
         using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
         if (Get(doc.RootElement, "vulnerabilities") is not { ValueKind: JsonValueKind.Array } list)
             throw new JsonException("Invalid NVD response.");

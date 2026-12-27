@@ -22,12 +22,18 @@ internal static class AdvisoryEndpoints
         admin.MapPut("", async (UpdateAdvisoryFeed update, AdvisoryService service, ClaimsPrincipal user, CancellationToken ct) =>
         {
             var token = update.GitHubToken?.Trim();
-            if (update.ClearSavedToken ? !string.IsNullOrEmpty(token)
-                : string.IsNullOrEmpty(token) || token.Length > 512 || token.Any(c => c < 33 || c > 126))
+            if (!IsValid(token, update.ClearSavedToken))
                 return Results.Problem(statusCode: 400, title: "Supply a GitHub token or explicitly clear the saved token.");
-            var actor = user.Identity?.Name ?? user.FindFirstValue(ClaimTypes.NameIdentifier) ?? "unknown";
-            return Results.Ok(await service.UpdateAsync(update.ClearSavedToken ? null : token, actor, ct));
+            return Results.Ok(await service.UpdateAsync(update.ClearSavedToken ? null : token, Actor(user), ct));
         }).WithName("UpdateAdvisoryFeeds").Produces<AdvisoryFeedStatus>().ProducesProblem(400);
+
+        admin.MapPut("/nvd", async (UpdateNvdApiKey update, AdvisoryService service, ClaimsPrincipal user, CancellationToken ct) =>
+        {
+            var key = update.ApiKey?.Trim();
+            if (!IsValid(key, update.ClearSavedKey))
+                return Results.Problem(statusCode: 400, title: "Supply an NVD API key or explicitly clear the saved key.");
+            return Results.Ok(await service.UpdateNvdKeyAsync(update.ClearSavedKey ? null : key, Actor(user), ct));
+        }).WithName("UpdateNvdApiKey").Produces<AdvisoryFeedStatus>().ProducesProblem(400);
 
         admin.MapPost("/test", async (AdvisoryService service, CancellationToken ct) =>
         {
@@ -56,6 +62,12 @@ internal static class AdvisoryEndpoints
             .WithName("GetAdvisory").Produces<AdvisoryDetails>().ProducesProblem(400)
             .ProducesProblem(404).ProducesProblem(502).ProducesProblem(503);
     }
+
+    private static bool IsValid(string? credential, bool clear) => clear
+        ? string.IsNullOrEmpty(credential)
+        : !string.IsNullOrEmpty(credential) && credential.Length <= 512 && credential.All(c => c is >= '!' and <= '~');
+
+    private static string Actor(ClaimsPrincipal user) => user.Identity?.Name ?? user.FindFirstValue(ClaimTypes.NameIdentifier) ?? "unknown";
 
     private static IResult KeyError() => Results.Problem(statusCode: 503,
         title: "Cannot read the saved feed credential. Ask an administrator to check the key ring or replace the token.");

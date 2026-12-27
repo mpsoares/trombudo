@@ -50,6 +50,16 @@ public sealed class ObservabilityTests
         Assert.Equal("[REDACTED]", SecretRedactor.RedactKeyValue("GitHubToken", "raw-value"));
     }
 
+    [Theory]
+    [InlineData("apiKey: raw-value")]
+    [InlineData("NvdApiKey=raw-value")]
+    [InlineData("NVD_API_KEY=raw-value")]
+    public void SecretRedactor_RedactsTheNvdKeyInText(string text)
+    {
+        Assert.DoesNotContain("raw-value", SecretRedactor.Redact($"Request with {text}, failed"));
+        Assert.Equal("Scan by ApiKeyId=42", SecretRedactor.Redact("Scan by ApiKeyId=42"));
+    }
+
     [Fact]
     public void RedactingJsonConsoleFormatter_EmitsJsonWithTraceIdAndRedactsSecrets()
     {
