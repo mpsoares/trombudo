@@ -33,6 +33,9 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Property<string>("ProtectedGitHubToken")
                         .HasColumnType("text");
 
+                    b.Property<string>("ProtectedNvdApiKey")
+                        .HasColumnType("text");
+
                     b.HasKey("Id");
 
                     b.ToTable("AdvisoryFeedSettings");

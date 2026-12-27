@@ -40,7 +40,7 @@ Who the company is: name, contact e-mail and website. The name and at least one 
 ### 4. Data Sources & Feeds
 
 - **FeedSync status:** Shows schedule status, cadence, last run time, duration, and last error for `FeedSync` (OSV / GitHub Security Advisories, CISA KEV, FIRST EPSS), with a **Run FeedSync now** trigger and link to run history.
-- **Advisory feed credentials:** Shows whether GitHub advisory lookups use a saved token, `GITHUB_TOKEN`, or anonymous access. Save or clear a write-only GitHub token and run a live connection test. See [advisory-feeds.md](advisory-feeds.md).
+- **Advisory feed credentials:** Shows whether GitHub advisory lookups use a saved token, `GITHUB_TOKEN`, or anonymous access. Save or clear a write-only GitHub token and run a live connection test. The same for the optional NVD API key (`NVD_API_KEY` on the server). See [advisory-feeds.md](advisory-feeds.md).
 
 ### 5. Operations
 
@@ -73,4 +73,4 @@ Mutations performed through the Admin Console record entries in `AuditLogs`, inc
 - `Admin.JobRunRequested` (manual job run requested; records job name and trigger)
 - `Admin.OutboxRetried` (dead-letter message requeued; records outbox message ID)
 
-Write-only secrets (Azure DevOps PATs, GitHub advisory tokens, user password hashes, and API key hashes) are never returned in `GET` responses, retained in query caches, or written to audit logs.
+Write-only secrets (Azure DevOps PATs, GitHub advisory tokens, NVD API keys, user password hashes, and API key hashes) are never returned in `GET` responses, retained in query caches, or written to audit logs.

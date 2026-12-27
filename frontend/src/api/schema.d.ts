@@ -1019,6 +1019,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/advisory-feeds/nvd/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TestNvdAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/teams": {
         parameters: {
             query?: never;
@@ -1919,6 +1935,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/advisory-feeds/nvd": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["UpdateNvdApiKey"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/advisory-feeds/test": {
         parameters: {
             query?: never;
@@ -2139,6 +2171,8 @@ export interface components {
         AdvisoryFeedStatus: {
             hasSavedToken: boolean;
             hasEnvironmentToken: boolean;
+            hasSavedNvdKey: boolean;
+            hasEnvironmentNvdKey: boolean;
         };
         ApiKeyListItem: {
             /** Format: uuid */
@@ -4773,6 +4807,11 @@ export interface components {
         };
         UpdateLicensePolicyRequest: {
             decision: null | components["schemas"]["LicenseDecision"];
+        };
+        UpdateNvdApiKey: {
+            apiKey?: null | string;
+            /** @default false */
+            clearSavedKey: boolean;
         };
         UpdatePackageHealthSettingsRequest: {
             enabled: boolean;
@@ -8694,6 +8733,51 @@ export interface operations {
             };
         };
     };
+    TestNvdAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     GetTeamsIntegrations: {
         parameters: {
             query?: {
@@ -11395,6 +11479,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UpdateAdvisoryFeed"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdvisoryFeedStatus"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdateNvdApiKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateNvdApiKey"];
             };
         };
         responses: {

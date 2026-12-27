@@ -21,32 +21,16 @@ export function AdvisoryFeedsCard() {
     },
   })
 
-  // Keep the write-only value out of the query cache and clear the input after submitting.
-  async function update(token: string | null) {
+  async function run(request: () => Promise<{ error?: unknown }>, success: string, failure: string, refresh = false) {
     setBusy(true)
     setMessage('')
     try {
-      const { error } = await apiClient.PUT(feedsPath, {
-        body: { gitHubToken: token, clearSavedToken: token === null },
-      })
-      if (error) throw new Error(extractErrorMessage(error, 'Could not change the token'))
-      await status.refetch()
-      setMessage(token === null ? 'Saved token cleared.' : 'Token saved. Test the connection to verify access.')
+      const { error } = await request()
+      if (error) throw new Error(extractErrorMessage(error, failure))
+      if (refresh) await status.refetch()
+      setMessage(success)
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : 'Could not change the token.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function testConnection() {
-    setBusy(true)
-    setMessage('')
-    try {
-      const { error } = await apiClient.POST('/api/v1/integrations/advisory-feeds/test')
-      setMessage(error ? extractErrorMessage(error, 'Connection failed') : 'GitHub advisory feed reachable.')
-    } catch {
-      setMessage('Connection failed. Check the portal API.')
+      setMessage(e instanceof Error ? e.message : failure)
     } finally {
       setBusy(false)
     }
@@ -62,44 +46,97 @@ export function AdvisoryFeedsCard() {
         <CardDescription>
           Global for all projects. The details drawer reads OSV and GitHub advisories. CVEs link to NVD.
           Scans take a severity from NVD when neither OSV nor GitHub has one.
-          GitHub uses the saved token first, then GITHUB_TOKEN, then anonymous access.
+          A saved credential is used first, then the one set on the server, then anonymous access.
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent className="space-y-5">
         {status.isError && <p role="alert">{status.error.message}</p>}
         {current && (
           <>
-            <p className="text-sm">GitHub access · <strong>
-              {current.hasSavedToken ? 'Saved token' : current.hasEnvironmentToken ? 'Environment token' : 'Anonymous'}
-            </strong></p>
-            <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
-              event.preventDefault()
-              const form = event.currentTarget
-              const token = String(new FormData(form).get('token') ?? '').trim()
-              if (!token) return
-              form.reset()
-              void update(token)
-            }}>
-              <label className="min-w-48 flex-1 space-y-1 text-sm">
-                GitHub token
-                <Input name="token" type="password" autoComplete="new-password" maxLength={512} required
-                  placeholder={current.hasSavedToken ? 'Enter a replacement token' : 'Optional token'} />
-              </label>
-              <Button type="submit" disabled={busy}>Save token</Button>
-              {current.hasSavedToken && (
-                <Button type="button" variant="outline" disabled={busy} onClick={() => {
-                  if (window.confirm('Clear the saved GitHub token for all projects?')) void update(null)
-                }}>Clear saved token</Button>
-              )}
-              <Button type="button" variant="outline" disabled={busy} onClick={testConnection}>
-                Test current access
-              </Button>
-            </form>
+            <Credential
+              source="GitHub"
+              kind="token"
+              hasSaved={current.hasSavedToken}
+              hasEnvironment={current.hasEnvironmentToken}
+              busy={busy}
+              onSave={(token) => run(() => apiClient.PUT(feedsPath, { body: { gitHubToken: token, clearSavedToken: false } }),
+                'Token saved. Test the connection to verify access.', 'Could not change the token.', true)}
+              onClear={() => run(() => apiClient.PUT(feedsPath, { body: { gitHubToken: null, clearSavedToken: true } }),
+                'Saved token cleared.', 'Could not change the token.', true)}
+              onTest={() => run(() => apiClient.POST(`${feedsPath}/test`),
+                'GitHub advisory feed reachable.', 'Connection failed. Check the portal API.')}
+            />
+            <Credential
+              source="NVD"
+              kind="API key"
+              hasSaved={current.hasSavedNvdKey}
+              hasEnvironment={current.hasEnvironmentNvdKey}
+              busy={busy}
+              onSave={(key) => run(() => apiClient.PUT(`${feedsPath}/nvd`, { body: { apiKey: key, clearSavedKey: false } }),
+                'Key saved. Test the connection to verify access.', 'Could not change the key.', true)}
+              onClear={() => run(() => apiClient.PUT(`${feedsPath}/nvd`, { body: { apiKey: null, clearSavedKey: true } }),
+                'Saved key cleared.', 'Could not change the key.', true)}
+              onTest={() => run(() => apiClient.POST(`${feedsPath}/nvd/test`),
+                'NVD reachable.', 'Connection failed. Check the portal API.')}
+            >
+              <p className="text-xs text-muted-foreground">
+                Optional. A key helps when several portals share one internet address. It belongs to your company:{' '}
+                <a className="underline" href="https://nvd.nist.gov/developers/request-an-api-key" target="_blank" rel="noreferrer">
+                  request a key from NVD
+                </a>.
+              </p>
+            </Credential>
           </>
         )}
         <p className="text-xs text-muted-foreground">{nvdNotice}</p>
         <p role="status" className="text-sm text-muted-foreground">{busy || status.isPending ? 'Checking…' : message}</p>
       </CardContent>
     </Card>
+  )
+}
+
+// The value is write-only: it stays out of the query cache, and the input is cleared after submitting.
+function Credential({ source, kind, hasSaved, hasEnvironment, busy, onSave, onClear, onTest, children }: {
+  source: string
+  kind: 'token' | 'API key'
+  hasSaved: boolean
+  hasEnvironment: boolean
+  busy: boolean
+  onSave: (value: string) => Promise<void>
+  onClear: () => Promise<void>
+  onTest: () => Promise<void>
+  children?: React.ReactNode
+}) {
+  const short = kind === 'token' ? 'token' : 'key'
+  return (
+    <section className="space-y-3" aria-label={`${source} access`}>
+      <p className="text-sm">{source} access · <strong>
+        {hasSaved ? `Saved ${short}` : hasEnvironment ? `Environment ${short}` : 'Anonymous'}
+      </strong></p>
+      <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+        event.preventDefault()
+        const form = event.currentTarget
+        const value = String(new FormData(form).get('credential') ?? '').trim()
+        if (!value) return
+        form.reset()
+        void onSave(value)
+      }}>
+        <label className="min-w-48 flex-1 space-y-1 text-sm">
+          {source} {kind}
+          <Input name="credential" type="password" autoComplete="new-password" maxLength={512} required
+            placeholder={hasSaved ? `Enter a replacement ${short}` : `Optional ${short}`} />
+        </label>
+        <Button type="submit" disabled={busy}>Save {short}</Button>
+        {hasSaved && (
+          <Button type="button" variant="outline" disabled={busy} onClick={() => {
+            if (window.confirm(`Clear the saved ${source} ${kind} for all projects?`)) void onClear()
+          }}>Clear saved {short}</Button>
+        )}
+        <Button type="button" variant="outline" disabled={busy} onClick={() => void onTest()}>
+          Test current access
+        </Button>
+      </form>
+      {children}
+    </section>
   )
 }

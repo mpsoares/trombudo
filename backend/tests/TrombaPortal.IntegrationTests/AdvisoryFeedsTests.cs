@@ -104,7 +104,7 @@ public sealed partial class AdvisoryFeedsTests(WebApplicationFactory<Program> ro
             Assert.Equal(status, await result.Content.ReadAsStringAsync());
             Assert.DoesNotContain(Saved, status);
             Assert.DoesNotContain(Fallback, status);
-            Assert.Equal(new AdvisoryFeedStatus(true, true), await admin.GetFromJsonAsync<AdvisoryFeedStatus>(Settings));
+            Assert.Equal(new AdvisoryFeedStatus(true, true, false, false), await admin.GetFromJsonAsync<AdvisoryFeedStatus>(Settings));
 
             using var scope = app.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
@@ -118,7 +118,7 @@ public sealed partial class AdvisoryFeedsTests(WebApplicationFactory<Program> ro
         using var client = Client(restarted, AuthRoles.Admin);
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync(Settings + "/test", null)).StatusCode);
         (await client.PutAsJsonAsync(Settings, new { clearSavedToken = true })).EnsureSuccessStatusCode();
-        Assert.Equal(new AdvisoryFeedStatus(false, true), await client.GetFromJsonAsync<AdvisoryFeedStatus>(Settings));
+        Assert.Equal(new AdvisoryFeedStatus(false, true, false, false), await client.GetFromJsonAsync<AdvisoryFeedStatus>(Settings));
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync(Settings + "/test", null)).StatusCode);
         Assert.Equal(new[] { "Bearer " + Saved, "Bearer " + Fallback }, auth);
     }

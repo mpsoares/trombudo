@@ -43,7 +43,7 @@ public sealed class FeedSyncService(TrombaDbContext db, IVulnerabilityFeedClient
             count += batch.Length;
         }
         // Together, so that few requests cover the whole inventory. The next load finds the ratings in memory.
-        await nvd.GetAsync(unrated, ct);
+        await nvd.GetAsync(unrated, advisories.ReadNvdKeyAsync, ct);
         return count;
     }
 
@@ -65,7 +65,7 @@ public sealed class FeedSyncService(TrombaDbContext db, IVulnerabilityFeedClient
         foreach (var entry in loaded.Values)
             foreach (var score in entry.Scores) scores[score.Key] = score.Value;
         // Applied here and not to the cached package, so that a failure of NVD does not last as long as that entry.
-        var ratings = await nvd.GetAsync(UnratedCves(loaded.Values.SelectMany(p => p.Advisories)), ct);
+        var ratings = await nvd.GetAsync(UnratedCves(loaded.Values.SelectMany(p => p.Advisories)), advisories.ReadNvdKeyAsync, ct);
         return new FeedSnapshot(loaded.ToDictionary(k => k.Key, k => Rate(k.Value.Advisories, ratings)), kev, scores);
     }
 

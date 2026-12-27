@@ -45,7 +45,7 @@ The backend writes single-line structured JSON logs to stdout in all environment
 
 Mandatory redaction (`SecretRedactor` + `RedactingLogRecordProcessor`) strips secrets from messages, structured fields, scopes, and exception messages before emission:
 
-- Sensitive field names (`Password`, `PasswordHash`, `PersonalAccessToken`, `GitHubToken`, `X-Api-Key`, `Authorization`, `Cookie`, `SecurityStamp`, `RawKey`, `pat`, etc.)
+- Sensitive field names (`Password`, `PasswordHash`, `PersonalAccessToken`, `GitHubToken`, `NvdApiKey`, `X-Api-Key`, `Authorization`, `Cookie`, `SecurityStamp`, `RawKey`, `pat`, etc.)
 - `Bearer` / `Basic` authorization headers, `ghp_*` / `github_pat_*` / `trmb_*` / `dp:v1:*` tokens, `tromba.session=*` cookies, URL userinfo (`https://user:pass@host`), and sensitive query parameters (`token=`, `pat=`, `api_key=`, `password=`, `secret=`).
 
 ## Distributed tracing (W3C `traceparent`)

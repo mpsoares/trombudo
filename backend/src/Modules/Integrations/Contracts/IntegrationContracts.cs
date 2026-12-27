@@ -184,8 +184,9 @@ public sealed record NotificationItem(
     ExecutiveDigestSnapshot? Digest,
     Guid? CaseId = null);
 
-public sealed record AdvisoryFeedStatus(bool HasSavedToken, bool HasEnvironmentToken);
+public sealed record AdvisoryFeedStatus(bool HasSavedToken, bool HasEnvironmentToken, bool HasSavedNvdKey, bool HasEnvironmentNvdKey);
 public sealed record UpdateAdvisoryFeed(string? GitHubToken = null, bool ClearSavedToken = false);
+public sealed record UpdateNvdApiKey(string? ApiKey = null, bool ClearSavedKey = false);
 public sealed record AdvisoryDetails(
     string ExternalId, string? Summary, string? Description, decimal? CvssScore, string? CvssVector,
     string[] Cwes, string[] Aliases, DateTimeOffset? PublishedAt, DateTimeOffset? ModifiedAt,

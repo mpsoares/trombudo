@@ -88,4 +88,5 @@ public sealed class AdvisoryFeedSettings
 {
     public int Id { get; set; }
     public string? ProtectedGitHubToken { get; set; }
+    public string? ProtectedNvdApiKey { get; set; }
 }

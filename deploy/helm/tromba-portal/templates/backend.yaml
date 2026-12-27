@@ -129,6 +129,12 @@ spec:
                   name: {{ .Values.secretName }}
                   key: github-token
                   optional: true
+            - name: NVD_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretName }}
+                  key: nvd-api-key
+                  optional: true
             {{- with .Values.email }}
             {{- if .host }}
             - name: Email__Host

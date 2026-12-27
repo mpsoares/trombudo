@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -116,6 +117,32 @@ public sealed class ActiveScanStoredFindingTests(WebApplicationFactory<Program> 
 
         Assert.Equal((FindingSeverity.Critical, FindingSeveritySource.Nvd), (finding.Severity, finding.SeveritySource));
         Assert.Equal(1, summary.GetProperty("criticalFindings").GetInt32());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Scan_UsesTheSavedNvdKey_AndSurvivesAnUnreadableOne(bool readable)
+    {
+        var keys = new List<string?>();
+        await using var app = Start(Unrated, request =>
+        {
+            keys.Add(request.Headers.TryGetValues("apiKey", out var values) ? string.Join(',', values) : null);
+            return NvdAnswer("CRITICAL");
+        });
+        var findingId = await SeedAsync(app, ScanSource.SbomImport, Cve, FindingStatus.Open);
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            var protector = scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>().CreateProtector("TrombaPortal.NvdApiKey.v1");
+            db.AdvisoryFeedSettings.Add(new() { Id = 1, ProtectedNvdApiKey = readable ? protector.Protect("synthetic-key") : "unreadable" });
+            await db.SaveChangesAsync();
+        }
+
+        var (finding, _) = await ScanAsync(app, findingId);
+
+        Assert.Equal(readable ? FindingSeverity.Critical : FindingSeverity.High, finding.Severity);
+        Assert.Equal(readable ? ["synthetic-key"] : [], keys);
     }
 
     [Fact]
