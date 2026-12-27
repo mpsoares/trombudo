@@ -970,6 +970,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/company-profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetCompanyProfile"];
+        put: operations["SaveCompanyProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/scanning/run": {
         parameters: {
             query?: never;
@@ -2318,6 +2334,14 @@ export interface components {
         CloseCraCaseRequest: {
             /** Format: int32 */
             version: number | string;
+        };
+        CompanyProfileResponse: {
+            name: null | string;
+            website: null | string;
+            contactEmail: null | string;
+            updatedBy: null | string;
+            /** Format: date-time */
+            updatedAtUtc: null | string;
         };
         /** @enum {unknown} */
         ComponentClassification: "Production" | "Test" | "DevOnly";
@@ -4201,6 +4225,11 @@ export interface components {
             ids: string[];
             decision: null | components["schemas"]["SuppressionReviewDecision"];
             comment?: null | string;
+        };
+        SaveCompanyProfileRequest: {
+            name: null | string;
+            website?: null | string;
+            contactEmail?: null | string;
         };
         SaveProductRequest: {
             name: null | string;
@@ -8513,6 +8542,68 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetCompanyProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyProfileResponse"];
+                };
+            };
+        };
+    };
+    SaveCompanyProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveCompanyProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanyProfileResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

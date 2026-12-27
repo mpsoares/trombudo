@@ -61,6 +61,8 @@ Implemented as a five-section `/admin` workspace (`access`, `projects`, `feeds`,
 - **Integrations & System:** Extracts reusable `AzureDevOpsCard` (HTTPS-only, write-only PAT) and `ExecutiveDigestCard` (also reused by Reports Center), plus a link to `/audit`.
 - **Backend auditing & tests:** Added `Admin.JobRunRequested` and `Admin.OutboxRetried` audit log entries (without secrets) and integration tests covering those entries plus `403 Forbidden` for `Dev` and `Auditor` across `/api/v1/admin/*`.
 
+**Added later:** a sixth section, **Company** (`ADM-02`, `plan/specs/company-profile.md`).
+
 ### Left out (tracked separately or cut)
 - **Microsoft Teams UI:** Omitted per decision `A6` (incoming webhooks being retired).
 - **Entra ID group mappings:** Deferred (`B6`).

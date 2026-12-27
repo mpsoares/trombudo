@@ -3,6 +3,18 @@ import type { Tour } from '@/features/tour/tour-types'
 import { digestStep } from '../integrations/digest.tour.ts'
 
 export const adminTours: Record<AdminSection, Tour> = {
+  company: {
+    about: 'Who your company is, entered once for the whole portal.',
+    steps: [
+      {
+        id: 'admin.company',
+        title: 'Company details',
+        shows: 'The name of your company and how to reach it.',
+        read: 'A new product under Compliance gets this name as its manufacturer. SPDX 3 files will name the company as their creator.',
+        act: 'Enter the name and a contact e-mail or a website. Use a shared mailbox, because customers can see it.',
+      },
+    ],
+  },
   access: {
     about: 'Who can sign in to the portal, and which pipelines can send scans. Only Admins can use the Admin Console.',
     steps: [

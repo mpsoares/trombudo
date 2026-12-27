@@ -1,12 +1,13 @@
 # Admin Console
 
-The Admin Console (`/admin`) consolidates portal administration into a single five-section workspace restricted to the **`Admin`** role.
+The Admin Console (`/admin`) consolidates portal administration into a single six-section workspace restricted to the **`Admin`** role.
 
 ## Access and URLs
 
 - **Role requirement:** Only users with the `Admin` role see **Admin Console** in the navigation bar or can open `/admin` routes. `Dev` and `Auditor` users receive an access-denied screen in the UI and `403 Forbidden` on `/api/v1/admin/*` API endpoints.
 - **Section URLs:**
   - `/admin` and `/admin/access` — **Access & Identity**
+  - `/admin/company` — **Company**
   - `/admin/projects` — **Repositories & Projects**
   - `/admin/feeds` — **Data Sources & Feeds**
   - `/admin/operations` — **Operations**
@@ -15,25 +16,33 @@ The Admin Console (`/admin`) consolidates portal administration into a single fi
 
 ## Sections
 
-### 1. Access & Identity
+### 1. Company
+
+Who the company is: name, contact e-mail and website. The name and at least one of the other two are required.
+
+- A new product under **Compliance** gets the name as its manufacturer. Existing products do not change.
+- The SPDX 3 export, once it is available, names the company as the creator of the SBOM. It uses the e-mail, or the website when there is no e-mail. Customers who receive the file can see it, so use a shared mailbox.
+- Every signed-in user can read the details (`GET /api/v1/company-profile`). Only an Admin can change them (`PUT`). Each change is in the audit log as `CompanyProfile.Updated`, with the old and new values.
+
+### 2. Access & Identity
 
 - **Development auth warning:** When `AUTH_MODE=Dev`, a banner warns that header-based role switching is active and must remain loopback-only (`127.0.0.1` in Development).
 - **User accounts:** Manage portal-owned local accounts (create user, assign `Dev` / `Auditor` / `Admin` role, disable/enable, reset password). Temporary generated passwords are shown once at creation or reset. See [local-auth.md](local-auth.md).
 - **Pipeline API keys:** View all global and project-scoped `X-Api-Key` credentials with their prefix, scope, status (`Active`, `Revoked`, `Expired`), last-used timestamp, expiration, and creator. Create new global or project-scoped keys (the form asks for a project and proposes 90 days; a global scope or no expiry must be chosen) and revoke active keys. Raw API key secrets are hashed at rest and shown only once at creation.
 
-### 2. Repositories & Projects
+### 3. Repositories & Projects
 
 - [Create the project](project-creation.md) before wiring CI, then issue a project-scoped key — or attach an optional **Initial SBOM** (CycloneDX/SPDX JSON) in the create-project modal to seed its inventory immediately ([sbom-import.md](sbom-import.md)).
 - Quick actions to create a project, manage product groups, or jump to the full `/projects` directory.
 - Overview of active and archived repositories, criticality tiers, product groups, owner teams, default branches, and configured protected branches, linking directly to each project workspace for metadata, CI onboarding, and lifecycle controls.
 - **README badges:** Select any project to enable, inspect, rotate, or disable its SVG badge token. See [project-badges.md](project-badges.md).
 
-### 3. Data Sources & Feeds
+### 4. Data Sources & Feeds
 
 - **FeedSync status:** Shows schedule status, cadence, last run time, duration, and last error for `FeedSync` (OSV / GitHub Security Advisories, CISA KEV, FIRST EPSS), with a **Run FeedSync now** trigger and link to run history.
 - **Advisory feed credentials:** Shows whether GitHub advisory lookups use a saved token, `GITHUB_TOKEN`, or anonymous access. Save or clear a write-only GitHub token and run a live connection test. See [advisory-feeds.md](advisory-feeds.md).
 
-### 4. Operations
+### 5. Operations
 
 See [background jobs and Azure DevOps](background-jobs.md) for schedule defaults, delivery rules and recovery steps.
 
@@ -44,7 +53,7 @@ See [background jobs and Azure DevOps](background-jobs.md) for schedule defaults
 - **Job run history:** Filter recent executions by job name and limit, showing trigger (`Scheduled`, `Manual`, `PostFeedSync`), status, duration, items processed, and error summary.
 - **Outbox dead letters:** Paginated view of delivery messages that exhausted retries, showing event type, destination, attempt count, sanitized last error, and idempotency key. **Retry** (`POST /api/v1/admin/outbox/{id}/retry`) resets the attempt count and requeues the message for the next dispatcher cycle.
 
-### 5. Integrations & System
+### 6. Integrations & System
 
 - **System Health & Observability:** Displays live `/healthz` and `/readyz` probe status, service name and portal version, OTLP exporter status and trace sampling ratio, outbox pending/dead-letter counts, and optional deep links to external Logs, Traces, and Dashboards (`GET /api/v1/admin/diagnostics`). See [monitoring.md](monitoring.md).
 - **Azure DevOps:** Configure global defaults or per-project overrides for work item creation (organization URL, Azure project, work item type, area/iteration paths, and auto-creation thresholds for severity, EPSS, and CISA KEV). Organization URLs must use HTTPS. Personal Access Tokens are write-only, encrypted at rest, and never returned on `GET`.

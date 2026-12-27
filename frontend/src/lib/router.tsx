@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type AnchorHTMLAttributes, type ReactNode } from 'react'
 
-export type AdminSection = 'access' | 'projects' | 'feeds' | 'operations' | 'integrations'
+export type AdminSection = 'company' | 'access' | 'projects' | 'feeds' | 'operations' | 'integrations'
 
 export type AppRoute =
   | { page: 'login' }
@@ -31,6 +31,7 @@ export function parseRoute(pathname: string): AppRoute {
   if (clean === '/admin' || clean === '/admin/access' || clean === '/admin/users') {
     return { page: 'admin', section: 'access' }
   }
+  if (clean === '/admin/company') return { page: 'admin', section: 'company' }
   if (clean === '/admin/projects') return { page: 'admin', section: 'projects' }
   if (clean === '/admin/feeds') return { page: 'admin', section: 'feeds' }
   if (clean === '/admin/operations') return { page: 'admin', section: 'operations' }
