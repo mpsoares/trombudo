@@ -1,3 +1,6 @@
+/** NVD asks applications that use its API to show this text. */
+export const nvdNotice = 'This product uses the NVD API but is not endorsed or certified by the NVD.'
+
 // Treat identifiers from uploaded scans as data, never as URL fragments or hostnames.
 export function referenceLinks(id: string, license: boolean) {
   if (license) {

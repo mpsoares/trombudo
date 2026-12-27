@@ -22,6 +22,16 @@ public enum FindingSeverity
     Critical = 4
 }
 
+/// <summary>Who rated a finding.</summary>
+public enum FindingSeveritySource
+{
+    /// <summary>An uploaded report.</summary>
+    Report = 0,
+    /// <summary>OSV or a GitHub advisory.</summary>
+    Advisory = 1,
+    Nvd = 2
+}
+
 public enum FindingStatus
 {
     Open = 0,

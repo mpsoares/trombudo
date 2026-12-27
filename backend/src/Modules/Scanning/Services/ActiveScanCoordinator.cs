@@ -122,21 +122,21 @@ public sealed class ActiveScanCoordinator(
                         var isKev = kevCves.Contains(cveLookup);
                         decimal? newEpss = epssScores.TryGetValue(cveLookup, out var score) ? score : null;
                         var severity = adv.Severity;
-
-                        switch (severity)
-                        {
-                            case FindingSeverity.Critical: projectCritical++; break;
-                            case FindingSeverity.High: projectHigh++; break;
-                            case FindingSeverity.Medium: projectMedium++; break;
-                            case FindingSeverity.Low: projectLow++; break;
-                            default: projectUnknown++; break;
-                        }
+                        FindingSeveritySource? severitySource = severity == FindingSeverity.Unknown ? null
+                            : adv.IsRatedByNvd ? FindingSeveritySource.Nvd : FindingSeveritySource.Advisory;
 
                         var key = (dep.PackageId, adv.ExternalId);
                         if (existingByKey.TryGetValue(key, out var existing))
                         {
                             var previousEpss = existing.EpssScore;
-                            existing.Severity = severity != FindingSeverity.Unknown ? severity : existing.Severity;
+                            // For a CLI-fed project NVD only fills a gap, and keeps what it filled up to date.
+                            if (severity != FindingSeverity.Unknown
+                                && (isImportFed || !adv.IsRatedByNvd || existing.Severity == FindingSeverity.Unknown
+                                    || existing.SeveritySource == FindingSeveritySource.Nvd))
+                            {
+                                existing.Severity = severity;
+                                existing.SeveritySource = severitySource;
+                            }
                             // An uploaded value belongs to the CLI. For an imported SBOM the value came from here, so a newer one corrects it.
                             existing.FixedVersion = isImportFed
                                 ? adv.FixedVersion ?? existing.FixedVersion
@@ -204,6 +204,7 @@ public sealed class ActiveScanCoordinator(
                                 Type = FindingType.Vulnerability,
                                 ExternalId = adv.ExternalId,
                                 Severity = severity,
+                                SeveritySource = severitySource,
                                 FixedVersion = adv.FixedVersion,
                                 EpssScore = newEpss,
                                 IsKev = isKev,
@@ -260,6 +261,16 @@ public sealed class ActiveScanCoordinator(
                                 });
                                 outboxEventsTotal++;
                             }
+                        }
+
+                        // The stored severity, which can be known although no feed has it right now.
+                        switch (existingByKey[key].Severity)
+                        {
+                            case FindingSeverity.Critical: projectCritical++; break;
+                            case FindingSeverity.High: projectHigh++; break;
+                            case FindingSeverity.Medium: projectMedium++; break;
+                            case FindingSeverity.Low: projectLow++; break;
+                            default: projectUnknown++; break;
                         }
                     }
                 }

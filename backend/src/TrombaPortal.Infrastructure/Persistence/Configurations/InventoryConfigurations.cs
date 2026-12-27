@@ -193,6 +193,7 @@ public sealed class FindingConfiguration : IEntityTypeConfiguration<Finding>
         builder.Property(x => x.Type).HasConversion<string>().HasMaxLength(32).IsRequired();
         builder.Property(x => x.ExternalId).HasMaxLength(200).IsRequired();
         builder.Property(x => x.Severity).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(x => x.SeveritySource).HasConversion<string>().HasMaxLength(16);
         builder.Property(x => x.FixedVersion).HasMaxLength(150);
         builder.Property(x => x.EpssScore).HasPrecision(6, 5);
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(32).IsRequired();

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Modules.Integrations.Services;
 
@@ -9,7 +10,7 @@ public sealed record FeedSnapshot(Dictionary<Guid, IReadOnlyList<FeedAdvisory>> 
     HashSet<string> Kev, Dictionary<string, decimal> Epss);
 
 public sealed class FeedSyncService(TrombaDbContext db, IVulnerabilityFeedClient client, IMemoryCache cache,
-    AdvisoryService advisories)
+    AdvisoryService advisories, NvdRatings nvd)
 {
     private sealed record CachedPackage(IReadOnlyList<FeedAdvisory> Advisories, Dictionary<string, decimal> Scores);
     private static readonly TimeSpan Lifetime = TimeSpan.FromHours(6);
@@ -20,6 +21,7 @@ public sealed class FeedSyncService(TrombaDbContext db, IVulnerabilityFeedClient
         var kev = await client.FetchKevCvesAsync(ct);
         cache.Set(KevKey, kev, Lifetime);
         var count = 0;
+        var unrated = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         Guid? last = null;
         while (true)
         {
@@ -30,6 +32,7 @@ public sealed class FeedSyncService(TrombaDbContext db, IVulnerabilityFeedClient
             if (batch.Length == 0) break;
             last = batch[^1].PackageId;
             var results = await FetchAsync(batch, ct);
+            unrated.UnionWith(UnratedCves(results.Values.SelectMany(p => p.Advisories)));
             foreach (var id in results.Values.SelectMany(p => p.Advisories).Select(a => a.GhsaId ?? a.ExternalId)
                 .Where(id => id.StartsWith("GHSA-", StringComparison.OrdinalIgnoreCase) && AdvisoryService.IsSupported(id))
                 .Distinct(StringComparer.OrdinalIgnoreCase))
@@ -39,6 +42,8 @@ public sealed class FeedSyncService(TrombaDbContext db, IVulnerabilityFeedClient
             }
             count += batch.Length;
         }
+        // Together, so that few requests cover the whole inventory. The next load finds the ratings in memory.
+        await nvd.GetAsync(unrated, ct);
         return count;
     }
 
@@ -59,8 +64,18 @@ public sealed class FeedSyncService(TrombaDbContext db, IVulnerabilityFeedClient
         var scores = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in loaded.Values)
             foreach (var score in entry.Scores) scores[score.Key] = score.Value;
-        return new FeedSnapshot(loaded.ToDictionary(k => k.Key, k => k.Value.Advisories), kev, scores);
+        // Applied here and not to the cached package, so that a failure of NVD does not last as long as that entry.
+        var ratings = await nvd.GetAsync(UnratedCves(loaded.Values.SelectMany(p => p.Advisories)), ct);
+        return new FeedSnapshot(loaded.ToDictionary(k => k.Key, k => Rate(k.Value.Advisories, ratings)), kev, scores);
     }
+
+    private static IEnumerable<string> UnratedCves(IEnumerable<FeedAdvisory> advisories) =>
+        advisories.Where(a => a.Severity == FindingSeverity.Unknown).Select(a => a.CveId).OfType<string>();
+
+    private static IReadOnlyList<FeedAdvisory> Rate(IReadOnlyList<FeedAdvisory> advisories, Dictionary<string, FindingSeverity> ratings) =>
+        [.. advisories.Select(a => a.Severity == FindingSeverity.Unknown && a.CveId is { } cve
+            && ratings.GetValueOrDefault(cve) is var severity and not FindingSeverity.Unknown
+                ? a with { Severity = severity, IsRatedByNvd = true } : a)];
 
     private async Task<Dictionary<Guid, CachedPackage>> FetchAsync(IReadOnlyList<FeedPackageQuery> packages, CancellationToken ct)
     {

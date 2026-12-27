@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { formatDateShort, formatDateTime, formatEpss, severityBadgeClass, tierLabel, toNumber } from '@/lib/format'
-import { referenceLinks } from '@/lib/reference-links'
+import { nvdNotice, referenceLinks } from '@/lib/reference-links'
 import { ReachabilitySection } from './Reachability'
 import { TicketLink } from './TicketLink'
 import { ScopeBadges, UnconfirmedBadge, scopeLabel } from '@/features/assessment/Assessment'
@@ -67,6 +67,8 @@ export function FindingDrawer({ finding, slaIncludesNonProduction, onClose, onTi
     },
   })
   const info = supported ? query.data : undefined
+  // The finding or one of its aliases links to NVD, or takes its severity from there.
+  const showsNvd = !license && [id, ...(info?.aliases ?? [])].some(x => /^CVE-/i.test(x))
   const cvssVersion = /^CVSS:(\d\.\d)\//.exec(info?.cvssVector ?? '')?.[1]
   const open = finding.status === 'Open'
   const overdue = finding.sla?.status === 'Breached'
@@ -215,6 +217,7 @@ export function FindingDrawer({ finding, slaIncludesNonProduction, onClose, onTi
               Check impact across all projects
             </Link>
           )}
+          {showsNvd && <p className="text-xs text-muted-foreground">{nvdNotice}</p>}
           {!supported && !license && <p>No public lookup available for this identifier.</p>}
           {supported && query.isPending && <p role="status">Looking up the advisory…</p>}
           {supported && query.isError && <div role="alert">

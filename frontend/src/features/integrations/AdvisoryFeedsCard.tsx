@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
+import { nvdNotice } from '@/lib/reference-links'
 
 const feedsPath = '/api/v1/integrations/advisory-feeds'
 
@@ -60,6 +61,7 @@ export function AdvisoryFeedsCard() {
         </CardTitle>
         <CardDescription>
           Global for all projects. The details drawer reads OSV and GitHub advisories. CVEs link to NVD.
+          Scans take a severity from NVD when neither OSV nor GitHub has one.
           GitHub uses the saved token first, then GITHUB_TOKEN, then anonymous access.
         </CardDescription>
       </CardHeader>
@@ -95,6 +97,7 @@ export function AdvisoryFeedsCard() {
             </form>
           </>
         )}
+        <p className="text-xs text-muted-foreground">{nvdNotice}</p>
         <p role="status" className="text-sm text-muted-foreground">{busy || status.isPending ? 'Checking…' : message}</p>
       </CardContent>
     </Card>

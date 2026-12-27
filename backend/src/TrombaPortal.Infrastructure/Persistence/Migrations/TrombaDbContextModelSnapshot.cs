@@ -506,6 +506,10 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
+                    b.Property<string>("SeveritySource")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
                     b.Property<DateTimeOffset?>("SlaCountedSince")
                         .HasColumnType("timestamp with time zone");
 

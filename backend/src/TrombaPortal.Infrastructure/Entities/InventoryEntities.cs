@@ -209,6 +209,8 @@ public sealed class Finding
     public FindingType Type { get; set; }
     public string ExternalId { get; set; } = string.Empty;
     public FindingSeverity Severity { get; set; }
+    /// <summary>Null for a license finding, for one without a severity, and for a severity from before this was recorded.</summary>
+    public FindingSeveritySource? SeveritySource { get; set; }
     public string? FixedVersion { get; set; }
     public decimal? EpssScore { get; set; }
     public bool IsKev { get; set; }

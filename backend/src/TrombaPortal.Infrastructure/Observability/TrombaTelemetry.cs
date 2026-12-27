@@ -182,7 +182,7 @@ public static class TrombaTelemetry
     {
         var bounded = feed switch
         {
-            "osv" or "kev" or "epss" or "ghsa" => feed,
+            "osv" or "kev" or "epss" or "ghsa" or "nvd" => feed,
             _ => "osv"
         };
         FeedFailures.Add(1, new KeyValuePair<string, object?>("feed", bounded));
