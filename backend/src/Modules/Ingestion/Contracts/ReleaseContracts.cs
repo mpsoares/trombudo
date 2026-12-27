@@ -1,3 +1,5 @@
+using TrombaPortal.Infrastructure.Entities;
+
 namespace TrombaPortal.Modules.Ingestion.Contracts;
 
 /// <summary>The part <c>release</c> of the form. Files are parts named after the ID of their project.</summary>
@@ -16,10 +18,18 @@ public sealed record ReleaseProjectInput(Guid ProjectId, Guid? ScanId = null);
 public sealed record ReleaseProjectResponse(Guid ProjectId, string Name, Guid? ScanId, string? CommitSha, string? UploadFileName, string? UploadSha256,
     bool IsPartial, int Packages, string SbomSha256);
 
+/// <param name="CheckedAt">When the portal last looked for vulnerabilities in it. Null before the first time.</param>
+/// <param name="Vulnerabilities">Different advisories that the last check found.</param>
+/// <param name="Exploited">Those of them that are known to be exploited.</param>
 /// <param name="KeptUntil">Ten years after the release, or the end of the support if that is later.</param>
 public sealed record ReleaseResponse(Guid Id, Guid ProductId, string Version, DateOnly ReleasedOn, DateOnly SupportEndsOn, string? SupportReason,
     bool IsSubstantialModification, DateOnly KeptUntil, DateTimeOffset? WithdrawnAt, string? WithdrawnReason, string CreatedBy, DateTimeOffset CreatedAt,
-    ReleaseProjectResponse[] Projects);
+    DateTimeOffset? CheckedAt, int Vulnerabilities, int Exploited, ReleaseProjectResponse[] Projects);
+
+/// <param name="Projects">The projects whose part of the release has the package.</param>
+/// <param name="IsCurrent">False when the last check did not find it any more, for example because the advisory was corrected.</param>
+public sealed record ReleaseFindingResponse(string AdvisoryId, string Ecosystem, string PackageName, string PackageVersion, FindingSeverity Severity,
+    bool IsKev, string? FixedVersion, DateTimeOffset FirstSeenAt, bool IsCurrent, string[] Projects);
 
 /// <param name="Warnings">What was left out of the uploaded files.</param>
 public sealed record CreateReleaseResponse(ReleaseResponse Release, string[] Warnings);

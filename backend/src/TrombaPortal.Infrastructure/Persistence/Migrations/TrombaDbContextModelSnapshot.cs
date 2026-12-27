@@ -1498,6 +1498,9 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("CheckedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -1541,6 +1544,45 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("releases", (string)null);
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ReleaseFinding", b =>
+                {
+                    b.Property<Guid>("ReleaseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PackageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AdvisoryId")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("FirstSeenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FixedVersion")
+                        .HasColumnType("text");
+
+                    b.PrimitiveCollection<string[]>("Ids")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<bool>("IsKev")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Severity")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("ReleaseId", "PackageId", "AdvisoryId");
+
+                    b.HasIndex("PackageId");
+
+                    b.ToTable("release_findings", (string)null);
                 });
 
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ReleasePackage", b =>
@@ -2597,6 +2639,25 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ReleaseFinding", b =>
+                {
+                    b.HasOne("TrombaPortal.Infrastructure.Entities.Package", "Package")
+                        .WithMany()
+                        .HasForeignKey("PackageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TrombaPortal.Infrastructure.Entities.Release", "Release")
+                        .WithMany()
+                        .HasForeignKey("ReleaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Package");
+
+                    b.Navigation("Release");
                 });
 
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ReleasePackage", b =>

@@ -1,11 +1,11 @@
 namespace TrombaPortal.Modules.Ingestion.Sbom;
 
 /// <summary>
-/// Optional hook so SBOM import can enqueue an immediate <c>ActiveScan</c> run (trigger <c>SbomImport</c>)
-/// after a baseline-moving import commits.
+/// Optional hook to enqueue an immediate <c>ActiveScan</c> run after a baseline-moving SBOM import or a new release commits.
 /// </summary>
 public interface IActiveScanNotifier
 {
     /// <summary>Returns <c>true</c> when a run was queued; <c>false</c> when ActiveScan is disabled or the queue is full.</summary>
-    bool Requested();
+    /// <param name="trigger">What the job history shows as the reason.</param>
+    bool Requested(string trigger);
 }

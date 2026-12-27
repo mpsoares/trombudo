@@ -13,7 +13,7 @@ export const complianceTour: Tour = {
     {
       id: 'compliance.signals',
       title: 'Exploited vulnerabilities',
-      shows: 'Each vulnerability that the CISA catalogue lists as exploited, once per project, with the packages it affects and the cases about it.',
+      shows: 'Each vulnerability that the CISA catalogue lists as exploited, once per project, with the packages and releases it affects and the cases about it.',
       read: 'Not assessed means that a product in scope has no case for it, or that the project is in no product. First check marks what was already listed when the portal looked for the first time.',
       act: 'Open a case for each product, and decide there whether your own product was attacked. In the EU, that can start a deadline of 24 hours.',
     },
@@ -62,9 +62,9 @@ export const complianceTour: Tour = {
     {
       id: 'compliance.releases',
       title: 'Releases',
-      shows: 'The versions of a product that you sold, what each one contained, and until when you support it.',
+      shows: 'The versions of a product that you sold, what each one contained, its known vulnerabilities, and until when you support it.',
       read: 'Has gaps means that the list of packages was not complete when the release was created. The SHA-256 proves that an SBOM is still the same file.',
-      act: 'Create a release for each version that you ship, and download its SBOM when a customer or an authority asks. The portal does not check releases for new vulnerabilities yet.',
+      act: 'Create a release for each version that you ship, and download its SBOM when a customer or an authority asks. When a vulnerability in one is exploited, it appears under Exploited vulnerabilities.',
     },
   ],
 }

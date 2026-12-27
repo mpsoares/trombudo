@@ -393,10 +393,15 @@ public sealed class ActiveScanCoordinator(
 
         await SlaRecorder.SaveAsync(db, now, ct);
 
+        // Last, so that a failure here fails the run but loses nothing of the projects.
+        var (releasesChecked, releaseEvents) = await ReleaseCheck.RunAsync(db, feeds, now, ct);
+        outboxEventsTotal += releaseEvents;
+
         logger.LogInformation(
-            "Active scan completed: {Packages} distinct packages, {Projects} projects, {New} new findings, {Updated} updated, {Events} outbox events.",
+            "Active scan completed: {Packages} distinct packages, {Projects} projects, {Releases} releases, {New} new findings, {Updated} updated, {Events} outbox events.",
             packageCount,
             projectsScanned,
+            releasesChecked,
             newFindingsTotal,
             updatedFindingsTotal,
             outboxEventsTotal);

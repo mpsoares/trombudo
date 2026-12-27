@@ -26,6 +26,7 @@ public sealed class TrombaDbContext(DbContextOptions<TrombaDbContext> options) :
     public DbSet<Release> Releases => Set<Release>();
     public DbSet<ReleaseProject> ReleaseProjects => Set<ReleaseProject>();
     public DbSet<ReleasePackage> ReleasePackages => Set<ReleasePackage>();
+    public DbSet<ReleaseFinding> ReleaseFindings => Set<ReleaseFinding>();
     public DbSet<LicensePolicy> LicensePolicies => Set<LicensePolicy>();
     public DbSet<LicenseIdentificationRule> LicenseIdentificationRules => Set<LicenseIdentificationRule>();
     public DbSet<PackageDecision> PackageDecisions => Set<PackageDecision>();

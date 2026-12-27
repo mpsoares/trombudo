@@ -34,14 +34,15 @@ internal static class NotificationEndpoints
         var since = now.AddDays(-Days);
         var reviews = user.IsInRole(AuthRoles.Auditor) || user.IsInRole(AuthRoles.Admin);
 
+        // A signal without a finding is about releases, which only those who review can open. They stay relevant after archiving.
         // SlaAlerts and the expiry check repeat an event every day, with the day in its key. An event whose key also
         // exists for the day before is such a repeat.
         var entries = await db.Database.SqlQuery<Entry>($"""
             SELECT e."EventType", e."ProjectId", p."Name" AS "ProjectName", e."Day",
                    max(e."CreatedAt") AS "OccurredAt",
-                   count(DISTINCT coalesce(f."Id", s."Id"))::int AS "Count",
+                   count(DISTINCT coalesce(f."Id", s."Id", x."Id"))::int AS "Count",
                    min(f."Id"::text)::uuid AS "FindingId",
-                   min(coalesce(f."ExternalId", s."TargetValue")) AS "Subject"
+                   min(coalesce(f."ExternalId", s."TargetValue", x."AdvisoryId")) AS "Subject"
             FROM (
                 SELECT o.*, date_trunc('day', o."CreatedAt" AT TIME ZONE 'UTC') AS "Day"
                 FROM outbox_messages o WHERE o."CreatedAt" >= {since}
@@ -53,7 +54,9 @@ internal static class NotificationEndpoints
                 AND (e."EventType" = 'SuppressionRequested' AND s."Status" = 'Pending' AND {reviews}
                      OR e."EventType" = 'SuppressionExpiringSoon' AND s."Status" = 'Approved'
                         AND s."ExpiresAt" <= (e."PayloadJson"->>'expiresAt')::timestamptz)
-            WHERE p."IsArchived" IS NOT TRUE AND coalesce(f."Id", s."Id") IS NOT NULL
+            LEFT JOIN exploitation_signals x ON x."Id" = (e."PayloadJson"->>'signalId')::uuid
+                AND e."EventType" = 'KnownExploited' AND e."PayloadJson"->>'findingId' IS NULL AND {reviews}
+            WHERE (p."IsArchived" IS NOT TRUE OR x."Id" IS NOT NULL) AND coalesce(f."Id", s."Id", x."Id") IS NOT NULL
                 AND NOT EXISTS (
                     SELECT 1 FROM outbox_messages y WHERE y."DeduplicationKey" = CASE
                         WHEN e."EventType" IN ('SlaAtRisk', 'SlaBreached')

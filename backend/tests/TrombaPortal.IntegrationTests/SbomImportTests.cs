@@ -55,7 +55,7 @@ public sealed class SbomImportTests(WebApplicationFactory<Program> root)
     private sealed class FakeActiveScanNotifier(bool returnValue = true) : IActiveScanNotifier
     {
         public int Calls { get; private set; }
-        public bool Requested()
+        public bool Requested(string trigger)
         {
             Calls++;
             return returnValue;

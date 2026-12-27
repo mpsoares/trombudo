@@ -14,7 +14,7 @@ import { apiClient, downloadAuthenticatedReport } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { dateInputValue, formatDateOnly, formatDateTime, toNumber } from '@/lib/format'
 import { Link, useUrlParam } from '@/lib/router'
-import { addYears, isPartialRefusal, problemMessage, type CreatedRelease, type Product, type ProjectDetail, type Release } from './cra'
+import { addYears, checkText, isPartialRefusal, problemMessage, type CreatedRelease, type Product, type ProjectDetail, type Release } from './cra'
 import { ErrorText, FormButtons, Loading, unwrap, useProducts, useRefreshCompliance } from './compliance-ui'
 
 const packageCount = (count: number | string) => `${toNumber(count)} ${toNumber(count) === 1 ? 'package' : 'packages'}`
@@ -25,6 +25,7 @@ export function ReleasesTab() {
   const [productId, setProductId] = useUrlParam('product')
   const [creating, setCreating] = useState(false)
   const [withdrawing, setWithdrawing] = useState<Release | null>(null)
+  const [viewing, setViewing] = useState<Release | null>(null)
   const [created, setCreated] = useState<CreatedRelease | null>(null)
   const product = products.data?.find((p) => p.id === productId) ?? products.data?.[0]
   const releases = useQuery({
@@ -45,7 +46,7 @@ export function ReleasesTab() {
           <CardTitle className="text-base">Releases</CardTitle>
           <CardDescription>
             What each version you sold contained, and until when you support it. A release never changes and is kept for at least ten years.
-            The portal does not check releases for new vulnerabilities yet.
+            The portal keeps checking what it contains for new vulnerabilities.
             {!isAdmin && ' An Admin creates releases.'}
           </CardDescription>
         </div>
@@ -89,6 +90,7 @@ export function ReleasesTab() {
                     <TableHead>Version</TableHead>
                     <TableHead>Released</TableHead>
                     <TableHead>Supported until</TableHead>
+                    <TableHead>Vulnerabilities</TableHead>
                     <TableHead>Contents</TableHead>
                     {isAdmin && <TableHead className="text-right">Actions</TableHead>}
                   </TableRow>
@@ -108,6 +110,16 @@ export function ReleasesTab() {
                         {formatDateOnly(release.supportEndsOn)}
                         {release.supportReason && <p className="text-xs text-muted-foreground">{release.supportReason}</p>}
                         <p className="text-xs text-muted-foreground">Kept until {formatDateOnly(release.keptUntil)}</p>
+                      </TableCell>
+                      <TableCell className="space-y-1 text-sm">
+                        <p>{checkText(release)}</p>
+                        {!release.withdrawnAt && toNumber(release.exploited) > 0 && <Badge variant="destructive">{toNumber(release.exploited)} known to be exploited</Badge>}
+                        {release.checkedAt && (
+                          <>
+                            <p className="text-xs text-muted-foreground">Checked {formatDateTime(release.checkedAt)}</p>
+                            <Button type="button" variant="outline" size="sm" aria-label={`Show the vulnerabilities of ${release.version}`} onClick={() => setViewing(release)}>Show</Button>
+                          </>
+                        )}
                       </TableCell>
                       <TableCell className="space-y-2 text-sm [overflow-wrap:anywhere]">
                         {release.projects.map((project) => (
@@ -143,6 +155,7 @@ export function ReleasesTab() {
         )}
       </CardContent>
       {creating && product && <CreateReleaseDialog product={product} onCreated={setCreated} onClose={() => setCreating(false)} />}
+      {viewing && <FindingsDialog release={viewing} onClose={() => setViewing(null)} />}
       {withdrawing && <WithdrawDialog release={withdrawing} onClose={() => setWithdrawing(null)} />}
     </Card>
   )
@@ -260,6 +273,51 @@ function CreateReleaseDialog({ product, onCreated, onClose }: { product: Product
         <ErrorText error={save.error} />
         <FormButtons onClose={onClose} pending={save.isPending} disabled={!isReady}>Create release</FormButtons>
       </form>
+    </Dialog>
+  )
+}
+
+function FindingsDialog({ release, onClose }: { release: Release; onClose: () => void }) {
+  const query = useQuery({
+    queryKey: ['release-findings', release.id],
+    queryFn: () => unwrap(apiClient.GET('/api/v1/releases/{id}/findings', { params: { path: { id: release.id } } })),
+  })
+  return (
+    <Dialog open onClose={onClose} title={`Vulnerabilities in release ${release.version}`} className="max-w-3xl"
+      description={`As of ${formatDateTime(release.checkedAt)}. A release cannot be fixed. Fix the vulnerability in a new version, and tell your customers to update.`}>
+      {query.isPending ? <Loading /> : query.isError ? <ErrorText error={query.error} /> : query.data.length === 0 ? (
+        <p className="py-6 text-center text-sm text-muted-foreground">The portal knows of no vulnerability in it.</p>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Vulnerability</TableHead>
+              <TableHead>Package</TableHead>
+              <TableHead>Severity</TableHead>
+              <TableHead>Fixed in</TableHead>
+              <TableHead>First seen</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {query.data.map((f) => (
+              <TableRow key={`${f.ecosystem}:${f.packageName}:${f.packageVersion}:${f.advisoryId}`} className="align-top">
+                <TableCell className="space-y-1">
+                  <p className="font-mono text-xs font-semibold">{f.advisoryId}</p>
+                  {f.isKev && <Badge variant="destructive">Known to be exploited</Badge>}
+                  {!f.isCurrent && <p className="text-xs text-muted-foreground">Not found any more by the last check</p>}
+                </TableCell>
+                <TableCell className="text-sm [overflow-wrap:anywhere]">
+                  {f.packageName} {f.packageVersion}
+                  <p className="text-xs text-muted-foreground">{f.projects.join(', ')}</p>
+                </TableCell>
+                <TableCell className="text-sm">{f.severity}</TableCell>
+                <TableCell className="text-sm [overflow-wrap:anywhere]">{f.fixedVersion ?? 'Not known'}</TableCell>
+                <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{formatDateTime(f.firstSeenAt)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
     </Dialog>
   )
 }

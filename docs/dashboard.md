@@ -46,7 +46,7 @@ The bell in the header shows how many notifications are unread. It opens `/notif
 | --- | --- | --- |
 | Close to or past the SLA date | First day a finding is [at risk or breached](sla-engine.md) | The finding, or the project's findings |
 | New critical or known exploited finding | An active scan finds it first | The finding, or the project's findings |
-| Known to be exploited (CISA KEV) | A vulnerability of a project [becomes known to be exploited](cra.md) | The finding. For Auditors and Admins, the Compliance page |
+| Known to be exploited (CISA KEV) | A vulnerability of a project [becomes known to be exploited](cra.md) | The finding. For Auditors and Admins, the Compliance page. Only they are told if just a release is affected |
 | High chance of being exploited (EPSS) | An active scan sees a high first score or a sharp rise | The finding, or the project's findings |
 | Suppression request to review | Until it is decided or lapses. Auditors and Admins only | [Suppressions](suppression-review.md) |
 | Suppression expires soon | First day of the expiry warning, until the approval is extended or ends | Suppressions |

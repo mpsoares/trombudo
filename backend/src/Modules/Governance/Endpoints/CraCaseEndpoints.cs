@@ -63,6 +63,7 @@ internal static class CraCaseEndpoints
     {
         if (await db.CraCases.AsNoTracking().Include(c => c.Product).Include(c => c.Steps).FirstOrDefaultAsync(c => c.Id == id, ct) is not { } item) return null;
         var steps = CraClock.Steps(item, DateTimeOffset.UtcNow);
+        var (findings, releases) = await AffectedAsync(db, item, ct);
         var history = await db.CraCaseEvents.AsNoTracking().Where(e => e.CaseId == id).OrderByDescending(e => e.At).ToListAsync(ct);
         return new(item.Id, item.Number, item.ProductId, item.Product.Name, item.Product.Scope, item.Kind, item.Title, item.AdvisoryId, item.Status,
             item.Decision, item.DecisionReason, item.DecisionNote, item.AwareAt, item.MeasureAvailableAt, item.OpenedAt, item.ClosedAt, item.Version,
@@ -72,7 +73,7 @@ internal static class CraCaseEndpoints
                 var recorded = item.Steps.FirstOrDefault(r => r.Step == s.Step);
                 return new CraStepResponse(s.Step, s.State, s.Deadline, recorded?.DoneAt, recorded?.Reference, recorded?.NotDoneReason, recorded?.Text);
             })],
-            await FindingsAsync(db, item, ct),
+            findings, releases,
             [.. history.Select(e =>
             {
                 var details = JsonSerializer.Deserialize<EventDetails>(e.DetailsJson)!;
@@ -80,14 +81,20 @@ internal static class CraCaseEndpoints
             })]);
     }
 
-    private static async Task<ExploitedFinding[]> FindingsAsync(TrombaDbContext db, CraCase item, CancellationToken ct)
+    /// <summary>What the advisory of the case affects: the current code of the product's projects, and its releases.</summary>
+    private static async Task<(ExploitedFinding[], AffectedRelease[])> AffectedAsync(TrombaDbContext db, CraCase item, CancellationToken ct)
     {
-        if (item.AdvisoryId is null) return [];
+        if (item.AdvisoryId is null) return ([], []);
         var projects = await db.ProductProjects.Where(p => p.ProductId == item.ProductId).Select(p => p.ProjectId).ToArrayAsync(ct);
-        var signals = await db.ExploitationSignals.AsNoTracking().Where(s => projects.Contains(s.ProjectId) && s.Ids.Contains(item.AdvisoryId)).ToListAsync(ct);
+        // A release can contain a project that the product no longer has.
+        var released = await db.ReleaseProjects.Where(p => p.Release.ProductId == item.ProductId).Select(p => p.ProjectId).Distinct().ToArrayAsync(ct);
+        Guid[] all = [.. projects.Union(released)];
+        var signals = await db.ExploitationSignals.AsNoTracking().Where(s => all.Contains(s.ProjectId) && s.Ids.Contains(item.AdvisoryId)).ToListAsync(ct);
         string[] ids = [.. signals.Select(AdvisoryFindings.MatchingIds).Where(i => i.Contains(item.AdvisoryId)).SelectMany(i => i).Append(item.AdvisoryId).Distinct()];
         var findings = await AdvisoryFindings.LoadAsync(db, projects, ids, ct);
-        return [.. projects.SelectMany(p => findings.For(p, ids)).OrderBy(f => f.Status).ThenBy(f => f.ProjectName, StringComparer.OrdinalIgnoreCase)];
+        var releases = await AffectedReleases.LoadAsync(db, released, ids, ct);
+        return ([.. projects.SelectMany(p => findings.For(p, ids)).OrderBy(f => f.Status).ThenBy(f => f.ProjectName, StringComparer.OrdinalIgnoreCase)],
+            [.. releases.For(released, ids).Where(r => r.ProductId == item.ProductId)]);
     }
 
     private static async Task<IResult> OpenAsync(OpenCraCaseRequest request, ClaimsPrincipal user, TrombaDbContext db, CancellationToken ct)
@@ -267,7 +274,9 @@ internal static class CraCaseEndpoints
     {
         if (!Enum.IsDefined(step) || !CraClock.IsReport(step)) return Results.Problem(statusCode: 404, title: "This step has no report");
         if (await db.CraCases.AsNoTracking().Include(c => c.Product).FirstOrDefaultAsync(c => c.Id == id, ct) is not { } item) return NotFound();
-        var components = (await FindingsAsync(db, item, ct)).Where(f => f.Status != FindingStatus.Resolved).Select(f => $"{f.PackageName} {f.PackageVersion}").Distinct();
+        var (findings, releases) = await AffectedAsync(db, item, ct);
+        var components = findings.Where(f => f.Status != FindingStatus.Resolved).Select(f => $"{f.PackageName} {f.PackageVersion}")
+            .Union(releases.Where(r => r.IsCurrent).SelectMany(r => r.Packages));
         var fields = CraReport.Fields(item, step, components);
         return Results.Ok(new CraDraftResponse(step, CraReport.Source, [.. fields], CraReport.Text(fields)));
     }

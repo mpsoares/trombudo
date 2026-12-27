@@ -184,7 +184,7 @@ public sealed class SbomImportService(
         var vulnerabilityMatchQueued = false;
         if (scanResponse.DefaultBranchUpdated)
         {
-            vulnerabilityMatchQueued = activeScanNotifier?.Requested() ?? false;
+            vulnerabilityMatchQueued = activeScanNotifier?.Requested("SbomImport") ?? false;
             licenseEvaluationNotifier?.Requested("SbomImport");
             if (!vulnerabilityMatchQueued)
             {

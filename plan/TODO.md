@@ -61,7 +61,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **GOV-10** | `[ ]` | `[backend]` `[frontend]` | — | — | — | Needs a spec (`WORKFLOW` §3): an Auditor exports the register of package decisions, license policies and identification rules, with who decided, when and why, complete for the chosen filters |
 | **ADO-03** | `[ ]` | `[backend]` | — | — | `docs/background-jobs.md` | War room tickets state the earliest SLA deadline of the findings they cover, as tickets for findings already do (`ADO-01`) |
 | **CLI-10** | `[ ]` | `[backend]` `[frontend]` `[cli]` | — | — | `DECISIONS.md` `PORTAL-WINS` | Needs an owner decision, then a spec: whether the portal also sets `exclude_packages`, `exclude_paths`, `fail_on`, baselines and Trivy suppressions, which `PORTAL-WINS` leaves local |
-| **CRA-04** | `[~]` | `[backend]` `[frontend]` | `feat/cra-04-releases` | `claude` | `cra.md` §3.3, §14 | Part 1 (built): a release keeps its SBOM and support end date. Part 2 (open): releases are checked for new vulnerabilities |
+| **CRA-04** | `[x]` | `[backend]` `[frontend]` | `feat/cra-04-release-findings` | `claude` | `cra.md` §3.3, §14 | A release keeps its SBOM and support end date, and is checked for new vulnerabilities |
 | **CRA-05** | `[ ]` | `[backend]` `[frontend]` | — | — | `cra.md` §3.4 | After `CRA-04`: an evidence report per product |
 
 ## Completed Milestones (Summary)

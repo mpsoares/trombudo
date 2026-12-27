@@ -72,13 +72,13 @@ Each task is useful without the next one.
 5. A finding whose `NewCriticalFinding` event already said that it is exploited gets a signal but no second notification.
 6. The first run after the upgrade stores all existing matches and records one event with their number, not one for each. The event is recorded even for zero matches, because later runs recognise by it that they are not the first. It never creates a ticket.
 7. The event uses the Azure DevOps route and automatic ticket of `NewCriticalFinding`, and creates no second ticket for a finding that has one. If all findings of a signal are suppressed, there is a notification but no ticket, because someone accepted them.
-8. **Limit until `CRA-04`:** signals cover the current inventory of active projects. A version that was sold and contains something else, or an archived project, is not covered.
+8. Findings cover the current inventory of active projects. What was sold is covered by releases (section 3.3, rule 6).
 
 ### 3.2 Products and cases (`CRA-03`)
 
 1. A product covers one or more projects, and a project can belong to several products. A product is `InScope`, `OutOfScope` or `Undecided`. The first two need a reason.
 2. A case belongs to one product and is an `ExploitedVulnerability` or a `SevereIncident`. An Auditor opens it from a signal or by hand, also without a CVE, for example after a customer reported an attack. A severe incident is only opened by hand.
-3. The portal suggests a case for each signal in a product that is `InScope` or `Undecided`. It opens none itself. A signal is *unassessed* while such a product has no case for its advisory, or while its project is in no product at all. Its age is always shown. A case for one CVE does not cover another CVE of the same advisory.
+3. The portal suggests a case for each signal in a product that is `InScope` or `Undecided`. It opens none itself. A signal is *unassessed* while such a product has no case for its advisory, or while there is no product at all. The products are those that have the project, and those with an affected release. Its age is always shown. A case for one CVE does not cover another CVE of the same advisory.
 4. A case starts in `Assessing`. The Auditor then decides: `Reportable`, `Voluntary` or `NotReportable`, the last with one of these reasons and a text: not exploited in our product, code not reachable, known before 2026-09-11, product out of scope, other. The decision can change until the case is closed.
 5. `Reportable` needs `AwareAt`, the time the company became aware. It cannot be in the future. A later correction needs a reason, and the audit log keeps the old value.
 6. Deadlines exist only for `Reportable`. They are computed in UTC from the stored times and never stored themselves:
@@ -101,7 +101,7 @@ Each task is useful without the next one.
 3. **Baseline:** the request names the scan that the person saw for each project. If the baseline has moved since, the answer is `409`. A failed or missing baseline is refused. A partial one needs `acceptPartial: true`, and the release says so permanently.
 4. Freezing stores the packages as rows, and the SBOM that the portal writes from them in CycloneDX as a document with its SHA-256. For an upload it also stores the SHA-256 and name of the file, but not the file, which may contain vulnerabilities. Both are in PostgreSQL, not in the reports folder, so that a backup of the database contains them. Neither changes afterwards.
 5. The SBOM contains no vulnerabilities. They change, and the SBOM of a version does not.
-6. `ActiveScan` checks the packages of releases too, also of archived projects and after the end of support. Matches are stored for the release. They create no project findings, no SLA and no tickets, but they do raise signals. A signal lists the affected releases.
+6. `ActiveScan` checks the packages of releases too, also of archived projects and after the end of support. Matches are stored for the release. They create no project findings, no SLA and no tickets, but they do raise signals. A signal lists the affected releases. A withdrawn release is not checked, because it was created by mistake.
 7. A release is kept until the later of 10 years after its release date and its support end date. Until then neither the release, nor its product, nor a project in it can be deleted (`409`). Archiving stays possible. A case is kept as long as its product, and at least 10 years after it was closed.
 8. A release created by mistake can be withdrawn with a reason. It stays visible, marked as withdrawn, and is still kept.
 9. A support end date less than five years after the release needs a reason (Art. 13(8)). Nothing is refused, because a shorter expected use is allowed.
@@ -122,10 +122,10 @@ EF migrations, one per task.
 | `cra_cases` | `CRA-03` | `Id`, `Number` (generated, the neutral name of the case), `ProductId` (`Restrict`), `Kind`, `Title`, `AdvisoryId` (null), `Status`, `Decision` (null), `DecisionReason` (null), `DecisionNote` (null), `AwareAt` (null), `MeasureAvailableAt` (null), `FieldsJson` (typed fields of the reports), `OpenedAt`, `ClosedAt` (null), `Version` (concurrency, grows with every change of the case or its steps). Unique (`ProductId`, `AdvisoryId`) while not closed |
 | `cra_case_steps` | `CRA-03` | `CaseId`, `Step`, `DoneAt` (null), `Reference` (null), `NotDoneReason` (null), `Text` (null). Primary key (`CaseId`, `Step`) |
 | `cra_case_events` | `CRA-03` | `Id`, `CaseId`, `At`, `By`, `Action`, `DetailsJson`. Only added to |
-| `releases` | `CRA-04` | `Id`, `ProductId` (`Restrict`), `Version`, `ReleasedOn`, `SupportEndsOn` (dates), `SupportReason` (null), `IsSubstantialModification`, `WithdrawnAt` (null), `WithdrawnReason` (null), `CreatedBy`, `CreatedAt`. Unique (`ProductId`, `Version`) |
+| `releases` | `CRA-04` | `Id`, `ProductId` (`Restrict`), `Version`, `ReleasedOn`, `SupportEndsOn` (dates), `SupportReason` (null), `IsSubstantialModification`, `WithdrawnAt` (null), `WithdrawnReason` (null), `CheckedAt` (null), `CreatedBy`, `CreatedAt`. Unique (`ProductId`, `Version`) |
 | `release_projects` | `CRA-04` | `ReleaseId`, `ProjectId` (`Restrict`), `ScanId` (null for an upload), `CommitSha` (null), `UploadSha256` (null), `UploadFileName` (null), `IsPartial`, `SbomJson` (`text`, because `jsonb` would rewrite it), `SbomSha256`. Primary key (`ReleaseId`, `ProjectId`) |
 | `release_packages` | `CRA-04` | `ReleaseId`, `ProjectId`, `PackageId` (FK), `IsTransitive`, `IsDev`, `License`. Index on `PackageId` |
-| `release_findings` | `CRA-04` | `ReleaseId`, `PackageId`, `AdvisoryId`, `Severity`, `IsKev`, `FixedVersion`, `FirstSeenAt`, `LastSeenAt`. Primary key (`ReleaseId`, `PackageId`, `AdvisoryId`) |
+| `release_findings` | `CRA-04` | `ReleaseId`, `PackageId`, `AdvisoryId`, `Ids` (text[], as for signals), `Severity`, `IsKev`, `FixedVersion`, `FirstSeenAt`, `LastSeenAt`. Primary key (`ReleaseId`, `PackageId`, `AdvisoryId`) |
 
 `release_packages` is the largest: one row per package and release. `CRA-04` measures `ActiveScan` with 50 releases of 2,000 packages before it is merged. Equal packages are asked about once.
 
@@ -145,6 +145,7 @@ Errors are `ProblemDetails`. Dates without a time zone are refused.
 | `GET /api/v1/products/{id}/releases` | `RequireAuditor` | `200` |
 | `POST /api/v1/products/{id}/releases` | `RequireAdmin` | Multipart, with a scan ID or a file for each project. `201`; `400` for a file that cannot be read; `409` for a used version or a moved baseline; `413` over 30 MiB in total; `422` for a failed or missing baseline, or for gaps that were not accepted |
 | `POST /api/v1/releases/{id}/withdraw` | `RequireAdmin` | `200` |
+| `GET /api/v1/releases/{id}/findings` | `RequireAuditor` | `200` |
 | `GET /api/v1/releases/{id}/sbom/{projectId}` | `RequireAuditor` | `200`, the stored bytes, with the SHA-256 as `ETag` |
 
 ## 6. Background Jobs
@@ -274,4 +275,15 @@ A lawyer has to answer whether Tromba itself is a product under the CRA. The por
 * A release has no endpoint to delete it, so rule 7 holds for good. A withdrawn release keeps its version.
 * The audit log names the product, the version, the dates, the reasons and the hashes.
 
-Not built: the second part of `CRA-04` (rule 6, `release_findings`, acceptance criteria 13 and 14, and the measurement of `ActiveScan` in section 4), and `CRA-05`.
+**`CRA-04`, second part** (2026-12-27): rule 6 of section 3.3, with these choices:
+
+* `ReleaseCheck` runs as the last step of `ActiveScan`. If a feed fails there, the run fails, but the findings and signals of projects are saved already.
+* A signal is still raised once for each project and advisory. If it exists already, an affected release is added to it without a new event.
+* An event about releases names no finding. Only Auditor and Admin see it, because a Dev cannot open releases.
+* `CheckedAt` tells "nothing found" from "not checked yet". A row that is older than `CheckedAt` was not found by the last check. It is kept, but not counted.
+* A new release requests a run with the trigger `ReleaseCreated`.
+* The early warning of a case names the packages of affected releases as components.
+* The tests for criteria 13 and 14 are in `ExploitationSignalTests`.
+* **Measured** with 50 releases of 2,000 packages (100,000 rows) and feeds that answer at once: a run takes 1.2 to 2.6 seconds, and 0.2 seconds without releases. OSV gets one request for each 100 different packages, plus one for each vulnerability, so real runs depend on how much the releases have in common.
+
+Not built: `CRA-05`.
