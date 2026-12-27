@@ -1,4 +1,4 @@
-import { Activity, FolderGit2, Plug, Radio, ShieldCheck } from 'lucide-react'
+import { Activity, Building2, FolderGit2, Plug, Radio, ShieldCheck } from 'lucide-react'
 import type { AdminSection } from '@/lib/router'
 
 export interface AdminSectionItem {
@@ -9,6 +9,12 @@ export interface AdminSectionItem {
 }
 
 export const ADMIN_SECTIONS: AdminSectionItem[] = [
+  {
+    id: 'company',
+    label: 'Company',
+    to: '/admin/company',
+    icon: Building2,
+  },
   {
     id: 'access',
     label: 'Access & Identity',

@@ -21,7 +21,7 @@ The portal looks at the end of each active scan, every 6 hours by default. There
 
 ## Add your products
 
-The obligations count per product, not per repository. An Admin opens the tab **Products** and adds what the company sells: name, manufacturer, the projects it is built from, the EU countries where it is available, and whether the Act covers it. **In scope** and **Out of scope** need a reason. A product that is not decided is treated as in scope.
+The obligations count per product, not per repository. An Admin opens the tab **Products** and adds what the company sells: name, manufacturer, the projects it is built from, the EU countries where it is available, and whether the Act covers it. The manufacturer is filled in from the [company details](admin-console.md#1-company) and can be changed. **In scope** and **Out of scope** need a reason. A product that is not decided is treated as in scope.
 
 A company that sells no software can leave the list empty. A project in a product cannot be deleted, and neither can a product with a case. Archive a project instead.
 

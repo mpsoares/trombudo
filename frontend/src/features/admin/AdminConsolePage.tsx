@@ -1,6 +1,7 @@
 import { Lock } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { AdminAccessSection } from '@/features/admin/AdminAccessSection'
+import { AdminCompanySection } from '@/features/admin/AdminCompanySection'
 import { AdminFeedsSection } from '@/features/admin/AdminFeedsSection'
 import { AdminIntegrationsSection } from '@/features/admin/AdminIntegrationsSection'
 import { AdminOperationsSection } from '@/features/admin/AdminOperationsSection'
@@ -62,6 +63,7 @@ export function AdminConsolePage({ section }: { section: AdminSection }) {
         })}
       </nav>
 
+      {section === 'company' && <AdminCompanySection />}
       {section === 'access' && <AdminAccessSection />}
       {section === 'projects' && <AdminProjectsSection />}
       {section === 'feeds' && <AdminFeedsSection />}

@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
+import { useCompanyProfile } from '@/features/admin/company-profile'
 import { Field } from '@/features/licenses/package-approval-ui'
 import { apiClient } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
@@ -111,17 +112,20 @@ export function ProductsTab() {
 
 function ProductDialog({ product, onClose }: { product: Product | null; onClose: () => void }) {
   const refresh = useRefreshCompliance()
+  const company = useCompanyProfile()
   const [form, setForm] = useState({
-    name: product?.name ?? '', manufacturer: product?.manufacturer ?? '', scope: product?.scope ?? 'Undecided' as Product['scope'],
+    name: product?.name ?? '', manufacturer: product?.manufacturer ?? null as string | null, scope: product?.scope ?? 'Undecided' as Product['scope'],
     scopeReason: product?.scopeReason ?? '', memberStates: product?.memberStates ?? [],
     projects: (product?.projects ?? []).map(({ id, name }) => ({ id, name })),
   })
+  // Null until somebody types, so the suggestion can still arrive but never overwrites anything.
+  const manufacturer = form.manufacturer ?? company.data?.name ?? ''
   const set = (change: Partial<typeof form>) => setForm((current) => ({ ...current, ...change }))
   const toggle = <T,>(list: T[], item: T, isOn: boolean) => (isOn ? [...list, item] : list.filter((x) => x !== item))
   const save = useMutation({
     mutationFn: () => {
       const { projects, ...rest } = form
-      const body = { ...rest, projectIds: projects.map((p) => p.id), version: product?.version ?? null }
+      const body = { ...rest, manufacturer, projectIds: projects.map((p) => p.id), version: product?.version ?? null }
       return unwrap<Product>(product
         ? apiClient.PUT('/api/v1/products/{id}', { params: { path: { id: product.id } }, body })
         : apiClient.POST('/api/v1/products', { body }))
@@ -140,7 +144,7 @@ function ProductDialog({ product, onClose }: { product: Product | null; onClose:
             <Input id="product-name" required maxLength={200} value={form.name} onChange={(e) => set({ name: e.target.value })} />
           </Field>
           <Field id="product-manufacturer" label="Manufacturer *" hint="The company that sells it, as named in a report.">
-            <Input id="product-manufacturer" required maxLength={200} value={form.manufacturer} onChange={(e) => set({ manufacturer: e.target.value })} />
+            <Input id="product-manufacturer" required maxLength={200} value={manufacturer} onChange={(e) => set({ manufacturer: e.target.value })} />
           </Field>
         </div>
         <Field id="product-scope" label="Is it covered by the Cyber Resilience Act?" hint="Ask your legal team when unsure. While it is not decided, it is treated like a product in scope.">

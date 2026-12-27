@@ -11,7 +11,7 @@ The CLI has its own documentation in `cli/docs/` (imported from upstream; see `p
 | Page | Covers |
 | :--- | :--- |
 | [local-auth.md](local-auth.md) | Local accounts, sign-in modes, user administration, audit actions |
-| [admin-console.md](admin-console.md) | Unified `/admin` console: access, API keys, projects, feeds, jobs, outbox, integrations |
+| [admin-console.md](admin-console.md) | Unified `/admin` console: company details, access, API keys, projects, feeds, jobs, outbox, integrations |
 | [projects.md](projects.md) | Projects, product groups, ownership, scan diffs and archiving |
 | [monorepo-components.md](monorepo-components.md) | Monorepo components, classification overrides, partial scans, and non-production SLA exclusion |
 | [project-creation.md](project-creation.md) | Explicit project creation, missing slugs and migration for older clients |
