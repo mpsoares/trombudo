@@ -7,16 +7,11 @@ namespace TrombaPortal.Infrastructure.Governance;
 /// <summary>Save the business change and its SLA decisions in the same transaction.</summary>
 public static class SlaRecorder
 {
+    /// <param name="changedEarlier">Findings the caller already saved in this transaction, from <see cref="ChangedFindings"/>.</param>
     public static async Task SaveAsync(TrombaDbContext db, DateTimeOffset at, CancellationToken ct,
-        bool refresh = false, Guid? projectId = null, bool initialize = false)
+        bool refresh = false, Guid? projectId = null, bool initialize = false, IEnumerable<Guid>? changedEarlier = null)
     {
-        var changed = db.ChangeTracker.Entries<Finding>()
-            .Where(e => e.State is EntityState.Added or EntityState.Modified)
-            // Reachability can be updated after closure. Only a transition into Resolved
-            // supplies a fix timestamp, including when a legacy row has no checkpoints.
-            .Where(e => e.Entity.Status != FindingStatus.Resolved ||
-                (e.State == EntityState.Modified && e.Property(f => f.Status).OriginalValue != FindingStatus.Resolved))
-            .Select(e => e.Entity.Id).ToArray();
+        var changed = ChangedFindings(db).Union(changedEarlier ?? []).ToArray();
         if (!refresh && !initialize && changed.Length == 0)
         {
             await db.SaveChangesAsync(ct);
@@ -125,4 +120,17 @@ public static class SlaRecorder
         }
         if (tx != null) await tx.CommitAsync(ct);
     }
+
+    /// <summary>
+    /// The unsaved findings whose clock may change. A plain save makes them look unchanged, so a caller that saves
+    /// before <see cref="SaveAsync"/> must read them first and pass them on.
+    /// </summary>
+    public static Guid[] ChangedFindings(TrombaDbContext db) =>
+        db.ChangeTracker.Entries<Finding>()
+            .Where(e => e.State is EntityState.Added or EntityState.Modified)
+            // Reachability can be updated after closure. Only a transition into Resolved
+            // supplies a fix timestamp, including when a legacy row has no checkpoints.
+            .Where(e => e.Entity.Status != FindingStatus.Resolved ||
+                (e.State == EntityState.Modified && e.Property(f => f.Status).OriginalValue != FindingStatus.Resolved))
+            .Select(e => e.Entity.Id).ToArray();
 }
