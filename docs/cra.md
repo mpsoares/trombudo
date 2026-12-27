@@ -99,7 +99,7 @@ On **Products**, choose **Evidence report**, a period and a format. Auditors and
 
 - the product, its scope and the reason for it
 - each release that was supported in the period, with its dates and the SHA-256 of its SBOMs
-- the known vulnerabilities of these releases
+- the known vulnerabilities of these releases, with what was found in each one. For a withdrawn release this is from its last check
 - each case that was open in the period, with its times, references, texts and history
 - the vulnerabilities that somebody accepted, with the reasons
 

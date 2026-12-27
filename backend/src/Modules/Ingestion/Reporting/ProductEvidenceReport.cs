@@ -122,22 +122,24 @@ internal static partial class ProductEvidenceReport
             yield return new Table(["Version", "Project", "Packages", "From", "SHA-256 of the SBOM"], [55, 70, 42, 73, 275],
                 [.. e.Releases.SelectMany(r => r.Sboms.Select(s => new[] { r.Version, s.ProjectName, Number(s.Packages) + (s.IsPartial ? " (has gaps)" : ""),
                     s.UploadFileName is { } file ? $"File {file}" : $"Commit {s.CommitSha ?? "unknown"}", s.SbomSha256 }))]);
-            if (e.Releases.SelectMany(r => r.Sboms).Where(s => s.UploadSha256 is not null).ToList() is { Count: > 0 } uploads)
-                yield return new Table(["File that was uploaded", "SHA-256 of that file, which the portal did not keep"], [240, 275], [.. uploads.Select(s => new[] { s.UploadFileName ?? "", s.UploadSha256! })]);
+            if (e.Releases.SelectMany(r => r.Sboms).Any(s => s.UploadSha256 is not null))
+                yield return new Table(["Version", "Project", "File that was uploaded", "SHA-256 of that file, which the portal did not keep"], [55, 70, 115, 275],
+                    [.. e.Releases.SelectMany(r => r.Sboms.Where(s => s.UploadSha256 is not null).Select(s => new[] { r.Version, s.ProjectName, s.UploadFileName ?? "", s.UploadSha256! }))]);
         }
 
         yield return new Heading($"Known vulnerabilities in these releases ({e.Vulnerabilities.Length})");
-        if (e.Releases.Count(r => r.WithdrawnAt is null && r.CheckedAt is null) is > 0 and var unchecked_)
+        if (e.Releases.Count(r => r.CheckedAt is null) is > 0 and var unchecked_)
             yield return new Paragraph($"{Count(unchecked_, "release")} not checked yet, so this list is not complete.");
         yield return new Paragraph("A release cannot be fixed, only followed by another. So the last column names the first later release that does not have the vulnerability any more. "
-            + "It counts only if it was checked, has no gaps and has the same projects. Withdrawn releases are not checked, and what was found in them before is not listed.", true);
+            + "It counts only if it was checked, was not withdrawn, has no gaps and has the same projects. What is said about a withdrawn release is from its last check.", true);
         yield return e.Vulnerabilities.Length == 0 ? new Paragraph(e.Releases.Any(r => r.CheckedAt is not null) ? "None found." : "Unknown, because no listed release was checked.")
-            : new Table(["Vulnerability", "Package", "Severity", "Fixed in package", "First seen", "In releases", "Later release"], [92, 105, 45, 55, 52, 76, 90],
-                [.. e.Vulnerabilities.Select(v => new[] { v.AdvisoryId + (v.IsKev ? " (known to be exploited)" : "")
-                        + (v.Ids.Where(id => id != v.AdvisoryId).ToArray() is { Length: > 0 } others ? $"\nAlso {string.Join(", ", others)}" : ""),
-                    $"{v.PackageName} {string.Join(", ", v.PackageVersions)} ({v.Ecosystem})\nIn {string.Join(", ", v.Projects)}", v.Severity.ToString(),
-                    List(v.FixedVersions, "Unknown"), Time(v.FirstSeenAt), string.Join(", ", v.Releases),
-                    !v.IsReported ? "No longer reported by the last check" : v.FirstReleaseWithout is { } later ? $"Not in {later.Version} ({Date(later.ReleasedOn)})" : "No later release without it" })]);
+            : new Table(["Vulnerability", "Found in", "Later release"], [110, 315, 90], [.. e.Vulnerabilities.Select(v => new[]
+            {
+                v.AdvisoryId + (v.Ids.Where(id => id != v.AdvisoryId).ToArray() is { Length: > 0 } others ? $"\nAlso {string.Join(", ", others)}" : ""),
+                $"Package from {v.Ecosystem}\n" + string.Join('\n', v.FoundIn.GroupBy(f => f with { Release = "", IsWithdrawn = false }).Select(g => Found(v.PackageName, g.Key, [.. g]))),
+                v.FirstReleaseWithout is { } later ? $"Not in {later.Version} ({Date(later.ReleasedOn)})" : v.IsReported ? "No later release without it"
+                    : v.FoundIn.All(f => f.IsWithdrawn) ? "Only in withdrawn releases" : "No longer reported by the last check"
+            })]);
 
         yield return new Heading($"Cases ({e.Cases.Length})");
         yield return new Paragraph("Exploited vulnerabilities and severe incidents that were open in the period.", true);
@@ -172,6 +174,12 @@ internal static partial class ProductEvidenceReport
             yield return new Table(["Time", "Who", "Change", "Reason", "From and to"], [62, 85, 68, 90, 210],
                 [.. c.History.Select(h => new[] { Time(h.At), h.By, Words(h.Action), h.Reason ?? "", string.Join('\n', h.Changes.Select(Change)) })]);
     }
+
+    /// <summary>Releases for which the same is true share one line. None is left out.</summary>
+    private static string Found(string package, EvidenceFound what, EvidenceFound[] releases) =>
+        $"{package} {what.PackageVersion} in {what.ProjectName}: {what.Severity}{(what.IsKev ? ", known to be exploited" : "")}, {(what.FixedVersion is { } version ? $"fixed in {version}" : "no fixed version known")}, "
+        + $"first seen {Time(what.FirstSeenAt)}{(what.IsReported ? "" : ", no longer reported by the last check")}. "
+        + $"Release{(releases.Length == 1 ? "" : "s")} {string.Join(", ", releases.Select(f => f.Release + (f.IsWithdrawn ? " (withdrawn)" : "")))}";
 
     private static string Notes(EvidenceRelease r) => string.Join(". ", new[]
     {

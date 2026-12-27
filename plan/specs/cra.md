@@ -297,6 +297,6 @@ A lawyer has to answer whether Tromba itself is a product under the CRA. The por
 * "Fixed" is not used. The report names the first release after all affected ones that lacks the advisory under each of its IDs. The release counts only if it was checked, was not withdrawn, has no gaps and has the same projects. An advisory that the feeds dropped is shown as no longer reported.
 * A recorded step stays in the report after the decision changed to "does not have to be reported".
 * Approvals are those of vulnerabilities and packages, for the projects of the product and of its releases, and for the whole company. Deleted ones are only in the audit log, and the report says so.
-* Every format has the full information. No list or text is shortened, however long the PDF gets.
+* No format shortens a list or a text, however long the PDF gets. Each vulnerability keeps what was found in each release: package version, project, severity, exploited or not, fixed version, first seen, and whether the last check still found it. Withdrawn releases are included, as of their last check.
 * The PDF says on its first page if letters were replaced.
 * **Measured** with 50 releases that have 400 vulnerabilities each (20,000 rows): under 0.5 seconds for each format.

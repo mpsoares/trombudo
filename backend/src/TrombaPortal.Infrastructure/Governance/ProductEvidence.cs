@@ -50,11 +50,11 @@ public sealed record ProductEvidence(Guid ProductId, string ProductName, string 
         var releases = all.Where(r => r.Release.ReleasedOn <= to && r.Release.SupportEndsOn >= from).Select(r => ToEvidence(r.Release, r.Projects)).ToArray();
 
         var rows = await (from f in db.ReleaseFindings.AsNoTracking()
-                          where f.Release.ProductId == productId && f.Release.WithdrawnAt == null
+                          where f.Release.ProductId == productId
                           join x in db.ReleasePackages on new { f.ReleaseId, f.PackageId } equals new { x.ReleaseId, x.PackageId }
                           select new FindingRow(f.ReleaseId, x.ProjectId, f.Package.Ecosystem, f.Package.Name, f.Package.Version, f.AdvisoryId, f.Ids, f.Severity, f.IsKev,
                               f.FixedVersion, f.FirstSeenAt, f.LastSeenAt >= f.Release.CheckedAt)).ToListAsync(ct);
-        var vulnerabilities = Group(rows, [.. all.Where(r => r.Release.WithdrawnAt is null).Reverse().Select(r => ToEvidence(r.Release, r.Projects))], releases);
+        var vulnerabilities = Group(rows, [.. all.AsEnumerable().Reverse().Select(r => ToEvidence(r.Release, r.Projects))], releases);
 
         var cases = await db.CraCases.AsNoTracking().Include(c => c.Steps).Where(c => c.ProductId == productId).OrderBy(c => c.OpenedAt).ThenBy(c => c.Number).ToListAsync(ct);
         var inPeriod = cases.Where(c => (c.AwareAt < c.OpenedAt ? c.AwareAt : c.OpenedAt) < end && (c.ClosedAt is null || c.ClosedAt >= start)).ToArray();
@@ -74,29 +74,35 @@ public sealed record ProductEvidence(Guid ProductId, string ProductName, string 
                 a.Rule.ReviewedBy, a.Rule.ReviewedAt, a.Rule.ReviewComment, a.Rule.ExpiresAt, a.Rule.ExpiresAt <= now))]);
     }
 
-    /// <param name="ordered">Every release that was not withdrawn, the oldest first.</param>
+    /// <param name="ordered">Every release, the oldest first.</param>
     private static EvidenceVulnerability[] Group(List<FindingRow> rows, EvidenceRelease[] ordered, EvidenceRelease[] shown)
     {
         var position = ordered.Select((r, i) => (r.Id, i)).ToDictionary(x => x.Id, x => x.i);
         var names = ordered.SelectMany(r => r.Sboms).DistinctBy(p => p.ProjectId).ToDictionary(p => p.ProjectId, p => p.ProjectName);
         var visible = shown.Select(r => r.Id).ToHashSet();
         // Where each ID was found by the last check. One advisory can have another ID in another release.
-        var places = rows.Where(r => r.IsCurrent).SelectMany(r => r.Ids.Append(r.AdvisoryId).Select(id => (Id: id, Row: r))).ToLookup(x => x.Id, x => x.Row, StringComparer.OrdinalIgnoreCase);
+        var places = rows.Where(r => r.IsCurrent && ordered[position[r.ReleaseId]].WithdrawnAt is null)
+            .SelectMany(r => r.Ids.Append(r.AdvisoryId).Select(id => (Id: id, Row: r))).ToLookup(x => x.Id, x => x.Row, StringComparer.OrdinalIgnoreCase);
 
         return
         [
             .. rows.Where(r => visible.Contains(r.ReleaseId)).GroupBy(r => (r.AdvisoryId, r.Ecosystem, r.Name)).Select(g =>
             {
-                var affected = g.SelectMany(r => r.Ids.Append(r.AdvisoryId)).Distinct(StringComparer.OrdinalIgnoreCase).SelectMany(id => places[id]).ToList();
+                string[] ids = [.. g.SelectMany(r => r.Ids.Append(r.AdvisoryId)).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal)];
+                var affected = ids.SelectMany(id => places[id]).ToList();
                 var projects = affected.Select(r => r.ProjectId).ToHashSet();
-                // Only a release that was checked and has no gaps proves something, and only if it contains the same projects.
-                var without = affected.Count == 0 ? null : ordered.Skip(affected.Max(r => position[r.ReleaseId]) + 1)
-                    .FirstOrDefault(r => r.CheckedAt is not null && !r.Sboms.Any(p => p.IsPartial) && projects.All(p => r.Sboms.Any(x => x.ProjectId == p)));
-                return new EvidenceVulnerability(g.Key.AdvisoryId, [.. g.SelectMany(r => r.Ids).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal)], g.Key.Ecosystem, g.Key.Name,
-                    [.. g.Select(r => r.PackageVersion).Distinct().Order(StringComparer.Ordinal)], g.Max(r => r.Severity), g.Any(r => r.IsKev), [.. g.Select(r => r.FixedVersion).OfType<string>().Distinct().Order(StringComparer.Ordinal)],
-                    [.. g.Select(r => names[r.ProjectId]).Distinct().Order(StringComparer.OrdinalIgnoreCase)], g.Min(r => r.FirstSeenAt), [.. g.Select(r => r.ReleaseId).Distinct().OrderBy(id => position[id]).Select(id => ordered[position[id]].Version)],
-                    g.Any(r => r.IsCurrent), without is null ? null : new(without.Version, without.ReleasedOn));
-            }).OrderByDescending(v => v.IsReported).ThenByDescending(v => v.IsKev).ThenByDescending(v => v.Severity).ThenBy(v => v.PackageName, StringComparer.Ordinal).ThenBy(v => v.AdvisoryId, StringComparer.Ordinal)
+                // Only a release that was checked, was not withdrawn and has no gaps proves something, and only if it contains the same projects.
+                var without = affected.Count == 0 ? null : ordered.Skip(affected.Max(r => position[r.ReleaseId]) + 1).FirstOrDefault(r =>
+                    r.CheckedAt is not null && r.WithdrawnAt is null && !r.Sboms.Any(p => p.IsPartial) && projects.All(p => r.Sboms.Any(x => x.ProjectId == p)));
+                return new EvidenceVulnerability(g.Key.AdvisoryId, ids, g.Key.Ecosystem, g.Key.Name,
+                    [.. g.OrderBy(r => position[r.ReleaseId]).ThenBy(r => names[r.ProjectId], StringComparer.OrdinalIgnoreCase).ThenBy(r => r.PackageVersion, StringComparer.Ordinal).Select(r =>
+                    {
+                        var release = ordered[position[r.ReleaseId]];
+                        return new EvidenceFound(release.Version, release.WithdrawnAt is not null, names[r.ProjectId], r.PackageVersion, r.Severity, r.IsKev, r.FixedVersion, r.FirstSeenAt, r.IsCurrent);
+                    })],
+                    affected.Count > 0, without is null ? null : new(without.Version, without.ReleasedOn));
+            }).OrderByDescending(v => v.IsReported).ThenByDescending(v => v.FoundIn.Any(f => f.IsKev)).ThenByDescending(v => v.FoundIn.Max(f => f.Severity))
+                .ThenBy(v => v.PackageName, StringComparer.Ordinal).ThenBy(v => v.AdvisoryId, StringComparer.Ordinal)
         ];
     }
 
@@ -135,11 +141,15 @@ public sealed record EvidenceRelease(Guid Id, string Version, DateOnly ReleasedO
 public sealed record EvidenceSbom(Guid ProjectId, string ProjectName, string? CommitSha, string? UploadFileName, string? UploadSha256, bool IsPartial, int Packages, string SbomSha256);
 
 /// <summary>One advisory in one package of the releases in the period.</summary>
-/// <param name="FixedVersions">Of the package, not of the product. Its versions can have different ones.</param>
-/// <param name="IsReported">False when the last check did not find it any more, although the release did not change.</param>
-/// <param name="FirstReleaseWithout">The first release after all affected ones that does not have the advisory. It has the same projects, was checked and has no gaps.</param>
-public sealed record EvidenceVulnerability(string AdvisoryId, string[] Ids, string Ecosystem, string PackageName, string[] PackageVersions, FindingSeverity Severity, bool IsKev,
-    string[] FixedVersions, string[] Projects, DateTimeOffset FirstSeenAt, string[] Releases, bool IsReported, EvidenceReleaseName? FirstReleaseWithout);
+/// <param name="IsReported">Whether the last check of a release that was not withdrawn found it.</param>
+/// <param name="FirstReleaseWithout">The first release after all affected ones that does not have the advisory. It has the same projects, was checked, was not withdrawn and has no gaps.</param>
+public sealed record EvidenceVulnerability(string AdvisoryId, string[] Ids, string Ecosystem, string PackageName, EvidenceFound[] FoundIn, bool IsReported, EvidenceReleaseName? FirstReleaseWithout);
+
+/// <summary>What the checks found in one project of one release.</summary>
+/// <param name="FixedVersion">Of the package, not of the product.</param>
+/// <param name="IsReported">False when the last check did not find it any more, although the release did not change. A withdrawn release is not checked again.</param>
+public sealed record EvidenceFound(string Release, bool IsWithdrawn, string ProjectName, string PackageVersion, FindingSeverity Severity, bool IsKev, string? FixedVersion,
+    DateTimeOffset FirstSeenAt, bool IsReported);
 
 public sealed record EvidenceReleaseName(string Version, DateOnly ReleasedOn);
 

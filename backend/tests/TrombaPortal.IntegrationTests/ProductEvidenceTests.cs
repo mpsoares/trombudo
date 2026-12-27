@@ -120,8 +120,48 @@ public sealed class ProductEvidenceTests(WebApplicationFactory<Program> root) : 
             .Select(t => t[t.LastIndexOf("GHSA-a", StringComparison.Ordinal)..]).ToArray();
         Assert.All(texts.Take(2), text => Assert.All(parts, part => Assert.Contains(part, text)));
         var found = Assert.Single((await JsonAsync()).GetProperty("vulnerabilities").EnumerateArray());
-        Assert.Equal((40, 40, 2), (found.GetProperty("releases").GetArrayLength(), found.GetProperty("packageVersions").GetArrayLength(), found.GetProperty("fixedVersions").GetArrayLength()));
+        Assert.Equal(releases.Select((r, i) => (r.Version, $"1.{i}.0", i % 2 == 0 ? "1.99.1" : "2.99.2")).Order(), found.GetProperty("foundIn").EnumerateArray()
+            .Select(f => (f.GetProperty("release").GetString()!, f.GetProperty("packageVersion").GetString()!, f.GetProperty("fixedVersion").GetString()!)).Order());
     }
+
+    [Fact]
+    public async Task AVulnerability_KeepsWhatWasFoundInEachRelease_AlsoInAWithdrawnOne()
+    {
+        var (first, second, withdrawn) = (NewRelease("1.0", "2026-01-01"), NewRelease("2.0", "2026-02-01"), NewRelease("3.0", "2026-03-01"));
+        (withdrawn.WithdrawnAt, withdrawn.WithdrawnReason) = (Checked, "Broken");
+        foreach (var release in new[] { first, second })
+            (release.Projects[0].UploadFileName, release.Projects[0].UploadSha256) = ("sbom.json", new(release == first ? 'd' : 'e', 64));
+        await SeedAsync(first, second, withdrawn);
+        await SeedVulnerabilityAsync(first, "lib-a", "1.0.0", "CVE-2026-1", ["CVE-2026-1"], isKev: true, isCurrent: false);
+        await SeedVulnerabilityAsync(second, "lib-a", "2.0.0", "CVE-2026-1", ["CVE-2026-1"]);
+        await SeedVulnerabilityAsync(withdrawn, "lib-w", "3.0.0", "CVE-2026-2", ["CVE-2026-2"]);
+
+        var found = (await JsonAsync()).GetProperty("vulnerabilities").EnumerateArray().ToDictionary(v => v.GetProperty("advisoryId").GetString()!);
+        Assert.Equal([("1.0", "1.0.0", true, false, false), ("2.0", "2.0.0", false, true, false)], FoundIn(found["CVE-2026-1"]));
+        Assert.Equal([("3.0", "3.0.0", false, true, true)], FoundIn(found["CVE-2026-2"]));
+        Assert.Equal((true, false), (found["CVE-2026-1"].GetProperty("isReported").GetBoolean(), found["CVE-2026-2"].GetProperty("isReported").GetBoolean()));
+
+        var html = WebUtility.HtmlDecode(Encoding.UTF8.GetString(await BytesAsync("html")));
+        Assert.Matches("lib-a 1\\.0\\.0 in Shop code: High, known to be exploited, [^\n]*no longer reported by the last check\\. Release 1\\.0\\n", html);
+        Assert.Contains("Release 3.0 (withdrawn)", html);
+        Assert.Contains("Only in withdrawn releases", html);
+        Assert.Contains($"<td>1.0</td><td>Shop code</td><td>sbom.json</td><td>{new string('d', 64)}</td>", html);
+        Assert.Contains($"<td>2.0</td><td>Shop code</td><td>sbom.json</td><td>{new string('e', 64)}</td>", html);
+    }
+
+    [Theory]
+    [InlineData("Plain", false)]
+    [InlineData("Dvo\u010d\u00e1k", true)]
+    public async Task ThePdf_SaysWhetherItReplacedLetters(string title, bool replaced)
+    {
+        var release = NewRelease("1.0", "2026-01-01");
+        await SeedAsync(release, NewCase(title, opened: "2026-05-01"), Approval("CVE-company", null, "2026-06-01", "2099-01-01"));
+        await SeedVulnerabilityAsync(release, "lib-a", "1.0.0", "GHSA-a", ["GHSA-a", "CVE-2026-1"]);
+        Assert.Equal(replaced, PdfText.Read(await BytesAsync("pdf")).Contains("Some letters", StringComparison.Ordinal));
+    }
+
+    private static (string, string, bool, bool, bool)[] FoundIn(JsonElement vulnerability) => [.. vulnerability.GetProperty("foundIn").EnumerateArray().Select(f =>
+        (f.GetProperty("release").GetString()!, f.GetProperty("packageVersion").GetString()!, f.GetProperty("isKev").GetBoolean(), f.GetProperty("isReported").GetBoolean(), f.GetProperty("isWithdrawn").GetBoolean()))];
 
     [Fact]
     public async Task ACase_HasItsTimesReferencesTextsAndHistory_AlsoAfterTheDecisionChanged()
