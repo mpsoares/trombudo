@@ -148,6 +148,8 @@ public static class ComplianceReportEndpoints
                 d.NoticeTextSha256))
             .ToListAsync(ct);
 
+        deps = deps.ConvertAll(d => d with { Obligations = d.Obligations ?? LicenseObligations.For(d.License) });
+
         var hashes = deps
             .SelectMany(d => new[] { d.LicenseTextSha256, d.NoticeTextSha256 })
             .Where(h => h is not null)

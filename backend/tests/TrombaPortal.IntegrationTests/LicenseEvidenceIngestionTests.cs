@@ -184,7 +184,8 @@ public sealed class LicenseEvidenceIngestionTests(WebApplicationFactory<Program>
         Assert.False(items["old-lib"].Curation!.ReviewOverdue);
 
         Assert.Equal(LicenseCurationStatus.Conflict, items["conflict-lib"].Curation!.Status);
-        Assert.Empty(items["bare-lib"].Obligations);
+        // The CLI sent no obligations for this one, so the portal works them out from the license.
+        Assert.Equal(new[] { "attribution" }, items["bare-lib"].Obligations);
         Assert.Null(items["bare-lib"].LicenseSource);
 
         // Filters.
@@ -205,7 +206,7 @@ public sealed class LicenseEvidenceIngestionTests(WebApplicationFactory<Program>
         Assert.Equal(1, summary.ReviewOverdue);
         Assert.Equal(1, summary.ExpiryPassed);
         Assert.Equal(1, summary.WithLicenseText);
-        Assert.Equal(4, summary.Obligations.Single(o => o.Id == "attribution").Packages);
+        Assert.Equal(5, summary.Obligations.Single(o => o.Id == "attribution").Packages);
         Assert.Equal(2, summary.Obligations.Single(o => o.Id == "disclose-source").Packages);
         Assert.Equal(0, summary.Obligations.Single(o => o.Id == "network-copyleft").Packages);
         Assert.Equal(7, summary.Obligations.Count);
@@ -271,11 +272,11 @@ public sealed class LicenseEvidenceIngestionTests(WebApplicationFactory<Program>
 
         Assert.NotNull(before.LicenseTextSha256);
 
-        // A default-branch scan with no evidence clears all of it, text included, so a fixed rule or a removed file cannot keep
+        // A default-branch scan with no evidence clears all of it (obligations fall back to the license), text included, so a fixed rule or a removed file cannot keep
         // showing. The text is this project's own and is replaced like the rest.
         await UploadAsync(h, "lic-a", "main", DateTimeOffset.UtcNow.AddMinutes(-10), Pkg("lib", "MIT", source: null));
         var cleared = (await Inventory(h)).Single();
-        Assert.Empty(cleared.Obligations);
+        Assert.Equal(new[] { "attribution" }, cleared.Obligations);
         Assert.Null(cleared.Curation);
         Assert.Null(cleared.LicenseSource);
         Assert.Null(cleared.LicenseTextSha256);
@@ -485,17 +486,46 @@ public sealed class LicenseEvidenceIngestionTests(WebApplicationFactory<Program>
     }
 
     [Fact]
-    public async Task AProjectWithoutEvidence_GetsTheSameNoticesReportAsBefore()
+    public async Task WithoutEvidence_ObligationsComeFromTheEffectiveLicense_InTheListFilterSummaryAndReport()
     {
         var h = await StartAsync();
         await using var _ = h.App;
-        var projectId = (await UploadAsync(h, "lic-old", new ScanPackageInput("npm", "lib", "1.0.0", License: "MIT"))).ProjectId;
+        static ScanPackageInput Plain(string name, string? license) => new("npm", name, "1.0.0", License: license);
+        var projectId = (await UploadAsync(h, "lic-plain", Plain("mit-lib", "MIT"), Plain("agpl-lib", "AGPL-3.0-only"),
+            Plain("free-lib", "0BSD"), Plain("vendor-lib", "UNKNOWN"), Plain("silent-lib", null))).ProjectId;
+
+        var items = (await Inventory(h)).ToDictionary(i => i.Name, i => string.Join(",", i.Obligations));
+        Assert.Equal("attribution", items["mit-lib"]);
+        Assert.Equal("attribution,disclose-source,network-copyleft", items["agpl-lib"]);
+        Assert.Equal("", items["free-lib"]);
+        Assert.Equal("manual-review", items["vendor-lib"]);
+        Assert.Equal("manual-review", items["silent-lib"]);
+
+        async Task<string> Named(string obligation) =>
+            string.Join(",", (await Inventory(h, "&obligation=" + obligation)).Select(i => i.Name).Order());
+        Assert.Equal("agpl-lib,mit-lib", await Named("attribution"));
+        Assert.Equal("silent-lib,vendor-lib", await Named("manual-review"));
+
+        // Identifying the license changes the obligations at once, without a scan.
+        using (var scope = h.App.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            await db.Packages.Where(p => p.Name == "vendor-lib")
+                .ExecuteUpdateAsync(u => u.SetProperty(p => p.IdentifiedLicense, "LicenseRef-Vendor"));
+        }
+
+        Assert.Equal("vendor-lib", await Named("commercial-review"));
+        Assert.Equal("silent-lib", await Named("manual-review"));
+
+        var summary = await Get<LicenseComplianceSummary>(h, "/api/v1/licenses/inventory/summary?projectId=" + projectId);
+        Assert.Equal(0, summary.PackagesWithEvidence);
+        Assert.Equal("attribution=2,include-notice=0,disclose-source=1,dynamic-linking=0,network-copyleft=1,commercial-review=1,manual-review=1",
+            string.Join(",", summary.Obligations.Select(o => $"{o.Id}={o.Packages}")));
 
         var markdown = await (await h.Client.SendAsync(Req(HttpMethod.Get, $"/api/v1/reports/third-party-notices/{projectId}?format=markdown")))
             .Content.ReadAsStringAsync();
-
-        Assert.Contains("| Ecosystem | Package | Version | Relationship | PURL |\n", markdown.Replace("\r\n", "\n"));
-        Assert.DoesNotContain("Obligations", markdown);
+        Assert.Contains("| `attribution` | 2 |", markdown);
+        Assert.Contains("| Ecosystem | Package | Version | Relationship | PURL | Obligations |", markdown);
         Assert.DoesNotContain("Open License Reviews", markdown);
         Assert.DoesNotContain("Appendix", markdown);
     }

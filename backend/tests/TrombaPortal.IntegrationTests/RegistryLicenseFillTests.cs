@@ -114,6 +114,16 @@ public sealed class RegistryLicenseFillTests(WebApplicationFactory<Program> root
                 {
                     ["1.0.0"] = new(false, null, null, null, false, License: "MIT")
                 }),
+            [("nuget", "unknown.nuget")] = new RegistryPackageMetadata(
+                PackageRegistryStatus.Ok,
+                LatestVersion: "1.0.0",
+                LatestPublishedAt: DateTimeOffset.UtcNow,
+                Versions: new Dictionary<string, RegistryVersionMetadata>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["1.0.0"] = new(false, null, null, null, false, License: "MIT"),
+                    // The registry does not know either: nothing to fill in.
+                    ["2.0.0"] = new(false, null, null, null, false, License: "NOASSERTION")
+                }),
             [("npm", "gpl-registry-npm")] = new RegistryPackageMetadata(
                 PackageRegistryStatus.Ok,
                 LatestVersion: "2.0.0",
@@ -170,10 +180,16 @@ public sealed class RegistryLicenseFillTests(WebApplicationFactory<Program> root
             var pGplNpm = new Package { Id = Guid.NewGuid(), Ecosystem = "npm", Name = "gpl-registry-npm", Version = "2.0.0", License = null };
             var pObjNpm = new Package { Id = Guid.NewGuid(), Ecosystem = "npm", Name = "obj-license-npm", Version = "1.0.0", License = null };
 
+            // The CLI sends the word UNKNOWN when it finds no license.
+            var pUnknown = new Package { Id = Guid.NewGuid(), Ecosystem = "nuget", Name = "Unknown.NuGet", Version = "1.0.0", License = "UNKNOWN", IdentifiedLicense = "LicenseRef-Rule" };
+            var pUnknown2 = new Package { Id = Guid.NewGuid(), Ecosystem = "nuget", Name = "Unknown.NuGet", Version = "2.0.0", License = "UNKNOWN", IdentifiedLicense = "LicenseRef-Rule" };
+
             db.Projects.Add(project);
             db.Scans.Add(scan);
-            db.Packages.AddRange(pNullNuget, pExistingNuget, pGplNpm, pObjNpm);
+            db.Packages.AddRange(pNullNuget, pExistingNuget, pGplNpm, pObjNpm, pUnknown, pUnknown2);
             db.ProjectDependencies.AddRange(
+                new ProjectDependency { ProjectId = project.Id, PackageId = pUnknown.Id, LastSeenScanId = scan.Id, License = "UNKNOWN" },
+                new ProjectDependency { ProjectId = project.Id, PackageId = pUnknown2.Id, LastSeenScanId = scan.Id, License = "UNKNOWN" },
                 new ProjectDependency { ProjectId = project.Id, PackageId = pNullNuget.Id, LastSeenScanId = scan.Id, License = null },
                 new ProjectDependency { ProjectId = project.Id, PackageId = pExistingNuget.Id, LastSeenScanId = scan.Id, License = "Apache-2.0", LicenseSource = "sbom" },
                 new ProjectDependency { ProjectId = project.Id, PackageId = pGplNpm.Id, LastSeenScanId = scan.Id, License = null },
@@ -219,6 +235,13 @@ public sealed class RegistryLicenseFillTests(WebApplicationFactory<Program> root
             Assert.Equal("MIT", nullNuget.License);
             Assert.Equal("registry", nullNuget.LicenseSource);
 
+            var unknown = await db.Packages.AsNoTracking().Where(p => p.Name == "Unknown.NuGet").OrderBy(p => p.Version).ToListAsync();
+            Assert.Equal(("MIT", "registry"), (unknown[0].License, unknown[0].LicenseSource));
+            Assert.Equal(("UNKNOWN", null), (unknown[1].License, unknown[1].LicenseSource));
+            // A registry license beats an identification rule; without one the rule stays.
+            Assert.Null(unknown[0].IdentifiedLicense);
+            Assert.Equal("LicenseRef-Rule", unknown[1].IdentifiedLicense);
+
             var existingNuget = await db.Packages.AsNoTracking().SingleAsync(p => p.Name == "Existing.NuGet");
             Assert.Equal("Apache-2.0", existingNuget.License);
             Assert.Null(existingNuget.LicenseSource);
@@ -242,6 +265,10 @@ public sealed class RegistryLicenseFillTests(WebApplicationFactory<Program> root
             var nugetItem = deps!.Items.Single(d => d.Name == "Null.NuGet");
             Assert.Equal("MIT", nugetItem.EffectiveLicense);
             Assert.Equal("registry", nugetItem.EffectiveLicenseSource);
+
+            var unknownItem = deps.Items.Single(d => d.Name == "Unknown.NuGet" && d.Version == "1.0.0");
+            Assert.Equal("MIT", unknownItem.EffectiveLicense);
+            Assert.Equal("registry", unknownItem.EffectiveLicenseSource);
 
             var existingItem = deps.Items.Single(d => d.Name == "Existing.NuGet");
             Assert.Equal("Apache-2.0", existingItem.EffectiveLicense);
