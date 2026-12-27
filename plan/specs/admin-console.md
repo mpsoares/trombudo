@@ -66,6 +66,6 @@ Implemented as a five-section `/admin` workspace (`access`, `projects`, `feeds`,
 ### Left out (tracked separately or cut)
 - **Microsoft Teams UI:** Omitted per decision `A6` (incoming webhooks being retired).
 - **Entra ID group mappings:** Deferred (`B6`).
-- **Infra Watchlist rules:** Deferred (`P4-10` has no endpoints yet).
+- **Infra Watchlist rules:** Deferred to `P4-10` (`watchlist.md`), which adds them to **Data Sources & Feeds**.
 - **`ReportGenerator` and `ReportCleanup` job rows:** Left out at `ADM-01` time; added by `REP-01` (rows and manual run now shown in Operations).
 - **`/healthz`, `/readyz`, portal version, retention settings, observability deep links:** Deferred to `OBS-01`.
