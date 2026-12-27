@@ -31,6 +31,7 @@ public static class IngestionModule
     {
         endpoints.MapScanIngestionEndpoints();
         endpoints.MapSbomImportEndpoints();
+        endpoints.MapReleaseEndpoints();
         endpoints.MapReachabilityUploadEndpoints();
         endpoints.MapIngestionReadEndpoints();
         endpoints.MapProjectComponentEndpoints();

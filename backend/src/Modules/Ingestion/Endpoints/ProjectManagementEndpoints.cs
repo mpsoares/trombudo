@@ -464,7 +464,15 @@ internal static class ProjectManagementEndpoints
             return Results.Problem(title: "Project not found", detail: $"Project '{id}' was not found.", statusCode: StatusCodes.Status404NotFound);
         }
 
-        // Checked before anything is removed. The lock above keeps a product from taking the project in the meantime.
+        // Checked before anything is removed. The lock above keeps a product or a release from taking the project in the meantime.
+        var releases = await db.ReleaseProjects.Where(p => p.ProjectId == id).OrderBy(p => p.Release.Product.Name).ThenBy(p => p.Release.CreatedAt)
+            .Select(p => p.Release.Product.Name + " " + p.Release.Version).Take(4).ToListAsync(ct);
+        if (releases.Count > 0)
+        {
+            return Results.Problem(title: "This project is part of a release", statusCode: StatusCodes.Status409Conflict,
+                detail: $"It is in {string.Join(", ", releases.Take(3))}{(releases.Count > 3 ? " and others" : "")}. What was released has to be kept, so archive the project instead.");
+        }
+
         var products = await db.ProductProjects.Where(p => p.ProjectId == id).OrderBy(p => p.Product.Name).Select(p => p.Product.Name).ToListAsync(ct);
         if (products.Count > 0)
         {
@@ -507,7 +515,7 @@ internal static class ProjectManagementEndpoints
             .ToArray();
     }
 
-    private static void AddAudit(
+    internal static void AddAudit(
         TrombaDbContext db,
         ClaimsPrincipal user,
         string action,

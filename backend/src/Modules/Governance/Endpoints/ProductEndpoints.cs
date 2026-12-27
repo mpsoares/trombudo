@@ -38,10 +38,12 @@ internal static class ProductEndpoints
             .Include(p => p.Projects).ThenInclude(p => p.Project).OrderBy(p => p.Name).ToListAsync(ct);
         var cases = await db.CraCases.Where(c => id == null || c.ProductId == id).GroupBy(c => c.ProductId)
             .Select(g => new { g.Key, All = g.Count(), Open = g.Count(c => c.Status != CraCaseStatus.Closed) }).ToDictionaryAsync(g => g.Key, ct);
+        var releases = await db.Releases.Where(r => id == null || r.ProductId == id).GroupBy(r => r.ProductId)
+            .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count, ct);
         return [.. products.Select(p => new ProductResponse(p.Id, p.Name, p.Manufacturer, p.Scope, p.ScopeReason,
             [.. p.MemberStates.Select(Enum.Parse<EuMemberState>)],
             [.. p.Projects.Select(x => new ProductProjectResponse(x.ProjectId, x.Project.Name, x.Project.IsArchived)).OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase)],
-            cases.GetValueOrDefault(p.Id)?.Open ?? 0, cases.GetValueOrDefault(p.Id)?.All ?? 0, p.Version, p.CreatedAt))];
+            cases.GetValueOrDefault(p.Id)?.Open ?? 0, cases.GetValueOrDefault(p.Id)?.All ?? 0, releases.GetValueOrDefault(p.Id), p.Version, p.CreatedAt))];
     }
 
     private static async Task<IResult> CreateAsync(SaveProductRequest request, ClaimsPrincipal user, TrombaDbContext db, CancellationToken ct)
@@ -75,8 +77,8 @@ internal static class ProductEndpoints
         }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation or PostgresErrorCodes.RestrictViolation })
         {
-            return Results.Problem(statusCode: 409, title: "This product has cases",
-                detail: "A product with a case cannot be deleted, because its records have to be kept, also after the case is closed.");
+            return Results.Problem(statusCode: 409, title: "This product has cases or releases",
+                detail: "Its records have to be kept, also after a case is closed or a release is withdrawn.");
         }
         return Results.NoContent();
     }

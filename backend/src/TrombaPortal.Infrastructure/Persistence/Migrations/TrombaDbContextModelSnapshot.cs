@@ -1492,6 +1492,127 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.ToTable("project_teams_integrations", (string)null);
                 });
 
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.Release", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<bool>("IsSubstantialModification")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly>("ReleasedOn")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("SupportEndsOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("SupportReason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("Version")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset?>("WithdrawnAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("WithdrawnReason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId", "Version")
+                        .IsUnique();
+
+                    b.ToTable("releases", (string)null);
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ReleasePackage", b =>
+                {
+                    b.Property<Guid>("ReleaseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PackageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool?>("IsDev")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsTransitive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("License")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("ReleaseId", "ProjectId", "PackageId");
+
+                    b.HasIndex("PackageId");
+
+                    b.ToTable("release_packages", (string)null);
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ReleaseProject", b =>
+                {
+                    b.Property<Guid>("ReleaseId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CommitSha")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<bool>("IsPartial")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("SbomJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("SbomSha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid?>("ScanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("UploadFileName")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("UploadSha256")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("ReleaseId", "ProjectId");
+
+                    b.HasIndex("ProjectId");
+
+                    b.ToTable("release_projects", (string)null);
+                });
+
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ReportArtifact", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2467,6 +2588,51 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Navigation("Project");
                 });
 
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.Release", b =>
+                {
+                    b.HasOne("TrombaPortal.Infrastructure.Entities.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ReleasePackage", b =>
+                {
+                    b.HasOne("TrombaPortal.Infrastructure.Entities.Package", null)
+                        .WithMany()
+                        .HasForeignKey("PackageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TrombaPortal.Infrastructure.Entities.ReleaseProject", null)
+                        .WithMany()
+                        .HasForeignKey("ReleaseId", "ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ReleaseProject", b =>
+                {
+                    b.HasOne("TrombaPortal.Infrastructure.Entities.Project", "Project")
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TrombaPortal.Infrastructure.Entities.Release", "Release")
+                        .WithMany("Projects")
+                        .HasForeignKey("ReleaseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Project");
+
+                    b.Navigation("Release");
+                });
+
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ReportArtifact", b =>
                 {
                     b.HasOne("TrombaPortal.Infrastructure.Entities.Project", null)
@@ -2577,6 +2743,11 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ProjectGroup", b =>
+                {
+                    b.Navigation("Projects");
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.Release", b =>
                 {
                     b.Navigation("Projects");
                 });

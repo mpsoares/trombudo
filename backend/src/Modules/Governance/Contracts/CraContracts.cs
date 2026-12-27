@@ -8,9 +8,10 @@ public enum EuMemberState { AT, BE, BG, CY, CZ, DE, DK, EE, ES, FI, FR, GR, HR, 
 
 public sealed record ProductProjectResponse(Guid Id, string Name, bool IsArchived);
 
-/// <param name="Cases">All cases, closed ones included. A product with a case cannot be deleted.</param>
+/// <param name="Cases">All cases, closed ones included. A product with a case or a release cannot be deleted.</param>
+/// <param name="Releases">All releases, withdrawn ones included.</param>
 public sealed record ProductResponse(Guid Id, string Name, string Manufacturer, ProductScope Scope, string? ScopeReason, EuMemberState[] MemberStates,
-    ProductProjectResponse[] Projects, int OpenCases, int Cases, int Version, DateTimeOffset CreatedAt);
+    ProductProjectResponse[] Projects, int OpenCases, int Cases, int Releases, int Version, DateTimeOffset CreatedAt);
 
 /// <param name="Version">The version that was read. Only needed to change a product.</param>
 public sealed record SaveProductRequest(string? Name, string? Manufacturer, ProductScope Scope, string? ScopeReason, EuMemberState[]? MemberStates,
