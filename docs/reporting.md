@@ -2,6 +2,8 @@
 
 The Reporting Workspace (`/reports`) provides normalized security, vulnerability, license compliance, and SBOM reporting with both instant single-project downloads and asynchronous saved snapshots (including server-generated PDFs).
 
+The evidence report for the Cyber Resilience Act is not here, because its text is confidential and no copy is kept. See [Download the evidence report](cra.md#download-the-evidence-report).
+
 ## Report types and formats
 
 All new exports and snapshots are generated from a single normalized `ReportModel`:

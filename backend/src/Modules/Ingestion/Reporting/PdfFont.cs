@@ -57,6 +57,9 @@ internal sealed class PdfFont
         return encoded.ToString();
     }
 
+    /// <summary>Whether <see cref="Encode"/> keeps every letter.</summary>
+    public static bool CanShow(string text) => text.All(c => EncodeChar(c) is not null);
+
     private static char? EncodeChar(char c)
     {
         if (c is >= ' ' and <= '~' or >= '\u00a0' and <= '\u00ff') return c;

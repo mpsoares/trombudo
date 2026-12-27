@@ -15,6 +15,7 @@ import { apiClient } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { toNumber } from '@/lib/format'
 import { countryName, problemMessage, SCOPE_LABELS, type Product } from './cra'
+import { EvidenceDialog } from './EvidenceDialog'
 import { ErrorText, FormButtons, Loading, unwrap, useProducts, useRefreshCompliance } from './compliance-ui'
 
 type MemberState = components['schemas']['EuMemberState']
@@ -27,6 +28,7 @@ export function ProductsTab() {
   const products = useProducts()
   const refresh = useRefreshCompliance()
   const [editing, setEditing] = useState<Product | 'new' | null>(null)
+  const [reporting, setReporting] = useState<Product | null>(null)
   const remove = useMutation({
     mutationFn: async (product: Product) => {
       const { error } = await apiClient.DELETE('/api/v1/products/{id}', { params: { path: { id: product.id } } })
@@ -63,7 +65,7 @@ export function ProductsTab() {
                 <TableHead>Projects</TableHead>
                 <TableHead>EU countries</TableHead>
                 <TableHead className="text-right">Open cases</TableHead>
-                {isAdmin && <TableHead className="text-right">Actions</TableHead>}
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -86,9 +88,10 @@ export function ProductsTab() {
                       : product.memberStates.length === EU.length ? 'All' : product.memberStates.join(', ')}
                   </TableCell>
                   <TableCell className="text-right text-sm tabular-nums">{toNumber(product.openCases)}</TableCell>
-                  {isAdmin && (
-                    <TableCell>
-                      <div className="flex justify-end gap-2">
+                  <TableCell>
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <Button type="button" variant="outline" size="sm" aria-label={`Evidence report for ${product.name}`} onClick={() => setReporting(product)}>Evidence report</Button>
+                      {isAdmin && <>
                         <Button type="button" variant="outline" size="sm" aria-label={`Edit ${product.name}`} onClick={() => setEditing(product)}>Edit</Button>
                         <Button type="button" variant="outline" size="sm" aria-label={`Delete ${product.name}`}
                           disabled={remove.isPending || toNumber(product.cases) + toNumber(product.releases) > 0}
@@ -96,9 +99,9 @@ export function ProductsTab() {
                           onClick={() => { if (window.confirm(`Delete the product ${product.name}? Its projects stay.`)) remove.mutate(product) }}>
                           Delete
                         </Button>
-                      </div>
-                    </TableCell>
-                  )}
+                      </>}
+                    </div>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -106,6 +109,7 @@ export function ProductsTab() {
         )}
       </CardContent>
       {editing && <ProductDialog product={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
+      {reporting && <EvidenceDialog product={reporting} onClose={() => setReporting(null)} />}
     </Card>
   )
 }

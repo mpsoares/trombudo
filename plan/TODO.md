@@ -61,8 +61,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **GOV-10** | `[ ]` | `[backend]` `[frontend]` | — | — | — | Needs a spec (`WORKFLOW` §3): an Auditor exports the register of package decisions, license policies and identification rules, with who decided, when and why, complete for the chosen filters |
 | **ADO-03** | `[ ]` | `[backend]` | — | — | `docs/background-jobs.md` | War room tickets state the earliest SLA deadline of the findings they cover, as tickets for findings already do (`ADO-01`) |
 | **CLI-10** | `[ ]` | `[backend]` `[frontend]` `[cli]` | — | — | `DECISIONS.md` `PORTAL-WINS` | Needs an owner decision, then a spec: whether the portal also sets `exclude_packages`, `exclude_paths`, `fail_on`, baselines and Trivy suppressions, which `PORTAL-WINS` leaves local |
-| **CRA-04** | `[x]` | `[backend]` `[frontend]` | `feat/cra-04-release-findings` | `claude` | `cra.md` §3.3, §14 | A release keeps its SBOM and support end date, and is checked for new vulnerabilities |
-| **CRA-05** | `[ ]` | `[backend]` `[frontend]` | — | — | `cra.md` §3.4 | After `CRA-04`: an evidence report per product |
+| **CRA-05** | `[x]` | `[backend]` `[frontend]` | `feat/cra-05-evidence-report` | `claude` | `cra.md` §3.4, §14 | An evidence report per product and period |
 
 ## Completed Milestones (Summary)
 
@@ -90,7 +89,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `[x]` **Reports and exports (`ADM-02`, `REP-02`, `REP-03`, `REP-04`, `REP-05`, `REP-06`, `REP-07`, `REP-08`):** complete reports, SARIF, valid SPDX 2.3, SPDX 3.0.1, CycloneDX 1.6 and the company profile (`docs/reporting.md`).
 * `[x]` **SLA and work items (`SLA-04`, `SLA-05`, `SLA-06`, `ADO-01`, `ADO-02`):** SLA clocks that follow approvals and every upload, and Azure DevOps work items with context (`docs/sla-engine.md`).
 * `[x]` **Separate companies (`MT-01`, `MT-02`, `MT-03`, `MT-04`, `MT-05`, `MT-06`, `MT-07`, `MT-08`, `MT-09`, `MT-10`, `MT-11`, `MT-12`, `MT-13`):** Helm chart with one installation for each company, isolation test in CI, tenant admin tool and UAT in minikube (`deploy/helm/README.md`).
-* `[x]` **Cyber Resilience Act (`CRA-01`, `CRA-02`, `CRA-03`):** spec, signals for exploited vulnerabilities, products and cases with deadlines (`docs/cra.md`).
+* `[x]` **Cyber Resilience Act (`CRA-01`..`CRA-04`):** spec, signals for exploited vulnerabilities, products and cases with deadlines, releases with a kept SBOM and checks for new vulnerabilities (`docs/cra.md`).
 
 ## Frozen / Deferred
 
