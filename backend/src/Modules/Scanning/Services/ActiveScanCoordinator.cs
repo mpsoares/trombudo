@@ -122,16 +122,20 @@ public sealed class ActiveScanCoordinator(
                         var isKev = kevCves.Contains(cveLookup);
                         decimal? newEpss = epssScores.TryGetValue(cveLookup, out var score) ? score : null;
                         var severity = adv.Severity;
+                        FindingSeveritySource? severitySource = severity == FindingSeverity.Unknown ? null
+                            : adv.IsRatedByNvd ? FindingSeveritySource.Nvd : FindingSeveritySource.Advisory;
 
                         var key = (dep.PackageId, adv.ExternalId);
                         if (existingByKey.TryGetValue(key, out var existing))
                         {
                             var previousEpss = existing.EpssScore;
-                            // NVD only fills a gap in what the CLI reported.
+                            // For a CLI-fed project NVD only fills a gap, and keeps what it filled up to date.
                             if (severity != FindingSeverity.Unknown
-                                && (isImportFed || !adv.IsRatedByNvd || existing.Severity == FindingSeverity.Unknown))
+                                && (isImportFed || !adv.IsRatedByNvd || existing.Severity == FindingSeverity.Unknown
+                                    || existing.SeveritySource == FindingSeveritySource.Nvd))
                             {
                                 existing.Severity = severity;
+                                existing.SeveritySource = severitySource;
                             }
                             // An uploaded value belongs to the CLI. For an imported SBOM the value came from here, so a newer one corrects it.
                             existing.FixedVersion = isImportFed
@@ -200,6 +204,7 @@ public sealed class ActiveScanCoordinator(
                                 Type = FindingType.Vulnerability,
                                 ExternalId = adv.ExternalId,
                                 Severity = severity,
+                                SeveritySource = severitySource,
                                 FixedVersion = adv.FixedVersion,
                                 EpssScore = newEpss,
                                 IsKev = isKev,

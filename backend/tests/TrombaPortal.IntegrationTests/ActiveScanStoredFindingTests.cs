@@ -97,6 +97,40 @@ public sealed class ActiveScanStoredFindingTests(WebApplicationFactory<Program> 
         Assert.Equal(1, summary.GetProperty(expected == FindingSeverity.High ? "highFindings" : "lowFindings").GetInt32());
     }
 
+    [Theory]
+    [InlineData(ScanSource.CI)]
+    [InlineData(ScanSource.SbomImport)]
+    public async Task Scan_FollowsNvdWhenItChangesItsOwnRating(ScanSource baseline)
+    {
+        Guid findingId;
+        await using (var first = Start(Unrated, _ => NvdAnswer("LOW")))
+        {
+            findingId = await SeedAsync(first, baseline, Cve, FindingStatus.Open, severity: FindingSeverity.Unknown);
+            var (rated, _) = await ScanAsync(first, findingId);
+            Assert.Equal((FindingSeverity.Low, FindingSeveritySource.Nvd), (rated.Severity, rated.SeveritySource));
+        }
+
+        // A new process, so nothing is cached.
+        await using var second = Start(Unrated, _ => NvdAnswer("CRITICAL"));
+        var (finding, summary) = await ScanAsync(second, findingId);
+
+        Assert.Equal((FindingSeverity.Critical, FindingSeveritySource.Nvd), (finding.Severity, finding.SeveritySource));
+        Assert.Equal(1, summary.GetProperty("criticalFindings").GetInt32());
+    }
+
+    [Fact]
+    public async Task Scan_RecordsWhoRatedANewFinding()
+    {
+        await using var app = Start(new Feed(new FeedAdvisory(Cve, FindingSeverity.Low, null, Cve)), _ => NvdAnswer("HIGH"));
+        var otherId = await SeedAsync(app, ScanSource.CI, "CVE-2026-5151", FindingStatus.Open);
+
+        await ScanAsync(app, otherId);
+
+        using var scope = app.Services.CreateScope();
+        var created = await scope.ServiceProvider.GetRequiredService<TrombaDbContext>().Findings.AsNoTracking().SingleAsync(f => f.ExternalId == Cve);
+        Assert.Equal((FindingSeverity.Low, FindingSeveritySource.Advisory), (created.Severity, created.SeveritySource));
+    }
+
     [Fact]
     public async Task Scan_KeepsTheStoredSeverityWhenNvdFails()
     {

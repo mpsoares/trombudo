@@ -3,7 +3,7 @@
 Status: partial
 Scope: `[backend]` `[frontend]` `[infra]` `[docs]`
 Depends on: `SBOM-07`; decision `NVD`
-Locks: `SBOM-08`: none. `SBOM-09`: `migrations`, `openapi-client`, `route:/admin`
+Locks: `SBOM-08`: `migrations`. `SBOM-09`: `migrations`, `openapi-client`, `route:/admin`
 Contract impact: none. The rule for uploads in section 3 changes what the portal stores, not the request or the response.
 
 **Baseline (2026-12-27, `main` at `123f7d0`):**
@@ -25,7 +25,7 @@ The work is two tasks:
 
 ## 2. Scope
 
-* **Allowed, `SBOM-08`:** `backend/src/Modules/Scanning/**`, the severity assignment in `ScanIngestionService`, `TrombaTelemetry.RecordFeedFailure`, the notice in `AdvisoryFeedsCard` and the finding details drawer, tests, docs.
+* **Allowed, `SBOM-08`:** `backend/src/Modules/Scanning/**`, the severity assignment in `ScanIngestionService`, `Finding.SeveritySource` and its migration, `TrombaTelemetry.RecordFeedFailure`, the notice in `AdvisoryFeedsCard` and the finding details drawer, tests, docs.
 * **Allowed, `SBOM-09`:** the advisory feed settings in `backend/src/Modules/Integrations/**`, `AdvisoryFeedSettings` and its migration, `SecretRedactor`, `AdvisoryFeedsCard`, `docker-compose.yml`, `.env.example`, `deploy/helm/**`, tests, docs.
 * **Forbidden:** `cli/**`, `operator/**`, the GitHub token's endpoints and behavior.
 * **Non-goals:** a copy of the NVD database, CPE matching, finding vulnerabilities through NVD, and NVD keyword search. Decision `B4` stays open; this spec does not settle it.
@@ -38,7 +38,7 @@ The work is two tasks:
 2. `FeedSyncService` collects these CVE IDs across a batch of packages and asks for up to 100 per request: `GET {NvdCveUrl}?cveIds=CVE-...,CVE-...`. More than 100 IDs is an error at NVD.
 3. Only CVE IDs are sent. Project names, package names and versions never leave the portal for NVD.
 4. Answers are cached in memory per CVE for 6 hours, including "NVD has no rating". They are applied when a snapshot is loaded and are not stored inside `CachedPackage`, so an NVD failure does not fix `Unknown` in place for 6 hours.
-5. No table is added. After a restart, a few requests fill the cache again, and findings keep the severity they already have.
+5. No table is added for the answers. After a restart, a few requests fill the cache again, and findings keep the severity they already have.
 
 ### Which rating is used
 
@@ -50,9 +50,9 @@ The work is two tasks:
 
 ### What a finding gets
 
-11. `FeedAdvisory` says whether its severity came from NVD.
+11. `FeedAdvisory` says whether its severity came from NVD, and the finding stores who rated it (`SeveritySource`).
 12. In an import-fed project, the NVD severity sets the finding's severity, as the other feeds do.
-13. In a CLI-fed project, the NVD severity is written only when the stored severity is `Unknown`. A severity that the CLI reported stays.
+13. In a CLI-fed project, the NVD severity is written only when the stored severity is `Unknown` or itself came from NVD, so that a finding follows NVD when it changes its rating. A severity that the CLI, OSV or GitHub gave stays.
 14. An upload with severity `Unknown` does not replace a stored severity for the same finding. Without this rule, each upload would clear the rating and the next `ActiveScan` would set it again. Every such rise starts a new SLA window, so the deadline could move forever.
 15. The severity counts of an `ActiveScan` use the severity the finding ends up with, not the one the feed returned.
 16. The SLA window of a finding that gets its first rating starts when the rating arrives, not when the finding was first seen. This is what `SlaClock.Escalate` does today.
@@ -73,7 +73,7 @@ The work is two tasks:
 
 ## 4. Data Model (claim `migrations`)
 
-`SBOM-08` changes nothing.
+`SBOM-08` adds one column by EF migration to `findings`: `SeveritySource`, `character varying(16)`, nullable, no default. Values: `Report` (an upload), `Advisory` (OSV or GitHub), `Nvd`. It is null for a license finding, for a finding without a severity, and for a severity stored before the column existed. Such a severity is treated as not from NVD.
 
 `SBOM-09` adds one column by EF migration to `AdvisoryFeedSettings`: `ProtectedNvdApiKey`, `text`, nullable, no default. It is encrypted with Data Protection, with the purpose `TrombaPortal.NvdApiKey.v1`.
 
@@ -126,7 +126,7 @@ Tests use recorded NVD answers. No test calls NVD.
 3. Rating choice: NIST wins over a higher rating from another source; without NIST the highest wins; CVSS 2.0 is read; `ssvcV203` is ignored; `NONE` and `Rejected` give `Unknown`.
 4. On `404`, `403`, `503`, a timeout or invalid JSON, `ActiveScan` succeeds, stored severities stay, `tromba.feeds.failures{feed="nvd"}` rises by one, and no second request is made within 30 minutes.
 5. After the pause, a finding that stayed `Unknown` because of a failure gets its rating, although its package is still cached.
-6. A CLI-fed finding with severity `Low` stays `Low` when NVD says `High`. One with `Unknown` becomes `High`.
+6. A CLI-fed finding with severity `Low` stays `Low` when NVD says `High`. One with `Unknown` becomes `High`, and `Critical` when NVD raises its rating.
 7. An upload with `Unknown` after criterion 6 leaves the finding `High` and its SLA deadline unchanged. An upload with `Medium` sets `Medium`.
 8. The severity counts of the scan match the stored findings, also while NVD fails.
 9. Two callers at the same time send requests at least 6 seconds apart, tested with a fake clock.
@@ -167,10 +167,9 @@ If NVD proves unreliable, CVE Program records are the first candidate for a seco
 
 * Commercial sources of ratings. The owner is open to them later (decision `NVD`); each needs a spec that covers its terms of use.
 * An alert when a stored finding goes from `Unknown` to `Critical`. Left out for now, because the first run could create many notifications and Azure DevOps work items at once.
-* Showing which source a finding's severity came from.
-* Updating a severity in a CLI-fed project when NVD changes its rating later. Rule 13 fills it only once.
+* Showing `SeveritySource` in the finding details and the API.
 
 ## 12. As Built
 
-- **`SBOM-08` (ratings):** Built. `NvdRatings` asks NVD and holds the gate, the pause and the cache; `FeedSyncService` applies the ratings when a snapshot is loaded, and `FeedAdvisory.IsRatedByNvd` marks them. `FeedSync` asks for all unrated CVEs of the inventory together at the end of its run. The notice also appears for a finding with another identifier when its advisory has a CVE alias. A finding without a CVE ID stays `Unknown`. No migration.
+- **`SBOM-08` (ratings):** Built. `NvdRatings` asks NVD and holds the gate, the pause and the cache; `FeedSyncService` applies the ratings when a snapshot is loaded, and `FeedAdvisory.IsRatedByNvd` marks them. `FeedSync` asks for all unrated CVEs of the inventory together at the end of its run. The notice also appears for a finding with another identifier when its advisory has a CVE alias. A finding without a CVE ID stays `Unknown`. Migration `AddFindingSeveritySource`; the column was added to the spec during the build.
 - **`SBOM-09` (API key):** Not built yet.

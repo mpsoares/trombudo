@@ -120,7 +120,7 @@ public sealed class MonorepoComponentIngestionTests(WebApplicationFactory<Progra
         using var client = app.CreateClient();
         var minute = 0;
 
-        async Task<(FindingSeverity Severity, DateTimeOffset? DueAt)> UploadAsync(FindingSeverity severity)
+        async Task<(FindingSeverity Severity, FindingSeveritySource? Source, DateTimeOffset? DueAt)> UploadAsync(FindingSeverity severity)
         {
             var package = new ScanPackageInput("npm", "unrated-lib", "1.0.0");
             var scan = await PostScanAsync(client, apiKey, new CreateScanRequest(
@@ -129,15 +129,18 @@ public sealed class MonorepoComponentIngestionTests(WebApplicationFactory<Progra
                 ScanRoot: withComponents ? "" : null,
                 Components: withComponents ? [new ScanComponentInput("package.json", "npm-package", "npm", "app", [], null, "production", "default")] : null,
                 Packages: [withComponents ? package with { Components = [new ScanPackageComponentInput("package.json")] } : package],
-                Findings: [new ScanFindingInput("npm", "unrated-lib", "1.0.0", FindingType.Vulnerability, "CVE-2026-1002", severity)]));
+                Findings: [new ScanFindingInput("npm", "unrated-lib", "1.0.0", FindingType.Vulnerability, "CVE-2026-1002", severity),
+                    new ScanFindingInput("npm", "unrated-lib", "1.0.0", FindingType.Vulnerability, "CVE-2026-1003", FindingSeverity.Unknown)]));
             using var scope = app.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
-            var finding = await db.Findings.AsNoTracking().SingleAsync(f => f.ProjectId == scan.ProjectId);
-            var checkpoint = await db.Set<SlaCheckpoint>().AsNoTracking().Where(c => c.FindingId == finding.Id).OrderByDescending(c => c.At).FirstAsync();
-            return (finding.Severity, checkpoint.Clock.DueAt);
+            Assert.Null((await db.Findings.AsNoTracking().SingleAsync(f => f.ProjectId == scan.ProjectId && f.ExternalId == "CVE-2026-1003")).SeveritySource);
+            var finding = await db.Findings.AsNoTracking().SingleAsync(f => f.ProjectId == scan.ProjectId && f.ExternalId == "CVE-2026-1002");
+            var checkpoint = await db.Set<SlaCheckpoint>().AsNoTracking().Where(c => c.FindingId == finding.Id).OrderByDescending(c => c.At).ThenByDescending(c => c.Id).FirstAsync();
+            return (finding.Severity, finding.SeveritySource, checkpoint.Clock.DueAt);
         }
 
         var rated = await UploadAsync(FindingSeverity.High);
+        Assert.Equal(FindingSeveritySource.Report, rated.Source);
         Assert.NotNull(rated.DueAt);
 
         Assert.Equal(rated, await UploadAsync(FindingSeverity.Unknown));

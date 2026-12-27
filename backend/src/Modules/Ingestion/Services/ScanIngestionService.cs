@@ -635,7 +635,7 @@ public sealed class ScanIngestionService(
                     if (existingByKey.TryGetValue(findingKey, out var existing))
                     {
                         existing.Type = incoming.Type;
-                        existing.Severity = KeepRating(existing, incoming.Severity);
+                        ApplySeverity(existing, incoming);
                         existing.FixedVersion = incoming.FixedVersion;
                         existing.Aliases = incoming.Aliases;
                         ApplyThreatIntel(existing, incoming);
@@ -655,6 +655,7 @@ public sealed class ScanIngestionService(
                             Type = incoming.Type,
                             ExternalId = incoming.ExternalId,
                             Severity = incoming.Severity,
+                            SeveritySource = ReportedSource(incoming),
                             FixedVersion = incoming.FixedVersion,
                             Aliases = incoming.Aliases,
                             EpssScore = incoming.EpssScore,
@@ -977,7 +978,7 @@ public sealed class ScanIngestionService(
                         if (existingByKey.TryGetValue(findingKey, out var existing))
                         {
                             existing.Type = incoming.Type;
-                            existing.Severity = KeepRating(existing, incoming.Severity);
+                            ApplySeverity(existing, incoming);
                             existing.FixedVersion = incoming.FixedVersion;
                             existing.Aliases = incoming.Aliases;
                             ApplyThreatIntel(existing, incoming);
@@ -998,6 +999,7 @@ public sealed class ScanIngestionService(
                                 Type = incoming.Type,
                                 ExternalId = incoming.ExternalId,
                                 Severity = incoming.Severity,
+                                SeveritySource = ReportedSource(incoming),
                                 FixedVersion = incoming.FixedVersion,
                                 Aliases = incoming.Aliases,
                                 EpssScore = incoming.EpssScore,
@@ -1537,8 +1539,15 @@ public sealed class ScanIngestionService(
     /// A report without a severity does not clear a known one. The next active scan would set it again, and every rise
     /// in severity starts a new SLA window, so the deadline would never be reached.
     /// </summary>
-    private static FindingSeverity KeepRating(Finding existing, FindingSeverity incoming) =>
-        incoming == FindingSeverity.Unknown ? existing.Severity : incoming;
+    private static void ApplySeverity(Finding existing, NormalizedFinding incoming)
+    {
+        if (incoming.Severity == FindingSeverity.Unknown) return;
+        existing.Severity = incoming.Severity;
+        existing.SeveritySource = ReportedSource(incoming);
+    }
+
+    private static FindingSeveritySource? ReportedSource(NormalizedFinding finding) =>
+        finding.Type == FindingType.Vulnerability && finding.Severity != FindingSeverity.Unknown ? FindingSeveritySource.Report : null;
 
     /// <summary>
     /// A client that ran without threat intel sends no EPSS score and no KEV flag, the same as one that looked and found none.
