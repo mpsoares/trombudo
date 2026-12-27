@@ -92,6 +92,7 @@ public sealed class ActiveScanCoordinator(
                     .ToDictionary(g => g.Key, g => g.ToList());
 
                 var projectNewFindings = 0;
+                var projectResolvedFindings = 0;
                 var projectCritical = 0;
                 var projectHigh = 0;
                 var projectMedium = 0;
@@ -105,6 +106,17 @@ public sealed class ActiveScanCoordinator(
 
                     foreach (var adv in advisories)
                     {
+                        // Before records were merged, each was a finding of its own. An accepted risk stays as it is.
+                        foreach (var mergedId in isImportFed ? adv.MergedIds : [])
+                        {
+                            if (existingByKey.TryGetValue((dep.PackageId, mergedId), out var duplicate) && duplicate.Status == FindingStatus.Open)
+                            {
+                                duplicate.Status = FindingStatus.Resolved;
+                                duplicate.IsUnconfirmed = false;
+                                projectResolvedFindings++;
+                            }
+                        }
+
                         projectTotalFindings++;
                         var cveLookup = adv.CveId ?? adv.ExternalId;
                         var isKev = kevCves.Contains(cveLookup);
@@ -301,7 +313,7 @@ public sealed class ActiveScanCoordinator(
                         VulnerabilityFindings = projectTotalFindings,
                         LicenseFindings = 0,
                         NewFindings = projectNewFindings,
-                        ResolvedFindings = 0,
+                        ResolvedFindings = projectResolvedFindings,
                         UnconfirmedFindings = unconfirmedCount,
                         ProductionPackages = prodPkgs,
                         DevPackages = devPkgs,
