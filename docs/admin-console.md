@@ -41,14 +41,15 @@ Who the company is: name, contact e-mail and website. The name and at least one 
 
 - **FeedSync status:** Shows schedule status, cadence, last run time, duration, and last error for `FeedSync` (OSV / GitHub Security Advisories, CISA KEV, FIRST EPSS), with a **Run FeedSync now** trigger and link to run history.
 - **Advisory feed credentials:** Shows whether GitHub advisory lookups use a saved token, `GITHUB_TOKEN`, or anonymous access. Save or clear a write-only GitHub token and run a live connection test. The same for the optional NVD API key (`NVD_API_KEY` on the server). See [advisory-feeds.md](advisory-feeds.md).
+- **Watchlist rules (`WatchlistSync`):** Add, edit, enable/disable, or delete product keyword rules (up to 50 enabled), inspect per-source sync times and errors (`NVD`, `EUVD`, `CISA KEV`, `ENISA KEV`), configure automatic global Azure DevOps work item creation, and trigger `WatchlistSync` manually. See [watchlist.md](watchlist.md).
 
 ### 5. Operations
 
 See [background jobs and Azure DevOps](background-jobs.md) for schedule defaults, delivery rules and recovery steps.
 
 - **Summary counters:** Enabled background jobs, pending outbox messages, and dead-letter count.
-- **Background jobs:** Lists registered host jobs (`FeedSync`, `ActiveScan`, `ReportsDigest`, `OutboxDispatcher`, `SlaAlerts`, `CraDeadlines`, `ReportGenerator`, `ReportCleanup`) with schedule cadence, last status, last run time, duration, and last error.
-  - **Run now** queues an immediate manual run (`POST /api/v1/admin/jobs/{jobName}/run`) for `FeedSync`, `ActiveScan`, `ReportsDigest`, `CraDeadlines`, `ReportGenerator`, and `ReportCleanup`.
+- **Background jobs:** Lists registered host jobs (`FeedSync`, `ActiveScan`, `ReportsDigest`, `OutboxDispatcher`, `SlaAlerts`, `CraDeadlines`, `ReportGenerator`, `ReportCleanup`, `PackageHealthSync`, `LicenseEvaluation`, `WatchlistSync`) with schedule cadence, last status, last run time, duration, and last error.
+  - **Run now** queues an immediate manual run (`POST /api/v1/admin/jobs/{jobName}/run`) for `FeedSync`, `ActiveScan`, `ReportsDigest`, `CraDeadlines`, `ReportGenerator`, `ReportCleanup`, `PackageHealthSync`, `LicenseEvaluation`, and `WatchlistSync`.
   - Jobs that do not support manual triggering (`OutboxDispatcher`, `SlaAlerts`) show a disabled button with an explanation.
 - **Job run history:** Filter recent executions by job name and limit, showing trigger (`Scheduled`, `Manual`, `PostFeedSync`), status, duration, items processed, and error summary.
 - **Outbox dead letters:** Paginated view of delivery messages that exhausted retries, showing event type, destination, attempt count, sanitized last error, and idempotency key. **Retry** (`POST /api/v1/admin/outbox/{id}/retry`) resets the attempt count and requeues the message for the next dispatcher cycle.
@@ -72,5 +73,6 @@ Mutations performed through the Admin Console record entries in `AuditLogs`, inc
 - `ExecutiveDigest.Updated`, `ExecutiveDigest.Triggered`
 - `Admin.JobRunRequested` (manual job run requested; records job name and trigger)
 - `Admin.OutboxRetried` (dead-letter message requeued; records outbox message ID)
+- `WatchlistRule.Created`, `WatchlistRule.Updated`, `WatchlistRule.Deleted` (product watchlist rules)
 
 Write-only secrets (Azure DevOps PATs, GitHub advisory tokens, NVD API keys, user password hashes, and API key hashes) are never returned in `GET` responses, retained in query caches, or written to audit logs.

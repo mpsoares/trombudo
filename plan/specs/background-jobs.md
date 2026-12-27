@@ -29,6 +29,7 @@ Define a lightweight, reliable background execution model in .NET 10 using nativ
 | `ReportCleanup` | `24h` | `Enabled`, `IntervalHours` | yes | Added by `REP-01`: deletes expired artifact files, then marks rows `Expired`. |
 | `PackageHealthSync` | `6h` | `Enabled`, `IntervalHours`, `RunOnStartup`, `RefreshHours`, `ErrorRetryHours`, `MaxNamesPerRun`, `MaxConcurrency`, `NpmMaxBytes` | yes | Added by `PH-01`: refreshes public nuget.org/npm metadata and offline typosquat checks into `package_health` (`plan/specs/package-health.md`). |
 | `LicenseEvaluation` | `6h` (also queued after baseline-moving SBOM imports and license policy/suppression changes) | `Enabled`, `IntervalHours`, `RunOnStartup`, `ProjectBatchSize` | yes | Added by `SBOM-03`: evaluates effective license policies and suppressions for import-fed (`SbomImport`) projects (`plan/specs/sbom-import.md`). |
+| `WatchlistSync` | `6h` (also queued when a rule is added or starts over, trigger `WatchlistRuleChanged`) | `Enabled`, `IntervalHours`, `RunOnStartup` | yes | Added by `P4-10`: syncs product watchlist rules against NVD API 2.0, ENISA EUVD, CISA KEV and ENISA KEV (`plan/specs/watchlist.md`). |
 
 Jobs are scheduled by `PortalJobs` (`backend/src/TrombaPortal.Api/PortalJobs.cs`). The "Manual run" column is the allow-list of `POST /api/v1/admin/jobs/{jobName}/run`; adding a job to it is part of that job's spec.
 
@@ -49,7 +50,8 @@ Every `pg_try_advisory_lock` key the portal uses. A new job or serialized operat
 | `728391052` | `LicenseEvaluation` (`SBOM-03`, `plan/specs/sbom-import.md`) | `AdvisoryLockKeys.LicenseEvaluation` (`LicenseEvaluationCoordinator.AdvisoryLockKey`) |
 | `728391053` | `PackageHealthSync` | `PackageHealthSyncService.AdvisoryLockKey` |
 | `728391054` | `CraDeadlines` | `AdvisoryLockKeys.CraDeadlines` (`PortalJobs.cs`) |
-| `728391055` | next free | — |
+| `728391055` | `WatchlistSync` (`P4-10`, `plan/specs/watchlist.md`) | `AdvisoryLockKeys.WatchlistSync` (`WatchlistSyncService.AdvisoryLockKey`) |
+| `728391056` | next free | — |
 
 ## 4. Configuration (`appsettings.json`)
 
@@ -66,7 +68,9 @@ Defaults as shipped in `backend/src/TrombaPortal.Api/appsettings.json`:
     "CraDeadlines": { "Enabled": true, "IntervalMinutes": 15 },
     "ReportGenerator": { "Enabled": true, "PollSeconds": 15 },
     "ReportCleanup": { "Enabled": true, "IntervalHours": 24 },
-    "PackageHealthSync": { "Enabled": true, "IntervalHours": 6, "RunOnStartup": false, "RefreshHours": 24, "ErrorRetryHours": 6, "MaxNamesPerRun": 2000, "MaxConcurrency": 4, "NpmMaxBytes": 67108864 }
+    "PackageHealthSync": { "Enabled": true, "IntervalHours": 6, "RunOnStartup": false, "RefreshHours": 24, "ErrorRetryHours": 6, "MaxNamesPerRun": 2000, "MaxConcurrency": 4, "NpmMaxBytes": 67108864 },
+    "LicenseEvaluation": { "Enabled": true, "IntervalHours": 6, "RunOnStartup": false, "ProjectBatchSize": 50 },
+    "WatchlistSync": { "Enabled": true, "IntervalHours": 6, "RunOnStartup": false }
   }
 }
 ```
@@ -82,7 +86,7 @@ Tracks operational visibility without adding external monitoring infrastructure:
 * `Id (uuid, PK)`
 * `JobName (string, indexed)` — e.g., `FeedSync`, `ActiveScan`, `ReportsDigest`.
 * `Status (Running | Succeeded | Failed | Skipped)`
-* `Trigger (Scheduled | Manual | PostFeedSync | SbomImport | PolicyChange | ReleaseCreated)`
+* `Trigger (Scheduled | Manual | PostFeedSync | SbomImport | PolicyChange | ReleaseCreated | WatchlistRuleChanged)`
 * `StartedAt (datetime UTC)`
 * `FinishedAt (datetime UTC, nullable)`
 * `DurationMs (long, nullable)`

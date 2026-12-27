@@ -28,7 +28,8 @@ Show the events the portal already records to the people who can act on them, an
 6. Events of archived projects are left out. Events without a project (digest, global suppressions) are kept.
 7. `IncidentTicket` is not a notification: the person who approved it already sees the outcome.
 8. `CraDeadlineNear` and `CraDeadlinePassed` (`cra.md`) are returned only to Auditors and Admins, one for each case and step, and only while that deadline still counts. `subject` holds the number of the case and the step.
-9. The response never carries the stored payload, which can hold routing data and justification text.
+9. `SystemAdvisoryMatched` (`watchlist.md`) is returned to every role, one entry per rule and UTC day with the number of matched advisories (`subject` holds the rule keyword), and links to `/watchlist`.
+10. The response never carries the stored payload, which can hold routing data and justification text.
 
 ## 4. Data Model
 
