@@ -201,7 +201,7 @@ internal sealed class PortalWorker(PortalJobs jobs, IServiceScopeFactory scopes,
             await using var scope = scopes.CreateAsyncScope();
             var sp = scope.ServiceProvider;
             var runner = sp.GetRequiredService<JobRunner>();
-            TimeSpan? cadence = trigger is "Manual" or "SbomImport" or "PolicyChange" ? null : job.Interval;
+            TimeSpan? cadence = trigger is "Manual" or "SbomImport" or "PolicyChange" or "ReleaseCreated" ? null : job.Interval;
             switch (job.Name)
             {
                 case "FeedSync":

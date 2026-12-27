@@ -116,7 +116,7 @@ EF migrations, one per task.
 
 | Table | Task | Columns |
 | :--- | :--- | :--- |
-| `exploitation_signals` | `CRA-02` | `Id`, `ProjectId` (FK), `AdvisoryId` (text, the CVE if there is one), `Ids` (text[], every known ID of the advisory), `Source` (`CisaKev`), `RaisedAt`, `IsInitial` (bool). Unique (`ProjectId`, `AdvisoryId`) |
+| `exploitation_signals` | `CRA-02` | `Id`, `ProjectId` (FK), `AdvisoryId` (text, the CVE if there is one), `Ids` (text[], every known ID of the advisory), `Source` (`CisaKev`), `RaisedAt`, `IsInitial` (bool), `IsReleaseOnly` (bool). Unique (`ProjectId`, `AdvisoryId`) |
 | `products` | `CRA-03` | `Id`, `Name` (unique, ignoring case), `Version` (concurrency), `Manufacturer`, `Scope`, `ScopeReason`, `MemberStates` (text[]), `CreatedAt` |
 | `product_projects` | `CRA-03` | `ProductId`, `ProjectId`. Primary key on both, `Restrict` on the project |
 | `cra_cases` | `CRA-03` | `Id`, `Number` (generated, the neutral name of the case), `ProductId` (`Restrict`), `Kind`, `Title`, `AdvisoryId` (null), `Status`, `Decision` (null), `DecisionReason` (null), `DecisionNote` (null), `AwareAt` (null), `MeasureAvailableAt` (null), `FieldsJson` (typed fields of the reports), `OpenedAt`, `ClosedAt` (null), `Version` (concurrency, grows with every change of the case or its steps). Unique (`ProductId`, `AdvisoryId`) while not closed |
@@ -280,8 +280,10 @@ A lawyer has to answer whether Tromba itself is a product under the CRA. The por
 * `ReleaseCheck` runs as the last step of `ActiveScan`. If a feed fails there, the run fails, but the findings and signals of projects are saved already.
 * A signal is still raised once for each project and advisory. If it exists already, an affected release is added to it without a new event.
 * An event about releases names no finding. Only Auditor and Admin see it, because a Dev cannot open releases.
+* Such a signal has `IsReleaseOnly`. When the advisory reaches the current code, the flag is cleared and the normal event is sent, with a ticket if configured. While it is set, only products with an affected release have to assess it, so withdrawing a mistaken release settles it.
+* The single event for the first run (section 3.1) does not cover releases. They get one event each if they exist before the first run.
 * `CheckedAt` tells "nothing found" from "not checked yet". A row that is older than `CheckedAt` was not found by the last check. It is kept, but not counted.
-* A new release requests a run with the trigger `ReleaseCreated`.
+* A new release requests a run with the trigger `ReleaseCreated`, which does not wait for the interval of the job.
 * The early warning of a case names the packages of affected releases as components.
 * The tests for criteria 13 and 14 are in `ExploitationSignalTests`.
 * **Measured** with 50 releases of 2,000 packages (100,000 rows) and feeds that answer at once: a run takes 1.2 to 2.6 seconds, and 0.2 seconds without releases. OSV gets one request for each 100 different packages, plus one for each vulnerability, so real runs depend on how much the releases have in common.

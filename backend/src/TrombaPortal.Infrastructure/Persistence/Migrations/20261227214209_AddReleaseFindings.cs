@@ -17,6 +17,13 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                 type: "timestamp with time zone",
                 nullable: true);
 
+            migrationBuilder.AddColumn<bool>(
+                name: "IsReleaseOnly",
+                table: "exploitation_signals",
+                type: "boolean",
+                nullable: false,
+                defaultValue: false);
+
             migrationBuilder.CreateTable(
                 name: "release_findings",
                 columns: table => new
@@ -63,6 +70,10 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
             migrationBuilder.DropColumn(
                 name: "CheckedAt",
                 table: "releases");
+
+            migrationBuilder.DropColumn(
+                name: "IsReleaseOnly",
+                table: "exploitation_signals");
         }
     }
 }

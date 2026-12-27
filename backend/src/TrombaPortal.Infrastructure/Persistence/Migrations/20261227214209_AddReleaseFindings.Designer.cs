@@ -12,7 +12,7 @@ using TrombaPortal.Infrastructure.Persistence;
 namespace TrombaPortal.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(TrombaDbContext))]
-    [Migration("20261227212351_AddReleaseFindings")]
+    [Migration("20261227214209_AddReleaseFindings")]
     partial class AddReleaseFindings
     {
         /// <inheritdoc />
@@ -415,6 +415,9 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasColumnType("text[]");
 
                     b.Property<bool>("IsInitial")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsReleaseOnly")
                         .HasColumnType("boolean");
 
                     b.Property<Guid>("ProjectId")

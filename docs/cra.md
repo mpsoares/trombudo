@@ -13,7 +13,7 @@ Auditors and Admins open **Governance → Compliance** (`/compliance`). It lists
 
 ## Get told
 
-Each new entry creates one [notification](dashboard.md#follow-notifications) for everyone. It opens the finding for a Dev, and the Compliance page for Auditors and Admins. If only releases are affected, a Dev gets none, because only Auditors and Admins can open releases. The first check creates a single notification with the total. There is none if the portal already announced the finding as new and exploited.
+Each new entry creates one [notification](dashboard.md#follow-notifications) for everyone. It opens the finding for a Dev, and the Compliance page for Auditors and Admins. If only releases are affected, a Dev gets none, because only Auditors and Admins can open releases. If the vulnerability later reaches the current code, everyone is told then. The first check creates a single notification with the total. There is none if the portal already announced the finding as new and exploited.
 
 If [automatic work items](background-jobs.md#configure-azure-devops) are on and include KEV, each entry also gets one work item, for one of its open findings that has none yet. Other affected packages get none. This includes findings that a CI scan reported first. The first check, suppressed findings and releases create none.
 
@@ -44,10 +44,10 @@ All files of one release can have 30 MiB together. **SBOM** downloads the kept f
 
 Each active scan also checks the packages of every release, including those of archived projects and after the end of support. A new release is checked soon after you create it. The column **Vulnerabilities** shows how many are known and when the portal last looked. **Not checked yet** does not mean that there are none. **Show** lists them with the fixed version.
 
-- **If one is known to be exploited**, it appears under **Exploited vulnerabilities** with the affected releases, and you can open a case. If there is an entry for the same project and vulnerability already, the release is added to it without a second notification.
+- **If one is known to be exploited**, it appears under **Exploited vulnerabilities** with the affected releases, and you can open a case. If there is an entry for the same project and vulnerability already, the release is added to it without a second notification, also when its case is closed.
 - **Nothing else follows.** There is no finding in the project, no SLA and no work item. A release cannot be fixed, only followed by a new version.
 - **A vulnerability that the feeds no longer report** stays in the list with a note, and is not counted.
-- **A withdrawn release** is no longer checked, and is not named under **Exploited vulnerabilities**.
+- **A withdrawn release** is no longer checked, and is not named under **Exploited vulnerabilities**. An entry that was only about it has nothing left to assess.
 
 ## Assess a vulnerability
 

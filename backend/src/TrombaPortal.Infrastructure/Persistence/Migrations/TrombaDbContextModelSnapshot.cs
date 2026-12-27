@@ -414,6 +414,9 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsInitial")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsReleaseOnly")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("ProjectId")
                         .HasColumnType("uuid");
 

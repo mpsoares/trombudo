@@ -71,7 +71,7 @@ Exported via OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is configured (no Prometheu
 | `tromba.ingest.duration` | Histogram | `ms` | `outcome` (`succeeded`, `failed`, `validation_error`) |
 | `tromba.ingest.warnings` | Counter | `{warning}` | `source` (`scan`, `reachability`) |
 | `tromba.ingest.failures` | Counter | `{failure}` | `reason` (`validation`, `project_not_found`, `schema`, `unexpected`) |
-| `tromba.jobs.runs` | Counter | `{run}` | `job_name`, `status` (`Succeeded`, `Failed`, `Skipped`), `trigger` (`Scheduled`, `Manual`, `PostFeedSync`) |
+| `tromba.jobs.runs` | Counter | `{run}` | `job_name`, `status` (`Succeeded`, `Failed`, `Skipped`), `trigger` (`Scheduled`, `Manual`, `PostFeedSync`, `SbomImport`, `PolicyChange`, `ReleaseCreated`) |
 | `tromba.outbox.pending_oldest_age` | ObservableGauge | `s` | *(none)* |
 | `tromba.outbox.dead_letter` | ObservableGauge | `{message}` | `destination` (`AzureDevOps`, `Email`, `Portal`, `Unsupported`) |
 | `tromba.cra.open_cases` | ObservableGauge | `{case}` | *(none)* |

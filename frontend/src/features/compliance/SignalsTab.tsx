@@ -52,6 +52,9 @@ export function ReleaseLine({ release, showProduct = false }: { release: Schemas
 }
 
 function Assessment({ signal, onOpen }: { signal: Schemas['ExploitationSignalItem']; onOpen: (start: CaseStart) => void }) {
+  if (signal.products.length === 0 && !signal.isUnassessed) {
+    return <p className="text-xs text-muted-foreground">Nothing to assess: the affected release was withdrawn.</p>
+  }
   if (signal.products.length === 0) {
     return <p className="text-xs text-muted-foreground">The project is in no product yet. <Link to="/compliance?tab=products" className="text-primary hover:underline">Products</Link></p>
   }
