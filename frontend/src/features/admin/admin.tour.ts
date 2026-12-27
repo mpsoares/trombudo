@@ -77,6 +77,13 @@ export const adminTours: Record<AdminSection, Tour> = {
         read: 'Both work without a token or key too, but then allow fewer requests.',
         act: 'Save a GitHub token or an NVD key, test the access, or clear it. A saved value is never shown again.',
       },
+      {
+        id: 'admin.watchlist-rules',
+        title: 'Watchlist rules',
+        shows: 'The product keywords monitored across NVD, ENISA EUVD and KEV, with each source\'s last success and error.',
+        read: 'At most 50 rules can be enabled at a time. Keywords are sent to NVD and ENISA to search for matching advisories.',
+        act: 'Add, edit or delete rules, configure Azure DevOps work item creation, or run WatchlistSync now.',
+      },
     ],
   },
   operations: {

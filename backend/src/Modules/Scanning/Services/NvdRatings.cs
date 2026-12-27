@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -6,25 +7,35 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Observability;
+using TrombaPortal.Modules.Scanning.Services.Watchlist;
 
 namespace TrombaPortal.Modules.Scanning.Services;
 
 public enum NvdTestResult { Reachable, KeyRejected, Failed, Disabled }
 
+public sealed record NvdWatchlistItem(
+    string CveId,
+    string? Description,
+    FindingSeverity Severity,
+    decimal? CvssScore,
+    DateTimeOffset? PublishedAt);
+
 /// <summary>
-/// Severities from NVD, for CVEs that OSV and GitHub do not rate. One instance serves the whole process, because NVD limits
-/// the requests of an address, not of a caller. NVD being down never fails the caller; it only gets fewer ratings.
+/// Severities and watchlist keyword searches from NVD API 2.0. One instance serves the whole process, because NVD limits
+/// the requests of an address, not of a caller. The gate is released after each request so scans and watchlist share it cleanly.
 /// </summary>
 public sealed partial class NvdRatings(IHttpClientFactory clients, IMemoryCache cache, IOptions<ScanningOptions> options,
     TimeProvider clock, ILogger<NvdRatings> logger)
 {
     public const string HttpClientName = "Nvd";
     private const int MaxIdsPerRequest = 100; // NVD answers 404 to more.
+    private const int SearchResultsPerPage = 2000;
     private const string TestCve = "CVE-2021-44228";
     private const string Nist = "nvd@nist.gov";
     private static readonly TimeSpan Lifetime = TimeSpan.FromHours(6);
     private static readonly TimeSpan Spacing = TimeSpan.FromSeconds(6);
     private static readonly TimeSpan PauseAfterFailure = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan MaxSearchWindow = TimeSpan.FromDays(120);
     private static readonly string[] MetricsNewestFirst = ["cvssMetricV40", "cvssMetricV31", "cvssMetricV30", "cvssMetricV2"];
 
     private readonly SemaphoreSlim gate = new(1, 1);
@@ -42,7 +53,7 @@ public sealed partial class NvdRatings(IHttpClientFactory clients, IMemoryCache 
         var wanted = cves.Where(cve => CvePattern().IsMatch(cve)).Select(cve => cve.ToUpperInvariant()).Distinct().ToArray();
         while (ReadCache(wanted, ratings).Length > 0)
         {
-            // Released after each request, so that a connection test does not wait for a whole run.
+            // Released after each request, so that a connection test or watchlist search does not wait for a whole run.
             await gate.WaitAsync(ct);
             try
             {
@@ -70,6 +81,99 @@ public sealed partial class NvdRatings(IHttpClientFactory clients, IMemoryCache 
         return ratings;
     }
 
+    /// <summary>
+    /// Searches NVD API 2.0 by keyword across <paramref name="since"/>..<paramref name="until"/>, splitting gaps longer
+    /// than 120 days into separate windows and reading all pages. Shares the gate, spacing, key, and pause with <see cref="GetAsync"/>.
+    /// </summary>
+    public async Task<IReadOnlyList<NvdWatchlistItem>> SearchKeywordAsync(
+        string keyword,
+        DateTimeOffset since,
+        DateTimeOffset until,
+        Func<CancellationToken, Task<string?>> readKey,
+        CancellationToken ct)
+    {
+        if (!options.Value.NvdEnabled) return [];
+
+        var results = new List<NvdWatchlistItem>();
+        foreach (var (winStart, winEnd) in SplitWindows(since, until, MaxSearchWindow))
+        {
+            var startIndex = 0;
+            while (true)
+            {
+                await gate.WaitAsync(ct);
+                try
+                {
+                    if (clock.GetUtcNow() < pausedUntil)
+                    {
+                        throw new WatchlistSourceException("NVD", "NVD is paused after a recent failure.");
+                    }
+
+                    var url = $"{options.Value.NvdCveUrl}" +
+                        $"?keywordSearch={Uri.EscapeDataString(keyword)}" +
+                        $"&lastModStartDate={Uri.EscapeDataString(FormatNvdDate(winStart))}" +
+                        $"&lastModEndDate={Uri.EscapeDataString(FormatNvdDate(winEnd))}" +
+                        $"&noRejected&startIndex={startIndex}&resultsPerPage={SearchResultsPerPage}";
+
+                    using var doc = await SendJsonAsync(url, readKey, ct);
+                    var root = doc.RootElement;
+                    if (Get(root, "vulnerabilities") is not { ValueKind: JsonValueKind.Array } list)
+                    {
+                        throw new JsonException("Invalid NVD response.");
+                    }
+
+                    var totalResults = Get(root, "totalResults") is { ValueKind: JsonValueKind.Number } tr && tr.TryGetInt32(out var total)
+                        ? total
+                        : list.GetArrayLength();
+
+                    var pageCount = 0;
+                    foreach (var item in list.EnumerateArray())
+                    {
+                        pageCount++;
+                        if (Get(item, "cve") is not { } cve || Text(cve, "id") is not { } id) continue;
+                        if (string.Equals(Text(cve, "vulnStatus"), "Rejected", StringComparison.OrdinalIgnoreCase)) continue;
+
+                        var (severity, score) = ReadSeverityAndScore(cve);
+                        var description = ReadEnglishDescription(cve);
+                        DateTimeOffset? published = Text(cve, "published") is { } pubText
+                            && DateTimeOffset.TryParse(pubText, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsedPub)
+                                ? parsedPub
+                                : null;
+
+                        results.Add(new NvdWatchlistItem(id.Trim().ToUpperInvariant(), description, severity, score, published));
+                    }
+
+                    startIndex += pageCount;
+                    if (pageCount == 0 || startIndex >= totalResults)
+                    {
+                        break;
+                    }
+                }
+                catch (WatchlistSourceException)
+                {
+                    throw;
+                }
+                catch (Exception ex) when (!ct.IsCancellationRequested)
+                {
+                    pausedUntil = clock.GetUtcNow() + PauseAfterFailure;
+                    TrombaTelemetry.RecordFeedFailure("nvd");
+                    logger.LogWarning(ex, "Could not search NVD for watchlist. The next attempt is in {Minutes} minutes or later.", PauseAfterFailure.TotalMinutes);
+                    var reason = ex is HttpRequestException { StatusCode: { } status }
+                        ? $"HTTP {(int)status}"
+                        : ex is CryptographicException
+                            ? "API key unavailable"
+                            : ex.GetType().Name;
+                    throw new WatchlistSourceException("NVD", reason, ex);
+                }
+                finally
+                {
+                    gate.Release();
+                }
+            }
+        }
+
+        return results;
+    }
+
     /// <summary>Asks for one CVE, also during the pause after a failure. A success ends that pause. An unreadable key throws.</summary>
     public async Task<NvdTestResult> TestAsync(Func<CancellationToken, Task<string?>> readKey, CancellationToken ct)
     {
@@ -94,6 +198,29 @@ public sealed partial class NvdRatings(IHttpClientFactory clients, IMemoryCache 
         }
     }
 
+    public static IReadOnlyList<(DateTimeOffset Start, DateTimeOffset End)> SplitWindows(
+        DateTimeOffset since,
+        DateTimeOffset until,
+        TimeSpan maxWindow)
+    {
+        if (since >= until)
+        {
+            return [(until, until)];
+        }
+
+        var windows = new List<(DateTimeOffset, DateTimeOffset)>();
+        var cursor = since;
+        while (cursor < until)
+        {
+            var next = cursor + maxWindow;
+            if (next > until) next = until;
+            windows.Add((cursor, next));
+            cursor = next;
+        }
+
+        return windows;
+    }
+
     private string[] ReadCache(string[] cves, Dictionary<string, FindingSeverity> ratings)
     {
         foreach (var cve in cves)
@@ -103,11 +230,27 @@ public sealed partial class NvdRatings(IHttpClientFactory clients, IMemoryCache 
 
     private static string CacheKey(string cve) => "nvd:" + cve;
 
-    /// <summary>One request. The caller holds the gate.</summary>
+    private static string FormatNvdDate(DateTimeOffset dt) =>
+        dt.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
+
+    /// <summary>One CVE-lookup request. The caller holds the gate.</summary>
     private async Task<Dictionary<string, FindingSeverity>> FetchAsync(string[] cves, Func<CancellationToken, Task<string?>> readKey, CancellationToken ct)
     {
+        using var doc = await SendJsonAsync($"{options.Value.NvdCveUrl}?cveIds={string.Join(',', cves)}", readKey, ct);
+        if (Get(doc.RootElement, "vulnerabilities") is not { ValueKind: JsonValueKind.Array } list)
+            throw new JsonException("Invalid NVD response.");
+
+        var ratings = new Dictionary<string, FindingSeverity>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in list.EnumerateArray())
+            if (Get(item, "cve") is { } cve && Text(cve, "id") is { } id) ratings[id] = ReadSeverity(cve);
+        return ratings;
+    }
+
+    /// <summary>Executes one NVD GET request with spacing, key header, and redacted errors. Caller holds the gate.</summary>
+    private async Task<JsonDocument> SendJsonAsync(string url, Func<CancellationToken, Task<string?>> readKey, CancellationToken ct)
+    {
         var key = await readKey(ct);
-        using var request = new HttpRequestMessage(HttpMethod.Get, $"{options.Value.NvdCveUrl}?cveIds={string.Join(',', cves)}");
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
         if (!string.IsNullOrEmpty(key)) request.Headers.Add("apiKey", key);
 
         var wait = nextRequestAt - clock.GetUtcNow();
@@ -123,7 +266,7 @@ public sealed partial class NvdRatings(IHttpClientFactory clients, IMemoryCache 
                 throw new HttpRequestException($"NVD answered {(int)response.StatusCode}: {message}", null, response.StatusCode);
             }
 
-            return await ReadAsync(response, ct);
+            return await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
         }
         finally
         {
@@ -131,35 +274,54 @@ public sealed partial class NvdRatings(IHttpClientFactory clients, IMemoryCache 
         }
     }
 
-    private static async Task<Dictionary<string, FindingSeverity>> ReadAsync(HttpResponseMessage response, CancellationToken ct)
+    private static string? ReadEnglishDescription(JsonElement cve)
     {
-        using var doc = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(ct), cancellationToken: ct);
-        if (Get(doc.RootElement, "vulnerabilities") is not { ValueKind: JsonValueKind.Array } list)
-            throw new JsonException("Invalid NVD response.");
-
-        var ratings = new Dictionary<string, FindingSeverity>(StringComparer.OrdinalIgnoreCase);
-        foreach (var item in list.EnumerateArray())
-            if (Get(item, "cve") is { } cve && Text(cve, "id") is { } id) ratings[id] = ReadSeverity(cve);
-        return ratings;
+        if (Get(cve, "descriptions") is not { ValueKind: JsonValueKind.Array } descriptions) return null;
+        string? fallback = null;
+        foreach (var d in descriptions.EnumerateArray())
+        {
+            var value = Text(d, "value")?.Trim();
+            if (string.IsNullOrEmpty(value)) continue;
+            if (string.Equals(Text(d, "lang"), "en", StringComparison.OrdinalIgnoreCase)) return value;
+            fallback ??= value;
+        }
+        return fallback;
     }
 
     /// <summary>NIST's own rating if there is one, otherwise the highest of the others. The newest CVSS version of each source counts.</summary>
-    private static FindingSeverity ReadSeverity(JsonElement cve)
+    private static FindingSeverity ReadSeverity(JsonElement cve) => ReadSeverityAndScore(cve).Severity;
+
+    private static (FindingSeverity Severity, decimal? Score) ReadSeverityAndScore(JsonElement cve)
     {
         if (string.Equals(Text(cve, "vulnStatus"), "Rejected", StringComparison.OrdinalIgnoreCase) || Get(cve, "metrics") is not { } metrics)
-            return FindingSeverity.Unknown;
+            return (FindingSeverity.Unknown, null);
 
-        var bySource = new Dictionary<string, FindingSeverity>(StringComparer.OrdinalIgnoreCase);
+        var bySource = new Dictionary<string, (FindingSeverity Severity, decimal? Score)>(StringComparer.OrdinalIgnoreCase);
         foreach (var name in MetricsNewestFirst)
         {
             if (Get(metrics, name) is not { ValueKind: JsonValueKind.Array } list) continue;
-            foreach (var version in list.EnumerateArray()
-                .Select(m => (Source: Text(m, "source") ?? "", Severity: Parse(Get(m, "cvssData") is { } data ? Text(data, "baseSeverity") ?? Text(m, "baseSeverity") : null)))
-                .Where(m => m.Severity != FindingSeverity.Unknown).GroupBy(m => m.Source, StringComparer.OrdinalIgnoreCase))
-                bySource.TryAdd(version.Key, version.Max(m => m.Severity));
+            foreach (var group in list.EnumerateArray()
+                .Select(m =>
+                {
+                    var data = Get(m, "cvssData");
+                    var severity = Parse(data is { } d ? Text(d, "baseSeverity") ?? Text(m, "baseSeverity") : null);
+                    decimal? score = data is { } d2 && Get(d2, "baseScore") is { ValueKind: JsonValueKind.Number } s && s.TryGetDecimal(out var dec)
+                        ? Math.Clamp(Math.Round(dec, 1), 0m, 10m) : null;
+                    return (Source: Text(m, "source") ?? "", Severity: severity, Score: score);
+                })
+                .Where(m => m.Severity != FindingSeverity.Unknown)
+                .GroupBy(m => m.Source, StringComparer.OrdinalIgnoreCase))
+            {
+                var best = group.OrderByDescending(m => m.Severity).ThenByDescending(m => m.Score ?? -1m).First();
+                bySource.TryAdd(group.Key, (best.Severity, best.Score));
+            }
         }
 
-        return bySource.TryGetValue(Nist, out var nist) ? nist : bySource.Values.DefaultIfEmpty().Max();
+        if (bySource.TryGetValue(Nist, out var nist)) return nist;
+        return bySource.Values
+            .OrderByDescending(v => v.Severity)
+            .ThenByDescending(v => v.Score ?? -1m)
+            .FirstOrDefault((FindingSeverity.Unknown, (decimal?)null));
     }
 
     private static FindingSeverity Parse(string? raw) => raw?.ToUpperInvariant() switch

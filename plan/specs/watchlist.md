@@ -1,6 +1,6 @@
 # Watchlist for Products That Are Not Packages (`P4-10`)
 
-Status: planned
+Status: built
 Scope: `[backend]` `[frontend]`
 Depends on: `WATCHLIST-FEEDS` (settles `B4`), `A6` (Teams is not extended)
 Locks: `migrations`, `openapi-client`, `route:/watchlist`, `route:/admin`
@@ -173,4 +173,10 @@ Once by hand against live data: rules for `keycloak`, `microsoft iis` and `postg
 
 ## 12. As Built
 
-Not built yet.
+Built as specified:
+
+- **Schema & Outbox:** EF migration `CompleteWatchlist` (`watchlist_rules` drops `NotifyTeams`, adds `StartedAt`, unique normalized `Keyword`; `system_advisories` drops `TeamsNotifiedAt`, replaces `Source` with `Sources text[]`, adds `Aliases text[]` with GIN index and `ExploitedSince`; adds `watchlist_sync_states` keyed on `(RuleId, Source)`). Updated `BackgroundJobs.sql` to route `SystemAdvisoryMatched` to `AzureDevOps` when `destination = 'AzureDevOps'` and `Portal` otherwise.
+- **Matcher & Sources:** Updated `WatchlistMatcher` (removed `FeedKeywords`, whole-word matching across vendor/product/title/summary, severity/KEV/30-day age rules, `AllMatches`/`FirstWorkItemRule`) and `SystemAdvisoryIds` (CVE > GHSA > EUVD canonical ordering and safe HTTPS reference URLs). Extended `NvdRatings` with `SearchKeywordAsync` sharing the single gate/spacing/key/30-minute pause and 120-day window splitting; extended `HttpVulnerabilityFeedClient` with `FetchKevEntriesAsync`; added singleton `EuvdClient` (1-second spacing, 30-minute pause, `euvd` feed failure metric, `/api/search`, `/api/kev/dump`, `/api/enisaid`).
+- **Sync Job, Events & Work Items:** Added `WatchlistSyncService` (`WatchlistSync` job, advisory lock `728391055`, trigger `WatchlistRuleChanged`, manual run enabled, partial source failures recorded as `Failed` naming the source while keeping other sources' matches). Added first-run summary keys (`watchlist-first:...`), normal/exploited match keys, reopening `Acknowledged`/`Dismissed` advisories to `New` when exploited, global Azure DevOps work item creation (with rule area path override, appended tags, `tromba-advisory-<id>` marker, HTML-encoded text, immediate `DeadLetter` when no enabled global integration exists), and `SystemAdvisoryMatched` notifications in `/api/v1/notifications`.
+- **API & Frontend:** Added `/api/v1/watchlist-rules` (`GET` Dev, `POST`/`PUT`/`DELETE` Admin with 50-enabled cap and start-over reset) and `/api/v1/system-advisories` (`GET` Dev, `PATCH` Auditor with dismiss-note requirement and work-item status lock, `POST .../work-item` Dev). Regenerated `frontend/src/api/schema.d.ts`, built `/watchlist` (`WatchlistPage.tsx` + `watchlist.tour.ts`), added **Watchlist rules** card in `/admin/feeds` (`WatchlistRulesCard.tsx` + `admin.tour.ts`), added `SystemAdvisoryMatched` in `NotificationsPage.tsx`, and updated all docs in §9.
+- **Verification:** Covered AC #1–#16 with recorded-answer tests (`WatchlistSyncTests`, `WatchlistEndpointTests`, `WatchlistUnitTests`), plus a manual live run for `keycloak`, `microsoft iis`, and `postgresql` against NVD API 2.0, ENISA EUVD, CISA KEV, and ENISA KEV.

@@ -1954,9 +1954,18 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.PrimitiveCollection<string[]>("Aliases")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasDefaultValueSql("'{}'::text[]");
+
                     b.Property<decimal?>("CvssScore")
                         .HasPrecision(3, 1)
                         .HasColumnType("numeric(3,1)");
+
+                    b.Property<DateTimeOffset?>("ExploitedSince")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("ExternalId")
                         .IsRequired()
@@ -1996,10 +2005,11 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
-                    b.Property<string>("Source")
+                    b.PrimitiveCollection<string[]>("Sources")
                         .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)");
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasDefaultValueSql("'{}'::text[]");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -2009,9 +2019,6 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Property<string>("Summary")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
-
-                    b.Property<DateTimeOffset?>("TeamsNotifiedAt")
-                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -2039,6 +2046,10 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(1000)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Aliases");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Aliases"), "gin");
 
                     b.HasIndex("ExternalId")
                         .IsUnique();
@@ -2233,11 +2244,11 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
 
-                    b.Property<bool>("NotifyTeams")
-                        .HasColumnType("boolean");
-
                     b.Property<bool>("RequireKev")
                         .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("TargetAreaPath")
                         .HasMaxLength(400)
@@ -2259,7 +2270,34 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("IsEnabled");
 
+                    b.HasIndex("Keyword")
+                        .IsUnique();
+
                     b.ToTable("watchlist_rules", (string)null);
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.WatchlistSyncState", b =>
+                {
+                    b.Property<Guid>("RuleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Source")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("LastErrorAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("LastSucceededAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("RuleId", "Source");
+
+                    b.ToTable("watchlist_sync_states", (string)null);
                 });
 
             modelBuilder.Entity("TrombaPortal.Infrastructure.Governance.SlaCheckpoint", b =>
@@ -2745,6 +2783,17 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Navigation("MatchedRule");
                 });
 
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.WatchlistSyncState", b =>
+                {
+                    b.HasOne("TrombaPortal.Infrastructure.Entities.WatchlistRule", "Rule")
+                        .WithMany("SyncStates")
+                        .HasForeignKey("RuleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Rule");
+                });
+
             modelBuilder.Entity("TrombaPortal.Infrastructure.Governance.SlaCheckpoint", b =>
                 {
                     b.HasOne("TrombaPortal.Infrastructure.Entities.Finding", "Finding")
@@ -2814,6 +2863,11 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.Release", b =>
                 {
                     b.Navigation("Projects");
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.WatchlistRule", b =>
+                {
+                    b.Navigation("SyncStates");
                 });
 #pragma warning restore 612, 618
         }

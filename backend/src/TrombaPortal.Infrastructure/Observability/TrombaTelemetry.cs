@@ -156,11 +156,13 @@ public static class TrombaTelemetry
         var boundedJob = jobName switch
         {
             "FeedSync" or "ActiveScan" or "ReportsDigest" or "OutboxDispatcher" or "SlaAlerts"
-                or "ReportGenerator" or "ReportCleanup" or "PackageHealthSync" or "LicenseEvaluation" or "CraDeadlines" => jobName,
+                or "ReportGenerator" or "ReportCleanup" or "PackageHealthSync" or "LicenseEvaluation"
+                or "CraDeadlines" or "WatchlistSync" => jobName,
             _ => "Other"
         };
         var boundedStatus = status is "Succeeded" or "Failed" or "Skipped" ? status : "Failed";
-        var boundedTrigger = trigger is "Scheduled" or "Manual" or "PostFeedSync" or "SbomImport" or "PolicyChange" or "ReleaseCreated" ? trigger : "Manual";
+        var boundedTrigger = trigger is "Scheduled" or "Manual" or "PostFeedSync" or "SbomImport"
+            or "PolicyChange" or "ReleaseCreated" or "WatchlistRuleChanged" ? trigger : "Manual";
         JobRuns.Add(
             1,
             new KeyValuePair<string, object?>("job_name", boundedJob),
@@ -182,7 +184,7 @@ public static class TrombaTelemetry
     {
         var bounded = feed switch
         {
-            "osv" or "kev" or "epss" or "ghsa" or "nvd" => feed,
+            "osv" or "kev" or "epss" or "ghsa" or "nvd" or "euvd" => feed,
             _ => "osv"
         };
         FeedFailures.Add(1, new KeyValuePair<string, object?>("feed", bounded));

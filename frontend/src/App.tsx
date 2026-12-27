@@ -19,6 +19,7 @@ import { ProjectsDashboardPage } from '@/features/projects/ProjectsDashboardPage
 import { NotificationsPage } from '@/features/notifications/NotificationsPage'
 import { ReportsCenterPage } from '@/features/reports/ReportsCenterPage'
 import { SuppressionsPage } from '@/features/suppressions/SuppressionsPage'
+import { WatchlistPage } from '@/features/watchlist/WatchlistPage'
 import { AuthProvider, useAuth } from '@/lib/auth-context'
 import { Link, RouterProvider, useRouter } from '@/lib/router'
 
@@ -52,6 +53,8 @@ function ActivePage() {
       return <GlobalFindingsPage />
     case 'war-room':
       return <WarRoomPage />
+    case 'watchlist':
+      return <WatchlistPage />
     case 'sprawl':
       return <DependencySprawlPage />
     case 'campaigns':

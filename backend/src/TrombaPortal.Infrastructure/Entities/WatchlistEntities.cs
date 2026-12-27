@@ -8,6 +8,14 @@ public enum SystemAdvisoryStatus
     TicketCreated = 3
 }
 
+public enum WatchlistSource
+{
+    Nvd = 0,
+    Euvd = 1,
+    CisaKev = 2,
+    EnisaKev = 3
+}
+
 /// <summary>
 /// A keyword rule for infrastructure and system products (Keycloak, IIS, AKS, PostgreSQL) that are not
 /// package dependencies. Matches never touch findings, so health and SLA metrics stay unaffected.
@@ -18,22 +26,37 @@ public sealed class WatchlistRule
     public string Keyword { get; set; } = string.Empty;
     public FindingSeverity MinSeverity { get; set; } = FindingSeverity.High;
     public bool RequireKev { get; set; }
-    public bool NotifyTeams { get; set; }
     public bool CreateWorkItem { get; set; }
     public string? TargetAreaPath { get; set; }
     public string? TargetTags { get; set; }
     public bool IsEnabled { get; set; } = true;
+    public DateTimeOffset StartedAt { get; set; }
     public string CreatedBy { get; set; } = string.Empty;
     public DateTimeOffset CreatedAt { get; set; }
     public string UpdatedBy { get; set; } = string.Empty;
     public DateTimeOffset UpdatedAt { get; set; }
+
+    public ICollection<WatchlistSyncState> SyncStates { get; set; } = new List<WatchlistSyncState>();
 }
 
-/// <summary>An external advisory (CVE or GHSA) that matched a watchlist rule. One row per ExternalId.</summary>
+/// <summary>Per-rule, per-source sync high-water mark and latest error for <see cref="WatchlistRule"/>.</summary>
+public sealed class WatchlistSyncState
+{
+    public Guid RuleId { get; set; }
+    public WatchlistSource Source { get; set; }
+    public DateTimeOffset? LastSucceededAt { get; set; }
+    public string? LastError { get; set; }
+    public DateTimeOffset? LastErrorAt { get; set; }
+
+    public WatchlistRule Rule { get; set; } = null!;
+}
+
+/// <summary>An external advisory (CVE, GHSA, or EUVD) that matched a watchlist rule. One row per ExternalId.</summary>
 public sealed class SystemAdvisory
 {
     public Guid Id { get; set; }
     public string ExternalId { get; set; } = string.Empty;
+    public string[] Aliases { get; set; } = [];
     public string Title { get; set; } = string.Empty;
     public string? Summary { get; set; }
     public string? Vendor { get; set; }
@@ -41,7 +64,8 @@ public sealed class SystemAdvisory
     public FindingSeverity Severity { get; set; }
     public decimal? CvssScore { get; set; }
     public bool IsKev { get; set; }
-    public string Source { get; set; } = string.Empty;
+    public DateTimeOffset? ExploitedSince { get; set; }
+    public string[] Sources { get; set; } = [];
     public DateTimeOffset? PublishedAt { get; set; }
     public SystemAdvisoryStatus Status { get; set; } = SystemAdvisoryStatus.New;
     public string? Notes { get; set; }
@@ -49,7 +73,6 @@ public sealed class SystemAdvisory
     public string? WorkItemUrl { get; set; }
     public Guid? MatchedRuleId { get; set; }
     public string MatchedKeyword { get; set; } = string.Empty;
-    public DateTimeOffset? TeamsNotifiedAt { get; set; }
     public DateTimeOffset FirstSeenAt { get; set; }
     public DateTimeOffset LastSeenAt { get; set; }
     public string UpdatedBy { get; set; } = string.Empty;

@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { formatDurationMs, formatJobInterval, jobStatusBadgeClass } from '@/features/admin/job-utils'
 import { AdvisoryFeedsCard } from '@/features/integrations/AdvisoryFeedsCard'
 import { usePackageHealthSettings } from '@/features/packages/PackageHealthBadges'
+import { WatchlistRulesCard } from '@/features/watchlist/WatchlistRulesCard'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { formatDateTime, toNumber } from '@/lib/format'
@@ -352,6 +353,7 @@ export function AdminFeedsSection() {
       </Card>
 
       <AdvisoryFeedsCard />
+      <WatchlistRulesCard />
     </div>
   )
 }

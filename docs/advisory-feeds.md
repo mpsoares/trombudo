@@ -8,7 +8,7 @@ Scans take a severity from OSV, then from the GitHub advisory that OSV names, th
 
 **Severity from** in the finding details says who gave the current severity: an uploaded report, OSV or GitHub, or NVD. **Not recorded** means that the severity is from before the portal stored this; the next upload that rates the finding, or the next scan that sets its severity, fills it in. **Not rated** means that nobody has rated the vulnerability yet. The API returns it as `severitySource` (`Report`, `Advisory`, `Nvd` or `null`).
 
-This product uses the NVD API but is not endorsed or certified by the NVD.
+This product uses the NVD API but is not endorsed or certified by the NVD. The [product watchlist](watchlist.md) also contains data from ENISA (EUVD).
 
 The API caches complete results in memory for 30 minutes. Partial results identify the unavailable source and are retried on reopening. A lookup failure leaves the local finding and its available actions visible.
 
@@ -19,7 +19,7 @@ The API caches complete results in memory for 30 minutes. Partial results identi
 3. Preserve the ASP.NET Core Data Protection key ring. Compose mounts the named volume `tromba_keys` at `/var/lib/tromba/keys`. For other deployments set `DataProtection__KeyDirectory` to a persistent directory writable only by the API identity. Share it across instances of the same portal and retain the application name `TrombaPortal`.
 4. Protect and back up the ring separately from the database. The volume provides persistence. Configure storage encryption and restrict key access, since [explicit filesystem persistence disables automatic key encryption at rest](https://learn.microsoft.com/en-us/aspnet/core/security/data-protection/configuration/overview?view=aspnetcore-10.0#persist-keys-to-the-file-system-persistkeystofilesystem). Deleting the volume can make saved credentials unreadable.
 5. Under **Integrations → Advisory feeds**, save an optional GitHub token and choose **Test current access**. The saved token takes precedence over the server's `GITHUB_TOKEN`, followed by anonymous access. In Compose, explicitly set `TROMBA_GITHUB_TOKEN` to supply this server variable. The host shell’s general-purpose GitHub token is never forwarded automatically. **Clear saved token** restores that fallback. A broken key ring or rejected token does not silently switch credentials. Restore the keys, replace the token or explicitly clear it.
-6. Allow outbound HTTPS to `api.osv.dev`, `api.github.com` and `services.nvd.nist.gov`. Only GitHub receives the bearer token, and only NVD the NVD key. Keep tokens out of checked-in files and request-body logs.
+6. Allow outbound HTTPS to `api.osv.dev`, `api.github.com`, `services.nvd.nist.gov`, and (for the [product watchlist](watchlist.md)) `euvdservices.enisa.europa.eu`. Only GitHub receives the bearer token, and only NVD the NVD key; ENISA EUVD requires no key and can be turned off with `Scanning__EuvdEnabled=false`. Keep tokens out of checked-in files and request-body logs.
 
 ## NVD API key
 

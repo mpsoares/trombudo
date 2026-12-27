@@ -12,18 +12,19 @@ using TrombaPortal.Modules.Integrations.Services;
 using TrombaPortal.Modules.Scanning.Services;
 using TrombaPortal.Modules.Scanning.Services.LicenseEvaluation;
 using TrombaPortal.Modules.Scanning.Services.PackageHealth;
+using TrombaPortal.Modules.Scanning.Services.Watchlist;
 
 namespace TrombaPortal.Api;
 
 internal sealed record PortalJob(string Name, bool Enabled, TimeSpan Interval, bool RunOnStartup)
 {
     public bool CanRunManually => Name is "FeedSync" or "ActiveScan" or "ReportsDigest" or "ReportGenerator" or "ReportCleanup"
-        or "PackageHealthSync" or "LicenseEvaluation" or "CraDeadlines";
+        or "PackageHealthSync" or "LicenseEvaluation" or "CraDeadlines" or "WatchlistSync";
 }
 
 internal sealed record QueuedPortalJob(PortalJob Job, string Trigger);
 
-internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerationNotifier, IActiveScanNotifier, ILicenseEvaluationNotifier
+internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerationNotifier, IActiveScanNotifier, ILicenseEvaluationNotifier, IWatchlistSyncNotifier
 {
     internal readonly Channel<QueuedPortalJob> Manual = Channel.CreateBounded<QueuedPortalJob>(32);
 
@@ -42,7 +43,8 @@ internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerati
             TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("BackgroundJobs:ReportGenerator:PollSeconds", 15), 1, 3600)), true),
         Hours(configuration, "ReportCleanup", 24, true, false),
         Hours(configuration, "PackageHealthSync", 6, true, false),
-        Hours(configuration, "LicenseEvaluation", 6, true, false)
+        Hours(configuration, "LicenseEvaluation", 6, true, false),
+        Hours(configuration, "WatchlistSync", 6, true, false)
     ];
 
     public void NotifyQueued()
@@ -63,6 +65,12 @@ internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerati
     bool ILicenseEvaluationNotifier.Requested(string trigger)
     {
         var job = Schedules.Single(j => j.Name == "LicenseEvaluation");
+        return job.Enabled && Manual.Writer.TryWrite(new QueuedPortalJob(job, trigger));
+    }
+
+    bool IWatchlistSyncNotifier.Requested(string trigger)
+    {
+        var job = Schedules.Single(j => j.Name == "WatchlistSync");
         return job.Enabled && Manual.Writer.TryWrite(new QueuedPortalJob(job, trigger));
     }
 
@@ -201,7 +209,7 @@ internal sealed class PortalWorker(PortalJobs jobs, IServiceScopeFactory scopes,
             await using var scope = scopes.CreateAsyncScope();
             var sp = scope.ServiceProvider;
             var runner = sp.GetRequiredService<JobRunner>();
-            TimeSpan? cadence = trigger is "Manual" or "SbomImport" or "PolicyChange" or "ReleaseCreated" ? null : job.Interval;
+            TimeSpan? cadence = trigger is "Manual" or "SbomImport" or "PolicyChange" or "ReleaseCreated" or "WatchlistRuleChanged" ? null : job.Interval;
             switch (job.Name)
             {
                 case "FeedSync":
@@ -253,6 +261,9 @@ internal sealed class PortalWorker(PortalJobs jobs, IServiceScopeFactory scopes,
                     break;
                 case "LicenseEvaluation":
                     await sp.GetRequiredService<LicenseEvaluationCoordinator>().RunOnceAsync(ct, cadence, trigger);
+                    break;
+                case "WatchlistSync":
+                    await sp.GetRequiredService<WatchlistSyncService>().RunOnceAsync(ct, cadence, trigger);
                     break;
             }
         }

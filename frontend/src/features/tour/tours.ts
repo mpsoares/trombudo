@@ -14,6 +14,7 @@ import { reportsTour } from '../reports/reports.tour.ts'
 import { slaSettingsTour, slaTour } from '../sla/sla.tour.ts'
 import { suppressionsTour } from '../suppressions/suppressions.tour.ts'
 import { campaignsTour, sprawlTour } from '../upgrades/upgrades.tour.ts'
+import { watchlistTour } from '../watchlist/watchlist.tour.ts'
 
 /** The banner shows on several pages, and only when the data is not current. */
 const dataBannerStep: TourStep = {
@@ -35,6 +36,7 @@ const PAGE_TOURS: Record<Exclude<AppRoute['page'], 'admin'>, Tour | null> = {
   sla: withBanner(slaTour),
   findings: withBanner(findingsTour),
   'war-room': withBanner(warRoomTour),
+  watchlist: watchlistTour,
   sprawl: sprawlTour,
   campaigns: withBanner(campaignsTour),
   reports: withBanner(reportsTour),

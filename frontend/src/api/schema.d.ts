@@ -1968,6 +1968,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/watchlist-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListWatchlistRules"];
+        put?: never;
+        post: operations["CreateWatchlistRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/watchlist-rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["UpdateWatchlistRule"];
+        post?: never;
+        delete: operations["DeleteWatchlistRule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system-advisories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListSystemAdvisories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system-advisories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["UpdateSystemAdvisory"];
+        trace?: never;
+    };
+    "/api/v1/system-advisories/{id}/work-item": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CreateSystemAdvisoryWorkItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/outbox/dead-letter": {
         parameters: {
             query?: never;
@@ -2636,6 +2716,13 @@ export interface components {
             user: components["schemas"]["AdminUserResponse"];
             temporaryPassword: null | string;
         };
+        CreateAdvisoryWorkItemResponse: {
+            /** Format: uuid */
+            advisoryId: string;
+            workItemId: string;
+            workItemUrl: null | string;
+            alreadyExisted: boolean;
+        };
         CreateApiKeyRequest: {
             name: string;
             /** Format: uuid */
@@ -2761,6 +2848,18 @@ export interface components {
             /** Format: date */
             dueDate: string;
             notes: null | string;
+        };
+        CreateWatchlistRuleRequest: {
+            keyword: string;
+            minSeverity?: components["schemas"]["FindingSeverity"];
+            /** @default false */
+            requireKev: boolean;
+            /** @default false */
+            createWorkItem: boolean;
+            targetAreaPath?: null | string;
+            targetTags?: null | string;
+            /** @default true */
+            isEnabled: boolean;
         };
         CreateWorkItemResponse: {
             /** Format: uuid */
@@ -3589,7 +3688,7 @@ export interface components {
             caseId?: null | string;
         };
         /** @enum {unknown} */
-        NotificationKind: "SlaAtRisk" | "SlaBreached" | "NewCriticalFinding" | "EpssSpike" | "KnownExploited" | "SuppressionRequested" | "SuppressionExpiringSoon" | "WeeklyExecutiveDigest" | "CraDeadlineNear" | "CraDeadlinePassed";
+        NotificationKind: "SlaAtRisk" | "SlaBreached" | "NewCriticalFinding" | "EpssSpike" | "KnownExploited" | "SuppressionRequested" | "SuppressionExpiringSoon" | "WeeklyExecutiveDigest" | "CraDeadlineNear" | "CraDeadlinePassed" | "SystemAdvisoryMatched";
         OpenCraCaseRequest: {
             /** Format: uuid */
             productId: string;
@@ -4905,6 +5004,55 @@ export interface components {
             vexKind: string;
             meaning: string;
         };
+        SystemAdvisoryLink: {
+            source: string;
+            url: string;
+        };
+        SystemAdvisoryPageResponse: {
+            items: components["schemas"]["SystemAdvisoryResponse"][];
+            /** Format: int32 */
+            page: number | string;
+            /** Format: int32 */
+            pageSize: number | string;
+            /** Format: int32 */
+            totalCount: number | string;
+        };
+        SystemAdvisoryResponse: {
+            /** Format: uuid */
+            id: string;
+            externalId: string;
+            aliases: string[];
+            title: string;
+            summary: null | string;
+            vendor: null | string;
+            product: null | string;
+            severity: components["schemas"]["FindingSeverity"];
+            /** Format: double */
+            cvssScore: null | number | string;
+            isKev: boolean;
+            /** Format: date-time */
+            exploitedSince: null | string;
+            sources: string[];
+            /** Format: date-time */
+            publishedAt: null | string;
+            status: components["schemas"]["SystemAdvisoryStatus"];
+            notes: null | string;
+            workItemId: null | string;
+            workItemUrl: null | string;
+            /** Format: uuid */
+            matchedRuleId: null | string;
+            matchedKeyword: string;
+            /** Format: date-time */
+            firstSeenAt: string;
+            /** Format: date-time */
+            lastSeenAt: string;
+            updatedBy: string;
+            /** Format: date-time */
+            updatedAt: string;
+            links: components["schemas"]["SystemAdvisoryLink"][];
+        };
+        /** @enum {unknown} */
+        SystemAdvisoryStatus: "New" | "Acknowledged" | "Dismissed" | "TicketCreated";
         TeamsIntegrationResponse: {
             /** Format: uuid */
             id: string;
@@ -5017,11 +5165,23 @@ export interface components {
             status?: null | components["schemas"]["SuppressionStatus"];
             reviewComment?: null | string;
         };
+        UpdateSystemAdvisoryRequest: {
+            status?: null | components["schemas"]["SystemAdvisoryStatus"];
+            notes?: null | string;
+        };
         UpdateUpgradeCampaignRequest: {
             targetVersion: string;
             /** Format: date */
             dueDate: string;
             notes: null | string;
+        };
+        UpdateWatchlistRuleRequest: {
+            minSeverity: components["schemas"]["FindingSeverity"];
+            requireKev: boolean;
+            createWorkItem: boolean;
+            targetAreaPath: null | string;
+            targetTags: null | string;
+            isEnabled: boolean;
         };
         UpgradeCampaignDetail: {
             campaign: components["schemas"]["UpgradeCampaignSummary"];
@@ -5110,6 +5270,38 @@ export interface components {
             /** Format: double */
             staleAfterHours: number | string;
         };
+        WatchlistRuleResponse: {
+            /** Format: uuid */
+            id: string;
+            keyword: string;
+            minSeverity: components["schemas"]["FindingSeverity"];
+            requireKev: boolean;
+            createWorkItem: boolean;
+            targetAreaPath: null | string;
+            targetTags: null | string;
+            isEnabled: boolean;
+            /** Format: date-time */
+            startedAt: string;
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            updatedBy: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: int32 */
+            advisoryCount: number | string;
+            syncStates: components["schemas"]["WatchlistRuleSyncStateResponse"][];
+        };
+        WatchlistRuleSyncStateResponse: {
+            source: components["schemas"]["WatchlistSource"];
+            /** Format: date-time */
+            lastSucceededAt: null | string;
+            lastError: null | string;
+            /** Format: date-time */
+            lastErrorAt: null | string;
+        };
+        /** @enum {unknown} */
+        WatchlistSource: "Nvd" | "Euvd" | "CisaKev" | "EnisaKev";
         WithdrawReleaseRequest: {
             reason: null | string;
         };
@@ -11819,6 +12011,289 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ListWatchlistRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchlistRuleResponse"][];
+                };
+            };
+        };
+    };
+    CreateWatchlistRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWatchlistRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchlistRuleResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdateWatchlistRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWatchlistRuleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchlistRuleResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    DeleteWatchlistRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ListSystemAdvisories: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["SystemAdvisoryStatus"];
+                severity?: components["schemas"]["FindingSeverity"];
+                exploited?: boolean;
+                ruleId?: string;
+                search?: string;
+                page?: number | string;
+                pageSize?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemAdvisoryPageResponse"];
+                };
+            };
+        };
+    };
+    UpdateSystemAdvisory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSystemAdvisoryRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemAdvisoryResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CreateSystemAdvisoryWorkItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateAdvisoryWorkItemResponse"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateAdvisoryWorkItemResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
