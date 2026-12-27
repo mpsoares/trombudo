@@ -16,6 +16,7 @@ using TrombaPortal.Modules.Ingestion.Reporting;
 using TrombaPortal.Modules.Ingestion.Sbom;
 using TrombaPortal.Modules.Integrations;
 using TrombaPortal.Modules.Scanning;
+using TrombaPortal.Modules.Scanning.Services.Watchlist;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -58,6 +59,7 @@ builder.Services.AddSingleton<PortalJobs>();
 builder.Services.AddSingleton<IReportGenerationNotifier>(sp => sp.GetRequiredService<PortalJobs>());
 builder.Services.AddSingleton<IActiveScanNotifier>(sp => sp.GetRequiredService<PortalJobs>());
 builder.Services.AddSingleton<ILicenseEvaluationNotifier>(sp => sp.GetRequiredService<PortalJobs>());
+builder.Services.AddSingleton<IWatchlistSyncNotifier>(sp => sp.GetRequiredService<PortalJobs>());
 builder.Services.AddHostedService<PortalWorker>();
 
 var app = builder.Build();

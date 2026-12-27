@@ -70,6 +70,12 @@ public sealed record CreateWorkItemResponse(
     string? WorkItemUrl,
     bool AlreadyExisted);
 
+public sealed record CreateAdvisoryWorkItemResponse(
+    Guid AdvisoryId,
+    string WorkItemId,
+    string? WorkItemUrl,
+    bool AlreadyExisted);
+
 public sealed record WorkItemPreviewRequest(IReadOnlyList<Guid> FindingIds);
 
 /// <summary>The findings of one project that share a new work item. Findings that already have one are left out.</summary>
@@ -163,7 +169,8 @@ public enum NotificationKind
     SuppressionExpiringSoon,
     WeeklyExecutiveDigest,
     CraDeadlineNear,
-    CraDeadlinePassed
+    CraDeadlinePassed,
+    SystemAdvisoryMatched
 }
 
 /// <summary>

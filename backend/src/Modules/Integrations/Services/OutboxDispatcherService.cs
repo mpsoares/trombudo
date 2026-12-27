@@ -10,6 +10,9 @@ using TrombaPortal.Modules.Integrations.Contracts;
 
 namespace TrombaPortal.Modules.Integrations.Services;
 
+/// <summary>Thrown when an outbox delivery cannot succeed on retry and should move directly to DeadLetter with its message.</summary>
+internal sealed class PermanentOutboxException(string message) : Exception(message);
+
 public sealed class OutboxDispatcherService(
     TrombaDbContext db,
     JobRunner jobs,
@@ -142,11 +145,13 @@ public sealed class OutboxDispatcherService(
                 db.ChangeTracker.Clear();
                 var attempts = message.AttemptCount + 1;
                 if (ex is EmailException { IsServer: true } serverFailure) mailServerFailure = serverFailure;
-                var terminal = attempts >= claim.MaxAttempts || ex is NotSupportedException or EmailException { IsPermanent: true };
+                var terminal = attempts >= claim.MaxAttempts
+                    || ex is NotSupportedException or PermanentOutboxException or EmailException { IsPermanent: true };
                 var next = terminal ? DateTimeOffset.UtcNow
                     : DateTimeOffset.UtcNow.AddSeconds(Math.Min(3600, 30 * Math.Pow(2, attempts)));
                 var (reason, metricReason) = ex switch
                 {
+                    PermanentOutboxException => (ex.Message, "other"),
                     EmailException => (ex.Message, "email"),
                     HttpRequestException { StatusCode: { } status } => ($"HTTP {(int)status}", "http"),
                     HttpRequestException => ("Network failure", "network"),

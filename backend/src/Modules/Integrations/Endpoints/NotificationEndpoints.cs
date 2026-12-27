@@ -28,6 +28,8 @@ internal static class NotificationEndpoints
     private sealed record Entry(string EventType, Guid? ProjectId, string? ProjectName, DateTime Day,
         DateTimeOffset OccurredAt, int Count, Guid? FindingId, string? Subject);
 
+    private sealed record WatchlistEntry(string RuleKey, string Keyword, DateTime Day, DateTimeOffset OccurredAt, int Count);
+
     private static async Task<IResult> GetAsync(ClaimsPrincipal user, TrombaDbContext db, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
@@ -81,6 +83,28 @@ internal static class NotificationEndpoints
         // Only those who may open a case hear about it, and the entry does not say what it is about.
         var deadlines = reviews ? await CraDeadlineAlerts.CurrentAsync(db, since, ct) : [];
 
+        // Watchlist matches (for every role): one entry per rule and UTC day, counting matched advisories (§8).
+        var watchlistEntries = await db.Database.SqlQuery<WatchlistEntry>($"""
+            SELECT COALESCE(o."PayloadJson"->>'ruleId', o."PayloadJson"->>'keyword', 'watchlist') AS "RuleKey",
+                   COALESCE(o."PayloadJson"->>'keyword', 'watchlist') AS "Keyword",
+                   date_trunc('day', o."CreatedAt" AT TIME ZONE 'UTC') AS "Day",
+                   max(o."CreatedAt") AS "OccurredAt",
+                   sum(CASE WHEN o."PayloadJson"->>'kind' = 'firstRun'
+                            THEN COALESCE((o."PayloadJson"->>'count')::int, 0)
+                            ELSE 1 END)::int AS "Count"
+            FROM outbox_messages o
+            WHERE o."EventType" = 'SystemAdvisoryMatched'
+              AND o."CreatedAt" >= {since}
+              AND COALESCE(o."PayloadJson"->>'destination', 'Portal') = 'Portal'
+            GROUP BY COALESCE(o."PayloadJson"->>'ruleId', o."PayloadJson"->>'keyword', 'watchlist'),
+                     COALESCE(o."PayloadJson"->>'keyword', 'watchlist'),
+                     date_trunc('day', o."CreatedAt" AT TIME ZONE 'UTC')
+            HAVING sum(CASE WHEN o."PayloadJson"->>'kind' = 'firstRun'
+                            THEN COALESCE((o."PayloadJson"->>'count')::int, 0)
+                            ELSE 1 END) > 0
+            ORDER BY "OccurredAt" DESC LIMIT {Limit}
+            """).ToListAsync(ct);
+
         var items = entries
             .Select(e => new NotificationItem(
                 $"{e.EventType}:{e.ProjectId?.ToString() ?? "global"}:{e.Day:yyyyMMdd}", Enum.Parse<NotificationKind>(e.EventType),
@@ -96,6 +120,9 @@ internal static class NotificationEndpoints
             .Concat(deadlines.Select(d => new NotificationItem(
                 d.Message.Id.ToString(), d.Event.Moment == CraMoment.Passed ? NotificationKind.CraDeadlinePassed : NotificationKind.CraDeadlineNear,
                 d.Message.CreatedAt, null, null, 1, null, $"case {d.Number}, {CraClock.Label(d.Event.Step).ToLowerInvariant()}", null, d.Event.CaseId)))
+            .Concat(watchlistEntries.Select(w => new NotificationItem(
+                $"SystemAdvisoryMatched:{w.RuleKey}:{w.Day:yyyyMMdd}", NotificationKind.SystemAdvisoryMatched,
+                w.OccurredAt, null, null, w.Count, null, w.Keyword, Digest: null)))
             .OrderByDescending(i => i.OccurredAt).Take(Limit).ToArray();
         return Results.Ok(items);
     }

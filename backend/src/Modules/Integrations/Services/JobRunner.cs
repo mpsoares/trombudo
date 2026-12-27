@@ -30,7 +30,8 @@ public sealed class JobRunner(TrombaDbContext db, ILogger<JobRunner> logger)
     // Session locks survive individual commits, but never require a transaction across HTTP.
     public async Task<T?> RunAsync<T>(string name, long key, TimeSpan? cadence,
         Func<CancellationToken, Task<T>> work, Func<T, int> count, CancellationToken ct,
-        string? trigger = null, Func<T, string?>? skippedReason = null) where T : class
+        string? trigger = null, Func<T, string?>? skippedReason = null,
+        Func<T, string?>? failureReason = null) where T : class
     {
         trigger ??= cadence.HasValue ? "Scheduled" : "Manual";
         var id = Guid.NewGuid();
@@ -89,6 +90,13 @@ public sealed class JobRunner(TrombaDbContext db, ILogger<JobRunner> logger)
                 status = "Skipped";
                 error = reason;
                 items = 0;
+            }
+            else if (failureReason?.Invoke(result) is { Length: > 0 } failure)
+            {
+                status = "Failed";
+                error = failure;
+                items = count(result);
+                activity?.SetStatus(ActivityStatusCode.Error, error);
             }
             else
             {

@@ -7,6 +7,7 @@ using TrombaPortal.Modules.Scanning.Endpoints;
 using TrombaPortal.Modules.Scanning.Services;
 using TrombaPortal.Modules.Scanning.Services.LicenseEvaluation;
 using TrombaPortal.Modules.Scanning.Services.PackageHealth;
+using TrombaPortal.Modules.Scanning.Services.Watchlist;
 
 namespace TrombaPortal.Modules.Scanning;
 
@@ -41,6 +42,16 @@ public static class ScanningModule
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
         });
 
+        services.AddHttpClient(EuvdClient.HttpClientName, client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(30);
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("TrombaPortal/1.0");
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
+        });
+
         services.AddHttpClient(HttpPackageRegistryClient.HttpClientName, client =>
         {
             client.Timeout = TimeSpan.FromSeconds(20);
@@ -53,6 +64,7 @@ public static class ScanningModule
         services.AddScoped<IVulnerabilityFeedClient, HttpVulnerabilityFeedClient>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<NvdRatings>();
+        services.AddSingleton<EuvdClient>();
         services.AddSingleton<TyposquatMatcher>();
         services.AddScoped<IPackageRegistryClient, HttpPackageRegistryClient>();
         services.Configure<ScanningOptions>(o =>
@@ -69,6 +81,7 @@ public static class ScanningModule
         services.AddScoped<ActiveScanCoordinator>();
         services.AddScoped<PackageHealthSyncService>();
         services.AddScoped<LicenseEvaluationCoordinator>();
+        services.AddScoped<WatchlistSyncService>();
 
         return services;
     }
@@ -79,6 +92,7 @@ public static class ScanningModule
         endpoints.MapPackageHealthEndpoints();
         endpoints.MapExploitationSignals();
         endpoints.MapNvdEndpoints();
+        endpoints.MapWatchlistEndpoints();
         return endpoints;
     }
 }

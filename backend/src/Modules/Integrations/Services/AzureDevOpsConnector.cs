@@ -12,6 +12,7 @@ using TrombaPortal.Infrastructure;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Infrastructure.Persistence;
+using TrombaPortal.Infrastructure.Watchlist;
 using TrombaPortal.Modules.Integrations.Contracts;
 
 namespace TrombaPortal.Modules.Integrations.Services;
@@ -59,6 +60,11 @@ public sealed class AzureDevOpsConnector(
         if (message.EventType == DomainEventTypes.IncidentTicket)
         {
             await CreateIncidentTicketAsync(message, ct);
+            return;
+        }
+        if (message.EventType == DomainEventTypes.SystemAdvisoryMatched)
+        {
+            await CreateAdvisoryTicketFromOutboxAsync(message, ct);
             return;
         }
         if (message.EventType is not (DomainEventTypes.NewCriticalFinding or DomainEventTypes.EpssSpike or DomainEventTypes.KnownExploited))
@@ -141,6 +147,155 @@ public sealed class AzureDevOpsConnector(
         var response = await CreateAndAttachWorkItemAsync(finding, config, actor, ct);
         await db.SaveChangesAsync(ct);
         return WorkItemTriggerResult.Succeeded(response);
+    }
+
+    public async Task<AdvisoryWorkItemTriggerResult> CreateWorkItemForAdvisoryAsync(
+        Guid advisoryId,
+        string actor,
+        CancellationToken ct)
+    {
+        await using var gate = await AcquireAsync(ct);
+        var advisory = await db.SystemAdvisories
+            .Include(a => a.MatchedRule)
+            .FirstOrDefaultAsync(a => a.Id == advisoryId, ct);
+
+        if (advisory is null)
+        {
+            return AdvisoryWorkItemTriggerResult.NotFound($"System advisory '{advisoryId}' was not found.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(advisory.WorkItemId))
+        {
+            return AdvisoryWorkItemTriggerResult.Succeeded(
+                new CreateAdvisoryWorkItemResponse(advisory.Id, advisory.WorkItemId, advisory.WorkItemUrl, AlreadyExisted: true));
+        }
+
+        var config = await db.ProjectAzureDevOpsIntegrations
+            .AsNoTracking()
+            .FirstOrDefaultAsync(c => c.ProjectId == null, ct);
+
+        if (config is null || !config.Enabled)
+        {
+            return AdvisoryWorkItemTriggerResult.NotConfigured("Global Azure DevOps integration is not configured or enabled.");
+        }
+
+        var areaPath = advisory.MatchedRule?.TargetAreaPath;
+        var extraTags = WatchlistTags.Parse(advisory.MatchedRule?.TargetTags);
+        var response = await CreateAndAttachAdvisoryWorkItemAsync(advisory, config, areaPath, extraTags, actor, ct);
+        await db.SaveChangesAsync(ct);
+        return AdvisoryWorkItemTriggerResult.Succeeded(response);
+    }
+
+    private async Task CreateAdvisoryTicketFromOutboxAsync(OutboxMessage message, CancellationToken ct)
+    {
+        using var doc = JsonDocument.Parse(message.PayloadJson);
+        var root = doc.RootElement;
+        if (!root.TryGetProperty("advisoryId", out var advisoryIdProp)
+            || !Guid.TryParse(advisoryIdProp.GetString(), out var advisoryId))
+        {
+            throw new PermanentOutboxException("Missing system advisory identifier.");
+        }
+
+        var advisory = await db.SystemAdvisories
+            .Include(a => a.MatchedRule)
+            .FirstOrDefaultAsync(a => a.Id == advisoryId, ct);
+
+        if (advisory is null || !string.IsNullOrWhiteSpace(advisory.WorkItemId))
+        {
+            return;
+        }
+
+        var config = await db.ProjectAzureDevOpsIntegrations
+            .AsNoTracking()
+            .FirstOrDefaultAsync(c => c.ProjectId == null, ct);
+
+        if (config is null || !config.Enabled)
+        {
+            throw new PermanentOutboxException("Global Azure DevOps integration is not configured or enabled.");
+        }
+
+        var areaPath = root.TryGetProperty("areaPath", out var ap) && ap.ValueKind == JsonValueKind.String
+            ? ap.GetString()
+            : advisory.MatchedRule?.TargetAreaPath;
+        var rawTags = root.TryGetProperty("tags", out var tg) && tg.ValueKind == JsonValueKind.String
+            ? tg.GetString()
+            : advisory.MatchedRule?.TargetTags;
+
+        await CreateAndAttachAdvisoryWorkItemAsync(advisory, config, areaPath, WatchlistTags.Parse(rawTags), "system:watchlist-auto", ct);
+    }
+
+    private async Task<CreateAdvisoryWorkItemResponse> CreateAndAttachAdvisoryWorkItemAsync(
+        SystemAdvisory advisory,
+        ProjectAzureDevOpsIntegration config,
+        string? areaPathOverride,
+        IReadOnlyList<string> extraTags,
+        string actor,
+        CancellationToken ct)
+    {
+        var rawTitle = $"[Tromba Watchlist] {advisory.Severity}: {advisory.ExternalId} ({advisory.MatchedKeyword})";
+        var title = rawTitle.Length <= 255 ? rawTitle : rawTitle[..255];
+
+        var links = advisory.Aliases.Prepend(advisory.ExternalId)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(id => (Source: SystemAdvisoryIds.ReferenceSourceName(id), Url: SystemAdvisoryIds.ReferenceUrl(id)))
+            .Where(l => l.Source is not null && l.Url is not null && l.Url.StartsWith("https://", StringComparison.Ordinal))
+            .ToList();
+
+        var linksHtml = string.Concat(links.Select(l => $" · <a href=\"{Html(l.Url!)}\">{Html(l.Source!)}</a>"));
+        var portalLink = PortalBaseUrl() is { } portal ? $"<p><a href=\"{Html(portal + "/watchlist")}\">Open Product Watchlist in Tromba Portal</a></p>\n" : "";
+
+        var description = new StringBuilder()
+            .AppendLine($"<p><strong>Advisory:</strong> {Html(advisory.ExternalId)}{linksHtml}</p>")
+            .AppendLine($"<p><strong>Matched Watchlist Keyword:</strong> {Html(advisory.MatchedKeyword)}</p>")
+            .AppendLine($"<p><strong>Severity:</strong> {advisory.Severity}{(advisory.CvssScore.HasValue ? $" (CVSS {advisory.CvssScore.Value:0.0})" : "")}{(advisory.IsKev ? " — Known Exploited" : "")}</p>")
+            .AppendLine($"<p><strong>Sources:</strong> {Html(string.Join(", ", advisory.Sources))}</p>")
+            .AppendLine(string.IsNullOrWhiteSpace(advisory.Vendor) ? "" : $"<p><strong>Vendor:</strong> {Html(advisory.Vendor)}</p>")
+            .AppendLine(string.IsNullOrWhiteSpace(advisory.Product) ? "" : $"<p><strong>Product:</strong> {Html(advisory.Product)}</p>")
+            .AppendLine($"<p><strong>Title:</strong> {Html(advisory.Title)}</p>")
+            .AppendLine(string.IsNullOrWhiteSpace(advisory.Summary) ? "" : $"<p>{Html(advisory.Summary)}</p>")
+            .AppendLine("<p><em>Note: Watchlist advisories are matched by product name, so verify whether the version in use is affected.</em></p>")
+            .Append(portalLink)
+            .ToString();
+
+        var marker = $"tromba-advisory-{advisory.Id:N}";
+        var (workItemId, webUrl) = await PostWorkItemAsync(
+            config,
+            title,
+            description,
+            advisory.Severity.ToString().ToLowerInvariant(),
+            marker,
+            ct,
+            areaPathOverride: areaPathOverride,
+            extraTags: extraTags);
+
+        var now = DateTimeOffset.UtcNow;
+        advisory.WorkItemId = workItemId;
+        advisory.WorkItemUrl = webUrl;
+        advisory.Status = SystemAdvisoryStatus.TicketCreated;
+        advisory.UpdatedBy = actor;
+        advisory.UpdatedAt = now;
+
+        db.AuditLogs.Add(new AuditLog
+        {
+            Id = Guid.NewGuid(),
+            Actor = actor,
+            Action = "SystemAdvisory.WorkItemCreated",
+            EntityType = "SystemAdvisory",
+            EntityId = advisory.Id.ToString(),
+            DetailsJson = JsonSerializer.Serialize(new
+            {
+                advisory.ExternalId,
+                advisory.MatchedKeyword,
+                WorkItemId = workItemId,
+                WorkItemUrl = webUrl,
+                config.AzureProject,
+                config.WorkItemType,
+                AreaPath = !string.IsNullOrWhiteSpace(areaPathOverride) ? areaPathOverride.Trim() : config.AreaPath
+            }),
+            Timestamp = now
+        });
+
+        return new CreateAdvisoryWorkItemResponse(advisory.Id, workItemId, webUrl, AlreadyExisted: false);
     }
 
     /// <summary>Includes disabled entries: a ticket that already exists should still open.</summary>
@@ -385,7 +540,7 @@ public sealed class AzureDevOpsConnector(
     private static string Html(string text) => System.Net.WebUtility.HtmlEncode(text);
 
     // Tickets are also created by background jobs, which have no request to take the portal's address from.
-    private string? PortalUrl(Guid findingId)
+    private string? PortalBaseUrl()
     {
         var configured = configuration["Portal:PublicUrl"];
         if (string.IsNullOrWhiteSpace(configured)) return null;
@@ -394,8 +549,11 @@ public sealed class AzureDevOpsConnector(
             logger.LogWarning("Portal:PublicUrl is not an http or https address without credentials, so work items carry no portal link.");
             return null;
         }
-        return $"{address}/findings?finding={findingId}";
+        return address;
     }
+
+    private string? PortalUrl(Guid findingId) =>
+        PortalBaseUrl() is { } address ? $"{address}/findings?finding={findingId}" : null;
 
     private async Task CreateIncidentTicketAsync(OutboxMessage message, CancellationToken ct)
     {
@@ -425,7 +583,8 @@ public sealed class AzureDevOpsConnector(
     }
 
     private async Task<(string Id, string Url)> PostWorkItemAsync(ProjectAzureDevOpsIntegration config,
-        string title, string description, string tag, string marker, CancellationToken ct)
+        string title, string description, string tag, string marker, CancellationToken ct,
+        string? areaPathOverride = null, IReadOnlyList<string>? extraTags = null)
     {
         var pat = credentials.Read(config);
         using var client = httpClientFactory.CreateClient(HttpClientName);
@@ -453,16 +612,24 @@ public sealed class AzureDevOpsConnector(
             return (existing, BuildWorkItemWebUrl(config, existing));
         }
 
+        var allTags = new List<string> { "tromba", "security", tag, marker };
+        if (extraTags is { Count: > 0 })
+        {
+            allTags.AddRange(extraTags);
+        }
+
+        var tagValue = string.Join(';', allTags.Distinct(StringComparer.OrdinalIgnoreCase));
         var ops = new List<object>
         {
             new { op = "add", path = "/fields/System.Title", value = title },
             new { op = "add", path = "/fields/System.Description", value = description },
-            new { op = "add", path = "/fields/System.Tags", value = $"tromba;security;{tag};{marker}" }
+            new { op = "add", path = "/fields/System.Tags", value = tagValue }
         };
 
-        if (!string.IsNullOrWhiteSpace(config.AreaPath))
+        var effectiveAreaPath = !string.IsNullOrWhiteSpace(areaPathOverride) ? areaPathOverride.Trim() : config.AreaPath;
+        if (!string.IsNullOrWhiteSpace(effectiveAreaPath))
         {
-            ops.Add(new { op = "add", path = "/fields/System.AreaPath", value = config.AreaPath });
+            ops.Add(new { op = "add", path = "/fields/System.AreaPath", value = effectiveAreaPath });
         }
 
         if (!string.IsNullOrWhiteSpace(config.IterationPath))
@@ -526,4 +693,15 @@ public sealed class WorkItemTriggerResult
     public static WorkItemTriggerResult Succeeded(CreateWorkItemResponse response) => new() { Response = response };
     public static WorkItemTriggerResult NotFound(string detail) => new() { NotFoundDetail = detail };
     public static WorkItemTriggerResult NotConfigured(string detail) => new() { NotConfiguredDetail = detail };
+}
+
+public sealed class AdvisoryWorkItemTriggerResult
+{
+    public CreateAdvisoryWorkItemResponse? Response { get; private init; }
+    public string? NotFoundDetail { get; private init; }
+    public string? NotConfiguredDetail { get; private init; }
+
+    public static AdvisoryWorkItemTriggerResult Succeeded(CreateAdvisoryWorkItemResponse response) => new() { Response = response };
+    public static AdvisoryWorkItemTriggerResult NotFound(string detail) => new() { NotFoundDetail = detail };
+    public static AdvisoryWorkItemTriggerResult NotConfigured(string detail) => new() { NotConfiguredDetail = detail };
 }
