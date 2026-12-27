@@ -4,7 +4,7 @@ A company that sells software in the EU has to report a vulnerability that attac
 
 ## See what is known to be exploited
 
-Auditors and Admins open **Governance → Compliance** (`/compliance`). It lists each vulnerability of a project that is in the [KEV catalogue](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) of the US agency CISA, or that a scan reported as such. Each entry shows the packages, their status and reachability, and why a suppressed finding was accepted.
+Auditors and Admins open **Governance → Compliance** (`/compliance`). It lists each vulnerability of a project, or of a [release](#keep-what-you-released), that is in the [KEV catalogue](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) of the US agency CISA, or that a scan reported as such. Each entry shows the packages, their status and reachability, why a suppressed finding was accepted, and the affected releases.
 
 - **It is a reason to check, not a verdict.** The catalogue says that attackers use the vulnerability somewhere. Under the Act, a vulnerability in a component has to be reported if it was exploited in your own product.
 - **An entry stays**, also when the finding is resolved or leaves the catalogue. It is deleted with its project.
@@ -13,9 +13,9 @@ Auditors and Admins open **Governance → Compliance** (`/compliance`). It lists
 
 ## Get told
 
-Each new entry creates one [notification](dashboard.md#follow-notifications) for everyone. It opens the finding for a Dev, and the Compliance page for Auditors and Admins. The first check creates a single notification with the total. There is none if the portal already announced the finding as new and exploited.
+Each new entry creates one [notification](dashboard.md#follow-notifications) for everyone. It opens the finding for a Dev, and the Compliance page for Auditors and Admins. If only releases are affected, a Dev gets none, because only Auditors and Admins can open releases. If the vulnerability later reaches the current code, everyone is told then. The first check creates a single notification with the total. There is none if the portal already announced the finding as new and exploited.
 
-If [automatic work items](background-jobs.md#configure-azure-devops) are on and include KEV, each entry also gets one work item, for one of its open findings that has none yet. Other affected packages get none. This includes findings that a CI scan reported first. The first check and suppressed findings create none.
+If [automatic work items](background-jobs.md#configure-azure-devops) are on and include KEV, each entry also gets one work item, for one of its open findings that has none yet. Other affected packages get none. This includes findings that a CI scan reported first. The first check, suppressed findings and releases create none.
 
 The portal looks at the end of each active scan, every 6 hours by default. There is no e-mail about new entries, so look at the bell. [E-mail reminders](email.md) are for deadlines, which come later.
 
@@ -39,7 +39,15 @@ All files of one release can have 30 MiB together. **SBOM** downloads the kept f
 
 - **A mistake** cannot be corrected or deleted. Withdraw the release with a reason, and create a new one with another version. The withdrawn one stays in the list.
 - **How long it is kept:** for ten years after the release, or until the end of support if that is later. The page shows the date. Until then its product and projects cannot be deleted. The portal does not delete them afterwards either, and has no button for it yet.
-- **No check for new vulnerabilities yet.** The portal watches the current code of your projects only. A vulnerability in something that only an older release contains does not show up.
+
+### Vulnerabilities in a release
+
+Each active scan also checks the packages of every release, including those of archived projects and after the end of support. A new release is checked soon after you create it. The column **Vulnerabilities** shows how many are known and when the portal last looked. **Not checked yet** does not mean that there are none. **Show** lists them with the fixed version.
+
+- **If one is known to be exploited**, it appears under **Exploited vulnerabilities** with the affected releases, and you can open a case. If there is an entry for the same project and vulnerability already, the release is added to it without a second notification, also when its case is closed.
+- **Nothing else follows.** There is no finding in the project, no SLA and no work item. A release cannot be fixed, only followed by a new version.
+- **A vulnerability that the feeds no longer report** stays in the list with a note, and is not counted.
+- **A withdrawn release** is no longer checked, and is not named under **Exploited vulnerabilities**. An entry that was only about it has nothing left to assess.
 
 ## Assess a vulnerability
 
@@ -87,7 +95,7 @@ Cases and releases are in the database of the portal, so a backup of it contains
 
 ## What is not covered yet
 
-- Versions you sold earlier, if the current code no longer contains the package, and archived projects.
+- Versions that you sold and that are not in the portal as a release. Upload an SBOM of each one that customers still use.
 - A report with all cases as evidence. Plan: [`plan/specs/cra.md`](../plan/specs/cra.md).
 
 ## API
@@ -102,6 +110,7 @@ All endpoints are for Auditors and Admins. Only an Admin can change products and
 | `/api/v1/cra-cases/{id}` | `GET`, `PUT` on `/decision`, `/details`, `/measure`, `/steps/{step}`, `POST` on `/close`, `/reopen`, and `GET /steps/{step}/draft` |
 | `/api/v1/products/{id}/releases` | `GET`, and `POST` as `multipart/form-data`: the details as JSON in the part `release`, and each SBOM file in a part named after the ID of its project |
 | `POST /api/v1/releases/{id}/withdraw` | Withdraw a release. Needs a `reason` |
+| `GET /api/v1/releases/{id}/findings` | The vulnerabilities of a release. `isCurrent` is `false` for one that the last check did not find |
 | `GET /api/v1/releases/{id}/sbom/{projectId}` | The kept SBOM, always the same bytes, with its SHA-256 as `ETag` |
 
 A change of a product or a case sends the `version` that was read. Times need a time zone, such as `2026-12-01T10:00:00Z`.

@@ -37,6 +37,7 @@ internal static class ReleaseEndpoints
     {
         var read = endpoints.MapGroup("/api/v1").RequireAuthorization(AuthPolicies.RequireAuditor).WithTags("Compliance");
         read.MapGet("/products/{id:guid}/releases", ListAsync).WithName("ListReleases").Produces<ReleaseResponse[]>().ProducesProblem(404);
+        read.MapGet("/releases/{id:guid}/findings", FindingsAsync).WithName("ListReleaseFindings").Produces<ReleaseFindingResponse[]>().ProducesProblem(404);
         read.MapGet("/releases/{id:guid}/sbom/{projectId:guid}", SbomAsync).WithName("GetReleaseSbom")
             .Produces(200, contentType: "application/vnd.cyclonedx+json").Produces(304).ProducesProblem(404);
 
@@ -57,12 +58,25 @@ internal static class ReleaseEndpoints
         var rows = await releases.AsNoTracking().OrderByDescending(r => r.ReleasedOn).ThenByDescending(r => r.CreatedAt).Select(r => new
         {
             Release = r,
+            Vulnerabilities = db.ReleaseFindings.Where(f => f.ReleaseId == r.Id && f.LastSeenAt >= r.CheckedAt).Select(f => f.AdvisoryId).Distinct().Count(),
+            Exploited = db.ReleaseFindings.Where(f => f.ReleaseId == r.Id && f.LastSeenAt >= r.CheckedAt && f.IsKev).Select(f => f.AdvisoryId).Distinct().Count(),
             Projects = r.Projects.OrderBy(p => p.Project.Name).Select(p => new ReleaseProjectResponse(p.ProjectId, p.Project.Name, p.ScanId, p.CommitSha, p.UploadFileName,
                 p.UploadSha256, p.IsPartial, db.ReleasePackages.Count(x => x.ReleaseId == p.ReleaseId && x.ProjectId == p.ProjectId), p.SbomSha256)).ToArray()
         }).ToListAsync(ct);
         return [.. rows.Select(x => new ReleaseResponse(x.Release.Id, x.Release.ProductId, x.Release.Version, x.Release.ReleasedOn, x.Release.SupportEndsOn,
             x.Release.SupportReason, x.Release.IsSubstantialModification, Release.KeptUntil(x.Release.ReleasedOn, x.Release.SupportEndsOn), x.Release.WithdrawnAt,
-            x.Release.WithdrawnReason, x.Release.CreatedBy, x.Release.CreatedAt, x.Projects))];
+            x.Release.WithdrawnReason, x.Release.CreatedBy, x.Release.CreatedAt, x.Release.CheckedAt, x.Vulnerabilities, x.Exploited, x.Projects))];
+    }
+
+    private static async Task<IResult> FindingsAsync(Guid id, TrombaDbContext db, CancellationToken ct)
+    {
+        if (!await db.Releases.AnyAsync(r => r.Id == id, ct)) return Results.Problem(statusCode: 404, title: "Release not found");
+        var rows = await db.ReleaseFindings.AsNoTracking().Where(f => f.ReleaseId == id).Select(f => new ReleaseFindingResponse(f.AdvisoryId, f.Package.Ecosystem,
+            f.Package.Name, f.Package.Version, f.Severity, f.IsKev, f.FixedVersion, f.FirstSeenAt, f.LastSeenAt >= f.Release.CheckedAt,
+            db.ReleasePackages.Where(x => x.ReleaseId == id && x.PackageId == f.PackageId).Join(db.Projects, x => x.ProjectId, p => p.Id, (_, p) => p.Name).OrderBy(n => n).ToArray()))
+            .ToListAsync(ct);
+        return Results.Ok(rows.OrderByDescending(f => f.IsCurrent).ThenByDescending(f => f.IsKev).ThenByDescending(f => f.Severity)
+            .ThenBy(f => f.PackageName, StringComparer.Ordinal).ThenBy(f => f.AdvisoryId, StringComparer.Ordinal).ToArray());
     }
 
     private static async Task<IResult> SbomAsync(Guid id, Guid projectId, TrombaDbContext db, CancellationToken ct)
@@ -77,7 +91,7 @@ internal static class ReleaseEndpoints
     }
 
     private static async Task<IResult> CreateAsync(Guid id, HttpRequest http, ClaimsPrincipal user, TrombaDbContext db, IOptions<SbomImportOptions> limits,
-        IOptions<JsonOptions> json, CancellationToken ct)
+        IOptions<JsonOptions> json, IActiveScanNotifier activeScan, CancellationToken ct)
     {
         var maxFileBytes = Math.Max(1, limits.Value.MaxFileBytes);
         var (form, invalidForm) = await SbomImportEndpoints.ReadFormAsync(http, Math.Max(MaxTotalBytes, maxFileBytes), 512 * 1024, ct);
@@ -169,6 +183,8 @@ internal static class ReleaseEndpoints
         }
         foreach (var item in frozen) await ReleaseFreezer.SavePackagesAsync(db, release.Id, item, ct);
         await tx.CommitAsync(ct);
+        // An old version can have known vulnerabilities already. If no run can be queued, the next regular one finds them.
+        activeScan.Requested("ReleaseCreated");
 
         var response = (await LoadAsync(db, db.Releases.Where(r => r.Id == release.Id), ct))[0];
         return Results.Created($"/api/v1/products/{id}/releases", new CreateReleaseResponse(response,

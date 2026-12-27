@@ -8,7 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { REACHABILITY_LABELS } from '@/features/findings/Reachability'
 import { Pager } from '@/features/licenses/package-approval-ui'
 import { apiClient } from '@/lib/api-client'
-import { formatDateTime, toNumber } from '@/lib/format'
+import { formatDateOnly, formatDateTime, toNumber } from '@/lib/format'
 import { Link, useUrlParam } from '@/lib/router'
 import { OpenCaseDialog, type CaseStart } from './OpenCaseDialog'
 import { caseLink, ErrorText, Loading, unwrap } from './compliance-ui'
@@ -36,7 +36,25 @@ export function FindingLine({ finding, showProject = false }: { finding: Schemas
   )
 }
 
+/** The part of a product that customers still have. It cannot be fixed, only followed by a new version. */
+export function ReleaseLine({ release, showProduct = false }: { release: Schemas['AffectedRelease']; showProduct?: boolean }) {
+  return (
+    <li className="space-y-0.5 [overflow-wrap:anywhere]">
+      <Link to={`/compliance?tab=releases&product=${release.productId}`} className="font-medium text-primary hover:underline">
+        Release {release.version}{showProduct && ` of ${release.productName}`}
+      </Link>
+      <p className="text-xs text-muted-foreground">
+        {release.packages.join(', ')} · supported until {formatDateOnly(release.supportEndsOn)}
+        {!release.isCurrent && ' · not found any more by the last check'}
+      </p>
+    </li>
+  )
+}
+
 function Assessment({ signal, onOpen }: { signal: Schemas['ExploitationSignalItem']; onOpen: (start: CaseStart) => void }) {
+  if (signal.products.length === 0 && !signal.isUnassessed) {
+    return <p className="text-xs text-muted-foreground">Nothing to assess: the affected release was withdrawn.</p>
+  }
   if (signal.products.length === 0) {
     return <p className="text-xs text-muted-foreground">The project is in no product yet. <Link to="/compliance?tab=products" className="text-primary hover:underline">Products</Link></p>
   }
@@ -80,7 +98,7 @@ function Signals({ projectId, unassessed }: { projectId: string | null; unassess
       <p className="py-10 text-center text-sm text-muted-foreground">
         {unassessed
           ? 'Nothing to assess: every exploited vulnerability has a case, or concerns only products that are out of scope.'
-          : `No vulnerability of ${projectId ? 'this project' : 'your projects'} is known to be exploited, as of the last check.`}
+          : `No vulnerability of ${projectId ? 'this project' : 'your projects and releases'} is known to be exploited, as of the last check.`}
       </p>
     )
   }
@@ -116,11 +134,12 @@ function Signals({ projectId, unassessed }: { projectId: string | null; unassess
                 )}
               </TableCell>
               <TableCell>
-                {signal.findings.length === 0 ? (
+                {signal.findings.length + signal.releases.length === 0 ? (
                   <span className="text-xs text-muted-foreground">No finding any more</span>
                 ) : (
                   <ul className="space-y-2">
                     {signal.findings.map((finding) => <FindingLine key={finding.findingId} finding={finding} />)}
+                    {signal.releases.map((release) => <ReleaseLine key={release.releaseId} release={release} showProduct />)}
                   </ul>
                 )}
               </TableCell>
@@ -143,7 +162,7 @@ export function SignalsTab() {
       <CardHeader>
         <CardTitle className="text-base">Exploited vulnerabilities</CardTitle>
         <CardDescription>
-          Vulnerabilities of your projects that the US agency CISA lists as exploited somewhere. That is a reason to check
+          Vulnerabilities of your projects and releases that the US agency CISA lists as exploited somewhere. That is a reason to check
           whether your own product was attacked. It is not proof, and does not by itself have to be reported to an authority.
         </CardDescription>
         <label className="flex items-center gap-2 text-sm">

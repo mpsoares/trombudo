@@ -23,7 +23,7 @@ export function useProducts(enabled = true) {
 export function useRefreshCompliance() {
   const queryClient = useQueryClient()
   return () => {
-    for (const key of ['cra-cases', 'cra-case', 'cra-draft', 'products', 'releases', 'exploitation-signals', 'notifications']) {
+    for (const key of ['cra-cases', 'cra-case', 'cra-draft', 'products', 'releases', 'release-findings', 'exploitation-signals', 'notifications']) {
       void queryClient.invalidateQueries({ queryKey: [key] })
     }
   }

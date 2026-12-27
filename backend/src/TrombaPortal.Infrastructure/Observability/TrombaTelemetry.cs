@@ -160,7 +160,7 @@ public static class TrombaTelemetry
             _ => "Other"
         };
         var boundedStatus = status is "Succeeded" or "Failed" or "Skipped" ? status : "Failed";
-        var boundedTrigger = trigger is "Scheduled" or "Manual" or "PostFeedSync" or "SbomImport" or "PolicyChange" ? trigger : "Manual";
+        var boundedTrigger = trigger is "Scheduled" or "Manual" or "PostFeedSync" or "SbomImport" or "PolicyChange" or "ReleaseCreated" ? trigger : "Manual";
         JobRuns.Add(
             1,
             new KeyValuePair<string, object?>("job_name", boundedJob),

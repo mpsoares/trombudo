@@ -11,7 +11,7 @@ import { DecisionDialog, MeasureDialog, ReopenDialog, StepDialog, TitleDialog } 
 import { DraftDialog } from './DraftDialog'
 import { changeText, DECISION_LABELS, formatMoment, KIND_LABELS, REASON_LABELS, REPORTS, SCOPE_LABELS, STEP_LABELS, type CraCase, type CraStep, type CraStepResponse } from './cra'
 import { ErrorText, Loading, StepBadge, TimeLeft, unwrap, useCaseChange } from './compliance-ui'
-import { FindingLine } from './SignalsTab'
+import { FindingLine, ReleaseLine } from './SignalsTab'
 
 type Open = { dialog: 'decision' | 'measure' | 'title' | 'reopen' } | { dialog: 'draft' | 'step'; step: CraStep }
 
@@ -134,8 +134,13 @@ function KnownFacts({ item }: { item: CraCase }) {
     <div className="space-y-2 text-sm">
       <p className="font-medium">What the portal knows</p>
       {!item.advisoryId ? <p className="text-muted-foreground">Nothing, because the case names no vulnerability.</p>
-        : item.findings.length === 0 ? <p className="text-muted-foreground">No project of this product has a finding for {item.advisoryId}.</p>
-          : <ul className="space-y-2">{item.findings.map((f) => <FindingLine key={f.findingId} finding={f} showProject />)}</ul>}
+        : item.findings.length + item.releases.length === 0 ? <p className="text-muted-foreground">No project or release of this product has {item.advisoryId}, as of the last check.</p>
+          : (
+            <ul className="space-y-2">
+              {item.findings.map((f) => <FindingLine key={f.findingId} finding={f} showProject />)}
+              {item.releases.map((r) => <ReleaseLine key={r.releaseId} release={r} />)}
+            </ul>
+          )}
       <p className="text-xs text-muted-foreground">The portal cannot see whether your product was attacked. Look at logs, support requests and reports from users.</p>
     </div>
   )

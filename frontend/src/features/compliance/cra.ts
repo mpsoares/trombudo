@@ -7,6 +7,7 @@ export type CraStep = Schemas['CraStep']
 export type CraStepResponse = Schemas['CraStepResponse']
 export type CraStepState = Schemas['CraStepState']
 export type Release = Schemas['ReleaseResponse']
+export type ReleaseFinding = Schemas['ReleaseFindingResponse']
 export type CreatedRelease = Schemas['CreateReleaseResponse']
 export type ProjectDetail = Schemas['ProjectDetailResponse']
 export type Product = Schemas['ProductResponse']
@@ -110,6 +111,14 @@ export function problemMessage(error: unknown): string {
 
 /** The packages have gaps, and nobody accepted that yet. */
 export const isPartialRefusal = (error: unknown): boolean => (error as { code?: string } | null | undefined)?.code === 'release_partial'
+
+/** What the last check of a release found, in one line. */
+export function checkText({ checkedAt, vulnerabilities, withdrawnAt }: Pick<Release, 'checkedAt' | 'vulnerabilities' | 'withdrawnAt'>): string {
+  if (withdrawnAt) return 'No longer checked'
+  if (!checkedAt) return 'Not checked yet'
+  const count = Number(vulnerabilities)
+  return count === 0 ? 'No known vulnerability' : `${count} known ${count === 1 ? 'vulnerability' : 'vulnerabilities'}`
+}
 
 /** For dates such as 2026-12-31. The last day of February stays in February, as the portal counts it. */
 export function addYears(date: string, years: number): string {

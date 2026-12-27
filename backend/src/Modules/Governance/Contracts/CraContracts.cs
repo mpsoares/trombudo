@@ -38,7 +38,7 @@ public sealed record CraEventResponse(DateTimeOffset At, string By, string Actio
 public sealed record CraCaseResponse(Guid Id, int Number, Guid ProductId, string ProductName, ProductScope ProductScope, CraCaseKind Kind, string Title,
     string? AdvisoryId, CraCaseStatus Status, CraDecision? Decision, CraNotReportableReason? DecisionReason, string? DecisionNote,
     DateTimeOffset? AwareAt, DateTimeOffset? MeasureAvailableAt, DateTimeOffset OpenedAt, DateTimeOffset? ClosedAt, int Version,
-    CraDeadlineResponse? Next, CraStepResponse[] Steps, ExploitedFinding[] Findings, CraEventResponse[] History);
+    CraDeadlineResponse? Next, CraStepResponse[] Steps, ExploitedFinding[] Findings, AffectedRelease[] Releases, CraEventResponse[] History);
 
 public sealed record OpenCraCaseRequest(Guid ProductId, CraCaseKind Kind, string? Title, string? AdvisoryId = null);
 

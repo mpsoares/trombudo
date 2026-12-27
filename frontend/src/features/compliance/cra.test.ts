@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { addYears, changeText, fromInput, problemMessage, stepStateText, timeLeft } from './cra.ts'
+import { addYears, changeText, checkText, fromInput, problemMessage, stepStateText, timeLeft } from './cra.ts'
 
 const at = (text: string) => Date.parse(text)
 
@@ -52,4 +52,12 @@ test('the history uses words, not names from the code', () => {
   assert.equal(changeText({ field: 'EarlyWarning.Reference', from: 'A', to: 'B' }), 'Early warning, reference: A → B')
   assert.equal(changeText({ field: 'UserMeasures', from: null, to: 'KnownBefore' }), 'User measures: nothing → KnownBefore')
   assert.doesNotMatch(changeText({ field: 'AwareAt', from: null, to: '2026-12-01T10:00:00.0000000+00:00' }), /T10/)
+})
+
+test('a release that was not checked yet does not look clean', () => {
+  const release = { checkedAt: null, vulnerabilities: 0, withdrawnAt: null }
+  assert.equal(checkText(release), 'Not checked yet')
+  assert.equal(checkText({ ...release, checkedAt: '2026-12-27T10:00:00Z' }), 'No known vulnerability')
+  assert.equal(checkText({ ...release, checkedAt: '2026-12-27T10:00:00Z', vulnerabilities: '1' }), '1 known vulnerability')
+  assert.equal(checkText({ checkedAt: '2026-12-27T10:00:00Z', vulnerabilities: 3, withdrawnAt: '2026-12-28T10:00:00Z' }), 'No longer checked')
 })

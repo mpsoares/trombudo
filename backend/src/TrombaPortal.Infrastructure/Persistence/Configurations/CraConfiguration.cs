@@ -132,3 +132,15 @@ public sealed class ReleasePackageConfiguration : IEntityTypeConfiguration<Relea
         builder.HasOne<Package>().WithMany().HasForeignKey(x => x.PackageId).OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+public sealed class ReleaseFindingConfiguration : IEntityTypeConfiguration<ReleaseFinding>
+{
+    public void Configure(EntityTypeBuilder<ReleaseFinding> builder)
+    {
+        builder.ToTable("release_findings");
+        builder.HasKey(x => new { x.ReleaseId, x.PackageId, x.AdvisoryId });
+        builder.Property(x => x.Severity).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.HasOne(x => x.Release).WithMany().HasForeignKey(x => x.ReleaseId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(x => x.Package).WithMany().HasForeignKey(x => x.PackageId).OnDelete(DeleteBehavior.Restrict);
+    }
+}

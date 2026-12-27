@@ -82,7 +82,7 @@ Tracks operational visibility without adding external monitoring infrastructure:
 * `Id (uuid, PK)`
 * `JobName (string, indexed)` — e.g., `FeedSync`, `ActiveScan`, `ReportsDigest`.
 * `Status (Running | Succeeded | Failed | Skipped)`
-* `Trigger (Scheduled | Manual | PostFeedSync | SbomImport | PolicyChange)`
+* `Trigger (Scheduled | Manual | PostFeedSync | SbomImport | PolicyChange | ReleaseCreated)`
 * `StartedAt (datetime UTC)`
 * `FinishedAt (datetime UTC, nullable)`
 * `DurationMs (long, nullable)`

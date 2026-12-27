@@ -11,6 +11,8 @@ using Npgsql;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using TrombaPortal.Modules.Ingestion.Sbom;
 using Xunit;
 
 namespace TrombaPortal.IntegrationTests;
@@ -25,6 +27,7 @@ public sealed class ReleaseTests(WebApplicationFactory<Program> root) : IClassFi
 
     private readonly string _schema = "releases_" + Guid.NewGuid().ToString("N");
     private readonly DirectoryInfo _keys = Directory.CreateTempSubdirectory("trombudo-releases-");
+    private readonly Checks _checks = new();
     private string _connection = null!;
     private WebApplicationFactory<Program> _app = null!;
     private HttpClient _admin = null!, _auditor = null!, _dev = null!;
@@ -44,6 +47,11 @@ public sealed class ReleaseTests(WebApplicationFactory<Program> root) : IClassFi
             builder.UseSetting("SbomImport:MaxFileBytes", MaxUpload.ToString());
             foreach (var job in new[] { "FeedSync", "ActiveScan", "OutboxDispatcher", "SlaAlerts", "ReportGenerator", "ReportCleanup", "PackageHealthSync", "LicenseEvaluation", "CraDeadlines" })
                 builder.UseSetting($"BackgroundJobs:{job}:Enabled", "false");
+            builder.ConfigureServices(services =>
+            {
+                services.RemoveAll<IActiveScanNotifier>();
+                services.AddSingleton<IActiveScanNotifier>(_checks);
+            });
         });
         (_admin, _auditor, _dev) = (Client(AuthRoles.Admin), Client(AuthRoles.Auditor), Client(AuthRoles.Dev));
     }
@@ -64,6 +72,7 @@ public sealed class ReleaseTests(WebApplicationFactory<Program> root) : IClassFi
         await ReadAsync(await _admin.PutAsJsonAsync("/api/v1/company-profile", new { name = "Before GmbH", website = "https://example.com" }));
 
         var created = await ReadAsync(await CreateAsync(product, Body([(project, scan)])), HttpStatusCode.Created);
+        Assert.Equal(["ReleaseCreated"], _checks.Triggers);
         var release = created.GetProperty("release");
         var frozen = Assert.Single(release.GetProperty("projects").EnumerateArray());
         Assert.Equal((1, false, Revision), (frozen.GetProperty("packages").GetInt32(), frozen.GetProperty("isPartial").GetBoolean(), frozen.GetProperty("commitSha").GetString()));
@@ -396,5 +405,16 @@ public sealed class ReleaseTests(WebApplicationFactory<Program> root) : IClassFi
         await using var sql = new NpgsqlConnection(_connection);
         await sql.OpenAsync();
         return await new NpgsqlCommand(text, sql).ExecuteScalarAsync();
+    }
+
+    private sealed class Checks : IActiveScanNotifier
+    {
+        public List<string> Triggers { get; } = [];
+
+        public bool Requested(string trigger)
+        {
+            Triggers.Add(trigger);
+            return true;
+        }
     }
 }

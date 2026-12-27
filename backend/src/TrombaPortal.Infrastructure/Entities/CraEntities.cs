@@ -111,6 +111,8 @@ public sealed class Release
     public bool IsSubstantialModification { get; set; }
     public DateTimeOffset? WithdrawnAt { get; set; }
     public string? WithdrawnReason { get; set; }
+    /// <summary>When the packages were last checked for vulnerabilities. Null before the first check.</summary>
+    public DateTimeOffset? CheckedAt { get; set; }
     public string CreatedBy { get; set; } = string.Empty;
     public DateTimeOffset CreatedAt { get; set; }
 
@@ -153,4 +155,24 @@ public sealed class ReleasePackage
     public bool? IsDev { get; set; }
     /// <summary>As it was known then. The license on the shared package can change.</summary>
     public string? License { get; set; }
+}
+
+/// <summary>A vulnerability in something that was released. It has no status, because a release cannot be fixed, only followed by another.</summary>
+public sealed class ReleaseFinding
+{
+    public Guid ReleaseId { get; set; }
+    public Guid PackageId { get; set; }
+    public string AdvisoryId { get; set; } = string.Empty;
+    /// <summary>Every known ID of the advisory, <see cref="AdvisoryId"/> included. Signals and cases may use another one.</summary>
+    public string[] Ids { get; set; } = [];
+    public FindingSeverity Severity { get; set; }
+    /// <summary>Stays true, as for the findings of projects.</summary>
+    public bool IsKev { get; set; }
+    public string? FixedVersion { get; set; }
+    public DateTimeOffset FirstSeenAt { get; set; }
+    /// <summary>The same as <see cref="Release.CheckedAt"/> while the feeds still report it.</summary>
+    public DateTimeOffset LastSeenAt { get; set; }
+
+    public Release Release { get; set; } = null!;
+    public Package Package { get; set; } = null!;
 }

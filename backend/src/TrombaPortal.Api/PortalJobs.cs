@@ -54,13 +54,13 @@ internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerati
         }
     }
 
-    public bool Requested()
+    bool IActiveScanNotifier.Requested(string trigger)
     {
         var job = Schedules.Single(j => j.Name == "ActiveScan");
-        return job.Enabled && Manual.Writer.TryWrite(new QueuedPortalJob(job, "SbomImport"));
+        return job.Enabled && Manual.Writer.TryWrite(new QueuedPortalJob(job, trigger));
     }
 
-    public bool Requested(string trigger)
+    bool ILicenseEvaluationNotifier.Requested(string trigger)
     {
         var job = Schedules.Single(j => j.Name == "LicenseEvaluation");
         return job.Enabled && Manual.Writer.TryWrite(new QueuedPortalJob(job, trigger));
@@ -201,7 +201,7 @@ internal sealed class PortalWorker(PortalJobs jobs, IServiceScopeFactory scopes,
             await using var scope = scopes.CreateAsyncScope();
             var sp = scope.ServiceProvider;
             var runner = sp.GetRequiredService<JobRunner>();
-            TimeSpan? cadence = trigger is "Manual" or "SbomImport" or "PolicyChange" ? null : job.Interval;
+            TimeSpan? cadence = trigger is "Manual" or "SbomImport" or "PolicyChange" or "ReleaseCreated" ? null : job.Interval;
             switch (job.Name)
             {
                 case "FeedSync":
