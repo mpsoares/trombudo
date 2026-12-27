@@ -2,7 +2,7 @@
 
 Status: planned
 Scope: `[backend]` `[frontend]`
-Depends on: `WATCHLIST-FEEDS` (settles `B4`; EUVD as a source from the start still needs the owner's confirmation), `A6` (Teams is not extended)
+Depends on: `WATCHLIST-FEEDS` (settles `B4`), `A6` (Teams is not extended)
 Locks: `migrations`, `openapi-client`, `route:/watchlist`, `route:/admin`
 Contract impact: none. The CLI does not use these endpoints.
 
