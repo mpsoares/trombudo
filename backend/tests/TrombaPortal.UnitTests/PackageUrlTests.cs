@@ -1,4 +1,5 @@
 using TrombaPortal.Modules.Ingestion.Sbom;
+using TrombaPortal.Modules.Ingestion.Services;
 using Xunit;
 
 namespace TrombaPortal.UnitTests;
@@ -74,5 +75,21 @@ public sealed class PackageUrlTests
         Assert.False(PackageUrl.TryParse(raw, out var parsed, out var error, out _));
         Assert.Null(parsed);
         Assert.Equal(PackageUrlError.InvalidPurl, error);
+    }
+
+    [Theory]
+    [InlineData("maven", "org.apache.commons:commons-lang3", "3.14.0", "pkg:maven/org.apache.commons/commons-lang3@3.14.0")]
+    [InlineData("npm", "@angular/core", "18.2.0", "pkg:npm/%40angular/core@18.2.0")]
+    [InlineData("go", "golang.org/x/net", "0.17.0", "pkg:golang/golang.org/x/net@v0.17.0")]
+    [InlineData("go", "golang.org/x/exp", "0.0.0-20231006140011-7918f672742d", "pkg:golang/golang.org/x/exp@v0.0.0-20231006140011-7918f672742d")]
+    [InlineData("go", "stdlib", "1.21.1", "pkg:golang/stdlib@1.21.1")] // Go releases have no "v".
+    [InlineData("go", "example.com/app", "(devel)", "pkg:golang/example.com/app@%28devel%29")]
+    public void ExportedPurl_IsReadBackAsTheSamePackage(string ecosystem, string name, string version, string expected)
+    {
+        var purl = ComplianceReportBuilder.BuildPurl(ecosystem, name, version);
+
+        Assert.Equal(expected, purl);
+        Assert.True(PackageUrl.TryParse(purl, out var parsed, out _, out _));
+        Assert.Equal((ecosystem, name, version), (parsed!.Ecosystem, parsed.Name, parsed.Version));
     }
 }

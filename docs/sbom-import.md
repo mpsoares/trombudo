@@ -22,7 +22,7 @@ Only components carrying a valid Package URL (`purl`) in one of the six supporte
 | `npm` | `npm` | `@namespace/name` when scoped, else `name` | As given |
 | `pypi` | `pypi` | PEP 503 normalized (lowercase, runs of `-`, `_`, `.` → `-`) | As given |
 | `maven` | `maven` | `namespace:name` (OSV Maven form) | As given |
-| `golang` | `go` | `namespace/name` (full module path) | Leading `v` before digit stripped (OSV Go form) |
+| `golang` | `go` | `namespace/name` (full module path) | Leading `v` before digit stripped (OSV Go form); SBOM exports put it back in the `purl`, except for `stdlib` |
 | `cargo` | `cargo` | Crate name | As given |
 
 Components are skipped (counted in `counts.skipped` and summarized in `warnings[]`) when they lack a `purl` (`noPurl`), have a malformed `purl` (`invalidPurl`), use an unsupported `purl` type (`unsupportedType:<type>` such as `gem`, `deb`, `apk`, `oci`, `generic`), lack a version (`noVersion`), or exceed column length limits (`tooLong`). An SBOM with zero importable packages is refused with `422` (`code: "sbom_empty"`) without writing anything.
@@ -42,6 +42,7 @@ An SBOM import uses the same protected-branch baseline rules as CLI scans (`Sour
 - **Inventory-only reconciliation:** An import never creates or reopens findings itself. When it moves the baseline, any open/suppressed finding whose package version left the inventory is marked `Resolved` (`resolvedFindings`), while findings on packages still present keep their status, severity, suppression, and `LastSeenAt`.
 - **Reachability:** Retained findings keep an existing CLI reachability verdict only when the import's `commitSha` matches the verdict's revision; otherwise the verdict is cleared.
 - **Vulnerability matching:** After a baseline-moving import commits, the portal queues an immediate `ActiveScan` run (`Trigger = SbomImport`) to match the inventory against OSV, KEV, and EPSS (`vulnerabilityMatchQueued: true`). If `ActiveScan` is disabled or its queue is full, `vulnerabilityMatchQueued` is `false` and a warning is returned.
+- **Fixed version:** An advisory can list several packages and release lines, each with its own fix. `ActiveScan` takes the lowest fixed version of the same package that is newer than the installed one (`semver` 5.7.1 → 5.7.2, not 7.5.2). Python and Maven versions with a suffix such as `rc1` or `-jre` are not compared; the portal then uses the release line under which OSV lists the installed version. Without a clear answer a new finding has no fixed version. For import-fed projects each scan corrects the stored value, and keeps it when the feed gives none. For CLI-fed projects the uploaded value stays.
 - **License findings:** For import-fed projects (whose current baseline scan has `Source == SbomImport`), the background `LicenseEvaluation` job evaluates the project's inventory against the effective portal license policy (see below).
 
 ## License findings (`LicenseEvaluation`)

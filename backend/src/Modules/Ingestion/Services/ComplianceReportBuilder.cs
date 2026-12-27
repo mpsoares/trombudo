@@ -70,8 +70,14 @@ public static class ComplianceReportBuilder
             _ => ecosystem.Trim().ToLowerInvariant()
         };
 
-        var encodedName = string.Join("/", name.Trim().Split('/').Select(Uri.EscapeDataString));
-        var encodedVer = Uri.EscapeDataString(version.Trim());
+        // Maven packages are stored as group:artifact. In a purl the group is the namespace.
+        var path = purlType == "maven" ? name.Trim().Replace(':', '/') : name.Trim();
+        var encodedName = string.Join("/", path.Split('/').Select(Uri.EscapeDataString));
+        // Go modules are stored without the "v" of their version (OSV form), but a purl has it. The standard library has none.
+        var purlVersion = version.Trim();
+        if (purlType == "golang" && path != "stdlib" && purlVersion.Length > 0 && char.IsAsciiDigit(purlVersion[0]))
+            purlVersion = "v" + purlVersion;
+        var encodedVer = Uri.EscapeDataString(purlVersion);
         return $"pkg:{purlType}/{encodedName}@{encodedVer}";
     }
 

@@ -70,6 +70,7 @@ public sealed class ActiveScanCoordinator(
                 var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == projectId, ct);
                 if (project is null || project.IsArchived) continue;
                 var azureRoute = routes[projectId];
+                var isImportFed = await db.Scans.AnyAsync(s => s.Id == project.BaselineScanId && s.Source == ScanSource.SbomImport, ct);
 
                 projectsScanned++;
 
@@ -124,7 +125,10 @@ public sealed class ActiveScanCoordinator(
                         {
                             var previousEpss = existing.EpssScore;
                             existing.Severity = severity != FindingSeverity.Unknown ? severity : existing.Severity;
-                            existing.FixedVersion ??= adv.FixedVersion;
+                            // An uploaded value belongs to the CLI. For an imported SBOM the value came from here, so a newer one corrects it.
+                            existing.FixedVersion = isImportFed
+                                ? adv.FixedVersion ?? existing.FixedVersion
+                                : existing.FixedVersion ?? adv.FixedVersion;
                             existing.IsKev = existing.IsKev || isKev;
                             if (newEpss is not null)
                             {
