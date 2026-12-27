@@ -312,7 +312,7 @@ public static class ComplianceReportBuilder
             {
                 licenseId = l.Id,
                 name = l.Declared,
-                extractedText = $"The package gives its license as \"{l.Declared}\", which is not on the SPDX License List. The license text is not included here."
+                extractedText = SpdxLicenseExporter.MissingText(l.Declared)
             }).ToList();
         }
 

@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Modules.Ingestion.Services;
 
 namespace TrombaPortal.Modules.Ingestion.Reporting;
 
@@ -49,7 +51,10 @@ public static class ReportFormats
     public const string Csv = "csv";
     public const string Sarif = "sarif";
     public const string CycloneDx = "cyclonedx";
+    /// <summary>SPDX 2.3.</summary>
     public const string Spdx = "spdx";
+    /// <summary>SPDX 3.0.1. One project per file.</summary>
+    public const string Spdx3 = "spdx3";
     public const string Notice = "notice";
 
     public static string? Normalize(string? value)
@@ -64,6 +69,7 @@ public static class ReportFormats
             Sarif => Sarif,
             CycloneDx or "cyclonedx-json" => CycloneDx,
             Spdx or "spdx-json" => Spdx,
+            Spdx3 or "spdx3-json" => Spdx3,
             Notice or "notice.txt" or "txt" => Notice,
             _ => null
         };
@@ -74,7 +80,7 @@ public static class ReportFormats
         ReportTypes.Executive => format is Html or Pdf or Json or Csv,
         ReportTypes.Technical => format is Html or Pdf or Json or Csv or Sarif,
         ReportTypes.LicenseCompliance => format is Html or Pdf or Json or Csv or Notice,
-        ReportTypes.Sbom => format is CycloneDx or Spdx or Csv or Json or Html or Pdf,
+        ReportTypes.Sbom => format is CycloneDx or Spdx or Spdx3 or Csv or Json or Html or Pdf,
         _ => false
     };
 
@@ -87,6 +93,7 @@ public static class ReportFormats
         Sarif => ("application/sarif+json; charset=utf-8", "sarif"),
         CycloneDx => ("application/vnd.cyclonedx+json; charset=utf-8", "cyclonedx.json"),
         Spdx => ("application/spdx+json; charset=utf-8", "spdx.json"),
+        Spdx3 => ("application/spdx+json; charset=utf-8", "spdx3.json"),
         Notice => ("text/plain; charset=utf-8", "NOTICE.txt"),
         _ => ("application/octet-stream", "bin")
     };
@@ -116,7 +123,12 @@ public sealed record ReportModel(
     IReadOnlyList<ReportTechnicalFinding> TechnicalFindings,
     IReadOnlyList<ReportLicenseItem> LicenseInventory,
     IReadOnlyList<ReportSuppressionItem> Suppressions,
-    IReadOnlyList<ReportSbomItem> SbomComponents);
+    IReadOnlyList<ReportSbomItem> SbomComponents)
+{
+    /// <summary>Set only for <see cref="ReportFormats.Spdx3"/>. Not part of the JSON report.</summary>
+    [JsonIgnore]
+    public Spdx3Source? Spdx3 { get; init; }
+}
 
 public sealed record ReportMetadata(
     string ReportType,

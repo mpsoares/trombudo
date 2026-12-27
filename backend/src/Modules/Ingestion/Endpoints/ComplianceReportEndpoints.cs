@@ -23,7 +23,7 @@ public static class ComplianceReportEndpoints
 
         group.MapGet("/sbom/{projectId:guid}", ExportProjectSbomAsync)
             .WithName("ExportProjectSbom")
-            .WithSummary("Export a project's current default-branch SBOM in CycloneDX 1.5 JSON, SPDX 2.3 JSON, or CSV.");
+            .WithSummary("Export a project's current default-branch SBOM in CycloneDX 1.5 JSON, SPDX 2.3 JSON, SPDX 3.0.1 JSON, or CSV.");
 
         group.MapGet("/third-party-notices/{projectId:guid}", ExportThirdPartyNoticesAsync)
             .WithName("ExportThirdPartyNotices")
@@ -101,6 +101,11 @@ public static class ComplianceReportEndpoints
                 contentType: "application/spdx+json; charset=utf-8",
                 fileDownloadName: $"{project.Slug}-sbom-spdx-{dateStamp}.json"),
 
+            "spdx3-json" or "spdx3" => Results.File(
+                Encoding.UTF8.GetBytes(Spdx3Builder.Build((await Spdx3Source.LoadAsync(db, projectId, true, true, true, ct))!, now)),
+                contentType: "application/spdx+json; charset=utf-8",
+                fileDownloadName: $"{project.Slug}-sbom-spdx3-{dateStamp}.json"),
+
             "csv" => Results.File(
                 Encoding.UTF8.GetBytes(ComplianceReportBuilder.BuildSbomCsv(deps)),
                 contentType: "text/csv; charset=utf-8",
@@ -108,7 +113,7 @@ public static class ComplianceReportEndpoints
 
             _ => TypedResults.ValidationProblem(new Dictionary<string, string[]>
             {
-                ["format"] = ["Unsupported format. Expected: cyclonedx-json, spdx-json, or csv."]
+                ["format"] = ["Unsupported format. Expected: cyclonedx-json, spdx-json, spdx3-json, or csv."]
             })
         };
     }

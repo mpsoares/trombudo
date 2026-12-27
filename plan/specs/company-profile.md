@@ -1,6 +1,6 @@
 # Company Details (`ADM-02`)
 
-Status: partial
+Status: built
 Scope: `[backend]` `[frontend]` `[docs]`
 Depends on: none
 Locks: `migrations`, `openapi-client`, `route:/admin`
@@ -79,4 +79,4 @@ Tests in `CompanyProfileTests` (integration).
 Built as described, with these notes:
 
 * The section is the first one in Admin; `/admin` still opens **Access & Identity**.
-* The line on `/reports` about missing details comes with `REP-07`, as planned in section 6. Until then no file contains the details.
+* The line on `/reports` about missing details came with `REP-07`, as planned in section 6.

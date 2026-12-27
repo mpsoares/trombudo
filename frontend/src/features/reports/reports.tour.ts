@@ -38,7 +38,7 @@ export const reportsTour: Tour = {
       id: 'reports.sbom',
       title: 'SBOM export',
       shows: 'The full package list of one project, as a software bill of materials (SBOM).',
-      read: 'CycloneDX and SPDX are the standard formats that customers and tools ask for. CSV opens in a spreadsheet.',
+      read: 'CycloneDX and SPDX are the standard formats that customers and tools ask for. Most tools read SPDX 2.3; choose 3.0.1 when someone asks for it. CSV opens in a spreadsheet.',
       act: 'Choose a project and download, or save a snapshot to keep the list as it is today.',
     },
     {

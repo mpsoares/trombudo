@@ -161,6 +161,81 @@ public sealed class ReportingWorkspaceTests(WebApplicationFactory<Program> root)
     }
 
     [Fact]
+    public async Task Spdx3_IsTheSameFromEveryPath_AndNeedsOneProject()
+    {
+        await using var app = Start();
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        var projectId = await SeedProjectAsync(db);
+        var project = await db.Projects.SingleAsync();
+        project.OwnerEmail = "jane.doe@example.com";
+        project.RepositoryUrl = "https://example.com/org/payments";
+        project.BaselineReportView = "full";
+        var scanId = project.BaselineScanId!.Value;
+        void Add(string name, bool isDev, Action<Package, ProjectDependency> set)
+        {
+            var package = new Package { Id = Guid.NewGuid(), Ecosystem = "npm", Name = name, Version = "2.0.0" };
+            var dependency = new ProjectDependency { ProjectId = projectId, PackageId = package.Id, LastSeenScanId = scanId, IsDev = isDev };
+            set(package, dependency);
+            db.AddRange(package, dependency);
+        }
+
+        Add("curated", false, (_, d) => (d.License, d.CurationStatus, d.CurationDetectedLicense) = ("MIT", LicenseCurationStatus.Curated, "ISC"));
+        Add("identified", false, (p, _) => p.IdentifiedLicense = "0BSD");
+        Add("dev-only", true, (_, d) => (d.License, d.IsTransitive) = ("BSD-3-Clause", true));
+        db.CompanyProfiles.Add(new CompanyProfile { Name = "Example GmbH", ContactEmail = "security@example.com", UpdatedBy = "admin" });
+        await db.SaveChangesAsync();
+        using var dev = Client(app, AuthRoles.Dev, "dev@example.com");
+        using var auditor = Client(app, AuthRoles.Auditor, "auditor@example.com");
+        using var admin = Client(app, AuthRoles.Admin, "admin@example.com");
+
+        var direct = await dev.GetAsync($"/api/v1/reports/sbom/{projectId}?format=spdx3-json");
+        Assert.Equal(HttpStatusCode.OK, direct.StatusCode);
+        Assert.Equal("application/spdx+json", direct.Content.Headers.ContentType?.MediaType);
+        Assert.Contains("payments-api-sbom-spdx3-", direct.Content.Headers.ContentDisposition?.ToString());
+        var expected = Comparable(await direct.Content.ReadAsStringAsync());
+        Assert.Contains("Example GmbH", expected);
+        Assert.Contains("\"deadbeef1234567\"", expected);
+        Assert.DoesNotContain("jane.doe", expected);
+        Assert.DoesNotContain("CVE-2026-4242", expected);
+        Assert.Contains("\"complete\"", expected);
+        // Concluded for "curated" is MIT, declared is ISC. "identified" has only a concluded license.
+        foreach (var license in new[] { "GPL-3.0-only", "MIT", "ISC", "0BSD", "BSD-3-Clause" })
+            Assert.Contains($"\"simplelicensing_licenseExpression\": \"{license}\"", expected);
+
+        var request = new GenerateReportRequest(ReportTypes.Sbom, "spdx3", ProjectId: projectId);
+        var export = await dev.PostAsJsonAsync("/api/v1/reports/export", request);
+        Assert.Equal(HttpStatusCode.OK, export.StatusCode);
+        Assert.EndsWith(".spdx3.json", export.Content.Headers.ContentDisposition?.FileName?.Trim('"'));
+        Assert.Equal(expected, Comparable(await export.Content.ReadAsStringAsync()));
+
+        var artifact = await (await dev.PostAsJsonAsync("/api/v1/reports/artifacts", request)).Content.ReadFromJsonAsync<ReportArtifactResponse>();
+        await admin.PostAsync("/api/v1/admin/jobs/ReportGenerator/run", null);
+        await WaitForJobAsync(scope.ServiceProvider.GetRequiredService<JobRunner>(), "ReportGenerator");
+        Assert.Equal(expected, Comparable(await dev.GetStringAsync($"/api/v1/reports/artifacts/{artifact!.Id}/download")));
+
+        // Leaving packages out makes the list incomplete.
+        var withoutDev = await (await dev.PostAsJsonAsync("/api/v1/reports/export", request with { IncludeDev = false })).Content.ReadAsStringAsync();
+        Assert.DoesNotContain("dev-only", withoutDev);
+        Assert.Contains("\"incomplete\"", withoutDev);
+
+        foreach (var route in new[] { "export", "artifacts" })
+        {
+            var several = await auditor.PostAsJsonAsync($"/api/v1/reports/{route}", request with { ProjectId = null });
+            Assert.Equal(HttpStatusCode.BadRequest, several.StatusCode);
+            Assert.Contains("one project", await several.Content.ReadAsStringAsync());
+        }
+
+        Assert.Contains("SPDX-2.3", await dev.GetStringAsync($"/api/v1/reports/sbom/{projectId}?format=spdx"));
+        Assert.DoesNotContain("spdx3", await (await dev.PostAsJsonAsync("/api/v1/reports/export",
+            request with { Format = "json" })).Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Without what differs in every file: the random part of the IDs and the time.</summary>
+    private static string Comparable(string spdx) => System.Text.RegularExpressions.Regex.Replace(
+        spdx, "/[0-9a-f-]{36}#|\"created\": \"[^\"]+\"", "");
+
+    [Fact]
     public async Task SyncExport_AsyncReportGenerator_Authorization_AndIdempotentCleanup()
     {
         await using var app = Start();

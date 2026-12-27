@@ -15,7 +15,7 @@ public sealed record RenderedReport(
     string Extension);
 
 /// <summary>
-/// Renders a single normalized <see cref="ReportModel"/> into HTML, PDF, JSON, CSV, SARIF, CycloneDX, SPDX, or NOTICE.txt.
+/// Renders a single normalized <see cref="ReportModel"/> into HTML, PDF, JSON, CSV, SARIF, CycloneDX, SPDX 2.3 and 3.0.1, or NOTICE.txt.
 /// </summary>
 public static class ReportRenderers
 {
@@ -29,9 +29,9 @@ public static class ReportRenderers
     public static RenderedReport Render(ReportModel model, string format)
     {
         var (contentType, ext) = ReportFormats.FileMetadata(format);
-        var slugPart = string.IsNullOrWhiteSpace(model.Metadata.ProjectSlug)
-            ? "org"
-            : SanitizeSlug(model.Metadata.ProjectSlug);
+        var slugPart = (model.Spdx3?.Project.Slug ?? model.Metadata.ProjectSlug) is { } slug && !string.IsNullOrWhiteSpace(slug)
+            ? SanitizeSlug(slug)
+            : "org";
         var dateStamp = model.Metadata.GeneratedAtUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var fileName = format == ReportFormats.Notice
             ? $"{slugPart}-NOTICE-{dateStamp}.txt"
@@ -47,6 +47,8 @@ public static class ReportRenderers
             ReportFormats.Notice => Encoding.UTF8.GetBytes(RenderNoticeTxt(model)),
             ReportFormats.CycloneDx => Encoding.UTF8.GetBytes(RenderCycloneDx(model)),
             ReportFormats.Spdx => Encoding.UTF8.GetBytes(RenderSpdx(model)),
+            ReportFormats.Spdx3 => Encoding.UTF8.GetBytes(Spdx3Builder.Build(
+                model.Spdx3 ?? throw new InvalidOperationException("SPDX 3 needs a single project."), model.Metadata.GeneratedAtUtc)),
             _ => throw new InvalidOperationException($"Unsupported report format '{format}'.")
         };
 

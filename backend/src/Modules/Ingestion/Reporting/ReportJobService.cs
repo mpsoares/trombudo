@@ -57,7 +57,7 @@ public sealed class ReportJobService(
                       ?? new ReportScope(ProjectId: artifact.ProjectId);
 
                 var model = await ReportModelBuilder.BuildAsync(
-                    artifact.ReportType, scope, artifact.RequestedBy, db, ct);
+                    artifact.ReportType, scope, artifact.RequestedBy, db, ct, artifact.Format);
                 var rendered = ReportRenderers.Render(model, artifact.Format);
                 var storagePath = await storage.WriteAsync(artifact.Id, rendered.Extension, rendered.Bytes, ct);
 

@@ -15,7 +15,8 @@ public static class ReportModelBuilder
         ReportScope scope,
         string requestedBy,
         TrombaDbContext db,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? format = null)
     {
         var now = DateTimeOffset.UtcNow;
         var projectsQuery = db.Projects
@@ -433,7 +434,12 @@ public static class ReportModelBuilder
             TechnicalFindings: technicalFindings,
             LicenseInventory: licenseItems,
             Suppressions: suppressionItems,
-            SbomComponents: sbomItems);
+            SbomComponents: sbomItems)
+        {
+            Spdx3 = format == ReportFormats.Spdx3 && scope.ProjectId is { } projectId
+                ? await Spdx3Source.LoadAsync(db, projectId, scope.IncludeDev, scope.IncludeTest, scope.IncludeExcluded, ct)
+                : null
+        };
     }
 
     /// <summary>The dashboard's score: open findings that count toward the SLA, per project, then averaged by tier.</summary>

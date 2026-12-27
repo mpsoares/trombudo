@@ -11,7 +11,7 @@ Contract impact: none. A release created from a pipeline would be a new CLI-faci
 * `Finding.IsKev` says that an advisory is in the CISA catalogue of exploited vulnerabilities. Two places set it: `ActiveScanCoordinator` and `ScanIngestionService.ApplyThreatIntel`. Only a *new* finding records an event (`NewCriticalFinding`). A known finding that becomes exploited later records none.
 * `ProjectDependency` holds the current inventory only. The inventory of an earlier scan cannot be rebuilt.
 * `ActiveScan` checks the current inventory of projects that are not archived.
-* `ReportArtifact` files expire after at most 365 days. `ComplianceReportBuilder` writes CycloneDX 1.5 and SPDX 2.3.
+* `ReportArtifact` files expire after at most 365 days. `ComplianceReportBuilder` writes CycloneDX 1.5 and SPDX 2.3; SPDX 3.0.1 was added by `REP-07`.
 * `DeleteProjectAsync` deletes a project with everything that belongs to it.
 * Nothing in the portal represents a product, a release or a support period.
 
@@ -211,7 +211,7 @@ Errors are `ProblemDetails`. Dates without a time zone are refused.
 * **Creating a release from a pipeline.** People forget to do it by hand. It needs a new endpoint for API keys and a CLI command, with the lock `portal-contract`.
 * **E-mail to named contacts.** `NTF-02`, section 13.
 * **More sources than KEV.** KEV is a US list. ENISA's European vulnerability database is an obvious second source, but the documentation of its interface did not load on 2026-12-26. Related: decision `B4`.
-* **Newer SBOM formats.** BSI TR-03183-2 asks for CycloneDX 1.6 or SPDX 3.0.1 and more fields. The portal writes 1.5 and 2.3. The Commission may still prescribe a format (Art. 13(24)); none was found by 2026-12-26.
+* **Newer SBOM formats.** BSI TR-03183-2 asks for CycloneDX 1.6 or SPDX 3.0.1 and more fields. SPDX 3.0.1 is built (`REP-07`); CycloneDX is still 1.5, and several fields need data the portal does not have (`plan/specs/spdx3-export.md`, section 5). The Commission may still prescribe a format (Art. 13(24)); none was found by 2026-12-26.
 * **Sending to ENISA**, once its platform offers an interface.
 * **A public page for fixed vulnerabilities** and advisories in CSAF or VEX.
 
@@ -231,7 +231,7 @@ Not EU law, but often asked for:
 
 | Rule | Applies to | The portal helps with | Missing |
 | :--- | :--- | :--- | :--- |
-| BSI [TR-03183-2](https://www.bsi.bund.de/dok/TR-03183-en) 2.1.0 | Voluntary German guideline for SBOMs under the CRA | Component names, versions, licenses and dependencies | Newer formats and fields. One SBOM per version, without vulnerabilities, is what `CRA-04` does |
+| BSI [TR-03183-2](https://www.bsi.bund.de/dok/TR-03183-en) 2.1.0 | Voluntary German guideline for SBOMs under the CRA | Component names, versions, licenses and dependencies, in SPDX 3.0.1 | Fields listed in `plan/specs/spdx3-export.md`, section 5. One SBOM per version, without vulnerabilities, is what `CRA-04` does |
 | PCI DSS 4.0.1, 6.3.2 and 6.3.3 | Whoever handles payment cards | An inventory of third-party components, and [critical patches within one month](https://tuxcare.com/blog/pci-dss-6-3-2-software-inventory/) through the SLA. Read in vendor articles only | Nothing known |
 
 Checked only by name: the Machinery Regulation (EU) 2023/1230 applies from 2027-01-20 and matters for software in machines (G255). A proposal for one EU entry point for all incident reports ("Digital Omnibus") is still being negotiated.
