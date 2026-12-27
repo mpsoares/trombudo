@@ -2967,6 +2967,7 @@ export interface components {
              */
             componentCount: number | string;
             suppression?: null | components["schemas"]["FindingSuppression"];
+            severitySource?: null | components["schemas"]["FindingSeveritySource"];
             /** Format: date-time */
             slaDueAt?: null | string;
         };
@@ -2996,6 +2997,8 @@ export interface components {
             /** Format: int32 */
             unknown: number | string;
         };
+        /** @enum {unknown} */
+        FindingSeveritySource: "Report" | "Advisory" | "Nvd" | null;
         FindingSla: {
             /** Format: date-time */
             dueAt: null | string;
@@ -3129,6 +3132,7 @@ export interface components {
              */
             componentCount: number | string;
             suppression?: null | components["schemas"]["FindingSuppression"];
+            severitySource?: null | components["schemas"]["FindingSeveritySource"];
         };
         GovernancePagedResponseOfAuditLogResponse: {
             items: components["schemas"]["AuditLogResponse"][];

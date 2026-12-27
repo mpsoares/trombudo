@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -9,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
+using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Scanning;
 using TrombaPortal.Modules.Scanning.Services;
 using Xunit;
@@ -156,6 +158,31 @@ public sealed class ActiveScanStoredFindingTests(WebApplicationFactory<Program> 
         using var scope = app.Services.CreateScope();
         var created = await scope.ServiceProvider.GetRequiredService<TrombaDbContext>().Findings.AsNoTracking().SingleAsync(f => f.ExternalId == Cve);
         Assert.Equal((FindingSeverity.Low, FindingSeveritySource.Advisory), (created.Severity, created.SeveritySource));
+    }
+
+    [Fact]
+    public async Task FindingDetails_SayWhoRatedTheFinding()
+    {
+        await using var app = Start(Unrated, _ => NvdAnswer("HIGH"));
+        var findingId = await SeedAsync(app, ScanSource.CI, Cve, FindingStatus.Open, severity: FindingSeverity.Unknown);
+        using var client = app.CreateClient();
+        client.DefaultRequestHeaders.Add(AuthHeaders.DevRole, AuthRoles.Dev);
+        client.DefaultRequestHeaders.Add(AuthHeaders.DevUser, "severity-source@test.example");
+
+        Assert.All(await ReadSourcesAsync(), Assert.Null);
+        await ScanAsync(app, findingId);
+        Assert.All(await ReadSourcesAsync(), source => Assert.Equal("Nvd", source));
+
+        async Task<string?[]> ReadSourcesAsync()
+        {
+            Guid projectId;
+            using (var scope = app.Services.CreateScope())
+                projectId = await scope.ServiceProvider.GetRequiredService<TrombaDbContext>().Findings.Where(f => f.Id == findingId).Select(f => f.ProjectId).SingleAsync();
+            var single = await client.GetFromJsonAsync<JsonElement>($"/api/v1/findings/{findingId}");
+            var global = await client.GetFromJsonAsync<JsonElement>("/api/v1/findings");
+            var ofProject = await client.GetFromJsonAsync<JsonElement>($"/api/v1/projects/{projectId}/findings");
+            return [.. new[] { single, global.GetProperty("items")[0], ofProject.GetProperty("items")[0] }.Select(f => f.GetProperty("severitySource").GetString())];
+        }
     }
 
     [Fact]

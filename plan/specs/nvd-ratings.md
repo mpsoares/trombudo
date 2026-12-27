@@ -1,9 +1,9 @@
-# Severity Ratings from NVD (`SBOM-08`, `SBOM-09`)
+# Severity Ratings from NVD (`SBOM-08`..`SBOM-10`)
 
 Status: built
 Scope: `[backend]` `[frontend]` `[infra]` `[docs]`
 Depends on: `SBOM-07`; decision `NVD`
-Locks: `SBOM-08`: `migrations`. `SBOM-09`: `migrations`, `openapi-client`, `route:/admin`
+Locks: `SBOM-08`: `migrations`. `SBOM-09`: `migrations`, `openapi-client`, `route:/admin`. `SBOM-10`: `openapi-client`
 Contract impact: none. The rule for uploads in section 3 changes what the portal stores, not the request or the response.
 
 **Baseline (2026-12-27, `main` at `123f7d0`):**
@@ -167,9 +167,9 @@ If NVD proves unreliable, CVE Program records are the first candidate for a seco
 
 * Commercial sources of ratings. The owner is open to them later (decision `NVD`); each needs a spec that covers its terms of use.
 * An alert when a stored finding goes from `Unknown` to `Critical`. Left out for now, because the first run could create many notifications and Azure DevOps work items at once.
-* Showing `SeveritySource` in the finding details and the API.
 
 ## 12. As Built
 
 - **`SBOM-08` (ratings):** Built. `NvdRatings` asks NVD and holds the gate, the pause and the cache; `FeedSyncService` applies the ratings when a snapshot is loaded, and `FeedAdvisory.IsRatedByNvd` marks them. `FeedSync` asks for all unrated CVEs of the inventory together at the end of its run. The notice also appears for a finding with another identifier when its advisory has a CVE alias. A finding without a CVE ID stays `Unknown`. Migration `AddFindingSeveritySource`; the column was added to the spec during the build.
 - **`SBOM-09` (API key):** Built. `AdvisoryService` holds the key next to the GitHub token; `NvdRatings` reads it before each request. The test endpoint lives in the Scanning module, because it shares the gate, and Scanning may use Integrations but not the reverse. The `409` for a server with NVD turned off was added during the build. A failed connection test is logged, but it neither starts a pause nor counts as a feed failure. The access in use reads "Anonymous" without a key, as for GitHub. Migration `AddNvdApiKey`.
+- **`SBOM-10` (severity source):** Built, as a follow-up after `SBOM-09`. `FindingListItem` and `GlobalFindingListItem` return `severitySource`, and the finding details show it as **Severity from**. A severity from before the column existed reads "Not recorded". The CSV and SARIF exports do not contain it.
