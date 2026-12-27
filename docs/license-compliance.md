@@ -9,7 +9,7 @@ The portal shows more about a package's license than the license name: what you 
 | Question | Answered by | Effect |
 | --- | --- | --- |
 | Which license does the package have? | The package itself, or an **identification rule** when it declares none | None on its own |
-| May it be used? | A **package decision**, else the **license policy**. A new policy has no preselected decision. The API needs a `decision` of `Approved`, `ReviewRequired` or `Denied`; without one it is refused with a `400` | Only *Denied* stops a build |
+| May it be used? | A **package decision**, else the **license policy**. A new policy has no preselected decision. The API needs a `decision` of `Approved`, `ReviewRequired` or `Denied` and a `reason` of 3 to 1,000 characters (also when changing or deleting a policy); without them it is refused with a `400` | Only *Denied* stops a build |
 | Has someone audited it? | A **package decision** only | None on the build |
 
 A new package with an approved license, such as MIT, is therefore allowed and still waits under **Package approvals**. Vulnerabilities are a fourth question: approving a package never hides or accepts one.
@@ -52,6 +52,12 @@ Rules:
 - A new decision for the same packages and scope replaces the old one. Replaced and revoked decisions stay visible with **Show replaced and revoked**, and every change is in the audit log.
 
 **Who evaluates license policies:** For repositories scanned with the Tromba CLI (`Source == CI`), the CLI evaluates the synced license policy on the runner and uploads license findings with the scan. A CLI with the package check asks the portal per package instead and uploads its denials. For projects fed by [SBOM imports](sbom-import.md) (`Source == SbomImport`), the portal's `LicenseEvaluation` background job evaluates the effective global and project rules with CLI-equivalent SPDX expression semantics and reconciles `License` findings automatically after imports and policy or suppression changes.
+
+## License policy reasons and Decision register
+
+Every addition, change, and removal of a license policy requires a **reason** (3 to 1,000 characters after trimming). The policy stores the reason of its latest change and displays it in **License Policies** (`"Not recorded"` for policies created before reasons were required). Every action also records the reason in `AuditLogs` (`LicensePolicy.Created`, `LicensePolicy.Updated`, `LicensePolicy.Deleted`), and `DELETE /api/v1/license-policies/{id}` expects `{ "reason": "..." }` in the JSON request body (never in the URL). The reason is never included in `GET /api/v1/policy` synced to CI pipelines.
+
+Auditors and Admins can export the complete **Decision register** (all package decisions, license policies, and license identification rules — both in force and ended, including decisions whose project was deleted) as printable HTML, CSV, or JSON from **Reports → License & Compliance** (`GET /api/v1/reports/decisions/register`). Suppressions stay in the separate Risk-Acceptance Register. Missing historical values read `"Not recorded"` and unreadable audit entries appear as `"Details could not be read"` rather than being skipped. See [Reporting Workspace](reporting.md) for filters and role rules.
 
 ## What you see
 

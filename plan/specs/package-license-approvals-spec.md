@@ -101,7 +101,6 @@ None new. Every write requests a `LicenseEvaluation` run.
 ## 11. Out of Scope / Follow-ups
 
 * `CLI-05`: in portal mode the CLI asks `POST /api/v1/policy/packages` once per scan and gates on `Denied` only; the portal's answer replaces local license settings; unreachable portal keeps today's cached or local fallback, and `--portal-strict` fails. It must send the **detected** license: today a local `licenses.yaml` override is uploaded as the package's license and would beat a portal rule. Released from upstream (`CLI-REL`).
-* Export of the audit register.
 
 ## 12. As Built
 
@@ -113,5 +112,3 @@ Built on `feat/b3-app-package-approvals`: identification rules, package decision
 * A scan that leaves out a denial still in force does not resolve its finding (`GOV-04`): the CLI may not have been able to ask. This covers package denials and denied licenses the package does not declare (from an identification rule or the registry). When the reason for a denial changes, the old finding stays until a scan reports the new one, and an expired suppression no longer covers a kept finding. Licenses a package declares are checked by the CLI itself, so leaving those out still resolves them.
 
 The CLI half is `CLI-05`, see `cli-package-permission-spec.md`.
-
-Left out: the export of the audit register.

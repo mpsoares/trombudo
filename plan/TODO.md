@@ -6,13 +6,11 @@
 
 | Lock | Owner | Task / Branch |
 | :--- | :--- | :--- |
-| `migrations` (`TrombaDbContextModelSnapshot.cs`) | `gemini` | `GOV-10` / `feat/gov-10-decision-register` |
-| `openapi-client` (`frontend/src/api/schema.d.ts`) | `gemini` | `GOV-10` / `feat/gov-10-decision-register` |
+| `migrations` (`TrombaDbContextModelSnapshot.cs`) | — | — |
+| `openapi-client` (`frontend/src/api/schema.d.ts`) | — | — |
 | `cli-flags` (`cli/`: `ArgParser`, `CliApp`, options, env vars) | — | — |
 | `portal-contract` (`cli/` `PortalClient` + backend scan/policy/reachability DTOs) | — | — |
 | `report-schema` (`cli/`: JSON/SARIF schema and models) | — | — |
-| `route:/reports` | `gemini` | `GOV-10` / `feat/gov-10-decision-register` |
-| `route:/licenses` | `gemini` | `GOV-10` / `feat/gov-10-decision-register` |
 
 Ad hoc `route:<path>` locks (for example `route:/admin`) are added as rows here when claimed and removed when released (`plan/WORKFLOW.md`, section 2).
 
@@ -63,7 +61,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **P4-10** | `[x]` | `[backend]` `[frontend]` | `feat/p4-10-watchlist` | `gemini` | `watchlist.md` | Rules, the `WatchlistSync` job over NVD, EUVD and KEV, `/watchlist` and work items as specified |
 | **CLI-02** | `[ ]` | `[cli]` `[backend]` | — | — | `cli-upload-parity.md` | The CLI uses the portal's VEX kinds and uploads package digests |
-| **GOV-10** | `[~]` | `[backend]` `[frontend]` | `feat/gov-10-decision-register` | `gemini` | `decision-register.md` | License policies need a reason, and an Auditor exports the complete register of package decisions, license policies and identification rules |
+| **GOV-10** | `[x]` | `[backend]` `[frontend]` | `feat/gov-10-decision-register` | `gemini` | `decision-register.md` | License policies need a reason, and an Auditor exports the complete register of package decisions, license policies and identification rules |
 | **ADO-03** | `[ ]` | `[backend]` | — | — | `docs/background-jobs.md` | War room tickets state the earliest SLA deadline of the findings they cover, as tickets for findings already do (`ADO-01`) |
 | **CRA-05** | `[x]` | `[backend]` `[frontend]` | `feat/cra-05-evidence-report` | `claude` | `cra.md` §3.4, §14 | An evidence report per product and period |
 

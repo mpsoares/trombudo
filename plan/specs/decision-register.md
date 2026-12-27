@@ -1,6 +1,6 @@
 # Register of License and Package Decisions (`GOV-10`)
 
-Status: planned
+Status: built
 Scope: `[backend]` `[frontend]`
 Depends on: `REGISTER-WHY`, `B3-APP` (built)
 Locks: `migrations`, `openapi-client`, `route:/reports`, `route:/licenses`
@@ -119,4 +119,11 @@ None.
 
 ## 12. As Built
 
-Not built yet.
+Built on `feat/gov-10-decision-register`:
+
+* **Data model (`migrations`):** EF migration `AddLicensePolicyReason` adds nullable `Reason varchar(1000)` to `license_policies`. Existing rows stay `null` and read `"Not recorded"` everywhere until changed.
+* **License policy reason enforcement:** `POST /api/v1/license-policies`, `PUT /api/v1/license-policies/{id}`, and `DELETE /api/v1/license-policies/{id}` require a trimmed `reason` of 3 to 1,000 characters in the JSON request body (`DeleteLicensePolicyRequest` for `DELETE`, never in the URL) and return `400 ValidationProblem` without modifying data otherwise. `LicensePolicyResponse` returns `reason`; `LicensePolicy.Created|Updated|Deleted` audit logs include `reason`. `GET /api/v1/policy` is unchanged and never includes `reason`.
+* **Register builder and endpoint:** `DecisionRegisterBuilder` reads live tables (`license_policies`, `package_decisions`, `license_identification_rules`, `projects`) and `audit_logs` in a single `REPEATABLE READ` transaction with no limit or paging, reconstructing full lifecycle rows (`Changed`, `Replaced`, `Revoked`, `Deleted`, `ProjectDeleted` with preserved project slugs), filling missing values with `"Not recorded"`, and emitting `"Details could not be read"` rows for unreadable audit entries. `GET /api/v1/reports/decisions/register` enforces `RequireAuditor`, validates `format` (`html`/`csv`/`json`), repeatable `type`, `state`, `projectId` (+ Global), and inclusive UTC `from`/`to` dates (`400` on invalid values or `from > to`, `404` on unknown project), neutralizes CSV cells via `CsvText.Cell`, HTML-encodes values, adds CSV metadata headers (`X-Report-Generated-At`, `X-Report-Generated-By`, `X-Report-Row-Count`, `X-Report-Filters`), and writes `Report.Exported` (`decision-register`) to `AuditLogs`.
+* **UI and OpenAPI client:** Regenerated `frontend/src/api/schema.d.ts`; added required **Reason** input (3–1,000 chars) in `PolicyPreviewDialog.tsx`, **Reason** column (`"Not recorded"` fallback) in `LicensePoliciesPage.tsx`, and the Auditor/Admin-only **Decision register** card (with type/state/project/UTC date filters and HTML/CSV/JSON export buttons, noting suppressions stay in the Risk-Acceptance Register) in `ReportsCenterPage.tsx` (+ matching tour step in `reports.tour.ts`).
+* **Tests:** `DecisionRegisterTests` covers all 12 acceptance criteria plus unreadable audit rows and CSV metadata headers.
+* **Left out (per §11):** requiring notes on package decisions, requiring a reason when revoking a package decision or deleting an identification rule, and saved snapshots in **History & Snapshots**.
