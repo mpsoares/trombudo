@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Observability;
+using TrombaPortal.Infrastructure.Watchlist;
 using TrombaPortal.Modules.Scanning.Services.Watchlist;
 
 namespace TrombaPortal.Modules.Scanning.Services;
@@ -18,7 +19,10 @@ public sealed record NvdWatchlistItem(
     string? Description,
     FindingSeverity Severity,
     decimal? CvssScore,
-    DateTimeOffset? PublishedAt);
+    DateTimeOffset? PublishedAt,
+    string? Vendor = null,
+    string? Product = null,
+    IReadOnlyList<AffectedVersionEntry>? AffectedVersions = null);
 
 /// <summary>
 /// Severities and watchlist keyword searches from NVD API 2.0. One instance serves the whole process, because NVD limits
@@ -138,8 +142,9 @@ public sealed partial class NvdRatings(IHttpClientFactory clients, IMemoryCache 
                             && DateTimeOffset.TryParse(pubText, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsedPub)
                                 ? parsedPub
                                 : null;
+                        var (vendor, product, affected) = ReadConfigurations(cve);
 
-                        results.Add(new NvdWatchlistItem(id.Trim().ToUpperInvariant(), description, severity, score, published));
+                        results.Add(new NvdWatchlistItem(id.Trim().ToUpperInvariant(), description, severity, score, published, vendor, product, affected));
                     }
 
                     startIndex += pageCount;
@@ -272,6 +277,47 @@ public sealed partial class NvdRatings(IHttpClientFactory clients, IMemoryCache 
         {
             nextRequestAt = clock.GetUtcNow() + Spacing;
         }
+    }
+
+    private static (string? Vendor, string? Product, IReadOnlyList<AffectedVersionEntry> Affected) ReadConfigurations(JsonElement cve)
+    {
+        if (Get(cve, "configurations") is not { ValueKind: JsonValueKind.Array } configs)
+        {
+            return (null, null, []);
+        }
+
+        var vendors = new List<string>();
+        var products = new List<string>();
+        var entries = new List<AffectedVersionEntry>();
+
+        foreach (var config in configs.EnumerateArray())
+        {
+            if (Get(config, "nodes") is not { ValueKind: JsonValueKind.Array } nodes) continue;
+            foreach (var node in nodes.EnumerateArray())
+            {
+                if (Get(node, "cpeMatch") is not { ValueKind: JsonValueKind.Array } matches) continue;
+                foreach (var match in matches.EnumerateArray())
+                {
+                    if (Get(match, "vulnerable") is { ValueKind: JsonValueKind.False }) continue;
+                    var criteria = Text(match, "criteria");
+                    var entry = WatchlistMetadata.ParseNvdCpeMatch(
+                        criteria,
+                        Text(match, "versionStartIncluding"),
+                        Text(match, "versionStartExcluding"),
+                        Text(match, "versionEndIncluding"),
+                        Text(match, "versionEndExcluding"));
+                    if (entry is null) continue;
+
+                    entries.Add(entry);
+                    if (entry.Vendor is not null) vendors.Add(entry.Vendor);
+                    if (entry.Product is not null) products.Add(entry.Product);
+                }
+            }
+        }
+
+        var vendor = vendors.Count > 0 ? string.Join(", ", vendors.Distinct(StringComparer.OrdinalIgnoreCase)) : null;
+        var product = products.Count > 0 ? string.Join(", ", products.Distinct(StringComparer.OrdinalIgnoreCase)) : null;
+        return (vendor, product, entries);
     }
 
     private static string? ReadEnglishDescription(JsonElement cve)

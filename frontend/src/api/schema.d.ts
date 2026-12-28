@@ -2931,6 +2931,9 @@ export interface components {
             targetTags?: null | string;
             /** @default true */
             isEnabled: boolean;
+            vendor?: null | string;
+            product?: null | string;
+            versionScope?: null | string;
         };
         CreateWorkItemResponse: {
             /** Format: uuid */
@@ -5122,6 +5125,8 @@ export interface components {
             summary: null | string;
             vendor: null | string;
             product: null | string;
+            affectedVersions: null | string;
+            versionMatch: components["schemas"]["SystemAdvisoryVersionMatch"];
             severity: components["schemas"]["FindingSeverity"];
             /** Format: double */
             cvssScore: null | number | string;
@@ -5149,6 +5154,8 @@ export interface components {
         };
         /** @enum {unknown} */
         SystemAdvisoryStatus: "New" | "Acknowledged" | "Dismissed" | "TicketCreated";
+        /** @enum {unknown} */
+        SystemAdvisoryVersionMatch: "NotScoped" | "Confirmed" | "Unconfirmed";
         TeamsIntegrationResponse: {
             /** Format: uuid */
             id: string;
@@ -5279,6 +5286,9 @@ export interface components {
             targetAreaPath: null | string;
             targetTags: null | string;
             isEnabled: boolean;
+            vendor?: null | string;
+            product?: null | string;
+            versionScope?: null | string;
         };
         UpgradeCampaignDetail: {
             campaign: components["schemas"]["UpgradeCampaignSummary"];
@@ -5371,6 +5381,9 @@ export interface components {
             /** Format: uuid */
             id: string;
             keyword: string;
+            vendor: null | string;
+            product: null | string;
+            versionScope: null | string;
             minSeverity: components["schemas"]["FindingSeverity"];
             requireKev: boolean;
             createWorkItem: boolean;
@@ -12527,6 +12540,7 @@ export interface operations {
                 severity?: components["schemas"]["FindingSeverity"];
                 exploited?: boolean;
                 ruleId?: string;
+                versionMatch?: components["schemas"]["SystemAdvisoryVersionMatch"];
                 search?: string;
                 page?: number | string;
                 pageSize?: number | string;

@@ -118,6 +118,9 @@ internal static class WatchlistEndpoints
             errors["keyword"] = ["Keyword must be between 3 and 100 characters after trimming."];
         }
 
+        var normalizedVendor = NormalizeOptionalRefinement(request.Vendor, "vendor", errors);
+        var normalizedProduct = NormalizeOptionalRefinement(request.Product, "product", errors);
+        var normalizedVersionScope = ValidateVersionScope(request.VersionScope, errors);
         ValidateRuleFields(request.MinSeverity, request.TargetAreaPath, request.TargetTags, errors);
         if (errors.Count > 0)
         {
@@ -153,6 +156,9 @@ internal static class WatchlistEndpoints
         {
             Id = Guid.NewGuid(),
             Keyword = normalizedKeyword,
+            Vendor = normalizedVendor,
+            Product = normalizedProduct,
+            VersionScope = normalizedVersionScope,
             MinSeverity = request.MinSeverity,
             RequireKev = request.RequireKev,
             CreateWorkItem = request.CreateWorkItem,
@@ -170,6 +176,9 @@ internal static class WatchlistEndpoints
         AddAudit(db, actor, "WatchlistRule.Created", "WatchlistRule", entity.Id, new
         {
             entity.Keyword,
+            entity.Vendor,
+            entity.Product,
+            entity.VersionScope,
             entity.MinSeverity,
             entity.RequireKev,
             entity.CreateWorkItem,
@@ -220,6 +229,9 @@ internal static class WatchlistEndpoints
         }
 
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        var normalizedVendor = NormalizeOptionalRefinement(request.Vendor, "vendor", errors);
+        var normalizedProduct = NormalizeOptionalRefinement(request.Product, "product", errors);
+        var normalizedVersionScope = ValidateVersionScope(request.VersionScope, errors);
         ValidateRuleFields(request.MinSeverity, request.TargetAreaPath, request.TargetTags, errors);
         if (errors.Count > 0)
         {
@@ -241,13 +253,20 @@ internal static class WatchlistEndpoints
         var now = clock.GetUtcNow();
         var actor = GetActor(user);
 
-        // §3.1 rule 5: starts over when enabled again, minimum severity is lowered, or "only if exploited" is turned off.
+        // P4-10 §3.1 rule 5 + WL-01 §3.1 rule 4: starts over when enabled again, minimum severity is lowered,
+        // "only if exploited" is turned off, or Vendor/Product/VersionScope is cleared or changed to a different value.
         var startsOver = (!entity.IsEnabled && request.IsEnabled)
             || (request.MinSeverity < entity.MinSeverity)
-            || (entity.RequireKev && !request.RequireKev);
+            || (entity.RequireKev && !request.RequireKev)
+            || RefinementBroadenedOrChanged(entity.Vendor, normalizedVendor)
+            || RefinementBroadenedOrChanged(entity.Product, normalizedProduct)
+            || RefinementBroadenedOrChanged(entity.VersionScope, normalizedVersionScope);
 
         var previous = new
         {
+            entity.Vendor,
+            entity.Product,
+            entity.VersionScope,
             entity.MinSeverity,
             entity.RequireKev,
             entity.CreateWorkItem,
@@ -256,6 +275,9 @@ internal static class WatchlistEndpoints
             entity.IsEnabled
         };
 
+        entity.Vendor = normalizedVendor;
+        entity.Product = normalizedProduct;
+        entity.VersionScope = normalizedVersionScope;
         entity.MinSeverity = request.MinSeverity;
         entity.RequireKev = request.RequireKev;
         entity.CreateWorkItem = request.CreateWorkItem;
@@ -282,6 +304,9 @@ internal static class WatchlistEndpoints
             Previous = previous,
             Current = new
             {
+                entity.Vendor,
+                entity.Product,
+                entity.VersionScope,
                 entity.MinSeverity,
                 entity.RequireKev,
                 entity.CreateWorkItem,
@@ -338,6 +363,7 @@ internal static class WatchlistEndpoints
         FindingSeverity? severity = null,
         bool? exploited = null,
         Guid? ruleId = null,
+        SystemAdvisoryVersionMatch? versionMatch = null,
         string? search = null,
         int? page = null,
         int? pageSize = null,
@@ -352,6 +378,7 @@ internal static class WatchlistEndpoints
         if (severity.HasValue) query = query.Where(a => a.Severity == severity.Value);
         if (exploited.HasValue) query = query.Where(a => a.IsKev == exploited.Value);
         if (ruleId.HasValue) query = query.Where(a => a.MatchedRuleId == ruleId.Value);
+        if (versionMatch.HasValue) query = query.Where(a => a.VersionMatch == versionMatch.Value);
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -509,6 +536,34 @@ internal static class WatchlistEndpoints
         }
     }
 
+    private static string? NormalizeOptionalRefinement(
+        string? raw,
+        string fieldName,
+        Dictionary<string, string[]> errors)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var normalized = WatchlistMatcher.NormalizeKeyword(raw);
+        if (normalized.Length < 2 || normalized.Length > 100)
+        {
+            errors[fieldName] = [$"{char.ToUpperInvariant(fieldName[0])}{fieldName[1..]} must be between 2 and 100 characters after trimming."];
+            return null;
+        }
+        return normalized;
+    }
+
+    private static string? ValidateVersionScope(string? raw, Dictionary<string, string[]> errors)
+    {
+        if (!WatchlistVersionScope.TryParse(raw, out var parsed, out var error))
+        {
+            errors["versionScope"] = [error!];
+            return null;
+        }
+        return parsed?.Normalized;
+    }
+
+    private static bool RefinementBroadenedOrChanged(string? before, string? after) =>
+        before is not null && !string.Equals(before, after, StringComparison.Ordinal);
+
     private static void ValidateRuleFields(
         FindingSeverity minSeverity,
         string? targetAreaPath,
@@ -561,6 +616,9 @@ internal static class WatchlistEndpoints
         return new WatchlistRuleResponse(
             rule.Id,
             rule.Keyword,
+            rule.Vendor,
+            rule.Product,
+            rule.VersionScope,
             rule.MinSeverity,
             rule.RequireKev,
             rule.CreateWorkItem,
@@ -609,6 +667,8 @@ internal static class WatchlistEndpoints
             advisory.Summary,
             advisory.Vendor,
             advisory.Product,
+            advisory.AffectedVersions,
+            advisory.VersionMatch,
             advisory.Severity,
             advisory.CvssScore,
             advisory.IsKev,

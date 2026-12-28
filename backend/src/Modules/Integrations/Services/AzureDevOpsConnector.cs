@@ -251,9 +251,12 @@ public sealed class AzureDevOpsConnector(
             .AppendLine($"<p><strong>Sources:</strong> {Html(string.Join(", ", advisory.Sources))}</p>")
             .AppendLine(string.IsNullOrWhiteSpace(advisory.Vendor) ? "" : $"<p><strong>Vendor:</strong> {Html(advisory.Vendor)}</p>")
             .AppendLine(string.IsNullOrWhiteSpace(advisory.Product) ? "" : $"<p><strong>Product:</strong> {Html(advisory.Product)}</p>")
+            .AppendLine(string.IsNullOrWhiteSpace(advisory.AffectedVersions) ? "" : $"<p><strong>Affected versions:</strong> {Html(advisory.AffectedVersions)}</p>")
             .AppendLine($"<p><strong>Title:</strong> {Html(advisory.Title)}</p>")
             .AppendLine(string.IsNullOrWhiteSpace(advisory.Summary) ? "" : $"<p>{Html(advisory.Summary)}</p>")
-            .AppendLine("<p><em>Note: Watchlist advisories are matched by product name, so verify whether the version in use is affected.</em></p>")
+            .AppendLine(advisory.VersionMatch == SystemAdvisoryVersionMatch.Confirmed
+                ? "<p><em>Note: Affected versions overlapped the configured watchlist version scope; verify your exact deployment before remediation.</em></p>"
+                : "<p><em>Note: Watchlist advisories are matched by product name, so verify whether the version in use is affected.</em></p>")
             .Append(portalLink)
             .ToString();
 

@@ -1,6 +1,6 @@
 # Watchlist Rule Refinement: Vendor, Product & Version Scope (`WL-01`)
 
-Status: planned
+Status: built
 Scope: `[backend]` `[frontend]`
 Depends on: `P4-10` (`plan/specs/watchlist.md`), `WATCHLIST-ENRICH`
 Locks: `migrations`, `openapi-client`, `route:/watchlist`, `route:/admin`
@@ -165,4 +165,10 @@ Frontend verification:
 
 ## 12. As Built
 
-Not built yet.
+Built as specified:
+
+- **Schema & Migration:** EF migration `AddWatchlistRuleRefinements` adds optional `Vendor`, `Product`, and `VersionScope` (`varchar(100)`) on `watchlist_rules`, plus `AffectedVersions` (`varchar(500)`) and `VersionMatch` (`varchar(20)`, default `'NotScoped'`, enum `SystemAdvisoryVersionMatch`: `NotScoped | Confirmed | Unconfirmed`) on `system_advisories`.
+- **Version Scope, CPE & EUVD Parsing:** Added `WatchlistVersionScope.cs` (`NumericVersion`, `VersionInterval`, `WatchlistVersionScope`, `AffectedVersionEntry`, `WatchlistMetadata` for placeholder sanitization, NVD CPE 2.3 parsing, and ENISA EUVD `product_version` parsing). Extended `NvdRatings.SearchKeywordAsync` to parse `cve.configurations[].nodes[].cpeMatch[]` (vulnerable entries) and `EuvdClient.ParseItem` to sanitize placeholders and parse `product_version` without altering outbound NVD/EUVD queries.
+- **Merger, Matcher, Sync & Work Items:** Extended `WatchlistMerger` with `AffectedEntries` and NVD-preferred `AffectedVersions` formatting; extended `WatchlistMatcher` with `Evaluate` / `EvaluateVersionScope` / `EvaluateMatches` (structured vendor/product filtering with fail-open on missing metadata, KEV always bypassing `MinSeverity`, NVD > EUVD version precedence dropping provably out-of-scope advisories while failing open as `Unconfirmed`). Updated `WatchlistSyncService` to store/update `AffectedVersions` and `VersionMatch` (including in-place enrichment on re-sync), and `AzureDevOpsConnector` to include HTML-encoded `AffectedVersions` and scope-aware notes.
+- **API & Frontend:** Extended `WatchlistContracts.cs` and `WatchlistEndpoints.cs` with `vendor`, `product`, `versionScope` validation/normalization, start-over reset on broadening/changing refinements, audit logging, and `versionMatch` filtering on `GET /api/v1/system-advisories`. Regenerated `frontend/src/api/schema.d.ts` (14 additive lines), updated `WatchlistRulesCard.tsx`, `WatchlistPage.tsx`, `watchlist.tour.ts`, `admin.tour.ts`, and `docs/watchlist.md`.
+- **Verification:** Covered AC #1–#13 with `WatchlistUnitTests` (42/42), `WatchlistSyncTests` + `WatchlistEndpointTests` (19/19), and frontend `npm run typecheck`, `npm test` (33/33), and `npm run build`.

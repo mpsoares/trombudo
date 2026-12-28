@@ -90,4 +90,164 @@ public sealed class WatchlistUnitTests
         Assert.Equal(TimeSpan.FromDays(120), windows[0].End - windows[0].Start);
         Assert.Equal(TimeSpan.FromDays(80), windows[1].End - windows[1].Start);
     }
+
+    // WL-01 AC #1
+    [Theory]
+    [InlineData("16.x", "16.x")]
+    [InlineData("16.4.x", "16.4.x")]
+    [InlineData("16.*", "16.x")]
+    [InlineData("v16.4.2", "16.4.2")]
+    [InlineData("16.4", "16.4")]
+    [InlineData(">=16.0, <17.0", ">=16.0, <17.0")]
+    [InlineData("  >= 16.0 , < 17.0  ", ">=16.0, <17.0")]
+    public void VersionScope_ValidForms_ParseAndNormalize(string raw, string expectedNormalized)
+    {
+        Assert.True(WatchlistVersionScope.TryParse(raw, out var scope, out var error));
+        Assert.Null(error);
+        Assert.NotNull(scope);
+        Assert.Equal(expectedNormalized, scope!.Normalized);
+    }
+
+    // WL-01 AC #1
+    [Theory]
+    [InlineData("16")]
+    [InlineData("v16")]
+    [InlineData(">=17.0, <16.0")]
+    [InlineData("around version sixteen")]
+    [InlineData(">=16.0, >=17.0")]
+    public void VersionScope_InvalidForms_AreRejected(string raw)
+    {
+        Assert.False(WatchlistVersionScope.TryParse(raw, out var scope, out var error));
+        Assert.Null(scope);
+        Assert.False(string.IsNullOrWhiteSpace(error));
+    }
+
+    // WL-01 AC #2
+    [Fact]
+    public void VersionInterval_Intersection_AndTrailingZeroEquivalence_WorkCorrectly()
+    {
+        Assert.True(WatchlistVersionScope.TryParse("16.4.2", out var exact1642, out _));
+        Assert.True(WatchlistVersionScope.TryParse("16.5.0", out var exact1650, out _));
+        Assert.True(WatchlistVersionScope.TryParse("16.4", out var exact164, out _));
+        Assert.True(WatchlistVersionScope.TryParse("16.4.0", out var exact1640, out _));
+        Assert.True(WatchlistVersionScope.TryParse("16.x", out var branch16, out _));
+
+        var range160To165 = new VersionInterval(
+            new NumericVersion([16, 0]), true,
+            new NumericVersion([16, 5]), false);
+        var before158 = new VersionInterval(null, false, new NumericVersion([15, 8]), false);
+        var range150To162 = new VersionInterval(
+            new NumericVersion([15, 0]), true,
+            new NumericVersion([16, 2]), false);
+
+        Assert.True(exact1642!.Interval.Intersects(range160To165));
+        Assert.False(exact1650!.Interval.Intersects(range160To165));
+        Assert.False(branch16!.Interval.Intersects(before158));
+        Assert.True(branch16.Interval.Intersects(range150To162));
+        Assert.True(exact164!.Interval.Intersects(exact1640!.Interval));
+    }
+
+    // WL-01 AC #3
+    [Theory]
+    [InlineData("16.4.2", "16.4.2")]
+    [InlineData("16.x", ">= 16, < 17")]
+    [InlineData("16.*", ">= 16, < 17")]
+    [InlineData("< 16.4", "< 16.4")]
+    [InlineData("<= 16.4", "<= 16.4")]
+    [InlineData("> 15.0", "> 15.0")]
+    [InlineData(">= 15.0", ">= 15.0")]
+    [InlineData("before 16.4", "< 16.4")]
+    [InlineData("prior to 16.4", "< 16.4")]
+    [InlineData("through 16.4", "<= 16.4")]
+    [InlineData("15.0 - 15.7", ">= 15.0, <= 15.7")]
+    [InlineData("15.0 < 16.4", ">= 15.0, < 16.4")]
+    public void EuvdProductVersion_ParsesDeterministicForms(string raw, string expectedDisplay)
+    {
+        var entry = WatchlistMetadata.ParseEuvdProductVersion("PostgreSQL", "PostgreSQL", raw);
+        Assert.NotNull(entry.Range);
+        Assert.False(entry.IsUnparseableNonPlaceholder);
+        Assert.Equal(expectedDisplay, entry.Range!.FormatDisplay());
+    }
+
+    // WL-01 AC #3
+    [Fact]
+    public void EuvdProductVersion_TreatsPlaceholdersAndProseAsUnknownVersion()
+    {
+        foreach (var placeholder in new[] { "n/a", "unspecified", "0", "unknown", "" })
+        {
+            var entry = WatchlistMetadata.ParseEuvdProductVersion("PostgreSQL", "PostgreSQL", placeholder);
+            Assert.Null(entry.Range);
+            Assert.False(entry.IsUnparseableNonPlaceholder);
+        }
+
+        var prose = WatchlistMetadata.ParseEuvdProductVersion("PostgreSQL", "PostgreSQL", "custom build before summer");
+        Assert.Null(prose.Range);
+        Assert.True(prose.IsUnparseableNonPlaceholder);
+    }
+
+    // WL-01 AC #4 & #5
+    [Fact]
+    public void WatchlistMatcher_RefinementsAndKevAndVersionScope_BehaveAsSpecified()
+    {
+        var startedAt = new DateTimeOffset(2026, 12, 20, 0, 0, 0, TimeSpan.Zero);
+        var rule = new WatchlistRule
+        {
+            Id = Guid.NewGuid(),
+            Keyword = "postgresql",
+            Vendor = "postgresql",
+            Product = "postgresql",
+            VersionScope = "16.x",
+            MinSeverity = FindingSeverity.High,
+            IsEnabled = true,
+            StartedAt = startedAt,
+            CreatedAt = startedAt
+        };
+
+        // Structured product mismatch (WordPress plugin mentioning PostgreSQL) -> rejected.
+        var plugin = new AdvisoryCandidate(
+            "CVE-2026-5001", [], "WP Postgres Backup SQLi", "Backs up postgresql databases",
+            "PluginAuthor", "WP Postgres Backup", FindingSeverity.High, 8.0m, false,
+            startedAt.AddDays(-1), null, ["Euvd"]);
+        Assert.False(WatchlistMatcher.Evaluate(rule, plugin, out _));
+
+        // Missing or placeholder vendor/product + no version data -> fails open as Unconfirmed.
+        var unanalyzed = new AdvisoryCandidate(
+            "CVE-2026-5002", [], "PostgreSQL flaw", "Memory corruption in PostgreSQL server",
+            null, "n/a", FindingSeverity.High, 8.0m, false,
+            startedAt.AddDays(-1), null, ["Nvd"]);
+        Assert.True(WatchlistMatcher.Evaluate(rule, unanalyzed, out var unanalyzedMatch));
+        Assert.Equal(SystemAdvisoryVersionMatch.Unconfirmed, unanalyzedMatch);
+
+        // Exploited KEV with Low severity and no version data -> bypasses MinSeverity, fails open as Unconfirmed.
+        var kevNoVersion = new AdvisoryCandidate(
+            "CVE-2026-5003", [], "PostgreSQL exploited flaw", "Active exploitation of PostgreSQL",
+            "PostgreSQL", "PostgreSQL", FindingSeverity.Low, 3.1m, true,
+            startedAt.AddDays(-1), startedAt.AddDays(-1), ["CisaKev"]);
+        Assert.True(WatchlistMatcher.Evaluate(rule, kevNoVersion, out var kevMatch));
+        Assert.Equal(SystemAdvisoryVersionMatch.Unconfirmed, kevMatch);
+
+        // Exploited KEV whose NVD CPE proves only < 15.8 is affected -> dropped because VersionScope is defined.
+        var kevOutOfScope = kevNoVersion with
+        {
+            AffectedEntries =
+            [
+                WatchlistMetadata.ParseNvdCpeMatch("cpe:2.3:a:postgresql:postgresql:*:*:*:*:*:*:*:*", null, null, null, "15.8")!
+            ]
+        };
+        Assert.False(WatchlistMatcher.Evaluate(rule, kevOutOfScope, out _));
+
+        // In-scope NVD CPE -> Confirmed.
+        var inScope = kevNoVersion with
+        {
+            IsKev = false,
+            Severity = FindingSeverity.High,
+            CvssScore = 8.1m,
+            AffectedEntries =
+            [
+                WatchlistMetadata.ParseNvdCpeMatch("cpe:2.3:a:postgresql:postgresql:*:*:*:*:*:*:*:*", "16.0", null, null, "16.4")!
+            ]
+        };
+        Assert.True(WatchlistMatcher.Evaluate(rule, inScope, out var inScopeMatch));
+        Assert.Equal(SystemAdvisoryVersionMatch.Confirmed, inScopeMatch);
+    }
 }

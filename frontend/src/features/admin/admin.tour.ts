@@ -80,9 +80,9 @@ export const adminTours: Record<AdminSection, Tour> = {
       {
         id: 'admin.watchlist-rules',
         title: 'Watchlist rules',
-        shows: 'The product keywords monitored across NVD, ENISA EUVD and KEV, with each source\'s last success and error.',
-        read: 'At most 50 rules can be enabled at a time. Keywords are sent to NVD and ENISA to search for matching advisories.',
-        act: 'Add, edit or delete rules, configure Azure DevOps work item creation, or run WatchlistSync now.',
+        shows: 'The product keywords monitored across NVD, ENISA EUVD and KEV, optional local vendor/product/version-scope refinements, and each source\'s last success and error.',
+        read: 'At most 50 rules can be enabled at a time. Only keywords are sent to NVD and ENISA; vendor, product, and version scope are evaluated locally.',
+        act: 'Add, edit or delete rules, refine noise with vendor/product/version scope, configure Azure DevOps work items, or run WatchlistSync now.',
       },
     ],
   },

@@ -817,6 +817,117 @@ public sealed class WatchlistSyncTests(WebApplicationFactory<Program> root)
         Assert.Contains("Global Azure DevOps", dead.LastError, StringComparison.OrdinalIgnoreCase);
     }
 
+    // WL-01 AC #6, #7, #9
+    [Fact]
+    public async Task VersionScopeAndNvdCpePrecedence_DropsOutOfScope_StoresConfirmed_AndNeverLeaksRefinements()
+    {
+        var t0 = new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
+        var clock = new FakeClock(t0);
+        var nvdUrls = new List<string>();
+        var euvdUrls = new List<string>();
+
+        await using var app = CreateApp(
+            clock,
+            nvdHandler: req =>
+            {
+                nvdUrls.Add(req.RequestUri!.ToString());
+                return NvdJson(
+                    NvdItemWithCpe("CVE-2026-8101", "PostgreSQL old branch flaw", "HIGH", 8.1m, t0.AddDays(-1),
+                        "cpe:2.3:a:postgresql:postgresql:*:*:*:*:*:*:*:*", null, null, null, "15.8"),
+                    NvdItemWithCpe("CVE-2026-8102", "PostgreSQL 16 branch flaw", "HIGH", 8.4m, t0.AddDays(-1),
+                        "cpe:2.3:a:postgresql:postgresql:*:*:*:*:*:*:*:*", "16.0", null, null, "16.4"));
+            },
+            euvdHandler: req =>
+            {
+                if (req.RequestUri!.AbsolutePath.Contains("kev/dump")) return Json("[]");
+                euvdUrls.Add(req.RequestUri!.ToString());
+                return EuvdSearchJson(
+                    EuvdItemWithVersion("EUVD-2026-8101", "CVE-2026-8101\n", "PostgreSQL old branch flaw", "PostgreSQL", "PostgreSQL", "n/a", 8.1m, "3.1", t0.AddDays(-1)));
+            },
+            feedsHandler: _ => CisaKevJson(
+                CisaKevItem("CVE-2026-8101", "PostgreSQL", "PostgreSQL", "PostgreSQL old branch flaw", "Exploited in old PostgreSQL", t0.AddDays(-1))));
+
+        await SeedRuleAsync(app, "postgresql", t0, vendor: "postgresql", product: "postgresql", versionScope: "16.x");
+
+        var result = await RunWatchlistAsync(app);
+        Assert.Empty(result.FailedSources);
+
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            var adv = Assert.Single(await db.SystemAdvisories.AsNoTracking().ToListAsync());
+            Assert.Equal("CVE-2026-8102", adv.ExternalId);
+            Assert.Equal(SystemAdvisoryVersionMatch.Confirmed, adv.VersionMatch);
+            Assert.Equal(">= 16.0, < 16.4", adv.AffectedVersions);
+            Assert.Equal("postgresql", adv.Vendor, ignoreCase: true);
+            Assert.Equal("postgresql", adv.Product, ignoreCase: true);
+        }
+
+        // AC #9: outbound requests never include vendor=, product=, or versionScope (16.x).
+        Assert.NotEmpty(nvdUrls);
+        Assert.All(nvdUrls, url =>
+        {
+            Assert.Contains("keywordSearch=postgresql", url);
+            Assert.DoesNotContain("16.x", url);
+            Assert.DoesNotContain("vendor=", url);
+            Assert.DoesNotContain("product=", url);
+        });
+        Assert.NotEmpty(euvdUrls);
+        Assert.All(euvdUrls, url =>
+        {
+            Assert.Contains("text=postgresql", url);
+            Assert.DoesNotContain("16.x", url);
+            Assert.DoesNotContain("vendor=", url);
+            Assert.DoesNotContain("product=", url);
+        });
+    }
+
+    // WL-01 AC #8
+    [Fact]
+    public async Task UnanalyzedCve_StoredAsUnconfirmed_ThenEnrichedInPlaceWhenCpesArrive()
+    {
+        var t0 = new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
+        var clock = new FakeClock(t0);
+        var cpesAvailable = false;
+
+        await using var app = CreateApp(
+            clock,
+            nvdHandler: _ => cpesAvailable
+                ? NvdJson(NvdItemWithCpe("CVE-2026-8201", "PostgreSQL server flaw", "HIGH", 8.0m, t0.AddDays(-1),
+                    "cpe:2.3:a:postgresql:postgresql:*:*:*:*:*:*:*:*", "16.0", null, null, "16.5"))
+                : NvdJson(NvdItem("CVE-2026-8201", "PostgreSQL server flaw", "HIGH", 8.0m, t0.AddDays(-1))),
+            euvdHandler: req => req.RequestUri!.AbsolutePath.Contains("kev/dump") ? Json("[]") : EuvdSearchJson());
+
+        await SeedRuleAsync(app, "postgresql", t0, vendor: "postgresql", product: "postgresql", versionScope: "16.x");
+
+        // Run 1: no CPEs yet -> stored as Unconfirmed.
+        await RunWatchlistAsync(app);
+        Guid storedId;
+        using (var scope = app.Services.CreateScope())
+        {
+            var adv = Assert.Single(await scope.ServiceProvider.GetRequiredService<TrombaDbContext>().SystemAdvisories.AsNoTracking().ToListAsync());
+            storedId = adv.Id;
+            Assert.Equal("CVE-2026-8201", adv.ExternalId);
+            Assert.Equal(SystemAdvisoryVersionMatch.Unconfirmed, adv.VersionMatch);
+            Assert.Null(adv.AffectedVersions);
+        }
+
+        // Run 2: CPEs arrive -> updated in place to Confirmed with Vendor/Product/AffectedVersions.
+        cpesAvailable = true;
+        clock.Advance(TimeSpan.FromHours(6));
+        await RunWatchlistAsync(app);
+
+        using (var scope = app.Services.CreateScope())
+        {
+            var adv = Assert.Single(await scope.ServiceProvider.GetRequiredService<TrombaDbContext>().SystemAdvisories.AsNoTracking().ToListAsync());
+            Assert.Equal(storedId, adv.Id);
+            Assert.Equal(SystemAdvisoryVersionMatch.Confirmed, adv.VersionMatch);
+            Assert.Equal(">= 16.0, < 16.5", adv.AffectedVersions);
+            Assert.Equal("postgresql", adv.Vendor, ignoreCase: true);
+            Assert.Equal("postgresql", adv.Product, ignoreCase: true);
+        }
+    }
+
     private static async Task<WatchlistRule> SeedRuleAsync(
         WebApplicationFactory<Program> app,
         string keyword,
@@ -825,7 +936,10 @@ public sealed class WatchlistSyncTests(WebApplicationFactory<Program> root)
         bool requireKev = false,
         bool createWorkItem = false,
         string? areaPath = null,
-        string? tags = null)
+        string? tags = null,
+        string? vendor = null,
+        string? product = null,
+        string? versionScope = null)
     {
         using var scope = app.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
@@ -833,6 +947,9 @@ public sealed class WatchlistSyncTests(WebApplicationFactory<Program> root)
         {
             Id = Guid.NewGuid(),
             Keyword = keyword,
+            Vendor = vendor,
+            Product = product,
+            VersionScope = versionScope,
             MinSeverity = minSeverity,
             RequireKev = requireKev,
             CreateWorkItem = createWorkItem,
@@ -909,6 +1026,82 @@ public sealed class WatchlistSyncTests(WebApplicationFactory<Program> root)
                     }
                 }
             }
+        });
+
+    private static string NvdItemWithCpe(
+        string id,
+        string description,
+        string severity,
+        decimal score,
+        DateTimeOffset published,
+        string criteria,
+        string? versionStartIncluding,
+        string? versionStartExcluding,
+        string? versionEndIncluding,
+        string? versionEndExcluding) =>
+        JsonSerializer.Serialize(new
+        {
+            cve = new
+            {
+                id,
+                published = published.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fff"),
+                vulnStatus = "Analyzed",
+                descriptions = new[] { new { lang = "en", value = description } },
+                metrics = new
+                {
+                    cvssMetricV31 = new[]
+                    {
+                        new { source = "nvd@nist.gov", cvssData = new { baseSeverity = severity, baseScore = score } }
+                    }
+                },
+                configurations = new[]
+                {
+                    new
+                    {
+                        nodes = new[]
+                        {
+                            new
+                            {
+                                cpeMatch = new[]
+                                {
+                                    new
+                                    {
+                                        vulnerable = true,
+                                        criteria,
+                                        versionStartIncluding,
+                                        versionStartExcluding,
+                                        versionEndIncluding,
+                                        versionEndExcluding
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+    private static string EuvdItemWithVersion(
+        string id,
+        string aliases,
+        string description,
+        string vendor,
+        string product,
+        string productVersion,
+        decimal baseScore,
+        string? baseScoreVersion,
+        DateTimeOffset published) =>
+        JsonSerializer.Serialize(new
+        {
+            id,
+            aliases,
+            description,
+            datePublished = published.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ"),
+            dateUpdated = published.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ"),
+            baseScore,
+            baseScoreVersion,
+            enisaIdVendor = new[] { new { vendor = new { name = vendor } } },
+            enisaIdProduct = new[] { new { product = new { name = product, product_version = productVersion, vendor = new { name = vendor } } } }
         });
 
     private static HttpResponseMessage NvdJson(params string[] items) =>

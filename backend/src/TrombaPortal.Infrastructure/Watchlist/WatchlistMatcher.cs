@@ -16,10 +16,15 @@ public sealed record AdvisoryCandidate(
     bool IsKev,
     DateTimeOffset? PublishedAt,
     DateTimeOffset? ExploitedSince,
-    IReadOnlyList<string> Sources)
+    IReadOnlyList<string> Sources,
+    string? AffectedVersions = null,
+    IReadOnlyList<AffectedVersionEntry>? AffectedEntries = null)
 {
     public string SearchText => $"{Vendor} {Product} {Title} {Summary}";
 }
+
+/// <summary>A watchlist rule that matched an advisory, together with its version-scope evaluation verdict.</summary>
+public sealed record WatchlistMatchResult(WatchlistRule Rule, SystemAdvisoryVersionMatch VersionMatch);
 
 public static class WatchlistMatcher
 {
@@ -57,11 +62,19 @@ public static class WatchlistMatcher
 
     /// <summary>
     /// Whether an enabled rule wants this advisory. Every word of the keyword must appear as a whole word in
-    /// vendor, product, title or summary (never in IDs). Exploited advisories pass MinSeverity; unrated non-exploited
-    /// advisories never match; advisories must be published or known exploited no earlier than 30 days before StartedAt.
+    /// vendor, product, title or summary (never in IDs). Optional vendor/product refinements match structured
+    /// fields when present (fail-open when absent). Exploited advisories pass MinSeverity; unrated non-exploited
+    /// advisories never match; optional VersionScope drops provably out-of-scope advisories while failing open
+    /// as Unconfirmed when version data is missing or unparseable; advisories must be published or known
+    /// exploited no earlier than 30 days before StartedAt.
     /// </summary>
-    public static bool Matches(WatchlistRule rule, AdvisoryCandidate candidate)
+    public static bool Matches(WatchlistRule rule, AdvisoryCandidate candidate) =>
+        Evaluate(rule, candidate, out _);
+
+    public static bool Evaluate(WatchlistRule rule, AdvisoryCandidate candidate, out SystemAdvisoryVersionMatch versionMatch)
     {
+        versionMatch = SystemAdvisoryVersionMatch.NotScoped;
+
         if (!rule.IsEnabled)
         {
             return false;
@@ -70,6 +83,24 @@ public static class WatchlistMatcher
         if (!TextMatches(rule.Keyword, candidate.SearchText))
         {
             return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(rule.Vendor))
+        {
+            var structuredVendor = WatchlistMetadata.SanitizeLabel(candidate.Vendor);
+            if (structuredVendor is not null && !TextMatches(rule.Vendor, structuredVendor))
+            {
+                return false;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(rule.Product))
+        {
+            var structuredProduct = WatchlistMetadata.SanitizeLabel(candidate.Product);
+            if (structuredProduct is not null && !TextMatches(rule.Product, structuredProduct))
+            {
+                return false;
+            }
         }
 
         if (rule.RequireKev && !candidate.IsKev)
@@ -88,12 +119,113 @@ public static class WatchlistMatcher
         var cutoff = rule.StartedAt.AddDays(-AgeWindowDays);
         var recentPublished = candidate.PublishedAt.HasValue && candidate.PublishedAt.Value >= cutoff;
         var recentExploited = candidate.ExploitedSince.HasValue && candidate.ExploitedSince.Value >= cutoff;
-        return recentPublished || recentExploited;
+        if (!recentPublished && !recentExploited)
+        {
+            return false;
+        }
+
+        return EvaluateVersionScope(rule, candidate, out versionMatch);
+    }
+
+    /// <summary>
+    /// Evaluates <see cref="WatchlistRule.VersionScope"/> against extracted NVD/EUVD affected version entries.
+    /// Prefers NVD CPE bounds over EUVD. Drops only when authoritative ranges exist and none intersect the scope.
+    /// </summary>
+    public static bool EvaluateVersionScope(
+        WatchlistRule rule,
+        AdvisoryCandidate candidate,
+        out SystemAdvisoryVersionMatch versionMatch)
+    {
+        if (string.IsNullOrWhiteSpace(rule.VersionScope))
+        {
+            versionMatch = SystemAdvisoryVersionMatch.NotScoped;
+            return true;
+        }
+
+        if (!WatchlistVersionScope.TryParse(rule.VersionScope, out var scope, out _) || scope is null)
+        {
+            versionMatch = SystemAdvisoryVersionMatch.Unconfirmed;
+            return true;
+        }
+
+        var entries = candidate.AffectedEntries;
+        if (entries is null || entries.Count == 0)
+        {
+            versionMatch = SystemAdvisoryVersionMatch.Unconfirmed;
+            return true;
+        }
+
+        var nvdEntries = ScopeEntries(entries.Where(e => e.Source == WatchlistSource.Nvd).ToList(), rule);
+        var euvdEntries = ScopeEntries(entries.Where(e => e.Source != WatchlistSource.Nvd).ToList(), rule);
+
+        IReadOnlyList<AffectedVersionEntry> selected;
+        if (nvdEntries.Any(e => e.Range is not null || e.IsUnparseableNonPlaceholder))
+        {
+            selected = nvdEntries;
+        }
+        else if (euvdEntries.Any(e => e.Range is not null || e.IsUnparseableNonPlaceholder))
+        {
+            selected = euvdEntries;
+        }
+        else
+        {
+            versionMatch = SystemAdvisoryVersionMatch.Unconfirmed;
+            return true;
+        }
+
+        var parsedRanges = selected
+            .Where(e => e.Range is not null)
+            .Select(e => e.Range!)
+            .ToList();
+
+        if (parsedRanges.Any(r => r.Intersects(scope.Interval)))
+        {
+            versionMatch = SystemAdvisoryVersionMatch.Confirmed;
+            return true;
+        }
+
+        if (parsedRanges.Count == 0 || selected.Any(e => e.IsUnparseableNonPlaceholder))
+        {
+            versionMatch = SystemAdvisoryVersionMatch.Unconfirmed;
+            return true;
+        }
+
+        versionMatch = SystemAdvisoryVersionMatch.NotScoped;
+        return false;
+    }
+
+    private static List<AffectedVersionEntry> ScopeEntries(List<AffectedVersionEntry> entries, WatchlistRule rule)
+    {
+        if (entries.Count == 0 || (string.IsNullOrWhiteSpace(rule.Vendor) && string.IsNullOrWhiteSpace(rule.Product)))
+        {
+            return entries;
+        }
+
+        var matched = entries.Where(e =>
+            (string.IsNullOrWhiteSpace(rule.Vendor) || (e.Vendor is not null && TextMatches(rule.Vendor, e.Vendor)))
+            && (string.IsNullOrWhiteSpace(rule.Product) || (e.Product is not null && TextMatches(rule.Product, e.Product))))
+            .ToList();
+
+        return matched.Count > 0 ? matched : entries;
+    }
+
+    /// <summary>All matching rules with their version-match verdicts, oldest first.</summary>
+    public static IReadOnlyList<WatchlistMatchResult> EvaluateMatches(IEnumerable<WatchlistRule> rules, AdvisoryCandidate candidate)
+    {
+        var matches = new List<WatchlistMatchResult>();
+        foreach (var rule in rules.OrderBy(r => r.CreatedAt).ThenBy(r => r.Id))
+        {
+            if (Evaluate(rule, candidate, out var versionMatch))
+            {
+                matches.Add(new WatchlistMatchResult(rule, versionMatch));
+            }
+        }
+        return matches;
     }
 
     /// <summary>All matching rules, oldest first, so the result does not depend on query order.</summary>
     public static IReadOnlyList<WatchlistRule> AllMatches(IEnumerable<WatchlistRule> rules, AdvisoryCandidate candidate) =>
-        rules.OrderBy(r => r.CreatedAt).ThenBy(r => r.Id).Where(r => Matches(r, candidate)).ToList();
+        EvaluateMatches(rules, candidate).Select(m => m.Rule).ToList();
 
     /// <summary>The first matching rule, oldest first, so the result does not depend on query order.</summary>
     public static WatchlistRule? FirstMatch(IEnumerable<WatchlistRule> rules, AdvisoryCandidate candidate) =>
