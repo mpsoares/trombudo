@@ -64,10 +64,9 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **CLI-02** | `[ ]` | `[cli]` `[backend]` | — | — | `cli-upload-parity.md` | The CLI uses the portal's VEX kinds and uploads package digests |
 | **GOV-10** | `[x]` | `[backend]` `[frontend]` | `feat/gov-10-decision-register` | `gemini` | `decision-register.md` | License policies need a reason, and an Auditor exports the complete register of package decisions, license policies and identification rules |
 | **ADO-03** | `[x]` | `[backend]` | `feat/ado-03-war-room-sla` | `gemini` | `docs/background-jobs.md` | War room tickets state the earliest SLA deadline of the findings they cover, as tickets for findings already do (`ADO-01`) |
-| **CRA-05** | `[x]` | `[backend]` `[frontend]` | `feat/cra-05-evidence-report` | `claude` | `cra.md` §3.4, §14 | An evidence report per product and period |
 | **CRA-06** | `[x]` | `[backend]` `[frontend]` | `feat/cra-06-release-scope` | `claude` | `cra.md` §3.3 rule 10 | Releases count and list vulnerabilities of production packages by default, and show those of dev and test packages on request |
 | **AUTH-02** | `[ ]` | `[backend]` `[frontend]` | — | — | `email-accounts-alerts.md` §3.1–3.3 | A user resets a forgotten password by e-mail, and a new user is invited by e-mail |
-| **CRA-07** | `[ ]` | `[backend]` | — | — | `email-accounts-alerts.md` §3.4 | Contacts get an e-mail about new exploited vulnerabilities |
+| **CRA-07** | `[ ]` | `[backend]` `[frontend]` | — | — | `email-accounts-alerts.md` §3.4 | Contacts get an e-mail about new exploited vulnerabilities |
 
 ## Completed Milestones (Summary)
 
@@ -95,7 +94,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `[x]` **Reports and exports (`ADM-02`, `REP-02`, `REP-03`, `REP-04`, `REP-05`, `REP-06`, `REP-07`, `REP-08`):** complete reports, SARIF, valid SPDX 2.3, SPDX 3.0.1, CycloneDX 1.6 and the company profile (`docs/reporting.md`).
 * `[x]` **SLA and work items (`SLA-04`, `SLA-05`, `SLA-06`, `ADO-01`, `ADO-02`):** SLA clocks that follow approvals and every upload, and Azure DevOps work items with context (`docs/sla-engine.md`).
 * `[x]` **Separate companies (`MT-01`, `MT-02`, `MT-03`, `MT-04`, `MT-05`, `MT-06`, `MT-07`, `MT-08`, `MT-09`, `MT-10`, `MT-11`, `MT-12`, `MT-13`):** Helm chart with one installation for each company, isolation test in CI, tenant admin tool and UAT in minikube (`deploy/helm/README.md`).
-* `[x]` **Cyber Resilience Act (`CRA-01`..`CRA-04`):** spec, signals for exploited vulnerabilities, products and cases with deadlines, releases with a kept SBOM and checks for new vulnerabilities (`docs/cra.md`).
+* `[x]` **Cyber Resilience Act (`CRA-01`..`CRA-05`):** spec, signals for exploited vulnerabilities, products and cases with deadlines, releases with a kept SBOM and checks for new vulnerabilities, evidence report per product (`docs/cra.md`).
 * `[x]` **CLI-10** — Closed without a build: gate settings and exclusions stay with the repository (`GATE-LOCAL`).
 
 ## Frozen / Deferred
