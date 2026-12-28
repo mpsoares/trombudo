@@ -54,7 +54,7 @@ internal static class SuppressionEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         endpoints.MapPost("/api/v1/suppressions", CreateAsync)
-            .RequireAuthorization(AuthPolicies.RequireAuditor)
+            .RequireAuthorization(AuthPolicies.RequireAdmin)
             .WithName("CreateSuppression")
             .WithTags("Governance")
             .Produces<SuppressionResponse>(StatusCodes.Status201Created)
@@ -73,7 +73,7 @@ internal static class SuppressionEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict);
 
         endpoints.MapPost("/api/v1/suppressions/{id:guid}/review", ReviewAsync)
-            .RequireAuthorization(AuthPolicies.RequireAuditor)
+            .RequireAuthorization(AuthPolicies.RequireAnyAuditor)
             .WithName("ReviewSuppression")
             .WithTags("Governance")
             .Produces<SuppressionResponse>(StatusCodes.Status200OK)
@@ -84,7 +84,7 @@ internal static class SuppressionEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict);
 
         endpoints.MapPost("/api/v1/suppressions/review", ReviewManyAsync)
-            .RequireAuthorization(AuthPolicies.RequireAuditor)
+            .RequireAuthorization(AuthPolicies.RequireAnyAuditor)
             .WithName("ReviewSuppressions")
             .WithSummary("Give several pending requests the same decision and comment. Each keeps its requested expiry. If one cannot be reviewed, none are.")
             .WithTags("Governance")
@@ -96,7 +96,7 @@ internal static class SuppressionEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict);
 
         endpoints.MapPut("/api/v1/suppressions/{id:guid}", UpdateAsync)
-            .RequireAuthorization(AuthPolicies.RequireAuditor)
+            .RequireAuthorization(AuthPolicies.RequireAnyAuditor)
             .WithName("UpdateSuppression")
             .WithTags("Governance")
             .Produces<SuppressionResponse>(StatusCodes.Status200OK)
@@ -106,7 +106,7 @@ internal static class SuppressionEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         endpoints.MapDelete("/api/v1/suppressions/{id:guid}", DeleteAsync)
-            .RequireAuthorization(AuthPolicies.RequireAuditor)
+            .RequireAuthorization(AuthPolicies.RequireAnyAuditor)
             .WithName("DeleteSuppression")
             .WithTags("Governance")
             .Produces(StatusCodes.Status204NoContent)

@@ -3,6 +3,11 @@ namespace TrombaPortal.Infrastructure.Security;
 public static class AuthRoles
 {
     public const string Dev = "Dev";
+    /// <summary>Decides on licenses only.</summary>
+    public const string LicenseAuditor = "LicenseAuditor";
+    /// <summary>Decides on vulnerabilities only.</summary>
+    public const string AppSecAuditor = "AppSecAuditor";
+    /// <summary>Decides on both.</summary>
     public const string Auditor = "Auditor";
     public const string Admin = "Admin";
     public const string Pipeline = "Pipeline";
@@ -10,6 +15,8 @@ public static class AuthRoles
     public static readonly IReadOnlySet<string> UserRoles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
         Dev,
+        LicenseAuditor,
+        AppSecAuditor,
         Auditor,
         Admin
     };
@@ -34,7 +41,11 @@ public static class AuthPolicies
     /// <summary>Policy sync: pipeline API keys or signed-in users (who must not still be on a temporary password).</summary>
     public const string RequirePolicyRead = "RequirePolicyRead";
     public const string RequireDev = "RequireDev";
-    public const string RequireAuditor = "RequireAuditor";
+    public const string RequireLicenseAuditor = "RequireLicenseAuditor";
+    public const string RequireAppSecAuditor = "RequireAppSecAuditor";
+
+    /// <summary>For endpoints that check the area themselves, with <see cref="AuditorAreas"/>.</summary>
+    public const string RequireAnyAuditor = "RequireAnyAuditor";
     public const string RequireAdmin = "RequireAdmin";
     public const string RequirePipeline = "RequirePipeline";
 }

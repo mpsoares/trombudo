@@ -25,13 +25,13 @@ internal static class LicenseIdentificationEndpoints
             .RequireAuthorization(AuthPolicies.RequireDev).WithName("GetLicenseIdentificationRules").WithTags("Governance")
             .Produces<IReadOnlyList<LicenseIdentificationRuleResponse>>().ProducesProblem(401).ProducesProblem(403);
         endpoints.MapPost(Route + "/preview", PreviewAsync)
-            .RequireAuthorization(AuthPolicies.RequireAuditor).WithName("PreviewLicenseIdentificationRule").WithTags("Governance")
+            .RequireAuthorization(AuthPolicies.RequireLicenseAuditor).WithName("PreviewLicenseIdentificationRule").WithTags("Governance")
             .Produces<LicenseIdentificationPreview>().ProducesValidationProblem().ProducesProblem(401).ProducesProblem(403).ProducesProblem(409);
         endpoints.MapPost(Route, CreateAsync)
-            .RequireAuthorization(AuthPolicies.RequireAuditor).WithName("CreateLicenseIdentificationRule").WithTags("Governance")
+            .RequireAuthorization(AuthPolicies.RequireLicenseAuditor).WithName("CreateLicenseIdentificationRule").WithTags("Governance")
             .Produces<LicenseIdentificationRuleResponse>(201).ProducesValidationProblem().ProducesProblem(401).ProducesProblem(403).ProducesProblem(409);
         endpoints.MapDelete(Route + "/{id:guid}", DeleteAsync)
-            .RequireAuthorization(AuthPolicies.RequireAuditor).WithName("DeleteLicenseIdentificationRule").WithTags("Governance")
+            .RequireAuthorization(AuthPolicies.RequireLicenseAuditor).WithName("DeleteLicenseIdentificationRule").WithTags("Governance")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
     }
 

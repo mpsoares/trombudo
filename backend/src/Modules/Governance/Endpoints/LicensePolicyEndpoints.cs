@@ -38,7 +38,7 @@ internal static class LicensePolicyEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         endpoints.MapPost("/api/v1/license-policies/simulate", LicensePolicySimulationEndpoint.SimulateAsync)
-            .RequireAuthorization(AuthPolicies.RequireAuditor)
+            .RequireAuthorization(AuthPolicies.RequireLicenseAuditor)
             .WithName("SimulateLicensePolicy")
             .WithTags("Governance")
             .Produces<LicensePolicySimulation>()
@@ -48,7 +48,7 @@ internal static class LicensePolicyEndpoints
             .ProducesProblem(409);
 
         endpoints.MapPost("/api/v1/license-policies", CreateAsync)
-            .RequireAuthorization(AuthPolicies.RequireAuditor)
+            .RequireAuthorization(AuthPolicies.RequireLicenseAuditor)
             .WithName("CreateLicensePolicy")
             .WithTags("Governance")
             .Produces<LicensePolicyResponse>(StatusCodes.Status201Created)
@@ -58,7 +58,7 @@ internal static class LicensePolicyEndpoints
             .ProducesProblem(StatusCodes.Status409Conflict);
 
         endpoints.MapPut("/api/v1/license-policies/{id:guid}", UpdateAsync)
-            .RequireAuthorization(AuthPolicies.RequireAuditor)
+            .RequireAuthorization(AuthPolicies.RequireLicenseAuditor)
             .WithName("UpdateLicensePolicy")
             .WithTags("Governance")
             .Produces<LicensePolicyResponse>(StatusCodes.Status200OK)
@@ -68,7 +68,7 @@ internal static class LicensePolicyEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         endpoints.MapDelete("/api/v1/license-policies/{id:guid}", DeleteAsync)
-            .RequireAuthorization(AuthPolicies.RequireAuditor)
+            .RequireAuthorization(AuthPolicies.RequireLicenseAuditor)
             .WithName("DeleteLicensePolicy")
             .WithTags("Governance")
             .Accepts<DeleteLicensePolicyRequest>("application/json")

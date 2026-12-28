@@ -14,7 +14,7 @@ internal static class AuditLogEndpoints
     public static IEndpointRouteBuilder MapAuditLogEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGet("/api/v1/audit-logs", ListAsync)
-            .RequireAuthorization(AuthPolicies.RequireAuditor)
+            .RequireAuthorization(AuthPolicies.RequireAnyAuditor)
             .WithName("GetAuditLogs")
             .WithTags("Governance")
             .Produces<GovernancePagedResponse<AuditLogResponse>>(StatusCodes.Status200OK)

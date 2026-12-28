@@ -463,6 +463,8 @@ public sealed class LocalAuthTests(WebApplicationFactory<Program> factory)
 
     [Theory]
     [InlineData(UserRole.Dev)]
+    [InlineData(UserRole.LicenseAuditor)]
+    [InlineData(UserRole.AppSecAuditor)]
     [InlineData(UserRole.Auditor)]
     public async Task AdminUserEndpoints_AreForbiddenForNonAdmins(UserRole role)
     {
@@ -484,6 +486,8 @@ public sealed class LocalAuthTests(WebApplicationFactory<Program> factory)
         Assert.Equal(HttpStatusCode.Forbidden, (await PostJsonAsync(client, $"/api/v1/admin/users/{someoneId}/reset-password",
             new { }, SameOrigin)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/auth/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/projects")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/v1/policy?project=none-such")).StatusCode);
     }
 
     [Fact]

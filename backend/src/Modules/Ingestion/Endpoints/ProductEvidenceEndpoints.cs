@@ -15,7 +15,7 @@ namespace TrombaPortal.Modules.Ingestion.Endpoints;
 internal static class ProductEvidenceEndpoints
 {
     internal static void MapProductEvidenceEndpoints(this IEndpointRouteBuilder endpoints) =>
-        endpoints.MapGet("/api/v1/products/{id:guid}/evidence", GetAsync).RequireAuthorization(AuthPolicies.RequireAuditor)
+        endpoints.MapGet("/api/v1/products/{id:guid}/evidence", GetAsync).RequireAuthorization(AuthPolicies.RequireAppSecAuditor)
             .WithName("GetProductEvidence").WithTags("Compliance")
             .WithSummary("The releases, vulnerabilities, cases and approvals of a product in a period, as pdf, html or json. Both days count, in UTC.")
             .Produces(200, contentType: "application/pdf").ProducesValidationProblem().ProducesProblem(404);

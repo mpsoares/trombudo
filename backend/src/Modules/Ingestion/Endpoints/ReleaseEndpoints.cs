@@ -35,7 +35,7 @@ internal static class ReleaseEndpoints
 
     internal static void MapReleaseEndpoints(this IEndpointRouteBuilder endpoints)
     {
-        var read = endpoints.MapGroup("/api/v1").RequireAuthorization(AuthPolicies.RequireAuditor).WithTags("Compliance");
+        var read = endpoints.MapGroup("/api/v1").RequireAuthorization(AuthPolicies.RequireAppSecAuditor).WithTags("Compliance");
         read.MapGet("/products/{id:guid}/releases", ListAsync).WithName("ListReleases").Produces<ReleaseResponse[]>().ProducesProblem(404);
         read.MapGet("/releases/{id:guid}/findings", FindingsAsync).WithName("ListReleaseFindings").Produces<ReleaseFindingResponse[]>().ProducesProblem(404);
         read.MapGet("/releases/{id:guid}/sbom/{projectId:guid}", SbomAsync).WithName("GetReleaseSbom")

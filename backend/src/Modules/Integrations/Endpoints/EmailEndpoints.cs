@@ -20,7 +20,7 @@ internal static class EmailEndpoints
 
     internal static void MapEmail(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/api/v1/email/status", StatusAsync).RequireAuthorization(AuthPolicies.RequireAuditor)
+        endpoints.MapGet("/api/v1/email/status", StatusAsync).RequireAuthorization(AuthPolicies.RequireAppSecAuditor)
             .WithName("GetEmailStatus").WithTags("Email").Produces<EmailStatusResponse>();
 
         var contacts = endpoints.MapGroup("/api/v1/admin/email-contacts").RequireAuthorization(AuthPolicies.RequireAdmin).WithTags("Email");

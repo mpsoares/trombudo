@@ -110,7 +110,7 @@ public static class AdminUserEndpoints
 
         if (request.Role is null)
         {
-            errors["role"] = ["Role is required (Dev, Auditor or Admin)."];
+            errors["role"] = [$"Role is required ({string.Join(", ", Enum.GetNames<UserRole>())})."];
         }
 
         var generated = string.IsNullOrEmpty(request.TemporaryPassword);

@@ -65,7 +65,7 @@ internal static class WatchlistEndpoints
             .Produces<SystemAdvisoryPageResponse>(StatusCodes.Status200OK);
 
         advisories.MapPatch("/{id:guid}", UpdateAdvisoryAsync)
-            .RequireAuthorization(AuthPolicies.RequireAuditor)
+            .RequireAuthorization(AuthPolicies.RequireAppSecAuditor)
             .WithName("UpdateSystemAdvisory")
             .Produces<SystemAdvisoryResponse>(StatusCodes.Status200OK)
             .ProducesValidationProblem(StatusCodes.Status400BadRequest)

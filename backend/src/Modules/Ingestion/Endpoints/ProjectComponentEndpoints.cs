@@ -31,7 +31,7 @@ internal static class ProjectComponentEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         endpoints.MapPut("/api/v1/projects/{id:guid}/components/classification", SetClassificationAsync)
-            .RequireAuthorization(AuthPolicies.RequireAuditor)
+            .RequireAuthorization(AuthPolicies.RequireAppSecAuditor)
             .WithName("SetProjectComponentClassification")
             .WithTags("Ingestion")
             .Produces<IReadOnlyList<ProjectComponentItem>>(StatusCodes.Status200OK)
