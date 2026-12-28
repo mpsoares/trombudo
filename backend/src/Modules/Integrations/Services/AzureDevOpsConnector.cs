@@ -67,6 +67,11 @@ public sealed class AzureDevOpsConnector(
             await CreateAdvisoryTicketFromOutboxAsync(message, ct);
             return;
         }
+        if (message.EventType == DomainEventTypes.AiReviewFindingTicket)
+        {
+            await CreateAiFindingTicketFromOutboxAsync(message, ct);
+            return;
+        }
         if (message.EventType is not (DomainEventTypes.NewCriticalFinding or DomainEventTypes.EpssSpike or DomainEventTypes.KnownExploited))
         {
             return;
@@ -222,6 +227,107 @@ public sealed class AzureDevOpsConnector(
             : advisory.MatchedRule?.TargetTags;
 
         await CreateAndAttachAdvisoryWorkItemAsync(advisory, config, areaPath, WatchlistTags.Parse(rawTags), "system:watchlist-auto", ct);
+    }
+
+    private async Task CreateAiFindingTicketFromOutboxAsync(OutboxMessage message, CancellationToken ct)
+    {
+        using var doc = JsonDocument.Parse(message.PayloadJson);
+        var root = doc.RootElement;
+        if (!root.TryGetProperty("findingId", out var findingIdProp)
+            || !Guid.TryParse(findingIdProp.GetString(), out var findingId))
+        {
+            throw new PermanentOutboxException("Missing AI review finding identifier.");
+        }
+
+        var finding = await db.Set<AiReviewFinding>()
+            .FirstOrDefaultAsync(f => f.Id == findingId, ct);
+
+        if (finding is null || !string.IsNullOrWhiteSpace(finding.WorkItemId))
+        {
+            return;
+        }
+
+        var config = await ResolveConfigAsync(finding.ProjectId, ct);
+        if (config is null || !config.Enabled)
+        {
+            throw new PermanentOutboxException("Azure DevOps integration is not configured or enabled for this project.");
+        }
+
+        var project = await db.Projects.AsNoTracking()
+            .Where(p => p.Id == finding.ProjectId)
+            .Select(p => new { p.Name, p.Slug })
+            .FirstOrDefaultAsync(ct);
+
+        var latestReview = await db.Set<AiReview>().AsNoTracking()
+            .Where(r => r.Id == finding.LastReviewId)
+            .Select(r => new { r.PullRequestId, r.SourceBranch, r.TargetBranch, r.CommitSha })
+            .FirstOrDefaultAsync(ct);
+
+        var actor = root.TryGetProperty("actor", out var actorProp) && actorProp.ValueKind == JsonValueKind.String
+            ? actorProp.GetString() ?? "system:ai-review"
+            : "system:ai-review";
+
+        var rawTitle = $"[Tromba AI Review] {finding.Severity}: {finding.Title}";
+        var title = rawTitle.Length <= 255 ? rawTitle : rawTitle[..255];
+
+        var portalLink = PortalBaseUrl() is { } portal
+            ? $"<p><a href=\"{Html($"{portal}/projects/{finding.ProjectId:D}/ai-reviews/{finding.LastReviewId:D}")}\">Inspect finding in Tromba Portal</a></p>\n"
+            : "";
+
+        // Never include FlaggedSnippet, Explanation or SuggestedFix in Azure DevOps tickets (spec §3.6.3).
+        var description = new StringBuilder();
+        if (project is not null)
+            description.AppendLine($"<p><strong>Project:</strong> {Html(project.Name)} ({Html(project.Slug)})</p>");
+        if (latestReview is not null)
+        {
+            var prLabel = string.IsNullOrWhiteSpace(latestReview.PullRequestId)
+                ? $"Branch {Html(latestReview.SourceBranch)}"
+                : $"PR #{Html(latestReview.PullRequestId)} ({Html(latestReview.SourceBranch)} &rarr; {Html(latestReview.TargetBranch)})";
+            var shortSha = latestReview.CommitSha.Length > 8 ? latestReview.CommitSha[..8] : latestReview.CommitSha;
+            description.AppendLine($"<p><strong>Pull Request:</strong> {prLabel} &middot; Commit <code>{Html(shortSha)}</code></p>");
+        }
+        description.AppendLine($"<p><strong>Severity:</strong> {Html(finding.Severity)} &middot; <strong>Confidence:</strong> {Html(finding.Confidence)} &middot; <strong>Category:</strong> {Html(finding.Category)}</p>");
+        if (!string.IsNullOrWhiteSpace(finding.CweId))
+            description.AppendLine($"<p><strong>CWE:</strong> {Html(finding.CweId)}</p>");
+        if (!string.IsNullOrWhiteSpace(finding.RelatedPackage))
+            description.AppendLine($"<p><strong>Related Package:</strong> {Html(finding.RelatedPackage)}</p>");
+        if (!string.IsNullOrWhiteSpace(finding.RelatedAdvisoryId))
+            description.AppendLine($"<p><strong>Related Advisory:</strong> {Html(finding.RelatedAdvisoryId)}</p>");
+        description.AppendLine($"<p><strong>Location:</strong> <code>{Html(finding.FilePath)}:{finding.StartLine}-{finding.EndLine}</code></p>");
+        description.AppendLine($"<p><strong>Title:</strong> {Html(finding.Title)}</p>");
+        if (!string.IsNullOrWhiteSpace(finding.TriagedBy))
+            description.AppendLine($"<p><strong>Confirmed by:</strong> {Html(finding.TriagedBy)}</p>");
+        if (!string.IsNullOrWhiteSpace(finding.TriageNote))
+            description.AppendLine($"<p><strong>AppSec Note:</strong> {Html(finding.TriageNote)}</p>");
+        description.AppendLine("<p><em>Advisory AI PR review finding confirmed by AppSec. Code snippets and model explanations are omitted from tickets; open Tromba Portal for full context.</em></p>");
+        description.Append(portalLink);
+
+        var (workItemId, workItemUrl) = await PostWorkItemAsync(
+            config,
+            title,
+            description.ToString(),
+            "ai-review",
+            $"tromba-ai-finding-{finding.Id:N}",
+            ct);
+
+        finding.WorkItemId = workItemId;
+        finding.WorkItemUrl = workItemUrl;
+
+        db.AuditLogs.Add(new AuditLog
+        {
+            Id = Guid.NewGuid(),
+            Actor = actor,
+            Action = "AiReviewFinding.WorkItemCreated",
+            EntityType = "AiReviewFinding",
+            EntityId = finding.Id.ToString(),
+            DetailsJson = JsonSerializer.Serialize(new
+            {
+                finding.ProjectId,
+                WorkItemId = workItemId,
+                WorkItemUrl = workItemUrl
+            }),
+            Timestamp = DateTimeOffset.UtcNow
+        });
     }
 
     private async Task<CreateAdvisoryWorkItemResponse> CreateAndAttachAdvisoryWorkItemAsync(
