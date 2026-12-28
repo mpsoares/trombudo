@@ -27,6 +27,7 @@ import { Link } from '@/lib/router'
 
 type SystemAdvisory = components['schemas']['SystemAdvisoryResponse']
 type SystemAdvisoryStatus = components['schemas']['SystemAdvisoryStatus']
+type SystemAdvisoryVersionMatch = components['schemas']['SystemAdvisoryVersionMatch']
 type FindingSeverity = components['schemas']['FindingSeverity']
 
 const PAGE_SIZE = 50
@@ -72,6 +73,7 @@ export function WatchlistPage() {
   const [severityFilter, setSeverityFilter] = useState<FindingSeverity | ''>('')
   const [exploitedFilter, setExploitedFilter] = useState<'all' | 'true' | 'false'>('all')
   const [ruleFilter, setRuleFilter] = useState('')
+  const [versionMatchFilter, setVersionMatchFilter] = useState<SystemAdvisoryVersionMatch | ''>('')
   const [searchInput, setSearchInput] = useState('')
   const [submittedSearch, setSubmittedSearch] = useState('')
   const [page, setPage] = useState(1)
@@ -106,6 +108,7 @@ export function WatchlistPage() {
         severity: severityFilter,
         exploited: exploitedFilter,
         ruleId: ruleFilter,
+        versionMatch: versionMatchFilter,
         search: submittedSearch,
         page,
       },
@@ -118,6 +121,7 @@ export function WatchlistPage() {
             severity: severityFilter || undefined,
             exploited: exploitedFilter === 'all' ? undefined : exploitedFilter === 'true',
             ruleId: ruleFilter || undefined,
+            versionMatch: versionMatchFilter || undefined,
             search: submittedSearch || undefined,
             page,
             pageSize: PAGE_SIZE,
@@ -188,7 +192,9 @@ export function WatchlistPage() {
   const totalCount = toNumber(advisoriesQuery.data?.totalCount)
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
 
-  const hasFilters = Boolean(statusFilter || severityFilter || exploitedFilter !== 'all' || ruleFilter || submittedSearch)
+  const hasFilters = Boolean(
+    statusFilter || severityFilter || exploitedFilter !== 'all' || ruleFilter || versionMatchFilter || submittedSearch,
+  )
   const anyRuleChecked = rules.some((r) => r.syncStates.some((s) => s.lastSucceededAt !== null))
 
   function openReview(item: SystemAdvisory, presetStatus?: Exclude<SystemAdvisoryStatus, 'TicketCreated'>) {
@@ -220,8 +226,9 @@ export function WatchlistPage() {
       <div className="flex items-start gap-2.5 rounded-lg border border-blue-200 bg-blue-50/70 px-4 py-3 text-xs text-blue-950">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" />
         <p>
-          These advisories are matched by product name against NVD, ENISA EUVD and KEV, so the version in use may not
-          be affected. Watchlist matches never change project findings, SLA metrics, or health scores.
+          Watchlist advisories are matched against NVD, ENISA EUVD and KEV. Rules with a version scope automatically
+          exclude advisories whose affected ranges are outside that scope while keeping advisories with unconfirmed
+          version data. Watchlist matches never change project findings, SLA metrics, or health scores.
         </p>
       </div>
 
@@ -247,7 +254,7 @@ export function WatchlistPage() {
           )}
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-7">
             <Select
               aria-label="Filter by status"
               value={statusFilter}
@@ -308,6 +315,20 @@ export function WatchlistPage() {
               ))}
             </Select>
 
+            <Select
+              aria-label="Filter by version match"
+              value={versionMatchFilter}
+              onChange={(e) => {
+                setVersionMatchFilter(e.target.value as SystemAdvisoryVersionMatch | '')
+                setPage(1)
+              }}
+            >
+              <option value="">All version matches</option>
+              <option value="Confirmed">In scope (confirmed)</option>
+              <option value="Unconfirmed">Version unconfirmed</option>
+              <option value="NotScoped">Not version-scoped</option>
+            </Select>
+
             <form
               className="flex gap-1.5 sm:col-span-2"
               onSubmit={(e) => {
@@ -339,6 +360,7 @@ export function WatchlistPage() {
                   setSeverityFilter('')
                   setExploitedFilter('all')
                   setRuleFilter('')
+                  setVersionMatchFilter('')
                   setSearchInput('')
                   setSubmittedSearch('')
                   setPage(1)
@@ -451,6 +473,16 @@ export function WatchlistPage() {
                                 Exploited
                               </Badge>
                             )}
+                            {item.versionMatch === 'Confirmed' && (
+                              <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-[10px] text-emerald-800">
+                                In scope
+                              </Badge>
+                            )}
+                            {item.versionMatch === 'Unconfirmed' && (
+                              <Badge variant="outline" className="border-amber-200 bg-amber-50 text-[10px] text-amber-800">
+                                Version unconfirmed
+                              </Badge>
+                            )}
                             {safeLinks.map((link) => (
                               <a
                                 key={link.url}
@@ -468,6 +500,11 @@ export function WatchlistPage() {
                           {(item.vendor || item.product) && (
                             <p className="text-[11px] text-muted-foreground">
                               {[item.vendor, item.product].filter(Boolean).join(' · ')}
+                            </p>
+                          )}
+                          {item.affectedVersions && (
+                            <p className="font-mono text-[11px] text-muted-foreground">
+                              Affected versions: {item.affectedVersions}
                             </p>
                           )}
                           {item.summary && item.summary !== item.title && (
@@ -631,6 +668,11 @@ export function WatchlistPage() {
           <form className="space-y-4" onSubmit={submitReview}>
             <div className="space-y-1 text-xs">
               <p className="font-medium">{reviewItem.title}</p>
+              {reviewItem.affectedVersions && (
+                <p className="font-mono text-[11px] text-muted-foreground">
+                  Affected versions: {reviewItem.affectedVersions}
+                </p>
+              )}
               {reviewItem.summary && <p className="text-muted-foreground">{reviewItem.summary}</p>}
             </div>
 

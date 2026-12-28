@@ -29,6 +29,9 @@ const SOURCE_LABELS: Record<WatchlistSource, string> = {
 
 interface RuleFormState {
   keyword: string
+  vendor: string
+  product: string
+  versionScope: string
   minSeverity: Exclude<FindingSeverity, 'Unknown'>
   requireKev: boolean
   createWorkItem: boolean
@@ -39,6 +42,9 @@ interface RuleFormState {
 
 const DEFAULT_FORM: RuleFormState = {
   keyword: '',
+  vendor: '',
+  product: '',
+  versionScope: '',
   minSeverity: 'High',
   requireKev: false,
   createWorkItem: false,
@@ -116,6 +122,9 @@ export function WatchlistRulesCard() {
         const { data, error } = await apiClient.PUT('/api/v1/watchlist-rules/{id}', {
           params: { path: { id: editingRule.id } },
           body: {
+            vendor: form.vendor.trim() || null,
+            product: form.product.trim() || null,
+            versionScope: form.versionScope.trim() || null,
             minSeverity: form.minSeverity,
             requireKev: form.requireKev,
             createWorkItem: form.createWorkItem,
@@ -133,6 +142,9 @@ export function WatchlistRulesCard() {
       const { data, error } = await apiClient.POST('/api/v1/watchlist-rules', {
         body: {
           keyword: form.keyword.trim(),
+          vendor: form.vendor.trim() || null,
+          product: form.product.trim() || null,
+          versionScope: form.versionScope.trim() || null,
           minSeverity: form.minSeverity,
           requireKev: form.requireKev,
           createWorkItem: form.createWorkItem,
@@ -197,6 +209,9 @@ export function WatchlistRulesCard() {
     setEditingRule(rule)
     setForm({
       keyword: rule.keyword,
+      vendor: rule.vendor ?? '',
+      product: rule.product ?? '',
+      versionScope: rule.versionScope ?? '',
       minSeverity: rule.minSeverity === 'Unknown' ? 'High' : rule.minSeverity,
       requireKev: rule.requireKev,
       createWorkItem: rule.createWorkItem,
@@ -325,11 +340,32 @@ export function WatchlistRulesCard() {
                 {rules.map((rule) => (
                   <TableRow key={rule.id}>
                     <TableCell className="align-top">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-mono text-xs font-semibold">{rule.keyword}</span>
-                        <Badge variant={rule.isEnabled ? 'outline' : 'secondary'} className="text-[10px]">
-                          {rule.isEnabled ? 'Enabled' : 'Disabled'}
-                        </Badge>
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-xs font-semibold">{rule.keyword}</span>
+                          <Badge variant={rule.isEnabled ? 'outline' : 'secondary'} className="text-[10px]">
+                            {rule.isEnabled ? 'Enabled' : 'Disabled'}
+                          </Badge>
+                        </div>
+                        {(rule.vendor || rule.product || rule.versionScope) && (
+                          <div className="flex flex-wrap gap-1 text-[10px]">
+                            {rule.vendor && (
+                              <Badge variant="outline" className="font-mono text-[10px] font-normal">
+                                vendor: {rule.vendor}
+                              </Badge>
+                            )}
+                            {rule.product && (
+                              <Badge variant="outline" className="font-mono text-[10px] font-normal">
+                                product: {rule.product}
+                              </Badge>
+                            )}
+                            {rule.versionScope && (
+                              <Badge variant="secondary" className="font-mono text-[10px]">
+                                version: {rule.versionScope}
+                              </Badge>
+                            )}
+                          </div>
+                        )}
                       </div>
                     </TableCell>
                     <TableCell className="align-top text-xs">
@@ -452,6 +488,62 @@ export function WatchlistRulesCard() {
                 Keywords cannot be changed. Delete this rule and add a new one for another keyword.
               </p>
             )}
+          </div>
+
+          <div className="space-y-3 rounded-md border p-3">
+            <div className="space-y-0.5">
+              <p className="text-xs font-medium">Optional local refinements</p>
+              <p className="text-[11px] text-muted-foreground">
+                Evaluated locally after fetching — never sent to NVD or ENISA. Out-of-scope versions are dropped;
+                advisories without version data are kept as unconfirmed.
+              </p>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1">
+                <label htmlFor="watchlist-vendor" className="block text-xs font-medium text-muted-foreground">
+                  Vendor (optional, 2–100 chars)
+                </label>
+                <Input
+                  id="watchlist-vendor"
+                  value={form.vendor}
+                  maxLength={100}
+                  placeholder="e.g. postgresql, microsoft, red hat"
+                  onChange={(e) => setForm((f) => ({ ...f, vendor: e.target.value }))}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label htmlFor="watchlist-product" className="block text-xs font-medium text-muted-foreground">
+                  Product (optional, 2–100 chars)
+                </label>
+                <Input
+                  id="watchlist-product"
+                  value={form.product}
+                  maxLength={100}
+                  placeholder="e.g. postgresql, iis, keycloak"
+                  onChange={(e) => setForm((f) => ({ ...f, product: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor="watchlist-version-scope" className="block text-xs font-medium text-muted-foreground">
+                Version scope (optional)
+              </label>
+              <Input
+                id="watchlist-version-scope"
+                value={form.versionScope}
+                maxLength={100}
+                placeholder="e.g. 16.x, 16.4.2, >=16.0, <17.0"
+                onChange={(e) => setForm((f) => ({ ...f, versionScope: e.target.value }))}
+              />
+              <p className="text-[11px] text-muted-foreground">
+                Accepted forms: branch wildcard (<code className="font-mono">16.x</code>,{' '}
+                <code className="font-mono">16.4.x</code>), exact version (<code className="font-mono">16.4.2</code>),
+                or bounds (<code className="font-mono">&gt;=16.0, &lt;17.0</code>).
+              </p>
+            </div>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
