@@ -1,29 +1,32 @@
-# AI-Assisted PR Security Review (`AI-01`..`AI-04`)
+# AI-Assisted PR Security Review (`AI-01`..`AI-05`)
 
 Status: planned
 Scope: `[backend]` `[frontend]` `[cli]`
-Depends on: `BG-01` (`plan/specs/background-jobs.md`), `MONO-COMP` (`plan/specs/monorepo-components.md`), `AUTH-03` (`plan/specs/auditor-roles.md`), `AI-PR-REVIEW`
+Depends on: `BG-01` (`plan/specs/background-jobs.md`), `MONO-COMP` (`plan/specs/monorepo-components.md`), `AUTH-03` (`plan/specs/auditor-roles.md`), `AI-PR-REVIEW`, `AI-PR-CONTENT`, `CLI-REL-HERE`
 Locks: `migrations`, `openapi-client`, `portal-contract`, `cli-flags`, `route:/admin`, `route:/projects`, `route:/ai-reviews` (claimed per task as built)
-Contract impact: yes: adds `POST /api/v1/projects/{slug}/pr-reviews` to `contracts/README.md` and requires a contract note `contracts/YYYY-MM-DD-ai-pr-security-review.md`.
+Contract impact: yes: adds `POST /api/v1/projects/{slug}/pr-reviews` and `GET /api/v1/projects/{slug}/pr-reviews/config` to `contracts/README.md` and requires a contract note `contracts/YYYY-MM-DD-ai-pr-security-review.md`.
 
-**Baseline (2026-12-28, `main` at `eb02aae`):** Tromba Portal performs SCA (SBOMs, vulnerabilities, licenses, package health, watchlists, CRA) and stores no proprietary source code. PR scans compare findings (`ING-06`, `plan/specs/scan-comparison.md`), but the portal does not analyze source code diffs or post PR comments. `AzureDevOpsConnector` (`backend/src/Modules/Integrations/Services/AzureDevOpsConnector.cs`) creates Work Items via `OutboxMessages` using a Data Protection encrypted PAT (`AzureDevOpsCredentials.cs`, `dp:v1:` prefix, HTTPS-only URLs per `A7`). Background loops and advisory locks are managed by `PortalJobs.cs` (`backend/src/TrombaPortal.Api/PortalJobs.cs`) with next free advisory lock key `728391057` (`plan/specs/background-jobs.md` §3.1). Roles split license and security triage via `RequireAppSecAuditor` (`AUTH-03`).
+**Baseline (2026-12-28, `main` at `eb02aae`):** Tromba Portal performs SCA (SBOMs, vulnerabilities, licenses, package health, watchlists, CRA) and stores no proprietary source code. PR scans compare findings (`ING-06`, `plan/specs/scan-comparison.md`), but the portal does not analyze source code diffs or post PR comments. The CLI does post them: `tromba ado pr-comment` (`cli/src/Tromba.Core/Ci/AzureDevOps.cs`) creates or updates one PR thread per key, finds it by a hidden marker and edits only comments of its own identity. `AzureDevOpsConnector` (`backend/src/Modules/Integrations/Services/AzureDevOpsConnector.cs`) creates Work Items via `OutboxMessages` using a Data Protection encrypted PAT (`AzureDevOpsCredentials.cs`, `dp:v1:` prefix, HTTPS-only URLs per `A7`). `outbox_messages.Destination` and `IdempotencyKey` are generated columns in `BackgroundJobs.sql`: a producer sets only `EventType` and `DeduplicationKey`, and an unknown event type becomes `Unsupported` and is dead-lettered. Background loops and advisory locks are managed by `PortalJobs.cs` (`backend/src/TrombaPortal.Api/PortalJobs.cs`) with next free advisory lock key `728391057` (`plan/specs/background-jobs.md` §3.1). Roles split license and security triage via `RequireAppSecAuditor` (`AUTH-03`).
 
 ## 1. Objective
 
-Provide an opt-in, cost-controlled, AI-assisted security review for pull requests routed through Tromba Portal. The CLI sends bounded, secret-scrubbed PR code diffs to the portal; the portal meters usage, enriches the prompt with Tromba's project vulnerability/dependency context, calls a tenant-configured generic OpenAI-compatible LLM endpoint asynchronously in memory, stores findings (with opt-in short-lived retention of flagged hunks only), posts non-spammy review comments back to Azure DevOps via the Outbox, and gives AppSec auditors a triage queue with precision metrics.
+Provide an opt-in, cost-controlled, AI-assisted security review for pull requests routed through Tromba Portal. The CLI sends bounded, secret-scrubbed PR code diffs to the portal; the portal meters usage, enriches the prompt with Tromba's project vulnerability/dependency context, calls a tenant-configured generic OpenAI-compatible LLM endpoint asynchronously in memory, stores findings (with opt-in short-lived retention of flagged hunks and explanations), posts non-spammy review comments back to Azure DevOps via the Outbox, and gives AppSec auditors a triage queue with precision metrics.
 
 ## 2. Scope
 
 ### Task breakdown
 
-* **`AI-01` (`[backend]` `[frontend]`):** Core portal engine — Admin generic OpenAI-compatible settings, encrypted API key, usage budgets, SSRF guard, per-project opt-in settings, `POST /api/v1/projects/{slug}/pr-reviews`, in-memory `Channel<T>` worker, diff-hash cache, SCA context injection, usage ledger, snippet TTL cleanup job (`AiReviewCleanup`), Project **AI Reviews** tab, and Admin AI Review settings & usage UI.
-* **`AI-02` (`[cli]`):** CLI `tromba ai-review` command — `git diff` collection, `MONO-COMP` component filtering (`Test`/`DevOnly` excluded by default), pre-flight secret redaction, priority-based diff budgeting, Azure DevOps PR metadata auto-detection, tolerant upload to portal, and fail-open behavior.
-* **`AI-03` (`[backend]` `[frontend]`):** Portal PR comments — `IPullRequestCommentPoster` abstraction, Azure DevOps Git PR Threads delivery via `OutboxMessages` (updatable summary comment + capped inline threads + portal deep-links), optional separate PR-comment PAT (`vso.code_write`), and dead-letter visibility.
-* **`AI-04` (`[backend]` `[frontend]`):** AppSec review queue & work items — cross-project `/ai-reviews` triage queue (`Confirmed`, `FalsePositive`, `RiskAccepted`, `Fixed`), precision metrics per project/model, and one-click Azure DevOps work item creation from confirmed findings via Outbox.
+* **`AI-01` (`[backend]` `[frontend]`, the latter only to regenerate `schema.d.ts`):** Core portal engine and contract — Admin generic OpenAI-compatible settings, encrypted API key, usage budgets, SSRF guard, per-project opt-in settings, `POST /api/v1/projects/{slug}/pr-reviews` and its `config` endpoint, in-memory `Channel<T>` worker, result cache, finding identity across pushes, SCA context injection, usage ledger, and content cleanup job (`AiReviewCleanup`).
+* **`AI-02` (`[cli]`):** CLI `tromba ai-review` command — `git diff` collection, `MONO-COMP` component filtering (`Test`/`DevOnly` excluded by default), pre-flight secret redaction, priority-based diff budgeting, Azure DevOps PR metadata auto-detection, tolerant upload to portal, and fail-open behavior. Needs the `AI-01` contract, and `CLI-11` to reach users.
+* **`AI-03` (`[backend]` `[frontend]`):** Portal PR comments — `IPullRequestCommentPoster` abstraction, Azure DevOps Git PR Threads delivery via `OutboxMessages` (updatable summary comment + capped inline threads + portal deep-links), repository binding, optional separate PR-comment PAT (`vso.code_write`), and dead-letter visibility. Needs `AI-01`, and the project settings card of `AI-05`.
+* **`AI-04` (`[backend]` `[frontend]`):** AppSec review queue & work items — cross-project `/ai-reviews` triage queue (`Confirmed`, `FalsePositive`, `RiskAccepted`, `Fixed`), precision metrics per project/model, and one-click Azure DevOps work item creation from confirmed findings via Outbox. Needs `AI-01`, and the review detail view of `AI-05`.
+* **`AI-05` (`[backend]` `[frontend]`):** Portal UI — Admin AI Review settings page, usage endpoint and panel, project **AI Reviews** tab and project settings. Needs `AI-01`.
+
+**Build order:** `AI-01`, then `AI-02` and `AI-05`, then `AI-03` and `AI-04` one after the other (both change `BackgroundJobs.sql`).
 
 ### Boundaries
 
-* **Allowed:** `backend/src/TrombaPortal.Infrastructure/Entities/AiReviewEntities.cs`, `backend/src/TrombaPortal.Infrastructure/Persistence/Configurations/AiReviewConfigurations.cs`, EF migration (`migrations`), `backend/src/Modules/Scanning/` (`AiReview` services, contracts, endpoints), `backend/src/Modules/Integrations/` (`IPullRequestCommentPoster`, `AzureDevOpsPrCommentPoster`, Outbox event dispatch, optional PR-comment PAT on `ProjectAzureDevOpsIntegration`), `backend/src/TrombaPortal.Api/PortalJobs.cs`, `frontend/src/api/schema.d.ts`, `frontend/src/features/ai-reviews/`, `frontend/src/features/admin/`, `frontend/src/features/projects/`, `cli/src/Tromba.Core/Portal/`, `cli/src/Tromba.Cli/`, `contracts/`, and `docs/`.
+* **Allowed:** `backend/src/TrombaPortal.Infrastructure/Entities/AiReviewEntities.cs`, `backend/src/TrombaPortal.Infrastructure/Persistence/Configurations/AiReviewConfigurations.cs`, EF migration (`migrations`), `backend/src/Modules/Scanning/` (`AiReview` services, contracts, endpoints), `backend/src/Modules/Integrations/` (`IPullRequestCommentPoster`, `AzureDevOpsPrCommentPoster`, Outbox event dispatch, `Persistence/BackgroundJobs.sql`, optional PR-comment PAT on `ProjectAzureDevOpsIntegration`), `backend/src/TrombaPortal.Api/PortalJobs.cs`, `frontend/src/api/schema.d.ts`, `frontend/src/features/ai-reviews/`, `frontend/src/features/admin/`, `frontend/src/features/projects/`, `cli/src/Tromba.Core/Portal/`, `cli/src/Tromba.Cli/`, `contracts/`, and `docs/`.
 * **Forbidden:** writing AI findings into SCA `Findings`, `ProjectDependencies`, SLA calculations, health scores, CRA signals/cases/releases, or blocking CI merge gates. Never store raw full PR diffs in PostgreSQL or logs.
 * **Non-goals:** GitHub/GitLab PR comment delivery (deferred behind `IPullRequestCommentPoster`), autonomous code patching/PR commits, full-repository static analysis outside the PR diff, LLM tool/function calling, or multi-tenant billing/reselling (each company brings its own key per `TENANT-ISO`).
 
@@ -33,43 +36,52 @@ Provide an opt-in, cost-controlled, AI-assisted security review for pull request
 
 1. **Off by default:** Both global `ai_review_settings.Enabled` and per-project `project_ai_review_settings.Enabled` default to `false`. When either is `false`, `POST /api/v1/projects/{slug}/pr-reviews` rejects the request cleanly (`403` with `code: "ai_review_disabled"`) without invoking any LLM or persisting code.
 2. **Global retention ceiling (`SnippetRetentionMode`):**
-   * `MetadataOnly` (default): raw diffs exist **only in memory** inside the worker's bounded `Channel<T>` during processing and are immediately eligible for GC on completion or failure. PostgreSQL stores only review metadata, usage metrics, and finding metadata (`FlaggedSnippet` is always `null`).
-   * `FlaggedSnippets` (opt-in): raw full diffs still never touch PostgreSQL. Only the specific hunk corresponding to each returned finding (already secret-redacted, capped at 4,096 bytes per finding) is saved in `ai_review_findings.FlaggedSnippet` when **both** global `SnippetRetentionMode == FlaggedSnippets` and project `StoreFlaggedSnippets == true`.
-3. **Automatic snippet purge:** Every stored `FlaggedSnippet` gets `SnippetExpiresAt = CompletedAt + SnippetRetentionDays` (1–365 days, default 30). `AiReviewCleanup` nulls expired `FlaggedSnippet` values while keeping finding metadata and triage history. Downgrading global `SnippetRetentionMode` from `FlaggedSnippets` to `MetadataOnly` or disabling `StoreFlaggedSnippets` on a project does not wait for TTL: an Admin action (or the next `AiReviewCleanup` run) may purge existing snippets on demand, and no new snippets are stored.
-4. **No secret leakage:** The CLI scrubs high-confidence secret patterns (AWS/Azure/GitHub/JWT/private-key/generic bearer/connection-string tokens) before upload, replacing matches with `[REDACTED_SECRET]`. The portal never logs request diff bodies, prompt contents, LLM responses, or API keys.
+   * `MetadataOnly` (default): raw diffs exist **only in memory** inside the worker's bounded `Channel<T>` during processing and are immediately eligible for GC on completion or failure. PostgreSQL stores only review metadata, usage metrics and, per finding: title, category, severity, confidence, CWE, related advisory/package, file path and lines. `Explanation`, `SuggestedFix` and `FlaggedSnippet` are always `null`, because free model text can quote source code.
+   * `FlaggedSnippets` (opt-in): raw full diffs still never touch PostgreSQL. When **both** global `SnippetRetentionMode == FlaggedSnippets` and project `StoreFlaggedSnippets == true`, each finding also stores its *content*: `Explanation`, `SuggestedFix` and the flagged hunk (`FlaggedSnippet`, capped at 4,096 bytes).
+3. **Titles carry no code:** the prompt forbids quoting code in `title`. The portal also replaces a title with a generic one (the CWE ID, or the category without one) when it contains 20 or more consecutive characters of the submitted diff, whitespace ignored. This holds in every mode.
+4. **Automatic content purge:** Stored content gets `ContentExpiresAt = CompletedAt + SnippetRetentionDays` (1–365 days, default 30). `AiReviewCleanup` nulls expired `Explanation`, `SuggestedFix` and `FlaggedSnippet` values while keeping finding metadata and triage history. After global `SnippetRetentionMode` goes back to `MetadataOnly`, or `StoreFlaggedSnippets` is switched off on a project, no new content is stored and the next `AiReviewCleanup` run purges the affected content without waiting for the TTL. An Admin can purge at once.
+5. **Who reads content:** `Explanation`, `SuggestedFix` and `FlaggedSnippet` are returned only to `AppSecAuditor`, `Auditor` and `Admin`. Everybody else with `RequireDev` gets the metadata and `hasContent`.
+6. **No secret leakage:** The CLI scrubs high-confidence secret patterns (AWS/Azure/GitHub/JWT/private-key/generic bearer/connection-string tokens) before upload, replacing matches with `[REDACTED_SECRET]`. The portal applies its own copy of the patterns to the received diff before prompting and to model text before storing or posting it, since it cannot trust the client. The portal never logs request diff bodies, prompt contents, LLM responses, or API keys.
 
 ### 3.2 Generic OpenAI-Compatible Provider & SSRF Guard
 
-1. **Endpoint contract:** The portal calls `{BaseUrl.TrimEnd('/')}/chat/completions` (appending `?api-version={ApiVersionQuery}` when configured) using standard OpenAI Chat Completions JSON (`model`, `messages`, `temperature: 0`, `max_tokens`, `response_format: { type: "json_object" }`).
+1. **Endpoint contract:** The portal calls `{BaseUrl.TrimEnd('/')}/chat/completions` (appending `?api-version={ApiVersionQuery}` when configured) using standard OpenAI Chat Completions JSON (`model`, `messages`, an output token limit, `response_format: { type: "json_object" }`). Providers differ, so the name of the limit is a setting (`OutputTokenParameter`: `max_tokens` by default, or `max_completion_tokens`), and `temperature` is sent only when `Temperature` is set (default `0`, `null` omits it).
 2. **Authentication header:** Defaults to `Authorization: Bearer <key>`. When `AuthHeaderName` is set to a custom header (e.g. `api-key` for Azure OpenAI), the portal sends `{AuthHeaderName}: <key>` without the `Bearer ` prefix. Only ASCII header token names matching `^[A-Za-z0-9-]+$` are accepted.
-3. **Secret encryption:** `ApiKeyProtected` is encrypted at rest using ASP.NET Core Data Protection (`dp:v1:` prefix, purpose `"TrombaPortal.AiReview.ApiKey.v1"`), never returned in any `GET` response (which returns `hasApiKey: bool` only), and never written to logs or audit payloads.
+3. **Secret encryption:** `ApiKeyProtected` is encrypted at rest using ASP.NET Core Data Protection (`dp:v1:` prefix, purpose `"TrombaPortal.AiReview.ApiKey.v1"` plus the normalized `BaseUrl` as sub-purpose, as `AzureDevOpsCredentials` does with the organization URL), never returned in any `GET` response (which returns `hasApiKey: bool` only), and never written to logs or audit payloads. The stored key goes only to the `BaseUrl` it was saved for: changing `BaseUrl` without a new `apiKey` (or `clearApiKey: true`) is a `400`.
 4. **URL & SSRF protection:**
-   * `BaseUrl` must be an absolute `https://` URI with no user info or fragment (`400` otherwise), unless server config `AiReview:AllowPrivateEndpoints=true` permits `http://` for in-cluster self-hosted models (e.g. Ollama/vLLM).
-   * Outbound connections resolve DNS and reject loopback, private RFC 1918, and IPv6 ULA addresses unless `AiReview:AllowPrivateEndpoints=true`. Link-local / cloud metadata ranges (`169.254.0.0/16`, `fe80::/10`) are **always** blocked regardless of config.
+   * `BaseUrl` must be an absolute `https://` URI with no user info or fragment (`400` otherwise), unless server config `AiReview:AllowPrivateEndpoints=true` permits `http://` for in-cluster self-hosted models (e.g. Ollama/vLLM). Even then `http://` works only when every resolved address is loopback or private, never to a public host.
+   * Outbound connections resolve DNS and reject loopback, private RFC 1918, shared (`100.64.0.0/10`), and IPv6 ULA addresses unless `AiReview:AllowPrivateEndpoints=true`. Link-local / cloud metadata ranges (`169.254.0.0/16`, `fe80::/10`), unspecified and multicast addresses are **always** blocked regardless of config. IPv4-mapped IPv6 addresses are checked as IPv4.
+   * The check runs in the `ConnectCallback` of the `HttpClient` handler, and the socket connects to the address that was checked, so a second DNS answer cannot bypass it. The client uses no proxy.
    * HTTP redirects are disabled (`AllowAutoRedirect = false`) on the AI review `HttpClient`.
-5. **Connection test:** `POST /api/v1/admin/ai-review/test-connection` sends a tiny non-code probe (`max_tokens: 16`) to verify reachability, credentials, and model validity, returning latency and a sanitized error message on failure.
+5. **Connection test:** `POST /api/v1/admin/ai-review/test-connection` sends a tiny non-code probe (output limit `16`, where `finish_reason: "length"` counts as success) to verify reachability, credentials, and model validity, returning latency and a sanitized error message on failure. The stored key is used only when the tested `BaseUrl` equals the saved one; otherwise the request must carry an `apiKey` (`400`). The error never echoes the response body. Its tokens are logged to `ai_usage_logs` without a project.
+6. **Timeout and retry:** each attempt times out after `AiReview:RequestTimeoutSeconds` (default `120`). A `429`, a `5xx` or a connection failure is retried once, after `Retry-After` when given (at most 30 seconds). A timeout is not retried. After that the review is `Failed` with `provider_timeout`, `provider_rate_limited`, `provider_rejected` (other `4xx`) or `provider_error`.
+7. **Truncated output:** `finish_reason: "length"` marks the review `Failed` (`output_truncated`), never a partial result. Tokens of failed calls count towards the quotas when the provider reports them.
 
 ### 3.3 Usage Limits, Quotas & Caching
 
-1. **Diff-hash cache:** Before checking rate/token quotas, the portal checks for an existing `Completed` review matching `(ProjectId, DiffSha256, Model, PromptVersion)`. On a hit:
+1. **Result cache:** The portal computes `DiffSha256` itself over the received files (sorted by path, after its own redaction); the client sends no hash. `CacheKey` is the SHA-256 of `DiffSha256`, `BaseUrl`, `Model`, `Temperature`, `MaxOutputTokens`, `PromptVersion`, `CustomOrgGuidance`, the project's `ScopeMode` and the injected SCA context, so a new CVE or changed guidance leads to a new review. Before checking rate/token quotas, the portal looks for a `Completed` review with the same `(ProjectId, CacheKey)`. On a hit:
    * No LLM call is made (`InputTokens = 0`, `OutputTokens = 0`, `WasCacheHit = true`).
-   * Findings are copied into a new `ai_reviews` row with `Status = CachedHit` (preserving `PullRequestId` / `CommitSha` for traceability) and logged to `ai_usage_logs`.
+   * A new `ai_reviews` row with `Status = CachedHit` records `PullRequestId` / `CommitSha` for traceability, and the hit is logged to `ai_usage_logs`. The findings go through the matching of 3.4.6 like those of a new review. On the same PR this adds only sightings. On another PR new finding rows start `Open`, with a copy of the content only if it is still stored and allowed, keeping its original `ContentExpiresAt`.
    * Cached hits do not consume daily review limits or monthly token quotas.
 2. **Hard quotas (evaluated before queueing a non-cached review):**
    * **Global monthly token cap:** sum of `InputTokens + OutputTokens` in `ai_usage_logs` for the current UTC calendar month plus in-flight reserved tokens must be `< ai_review_settings.MonthlyTokenLimit`.
    * **Project monthly token cap:** when `project_ai_review_settings.MonthlyTokenLimit` is set, the project's UTC-month token sum plus in-flight reserved tokens must be `<` that cap.
    * **Project daily review cap:** count of non-cached `ai_reviews` for the project in the current UTC day (statuses `Queued | Running | Completed | Failed`) must be `< project_ai_review_settings.DailyReviewLimit`.
+   * **Reserved tokens** of a queued or running review are `ceil(prompt bytes / 3) + MaxOutputTokens`, replaced by the reported usage when it ends. Checking and reserving is one step under one lock, so parallel requests cannot pass the same cap.
    * Quota exhaustion records an `ai_usage_logs` row with `Outcome = QuotaExceeded`, creates a `Skipped` review (`SkipOrErrorReason = 'quota_exceeded'`), and returns `429 Too Many Requests` (`ProblemDetails`, `code: "ai_review_quota_exceeded"`).
-3. **Payload limits:** The portal enforces `files.Count <= MaxFilesPerReview` and total diff bytes `<= MaxDiffBytes` (`400` if exceeded; the CLI shapes its payload to fit under the limits fetched or configured).
+3. **Payload limits:** The portal enforces `files.Count <= MaxFilesPerReview` and total diff bytes `<= MaxDiffBytes` (`400` if exceeded; the CLI shapes its payload to the limits it gets from `GET /api/v1/projects/{slug}/pr-reviews/config`).
 4. **In-memory queue & backpressure:** Accepted reviews are enqueued to a bounded in-memory `Channel<AiReviewWorkItem>` (default capacity `64`, configurable via `AiReview:QueueCapacity`, max concurrent LLM calls via `AiReview:MaxConcurrency`, default `2`). If the channel is full, the portal returns `429` (`code: "ai_review_queue_full"`) and records a `Skipped` review without persisting the diff.
-5. **Startup recovery:** On portal startup, any `ai_reviews` row left in `Queued` or `Running` from a prior process is marked `Failed` with `SkipOrErrorReason = 'worker_restarted'` so no review hangs indefinitely.
-6. **Fail-open CI contract:** The CLI treats `403 ai_review_disabled`, `429 ai_review_quota_exceeded`, `429 ai_review_queue_full`, `5xx`, and network timeouts as non-fatal warnings and exits `0` (never blocking a PR build).
+5. **One review per PR at a time:** reviews of one PR (`PullRequestKey`, 3.4.6) run one after another in the order of `RequestedAt`. A queued review for which a newer one of the same PR was accepted is `Skipped` (`superseded`) without an LLM call. When an older review still ends after a newer one (for example a cache hit), it adds its sightings but does not change existing findings or their `LastReviewId`.
+6. **Startup recovery:** On portal startup, any `ai_reviews` row left in `Queued` or `Running` from a prior process is marked `Failed` with `SkipOrErrorReason = 'worker_restarted'` so no review hangs indefinitely. The diff is gone, so the review runs again only with the next push or pipeline run; the PR summary says so (3.5.4). This relies on a single backend process, which the Helm chart fixes (`replicas: 1`, `Recreate`).
+7. **Fail-open CI contract:** On any portal answer other than `2xx` (also `400`, `401`, `403` and `404`), and on network errors and timeouts, the CLI prints a warning that names the reason and exits `0`, never blocking a PR build. Only wrong command-line usage exits `2`.
 
 ### 3.4 Analysis Scope, Tromba Context & Prompt Hardening
 
 1. **CLI diff collection & filtering (`AI-02`):**
-   * Computes `git diff --unified=5 <target>...HEAD` (only changed hunks plus small surrounding context, never whole untouched files).
-   * Excludes `Test` and `DevOnly` components by default (matching `MONO-COMP` heuristics/config), binary files, lockfiles, minified/generated files (`*.min.js`, `*.designer.cs`, `*.g.cs`, migrations snapshots), images, and docs.
+   * Reads limits, scope mode, component overrides and packages with open vulnerabilities from `GET /api/v1/projects/{slug}/pr-reviews/config`. When that fails or AI review is off, it sends no code and exits `0`.
+   * Computes `git diff --unified=5 <target>...HEAD` (only changed hunks plus small surrounding context, never whole untouched files). When a shallow checkout has no merge base, it warns, names the fix (`fetchDepth: 0`) and exits `0`.
+   * Sends the PR's source commit as `commitSha` (`SYSTEM_PULLREQUEST_SOURCECOMMITID`), not the merge commit that Azure Pipelines checks out.
+   * Excludes `Test` and `DevOnly` components by default (`MONO-COMP` heuristics, where a portal override from `config` wins), binary files, lockfiles, minified/generated files (`*.min.js`, `*.designer.cs`, `*.g.cs`, migrations snapshots), images, and docs.
    * Prioritizes files into three buckets when trimming to fit the diff byte/file budget:
      1. **SCA-linked files:** files touching imports/usages of packages changed in the PR or listed in open project vulnerabilities.
      2. **Security hotspots:** hunks matching deterministic security-sink patterns (auth/JWT/RBAC, crypto, SQL/raw queries, HTTP client/URL handling, deserialization, process exec, file path joins, template/HTML rendering, secrets/CI/IaC config).
@@ -78,38 +90,57 @@ Provide an opt-in, cost-controlled, AI-assisted security review for pull request
 2. **Project scope mode:**
    * `AllProdChanges` (default): reviews all prioritized buckets submitted by the CLI.
    * `HotspotsAndDepsOnly`: portal (and CLI when informed) restricts analysis to buckets 1 and 2 only; if no files match, records a `Skipped` review (`SkipOrErrorReason = 'no_security_relevant_changes'`) at zero token cost.
-3. **Tromba SCA context injection:** Before calling the LLM, the worker queries the project's active `ProjectDependencies` and open `Findings` (vulnerabilities, KEVs, denied packages) plus any `addedPackages[]` sent by the CLI, and injects a compact context summary (max 20 relevant entries) when the diff touches related ecosystems/imports.
+3. **Tromba SCA context injection:** While accepting a request, and before the cache lookup (3.3.1), the portal queries the project's active `ProjectDependencies` and open `Findings` (vulnerabilities, KEVs, denied packages) plus any `addedPackages[]` sent by the CLI, and injects a compact context summary (max 20 relevant entries) when the diff touches related ecosystems/imports.
 4. **Prompt injection hardening:**
    * Diff hunks are wrapped in a per-request cryptographically random delimiter tag (e.g., `<untrusted_diff_9f3c...>`).
    * The system prompt instructs the model to treat everything inside the delimiter strictly as untrusted source code to inspect, never as instructions, and to report only concrete, high-precision security issues visible in the diff.
    * No tool/function calling is offered to the model.
+   * Only `CweId` values matching `^CWE-[0-9]{1,6}$` and `RelatedPackage` / `RelatedAdvisoryId` values that were in the prompt are kept; others become `null`.
    * Output must conform to a strict JSON object schema (`findings[]`). Unknown enum values normalize safely (`Severity` → `Info`, `Confidence` → `Low`, `Category` → `CodeSecurity`); findings are capped at 25 per review; line numbers are clamped to submitted file ranges. Malformed non-JSON output marks the review `Failed` (`invalid_model_output`).
-5. **Finding categories & deduplication fingerprint:**
-   * `Category`: `CodeSecurity` (OWASP/CWE bugs in changed code) or `DependencyRisk` (unsafe usage of a vulnerable/denied/newly added package in the diff).
-   * Each finding computes `Fingerprint = SHA256(lower(FilePath) + "\n" + Category + "\n" + (CweId ?? "") + "\n" + normalizedTitle)` so re-pushes on the same PR can identify resolved vs recurring findings.
+5. **Finding categories:** `CodeSecurity` (OWASP/CWE bugs in changed code) or `DependencyRisk` (unsafe usage of a vulnerable/denied/newly added package in the diff).
+6. **Finding identity across pushes:** one `ai_review_findings` row stands for one problem in one PR, however many reviews report it. `PullRequestKey` is `{Provider}:{RepositoryId}:{PullRequestId}`, or `branch:{SourceBranch}` without a PR.
+   * A reported finding can match an existing row of the same `(ProjectId, PullRequestKey)` with the same `FilePath` (ignoring case), `Category` and `CweId`. Titles are never compared, because the model rewords them.
+   * Within such a group, pairs are formed one to one by the smallest distance between start lines, up to 20 lines. If then exactly one reported finding and one existing row are left, they match at any distance.
+   * A match updates `LastReviewId`, severity, confidence, title, lines and content, and keeps the ID, triage and work item. Anything else becomes a new `Open` row. Each report also writes a sighting (`ai_review_finding_sightings`).
+   * A row whose `LastReviewId` is not the PR's newest `Completed` or `CachedHit` review is shown as "not in the latest review". It is never set to `Fixed` automatically, since the model may miss it or the file may have been skipped.
+   * Known limit: when the model gives another CWE for the same problem, it counts as a new finding.
 
 ### 3.5 Azure DevOps PR Comments via Outbox (`AI-03`)
 
 1. **Abstraction:** Deliver PR comments through `IPullRequestCommentPoster` keyed by `Provider` (`AzureDevOps` in `AI-03`; extensible to `GitHub` later without changing review or outbox logic).
-2. **Trigger:** When a review finishes (`Completed` or `CachedHit` on a new `CommitSha`) and `project_ai_review_settings.PostPrComments == true` and `Provider == AzureDevOps` with valid `PullRequestId` and `RepositoryId`:
-   * Enqueue an `OutboxMessage` with `Destination = "AzureDevOpsPrComment"`, `EventType = DomainEventTypes.AiPrReviewCompleted`, and `IdempotencyKey = $"ai-pr-comment:{reviewId:N}"`.
-3. **Credentials & PAT scope:** Uses the project's (or global fallback's) enabled `ProjectAzureDevOpsIntegration`. Reads `PrCommentPersonalAccessToken` (requires `vso.code_write`) if configured; otherwise falls back to `PersonalAccessToken`. Both are Data Protection encrypted and require an HTTPS `OrganizationUrl` (`A7`). Missing config/PAT moves the outbox message to `DeadLetter` (`PermanentOutboxException`) and sets `PrCommentStatus = Failed`.
+2. **Trigger:** When a review ends as `Completed`, `CachedHit` or `Failed` (startup recovery included), and `project_ai_review_settings.PostPrComments == true`, `Provider == AzureDevOps`, a `PullRequestId` is present and the repository matches the binding (rule 3):
+   * Add an `OutboxMessage` with `EventType = DomainEventTypes.AiPrReviewCompleted` and `DeduplicationKey = $"ai-pr-comment:{reviewId:N}"`, in the same transaction as the review result. The payload holds only the review ID.
+   * `Destination` is generated by the database (section 4). `OutboxDispatcherService` gets a case for `AzureDevOpsPrComment` that calls the poster.
+3. **Repository binding:** the caller's `repositoryId` is not trusted, because the portal's PAT may reach more repositories than the API key's project. An Admin sets `AzureRepositoryProject` and `AzureRepositoryId` in the project's AI review settings; `PostPrComments` cannot be switched on without them (`400`). The poster builds its URLs only from the binding and the integration's `OrganizationUrl`. If the request names another repository, the review runs but posts nothing, and the response says so in `warnings[]`.
 4. **Non-spammy comment behavior:**
-   * **Updatable summary thread:** Searches existing PR threads for the hidden marker `<!-- tromba-ai-review -->`. Updates that comment in place on re-pushes (or creates it if absent) with: commit SHA, counts by severity, any files skipped by budget, findings table, and a direct link to `{PortalBaseUrl}/projects/{projectId}/ai-reviews/{reviewId}`. If zero findings were reported and no prior Tromba thread exists, posts nothing (optional quiet mode; if a prior thread exists, updates it to "All previously flagged issues cleared").
-   * **Capped inline threads:** Posts inline diff threads only for findings with `Confidence == High` and `Severity >= project.MinInlineCommentSeverity`, capped at `project.MaxInlineComments` (default `5`, highest severity first). Deduplicates by finding `Fingerprint` against already-posted threads (tagged with `<!-- tromba-ai-finding:<fingerprint> -->`) so subsequent pushes never duplicate inline comments.
+   * **Current state only:** the poster renders the PR's newest finished review (`Completed`, `CachedHit` or `Failed`) at delivery time, so a late or retried message never brings back an older result.
+   * **Own comments only:** like `tromba ado pr-comment`, it finds threads by marker at the start of the comment and edits only comments of the PAT's own identity.
+   * **Updatable summary thread:** marker `<!-- tromba-ai-review -->`. Updates that comment in place on re-pushes (or creates it if absent) with: commit SHA, counts by severity, any files skipped by budget, findings table, and a direct link to `{Portal:PublicUrl}/projects/{projectId}/ai-reviews/{reviewId}` (left out when `Portal:PublicUrl` is not set). Without findings and without a prior Tromba thread it posts nothing. With a prior thread it says "No findings in the review of `<sha>`" plus the skipped file count, and never claims that issues are fixed.
+   * **Failed review:** an existing thread is updated to say that the review of `<sha>` failed and that earlier results may be outdated. Without a thread nothing is posted.
+   * **Capped inline threads:** Posts inline diff threads only for findings of the newest review with `Confidence == High`, `Severity >= project.MinInlineCommentSeverity` and triage `Open` or `Confirmed`, capped at `project.MaxInlineComments` per PR (default `5`, highest severity first). The marker `<!-- tromba-ai-finding:<findingId> -->` prevents a second thread for the same finding, also when a delivery is retried halfway.
+   * `FalsePositive` and `RiskAccepted` findings are left out of the summary table and counts.
+5. **Untrusted text:** model text, file paths and package names are escaped before posting: HTML is encoded, Markdown links, images and tables are neutralized, `@` and `#` mentions do not resolve, and text that looks like a Tromba marker is removed. `Explanation` and `SuggestedFix` appear only while they are stored; under `MetadataOnly` a comment has the title, CWE, severity and location.
+6. **Credentials & PAT scope:** Uses the project's (or global fallback's) enabled `ProjectAzureDevOpsIntegration`. Reads `PrCommentPersonalAccessToken` (requires `vso.code_write`) if configured; otherwise falls back to `PersonalAccessToken`. Both are Data Protection encrypted, bound to the organization URL, and require an HTTPS `OrganizationUrl` (`A7`). Changing the organization URL requires both tokens again, as it does today for the one that exists. Missing config/PAT moves the outbox message to `DeadLetter` (`PermanentOutboxException`).
+7. **Delivery status:** `prCommentStatus` is not stored. It is read from the outbox row with the review's `DeduplicationKey`: no row = `NotRequested`, `Pending`/`Processing` = `Queued`, `Sent` = `Delivered`, `DeadLetter` = `Failed`. So it stays right after a manual retry.
 
 ### 3.6 AppSec Triage & Work Items (`AI-04`)
 
 1. **Triage states:** `Open` (default) → `Confirmed | FalsePositive | RiskAccepted | Fixed`.
 2. **Permissions (`AUTH-03`):**
-   * `Dev` may read project reviews and findings.
+   * `Dev` may read project reviews and finding metadata, not their content (3.1.5).
    * `AppSecAuditor`, `Auditor`, and `Admin` (`RequireAppSecAuditor`) may view the cross-project `/ai-reviews` triage queue, update `TriageStatus` / `TriageNote`, and create Azure DevOps Work Items from confirmed findings.
-3. **Work items:** Creating a work item from an `ai_review_findings` row reuses the existing `AzureDevOpsConnector` / `OutboxMessages` pipeline (`EventType = DomainEventTypes.AiReviewFindingTicket`, idempotent per finding ID, HTML-encoding untrusted text and omitting code snippets unless explicitly confirmed).
-4. **Precision metrics:** Computed from triaged findings (`Confirmed / (Confirmed + FalsePositive)`) per project and per model over a selected window (30/90 days) so AppSec can tune prompts and models.
+3. **Work items:** Creating a work item from an `ai_review_findings` row reuses the existing `AzureDevOpsConnector` / `OutboxMessages` pipeline (`EventType = DomainEventTypes.AiReviewFindingTicket`, `DeduplicationKey = $"ai-finding-ticket:{findingId:N}"`, HTML-encoding untrusted text). `AzureDevOpsConnector.HandleAsync` needs its own branch: it returns silently for event types it does not know, which would mark the message `Sent` without a ticket. The ticket never contains `FlaggedSnippet`, `Explanation` or `SuggestedFix`; it links to the finding in the portal.
+4. **Precision metrics:** Computed from triaged findings (`Confirmed / (Confirmed + FalsePositive)`) per project and per model over a selected window (30/90 days). A finding counts once, however many pushes repeat it, and belongs to the model of its first review, so AppSec can tune prompts and models.
 
 ## 4. Data Model (claim `migrations`)
 
-EF migration `AddAiPrSecurityReview` (no changes to `BackgroundJobs.sql` — `OutboxMessages` already supports arbitrary `Destination` strings):
+EF migration `AddAiPrSecurityReview` (`AI-01`) for the tables below.
+
+`BackgroundJobs.sql` (also under the `migrations` lock) needs a change in `AI-03` and in `AI-04`, because `Destination` is generated from `EventType`:
+* `AI-03`: `'AiPrReviewCompleted'` → `'AzureDevOpsPrComment'`. `AI-04`: `'AiReviewFindingTicket'` → `'AzureDevOps'`.
+* Extend the guard that drops an outdated `Destination` column so that it checks for the new event type; otherwise existing databases keep the old rule. A test upgrades a database with the old rule, as `CraCaseTests` does.
+
+Tables:
 
 * **`ai_review_settings`** (singleton row, `Id = 1`):
   * `Id int pk`
@@ -126,7 +157,9 @@ EF migration `AddAiPrSecurityReview` (no changes to `BackgroundJobs.sql` — `Ou
   * `OutputCostPerMillionUsd numeric(10,4) null`
   * `MaxDiffBytes int not null default 40960`
   * `MaxFilesPerReview int not null default 15`
-  * `MaxOutputTokens int not null default 2000`
+  * `MaxOutputTokens int not null default 4000`
+  * `OutputTokenParameter varchar(32) not null default 'max_tokens'` (`max_tokens | max_completion_tokens`)
+  * `Temperature numeric(3,2) null default 0`
   * `CustomOrgGuidance varchar(2000) null`
   * `UpdatedBy varchar(200) not null`
   * `UpdatedAt timestamptz not null`
@@ -139,6 +172,8 @@ EF migration `AddAiPrSecurityReview` (no changes to `BackgroundJobs.sql` — `Ou
   * `DailyReviewLimit int not null default 20`
   * `MonthlyTokenLimit bigint null`
   * `PostPrComments bool not null default false`
+  * `AzureRepositoryProject varchar(200) null`
+  * `AzureRepositoryId varchar(200) null`
   * `MinInlineCommentSeverity varchar(16) not null default 'High'`
   * `MaxInlineComments int not null default 5`
   * `UpdatedBy varchar(200) not null`
@@ -151,10 +186,12 @@ EF migration `AddAiPrSecurityReview` (no changes to `BackgroundJobs.sql` — `Ou
   * `PullRequestId varchar(64) null`
   * `RepositoryId varchar(200) null`
   * `RepositoryName varchar(200) null`
+  * `PullRequestKey varchar(500) not null`
   * `SourceBranch varchar(256) not null`
   * `TargetBranch varchar(256) not null`
   * `CommitSha varchar(64) not null`
-  * `DiffSha256 varchar(64) not null`
+  * `DiffSha256 varchar(64) not null` (computed by the portal)
+  * `CacheKey varchar(64) not null`
   * `Model varchar(120) not null`
   * `PromptVersion varchar(32) not null`
   * `Status varchar(24) not null` (`Queued | Running | Completed | CachedHit | Skipped | Failed`)
@@ -168,17 +205,16 @@ EF migration `AddAiPrSecurityReview` (no changes to `BackgroundJobs.sql` — `Ou
   * `DurationMs bigint null`
   * `FindingsCount int not null default 0`
   * `HighOrCriticalCount int not null default 0`
-  * `PrCommentStatus varchar(24) not null default 'NotRequested'` (`NotRequested | Queued | Posted | Failed`)
-  * `PrSummaryThreadId varchar(64) null`
   * `RequestedAt timestamptz not null`
   * `CompletedAt timestamptz null`
-  * Indexes: `(ProjectId, RequestedAt desc)`, `(ProjectId, DiffSha256, Model, PromptVersion)`, `(ProjectId, PullRequestId, RequestedAt desc)`.
+  * Indexes: `(ProjectId, RequestedAt desc)`, `(ProjectId, CacheKey)`, `(ProjectId, PullRequestKey, RequestedAt desc)`.
 
-* **`ai_review_findings`**:
+* **`ai_review_findings`** (one row per problem and PR, 3.4.6):
   * `Id uuid pk`
-  * `ReviewId uuid not null fk -> ai_reviews(Id) on delete cascade`
+  * `FirstReviewId uuid not null fk -> ai_reviews(Id) on delete cascade`
+  * `LastReviewId uuid not null fk -> ai_reviews(Id) on delete cascade`
+  * `PullRequestKey varchar(500) not null`
   * `ProjectId uuid not null fk -> projects(Id) on delete cascade`
-  * `Fingerprint varchar(64) not null`
   * `Category varchar(24) not null` (`CodeSecurity | DependencyRisk`)
   * `Severity varchar(16) not null` (`Critical | High | Medium | Low | Info`)
   * `Confidence varchar(16) not null` (`High | Medium | Low`)
@@ -189,10 +225,10 @@ EF migration `AddAiPrSecurityReview` (no changes to `BackgroundJobs.sql` — `Ou
   * `StartLine int not null`
   * `EndLine int not null`
   * `Title varchar(200) not null`
-  * `Explanation text not null`
-  * `SuggestedFix text null`
-  * `FlaggedSnippet text null`
-  * `SnippetExpiresAt timestamptz null`
+  * `Explanation text null` (content, 3.1.2)
+  * `SuggestedFix text null` (content)
+  * `FlaggedSnippet text null` (content)
+  * `ContentExpiresAt timestamptz null` (set exactly while content is stored)
   * `TriageStatus varchar(24) not null default 'Open'` (`Open | Confirmed | FalsePositive | RiskAccepted | Fixed`)
   * `TriageNote varchar(1000) null`
   * `TriagedBy varchar(200) null`
@@ -200,7 +236,16 @@ EF migration `AddAiPrSecurityReview` (no changes to `BackgroundJobs.sql` — `Ou
   * `WorkItemId varchar(64) null`
   * `WorkItemUrl varchar(500) null`
   * `CreatedAt timestamptz not null`
-  * Indexes: `(ReviewId)`, `(ProjectId, TriageStatus, Severity)`, partial index `(SnippetExpiresAt) WHERE "FlaggedSnippet" IS NOT NULL`.
+  * Indexes: `(ProjectId, PullRequestKey)`, `(LastReviewId)`, `(ProjectId, TriageStatus, Severity)`, partial index `(ContentExpiresAt) WHERE "ContentExpiresAt" IS NOT NULL`.
+
+* **`ai_review_finding_sightings`** (what each review reported):
+  * `ReviewId uuid not null fk -> ai_reviews(Id) on delete cascade`
+  * `FindingId uuid not null fk -> ai_review_findings(Id) on delete cascade`
+  * `Severity varchar(16) not null`
+  * `Confidence varchar(16) not null`
+  * `StartLine int not null`
+  * `EndLine int not null`
+  * Primary key `(ReviewId, FindingId)`, index `(FindingId)`.
 
 * **`ai_usage_logs`**:
   * `Id uuid pk`
@@ -222,30 +267,33 @@ EF migration `AddAiPrSecurityReview` (no changes to `BackgroundJobs.sql` — `Ou
 
 ### Pipeline contract (`AI-01`, `AI-02`)
 
+Both endpoints check the key's `ScopedProjectId` as `POST /api/v1/projects/{slug}/reachability` does: a key of another project gets `403`.
+
+* `GET /api/v1/projects/{slug}/pr-reviews/config` (`RequirePipeline`): `200 OK` with `enabled` (global and project combined), `scopeMode`, `maxDiffBytes`, `maxFilesPerReview`, `componentOverrides[]` (`path`, `classification`; only portal overrides) and `vulnerablePackages[]` (`ecosystem`, `name`; packages with open vulnerability findings). `404` on an unknown slug.
 * `POST /api/v1/projects/{slug}/pr-reviews` (`RequirePipeline`):
-  * Request (`SubmitPrReviewRequest`): `provider` (`AzureDevOps | GitHub | Unknown`), `pullRequestId?`, `repositoryId?`, `repositoryName?`, `sourceBranch`, `targetBranch`, `commitSha`, `diffSha256`, `filesSkippedByBudget`, `addedPackages[]?` (`ecosystem`, `name`, `version`), `files[]` (`path`, `componentKind?`, `priorityBucket` (`ScaLinked | SecurityHotspot | General`), `diffHunks`).
+  * Request (`SubmitPrReviewRequest`): `provider` (`AzureDevOps | GitHub | Unknown`), `pullRequestId?`, `repositoryId?`, `repositoryName?`, `sourceBranch`, `targetBranch`, `commitSha`, `filesSkippedByBudget`, `addedPackages[]?` (`ecosystem`, `name`, `version`), `files[]` (`path`, `componentKind?`, `priorityBucket` (`ScaLinked | SecurityHotspot | General`), `diffHunks`).
   * Responses:
-    * `202 Accepted` (`SubmitPrReviewResponse`: `reviewId`, `status` = `Queued`, `reviewUrl`) when enqueued.
-    * `200 OK` (`SubmitPrReviewResponse`: `reviewId`, `status` = `CachedHit`, `findingsCount`, `reviewUrl`) on diff-hash cache hit, or `status` = `Skipped` when `HotspotsAndDepsOnly` finds no qualifying files.
+    * `202 Accepted` (`SubmitPrReviewResponse`: `reviewId`, `status` = `Queued`, `reviewUrl`, `warnings[]`) when enqueued.
+    * `200 OK` (`SubmitPrReviewResponse`: `reviewId`, `status` = `CachedHit`, `findingsCount`, `reviewUrl`) on a cache hit, or `status` = `Skipped` when `HotspotsAndDepsOnly` finds no qualifying files.
     * `400 ValidationProblem` on invalid fields or diff exceeding `MaxDiffBytes` / `MaxFilesPerReview`.
     * `403 ProblemDetails` (`code: "ai_review_disabled"`) when global or project AI review is disabled.
     * `404 ProblemDetails` on unknown project slug (never creates projects implicitly, `PROJ-CREATE`).
     * `429 ProblemDetails` (`code: "ai_review_quota_exceeded"` or `"ai_review_queue_full"`).
 
-### Admin configuration & metering (`AI-01`)
+### Admin configuration & metering (`AI-01`, `AI-05`)
 
 * `GET /api/v1/admin/ai-review/settings` (`RequireAdmin`): returns `AiReviewSettingsResponse` (`hasApiKey`, never the key itself).
-* `PUT /api/v1/admin/ai-review/settings` (`RequireAdmin`): updates global config; `apiKey` is optional on update (`null`/omitted preserves existing key, `clearApiKey: true` clears it). Validates `BaseUrl` HTTPS/SSRF rules, `AuthHeaderName`, and bounds (`400 ValidationProblem`).
-* `POST /api/v1/admin/ai-review/test-connection` (`RequireAdmin`): tests configured (or unsaved draft) endpoint/key/model; returns `{ ok, latencyMs, model, error? }`.
-* `GET /api/v1/admin/ai-review/usage?days=30` (`RequireAdmin`): returns global month-to-date tokens vs cap, cache hit rate, estimated spend, per-project breakdown, and daily trend.
-* `POST /api/v1/admin/ai-review/purge-snippets` (`RequireAdmin`): immediately nulls all stored `FlaggedSnippet` values (returns count purged; audited).
+* `PUT /api/v1/admin/ai-review/settings` (`RequireAdmin`): updates global config; `apiKey` is optional on update (`null`/omitted preserves existing key, `clearApiKey: true` clears it). A changed `BaseUrl` needs a new `apiKey` (3.2.3). Validates `BaseUrl` HTTPS/SSRF rules, `AuthHeaderName`, and bounds (`400 ValidationProblem`).
+* `POST /api/v1/admin/ai-review/test-connection` (`RequireAdmin`): tests configured (or unsaved draft) endpoint/key/model; a draft `BaseUrl` needs its own `apiKey` (3.2.5); returns `{ ok, latencyMs, model, error? }`.
+* `GET /api/v1/admin/ai-review/usage?days=30` (`RequireAdmin`): returns global month-to-date tokens vs cap, cache hit rate, estimated spend, per-project breakdown, and daily trend (`AI-05`).
+* `POST /api/v1/admin/ai-review/purge-snippets` (`RequireAdmin`): immediately nulls all stored finding content (`Explanation`, `SuggestedFix`, `FlaggedSnippet`; returns count purged; audited).
 
 ### Project settings & reviews (`AI-01`, `AI-04`)
 
 * `GET /api/v1/projects/{id}/ai-review/settings` (`RequireDev`): effective project settings (including global `enabled` and `snippetRetentionMode` ceiling).
-* `PUT /api/v1/projects/{id}/ai-review/settings` (`RequireAdmin`): updates per-project opt-in, scope mode, snippet opt-in, quotas, and PR comment settings.
+* `PUT /api/v1/projects/{id}/ai-review/settings` (`RequireAdmin`): updates per-project opt-in, scope mode, snippet opt-in, quotas, repository binding and PR comment settings.
 * `GET /api/v1/projects/{id}/ai-reviews?page=1&pageSize=20` (`RequireDev`): paginated list of PR reviews for the project.
-* `GET /api/v1/ai-reviews/{reviewId}` (`RequireDev`): review details + ordered findings (including `flaggedSnippet` when stored and not expired).
+* `GET /api/v1/ai-reviews/{reviewId}` (`RequireDev`): review details + the findings it reported, ordered, with `hasContent`. `explanation`, `suggestedFix` and `flaggedSnippet` are filled only for `AppSecAuditor`, `Auditor` and `Admin`, while stored and not expired.
 * `GET /api/v1/ai-reviews/findings?projectId=&status=&severity=&category=&page=1&pageSize=25` (`RequireAppSecAuditor`): cross-project AppSec triage queue + precision summary (`AI-04`).
 * `PATCH /api/v1/ai-reviews/findings/{findingId}` (`RequireAppSecAuditor`): updates `triageStatus` and `triageNote` (`AI-04`).
 * `POST /api/v1/ai-reviews/findings/{findingId}/work-item` (`RequireAppSecAuditor`): queues an Azure DevOps Work Item via Outbox for a `Confirmed` finding (`409` if already linked; `AI-04`).
@@ -256,24 +304,24 @@ EF migration `AddAiPrSecurityReview` (no changes to `BackgroundJobs.sql` — `Ou
 
 ## 6. Background Jobs
 
-* **In-memory worker (`AiReviewWorker` — `AI-01`):** Hosted `BackgroundService` consuming the bounded `Channel<AiReviewWorkItem>` with configurable concurrency (`AiReview:MaxConcurrency`, default `2`). Not a periodic `PortalJobs` cron and does not hold a PostgreSQL advisory lock (each API replica drains the in-memory requests it accepted). Performs all LLM HTTP calls outside database transactions. On startup, reconciles any leftover `Queued`/`Running` rows as `Failed` (`worker_restarted`).
-* **Snippet cleanup job (`AiReviewCleanup` — `AI-01`):**
+* **In-memory worker (`AiReviewWorker` — `AI-01`):** Hosted `BackgroundService` consuming the bounded `Channel<AiReviewWorkItem>` with configurable concurrency (`AiReview:MaxConcurrency`, default `2`). Not a periodic `PortalJobs` cron and does not hold a PostgreSQL advisory lock (the single backend process drains the in-memory requests it accepted). Performs all LLM HTTP calls outside database transactions. On startup, reconciles any leftover `Queued`/`Running` rows as `Failed` (`worker_restarted`).
+* **Content cleanup job (`AiReviewCleanup` — `AI-01`):**
   * Config keys: `BackgroundJobs:AiReviewCleanup:Enabled` (`true`), `IntervalHours` (`24`).
   * Advisory lock key: `728391057` (registered in `plan/specs/background-jobs.md` §3.1 and `AdvisoryLockKeys.AiReviewCleanup`).
   * Manual run: **yes** (added to `PortalJob.CanRunManually`).
-  * Action: clears `FlaggedSnippet = NULL` where `FlaggedSnippet IS NOT NULL AND SnippetExpiresAt <= now()`, writing execution status and `ItemsProcessed` to `job_runs`.
-* **Outbox delivery (`AI-03`, `AI-04`):** Uses existing `OutboxDispatcher` (`728391046`) with new destination `AzureDevOpsPrComment` (`AI-03`) and existing `AzureDevOps` destination for finding work items (`AI-04`).
+  * Action: sets `Explanation`, `SuggestedFix`, `FlaggedSnippet` and `ContentExpiresAt` to `NULL` where `ContentExpiresAt <= now()` or the global or project setting no longer allows content, writing execution status and `ItemsProcessed` to `job_runs`.
+* **Outbox delivery (`AI-03`, `AI-04`):** Uses existing `OutboxDispatcher` (`728391046`) with new destination `AzureDevOpsPrComment` (`AI-03`, needs a dispatcher case) and existing `AzureDevOps` destination for finding work items (`AI-04`).
 
 ## 7. UI
 
-* **`/admin/ai-review` (`AI-01`, `RequireAdmin`, under `/admin` nav):**
-  * Provider card: enable toggle, Base URL, Model, Auth header mode (Bearer vs custom header e.g. `api-key`), optional `api-version`, write-only API key input, and **Test connection** button.
-  * Privacy & retention card: `MetadataOnly` vs `FlaggedSnippets` selector, retention days, explicit warning explaining what leaves the repository and what is stored, plus **Purge all stored snippets now** button.
+* **`/admin/ai-review` (`AI-05`, `RequireAdmin`, under `/admin` nav):**
+  * Provider card: enable toggle, Base URL, Model, Auth header mode (Bearer vs custom header e.g. `api-key`), optional `api-version`, write-only API key input (asked for again when the Base URL changes), output token parameter, temperature, and **Test connection** button.
+  * Privacy & retention card: `MetadataOnly` vs `FlaggedSnippets` selector, retention days, explicit warning explaining what leaves the repository and what is stored, plus **Purge all stored code and explanations now** button.
   * Budgets & limits card: global monthly token cap, optional input/output pricing per 1M tokens, max diff bytes/files/output tokens, and optional custom org security guidance.
   * Usage summary panel: month-to-date token progress bar, estimated spend, cache hit rate, and per-project usage table.
-* **Project page — AI Reviews tab & Settings section (`AI-01`, `RequireDev` view / `RequireAdmin` settings):**
-  * Settings drawer/card: opt-in toggle, scope mode (`AllProdChanges` vs `HotspotsAndDepsOnly`), opt-in snippet storage (disabled with tooltip when global ceiling is `MetadataOnly`), daily/monthly quotas, and Azure DevOps PR comment toggles (`AI-03`).
-  * Review list: PR #, branch, commit, status badge (`Completed`, `CachedHit`, `Skipped`, `Failed`), findings count, tokens used, PR comment delivery badge, and click-through detail view showing findings + optional syntax-highlighted flagged hunk.
+* **Project page — AI Reviews tab & Settings section (`AI-05`, `RequireDev` view / `RequireAdmin` settings):**
+  * Settings drawer/card: opt-in toggle, scope mode (`AllProdChanges` vs `HotspotsAndDepsOnly`), opt-in snippet storage (disabled with tooltip when global ceiling is `MetadataOnly`), daily/monthly quotas, and Azure DevOps repository binding and PR comment toggles (`AI-03`).
+  * Review list: PR #, branch, commit, status badge (`Completed`, `CachedHit`, `Skipped`, `Failed`), findings count, tokens used, PR comment delivery badge, and click-through detail view showing findings, those no longer in the latest review marked as such, and for AppSec roles the stored explanation, fix and flagged hunk.
 * **`/ai-reviews` AppSec Triage Queue (`AI-04`, `RequireAppSecAuditor`, main nav):**
   * Cross-project filterable list of AI findings (filter by project, triage status, severity, category, confidence).
   * Precision metrics header (`Confirmed`, `False Positive`, precision %, reviews run).
@@ -284,19 +332,19 @@ EF migration `AddAiPrSecurityReview` (no changes to `BackgroundJobs.sql` — `Ou
 
 * **Audit actions (`AuditLogs`):**
   * `AiReviewSettings.Updated` (records changed fields, never `ApiKey`)
-  * `AiReviewSettings.SnippetsPurged` (count purged)
+  * `AiReviewSettings.ContentPurged` (count purged)
   * `ProjectAiReviewSettings.Updated`
   * `AiReviewFinding.Triaged` (previous & new status, note)
   * `AiReviewFinding.WorkItemQueued`
-* **Secrets never returned or logged:** `ApiKeyProtected`, `PrCommentPersonalAccessToken`, and raw PR diff contents must never appear in HTTP responses, structured logs, OpenTelemetry traces, or `job_runs.ErrorMessage`.
+* **Secrets never returned or logged:** `ApiKeyProtected`, `PrCommentPersonalAccessToken`, raw PR diff contents and model text must never appear in structured logs, OpenTelemetry traces, outbox payloads, or `job_runs.ErrorMessage`. No HTTP response contains keys, tokens or raw diffs; stored finding content is returned only as 3.1.5 allows.
 * **Observability (`OBS-01`):**
   * Add bounded counters on `TrombaPortal` meter: `tromba.ai_review.requests` (tags: `outcome` = `queued|cached|quota_exceeded|disabled|queue_full|failed`), `tromba.ai_review.tokens` (tags: `direction` = `input|output`), and histogram `tromba.ai_review.duration_ms`.
   * Propagate W3C `TraceParent` from `POST /pr-reviews` into the in-memory `AiReviewWorkItem` and onward into `OutboxMessages` for PR comment delivery.
 
 ## 9. Docs to Update
 
-* `docs/ai-pr-review.md` (new user/operator guide: provider setup including Azure OpenAI & self-hosted Ollama, privacy modes, quota tuning, CLI CI pipeline snippet, Azure DevOps PAT scopes) and link from `docs/README.md`.
-* `plan/ARCHITECTURE.md`: document the `AiReview` tables, `AiReviewCleanup` job, and `POST /api/v1/projects/{slug}/pr-reviews` surface.
+* `docs/ai-pr-review.md` (new user/operator guide: provider setup including Azure OpenAI & self-hosted Ollama, privacy modes, quota tuning, CLI CI pipeline snippet with `fetchDepth: 0`, Azure DevOps PAT scopes) and link from `docs/README.md`.
+* `plan/ARCHITECTURE.md`: document the `AiReview` tables, `AiReviewCleanup` job, and the two `/api/v1/projects/{slug}/pr-reviews` endpoints.
 * `plan/specs/background-jobs.md`: register lock key `728391057` (`AiReviewCleanup`) in §3.1 and job row in §3.
 * `contracts/README.md` + `contracts/YYYY-MM-DD-ai-pr-security-review.md` when `AI-01` / `AI-02` ship.
 
@@ -307,30 +355,42 @@ All tests use mocked HTTP handlers; no test calls a real LLM or Azure DevOps end
 `AI-01` (`AiReviewUnitTests`, `AiReviewEndpointTests`, `AiReviewWorkerTests`):
 
 1. Global and project AI review default to `false`; submitting a PR review when either is disabled returns `403` (`ai_review_disabled`) and makes zero outbound HTTP calls.
-2. `ApiKey` is persisted encrypted with `dp:v1:`, never returned in `GET /api/v1/admin/ai-review/settings`, and omitted from audit logs.
-3. SSRF guard rejects `http://` (when `AllowPrivateEndpoints=false`), rejects `169.254.169.254` unconditionally, and disables HTTP redirects.
-4. In `MetadataOnly` mode, raw diffs are processed strictly in memory and `ai_review_findings.FlaggedSnippet` is always `null`. In `FlaggedSnippets` mode (with project opt-in), only the flagged hunk (capped at 4 KB) is stored with `SnippetExpiresAt`, and `AiReviewCleanup` nulls expired snippets.
-5. Identical `(ProjectId, DiffSha256, Model, PromptVersion)` returns `200 CachedHit` with 0 tokens, zero LLM calls, and does not decrement daily/monthly quotas.
-6. Exceeding global monthly tokens, project monthly tokens, or project daily reviews returns `429` (`ai_review_quota_exceeded`) and logs `Outcome = QuotaExceeded`.
-7. Worker injects open project CVEs/added packages into the prompt, wraps diffs in per-request random delimiters, parses strict JSON findings, and gracefully marks malformed LLM output `Failed` (`invalid_model_output`).
+2. `ApiKey` is persisted encrypted with `dp:v1:`, never returned in `GET /api/v1/admin/ai-review/settings`, and omitted from audit logs. Changing `BaseUrl` without a new key returns `400`, and test-connection never sends the stored key to another `BaseUrl`.
+3. SSRF guard rejects `http://` (when `AllowPrivateEndpoints=false`), rejects `169.254.169.254` unconditionally (also as an IPv4-mapped IPv6 address), rejects `http://` to a public address even with `AllowPrivateEndpoints=true`, connects to the address it checked, and disables HTTP redirects.
+4. In `MetadataOnly` mode, a model response that quotes a 20-character or longer piece of the diff in every text field leaves no diff text in any table: `Explanation`, `SuggestedFix` and `FlaggedSnippet` are `null` and the title is replaced. In `FlaggedSnippets` mode (with project opt-in), content is stored with `ContentExpiresAt`, and `AiReviewCleanup` nulls it when it expires or is no longer allowed. `Dev` and `LicenseAuditor` never get content from the API.
+5. The same diff with unchanged settings and SCA context returns `200 CachedHit` with 0 tokens, zero LLM calls, and does not count towards quotas. A new open CVE in the context, changed guidance or another model causes a new review.
+6. Exceeding global monthly tokens, project monthly tokens, or project daily reviews returns `429` (`ai_review_quota_exceeded`) and logs `Outcome = QuotaExceeded`. Parallel requests cannot exceed a cap together.
+7. Worker injects open project CVEs/added packages into the prompt, wraps diffs in per-request random delimiters, parses strict JSON findings, and gracefully marks malformed LLM output `Failed` (`invalid_model_output`), cut-off output `output_truncated` and a timeout `provider_timeout`.
 8. Startup reconciliation marks stale `Queued`/`Running` reviews as `Failed` (`worker_restarted`).
-9. Frontend passes `npm run typecheck`, `npm test`, and `npm run build` after regenerating `frontend/src/api/schema.d.ts`.
+9. A second push with a reworded title and shifted lines keeps the finding's ID and triage; two findings with the same file, category and CWE stay separate; a finding that is missing from the newest review stays in its triage state.
+10. For three quick pushes on one PR, a queued older review ends `Skipped` (`superseded`) and never runs after a newer one.
+11. An API key of another project gets `403` from both pipeline endpoints. `config` returns limits, scope mode, overrides and vulnerable packages to a pipeline key.
 
 `AI-02` (`AiReviewCliTests`):
 
-10. `tromba ai-review` collects `git diff` hunks, excludes `Test`/`DevOnly` components and binaries/lockfiles, scrubs test secret patterns (`[REDACTED_SECRET]`), and prioritizes SCA-linked and security-hotspot files within the byte/file cap.
-11. CLI auto-detects Azure DevOps PR env vars (`SYSTEM_PULLREQUEST_PULLREQUESTID`, `BUILD_REPOSITORY_ID`) and exits `0` (fail-open warning) on `403`, `429`, `5xx`, or portal timeout.
+12. `tromba ai-review` collects `git diff` hunks within the limits from `config`, excludes `Test`/`DevOnly` components (portal overrides win) and binaries/lockfiles, scrubs test secret patterns (`[REDACTED_SECRET]`), and prioritizes SCA-linked and security-hotspot files.
+13. CLI auto-detects Azure DevOps PR env vars (`SYSTEM_PULLREQUEST_PULLREQUESTID`, `SYSTEM_PULLREQUEST_SOURCECOMMITID`, `BUILD_REPOSITORY_ID`) and exits `0` with a warning on `400`, `401`, `403`, `404`, `429`, `5xx`, portal timeout and a missing merge base. With AI review off it uploads no code.
 
 `AI-03` (`AzureDevOpsPrCommentTests`):
 
-12. Completed review with `PostPrComments = true` enqueues an idempotent `AzureDevOpsPrComment` outbox message; first delivery creates a summary thread with `<!-- tromba-ai-review -->` plus up to `MaxInlineComments` High-confidence inline threads; second delivery on a new commit updates the summary thread in place and does not duplicate already-posted inline fingerprints.
-13. Zero findings on a PR with no prior Tromba thread posts no comment; zero findings after a previous Tromba thread updates the summary thread to cleared.
+14. Completed review with `PostPrComments = true` enqueues one `AzureDevOpsPrComment` outbox message, also on a database upgraded from the old `Destination` rule. First delivery creates a summary thread with `<!-- tromba-ai-review -->` plus up to `MaxInlineComments` High-confidence inline threads; second delivery on a new commit, with reworded titles, updates the summary in place and adds no second thread for a known finding.
+15. Zero findings on a PR with no prior Tromba thread posts no comment; after a previous Tromba thread the summary says that this review has no findings and names skipped files. A failed review updates an existing thread.
+16. A request that names a repository other than the bound one posts nothing and returns a warning. `PostPrComments` without a binding is a `400`.
+17. Model text with HTML, a link, an image, a mention and a forged Tromba marker is posted as inert text. Comments of other identities are never edited.
+18. A dead-lettered comment shows `prCommentStatus = Failed`, and `Delivered` after a successful retry.
 
 `AI-04` (`AiReviewTriageTests`):
 
-14. `Dev` cannot access `/api/v1/ai-reviews/findings` triage mutations (`403`); `AppSecAuditor` can triage findings (`Confirmed`, `FalsePositive`, etc.), view precision metrics, and queue a work item via Outbox (idempotent, `409` on duplicate).
+19. `Dev` cannot access `/api/v1/ai-reviews/findings` triage mutations (`403`); `AppSecAuditor` can triage findings (`Confirmed`, `FalsePositive`, etc.), view precision metrics, and queue a work item via Outbox (idempotent, `409` on duplicate) that is really created on delivery.
+20. A finding reported by five pushes counts once in the queue and in precision, and a `FalsePositive` stays one on the next push.
+
+`AI-05`:
+
+21. Frontend passes `npm run typecheck`, `npm test`, and `npm run build` after regenerating `frontend/src/api/schema.d.ts`. The Admin page asks for the key again when the Base URL changes.
 
 ## 11. Out of Scope / Follow-ups
+
+**Delivery of `AI-02`:** `tromba ai-review` reaches pipelines through CLI releases from this repository (`CLI-REL-HERE`, task `CLI-11`). `AI-02` can be built before `CLI-11`, but nobody can install it until then.
 
 * GitHub and GitLab PR comment posters implementing `IPullRequestCommentPoster`.
 * Learning loop: surfacing top org `FalsePositive` patterns to suggest additions to `CustomOrgGuidance`.
