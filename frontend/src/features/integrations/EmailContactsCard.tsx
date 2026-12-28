@@ -75,7 +75,7 @@ export function EmailContactsCard() {
           <Mail className="size-4" /> E-mail contacts
         </CardTitle>
         <CardDescription>
-          The people who get an e-mail when a vulnerability in your software becomes known to be exploited, and when the legal deadline of a case is near or has passed. Every contact gets every e-mail.
+          The people who get an e-mail when a vulnerability in your software becomes known to be exploited, and when the legal deadline of a case is near or has passed. Every contact gets each of these.
           A shared mailbox works too.
         </CardDescription>
       </CardHeader>

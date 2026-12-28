@@ -51,6 +51,8 @@ public sealed class SuppressionConfiguration : IEntityTypeConfiguration<Suppress
             .HasForeignKey(x => x.ProjectId)
             .OnDelete(DeleteBehavior.Cascade);
 
+        builder.HasOne<User>().WithMany().HasForeignKey(x => x.RequestedByUserId).OnDelete(DeleteBehavior.SetNull);
+
         builder.HasIndex(x => new { x.ProjectId, x.Status, x.ExpiresAt });
     }
 }

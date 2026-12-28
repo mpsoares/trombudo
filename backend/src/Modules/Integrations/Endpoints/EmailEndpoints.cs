@@ -44,7 +44,9 @@ internal static class EmailEndpoints
             FROM outbox_messages
             WHERE "EventType" = 'EmailReminder' AND "Status" <> 'Sent' AND "LastError" IS NOT NULL AND "CreatedAt" >= {since}
             """).SingleAsync(ct);
-        return Results.Ok(new EmailStatusResponse(settings.State, await db.EmailContacts.CountAsync(ct), counts.Retrying, counts.Failed, counts.LastError));
+        var reviewers = await db.Users.Where(u => u.IsActive && (u.Role == UserRole.Auditor || u.Role == UserRole.Admin)).Select(u => u.EmailReviews).ToListAsync(ct);
+        return Results.Ok(new EmailStatusResponse(settings.State, await db.EmailContacts.CountAsync(ct), counts.Retrying, counts.Failed, counts.LastError,
+            reviewers.Count > 0 && !reviewers.Contains(true)));
     }
 
     private static async Task<IResult> ListAsync(TrombaDbContext db, CancellationToken ct) =>

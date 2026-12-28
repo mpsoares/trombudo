@@ -611,7 +611,10 @@ internal static class SuppressionEndpoints
             Justification = request.Justification.Trim(),
             Status = SuppressionStatus.Pending,
             ExpiresAt = request.ExpiresAt!.Value,
-            RequestedBy = actor
+            RequestedBy = actor,
+            // Only an account counts. The caller can also be an API key or, in Dev mode, nobody in particular.
+            RequestedByUserId = Guid.TryParse(user.FindFirstValue(ClaimTypes.NameIdentifier), out var userId) && await db.Users.AnyAsync(u => u.Id == userId, ct)
+                ? userId : null
         };
 
         db.Suppressions.Add(entity);

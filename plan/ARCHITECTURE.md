@@ -80,7 +80,7 @@ Design Phase 0 migrations to support Phase 2 Active Scanning without breaking re
 - **`ReleaseFindings`**: `ReleaseId`, `PackageId`, `AdvisoryId`, `Ids (text[])`, `Severity`, `IsKev`, `FixedVersion`, `FirstSeenAt`, `LastSeenAt`. Primary key (`ReleaseId`, `PackageId`, `AdvisoryId`). Written by `ReleaseCheck` in `ActiveScan` only, which reads the releases for it
 - **`CompanyProfile`**: at most one row: `Name`, `Website`, `ContactEmail`, `UpdatedBy`, `UpdatedAtUtc`. Written by Governance; Ingestion reads it for the SPDX 3 and CycloneDX exports (`plan/specs/company-profile.md`)
 - **`EmailContacts`**: `Id (uuid)`, `Name`, `Address (unique)`, `CreatedAt`. Who gets e-mail reminders (`plan/specs/email.md`)
-- **`Suppressions`**: `Id (uuid)`, `ProjectId (nullable = global)`, `TargetType (Cve|Package|License)`, `TargetValue`, `ReasonType (FalsePositive|NotExploitable|Mitigated|Temporary)`, `Justification`, `Status (Pending|Approved|Rejected|Expired)`, `ExpiresAt (required)`, `RequestedBy`, `ReviewedBy`, `ReviewedAt`.
+- **`Suppressions`**: `Id (uuid)`, `ProjectId (nullable = global)`, `TargetType (Cve|Package|License)`, `TargetValue`, `ReasonType (FalsePositive|NotExploitable|Mitigated|Temporary)`, `Justification`, `Status (Pending|Approved|Rejected|Expired)`, `ExpiresAt (required)`, `RequestedBy`, `RequestedByUserId` (only for a request made in the portal), `ReviewMailId` (the e-mail that covers it), `ReviewedBy`, `ReviewedAt`. **`LicenseReviewMails`** (`Key`, `MailId`) holds the undecided licenses that an e-mail covers (`plan/specs/email-users.md`).
 - **`AuditLogs`** (Append-only): `Id (uuid)`, `Actor`, `Action`, `EntityType`, `EntityId`, `DetailsJson`, `Timestamp`.
 
 ### Added after Phase 0

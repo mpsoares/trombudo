@@ -140,7 +140,7 @@ export const adminTours: Record<AdminSection, Tour> = {
         id: 'admin.email',
         title: 'E-mail contacts',
         shows: 'The people who get an e-mail when a vulnerability in your software becomes known to be exploited or a legal deadline is near, and whether e-mail works.',
-        read: 'Every contact gets every e-mail. It names no vulnerability, package or product.',
+        read: 'Every contact gets each of these e-mails. It names no vulnerability, package or product.',
         act: 'Add a person or a shared mailbox, and send a test to see whether it arrives.',
       },
       digestStep,

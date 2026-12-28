@@ -51,6 +51,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `plan/specs/cra.md` — EU Cyber Resilience Act: signals for exploited vulnerabilities, cases with legal deadlines, releases with a kept SBOM (`CRA-01`).
 * `plan/specs/email.md` — E-mail reminders about legal deadlines to named contacts (`NTF-02`).
 * `plan/specs/email-accounts-alerts.md` — Password reset and invitations by e-mail, and e-mail about exploited vulnerabilities (`AUTH-02`, `CRA-07`).
+* `plan/specs/email-users.md` — E-mail to Auditors and Admins about waiting requests and undecided licenses, and to requesters about results (`NTF-03`, `NTF-04`).
 * `plan/specs/watchlist.md` — New vulnerabilities in products that are not packages, from NVD, ENISA EUVD and KEV (`P4-10`).
 * `plan/specs/decision-register.md` — A reason for license policies, and the export of all license and package decisions (`GOV-10`).
 * `plan/specs/auditor-roles.md` — Separate roles for license and security decisions, and no approval of one's own suppression (`AUTH-03`).
@@ -69,6 +70,8 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **CRA-06** | `[x]` | `[backend]` `[frontend]` | `feat/cra-06-release-scope` | `claude` | `cra.md` §3.3 rule 10 | Releases count and list vulnerabilities of production packages by default, and show those of dev and test packages on request |
 | **AUTH-02** | `[x]` | `[backend]` `[frontend]` | `feat/email-accounts-alerts` | `claude` | `email-accounts-alerts.md` §3.1–3.3 | A user resets a forgotten password by e-mail, and a new user is invited by e-mail |
 | **CRA-07** | `[x]` | `[backend]` `[frontend]` | `feat/cra-07-exploited-mail` | `claude` | `email-accounts-alerts.md` §3.4 | Contacts get an e-mail about new exploited vulnerabilities |
+| **NTF-03** | `[x]` | `[backend]` `[frontend]` | `feat/ntf-03-review-mails` | `claude` | `email-users.md` §3.1–3.3 | Auditors and Admins get an e-mail about new suppression requests and undecided licenses |
+| **NTF-04** | `[ ]` | `[backend]` `[frontend]` | — | — | `email-users.md` §3.4 | A user gets an e-mail when a request is decided or a report is ready or failed |
 
 ## Completed Milestones (Summary)
 

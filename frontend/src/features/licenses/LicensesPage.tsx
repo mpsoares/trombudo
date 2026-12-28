@@ -1,8 +1,8 @@
-import { useState } from 'react'
 import { IdentificationRules } from '@/features/licenses/IdentificationRules'
 import { LicenseInventory } from '@/features/licenses/LicenseInventory'
 import { LicensePoliciesPage } from '@/features/licenses/LicensePoliciesPage'
 import { PackageApprovals } from '@/features/licenses/PackageApprovals'
+import { useUrlParam } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
 type LicensesView = 'policies' | 'approvals' | 'rules' | 'inventory'
@@ -15,7 +15,8 @@ const VIEWS: Array<{ id: LicensesView; label: string }> = [
 ]
 
 export function LicensesPage() {
-  const [view, setView] = useState<LicensesView>('policies')
+  const [param, setView] = useUrlParam('view')
+  const view: LicensesView = VIEWS.find((v) => v.id === param)?.id ?? 'policies'
 
   return (
     <div className="space-y-4">

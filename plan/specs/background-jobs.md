@@ -25,6 +25,7 @@ Define a lightweight, reliable background execution model in .NET 10 using nativ
 | `ReportsDigest` | `168h` (weekly), **disabled by default** | `Enabled`, `IntervalHours` | yes | Generates scheduled executive digests/reports and persists them for portal access. |
 | `SlaAlerts` | `5m` | `Enabled`, `IntervalMinutes` | no | Added by `SLA-03`: records `SlaAtRisk` / `SlaBreached` portal events once per finding, state and UTC day (see `docs/sla-engine.md`). |
 | `CraDeadlines` | `15m` | `Enabled`, `IntervalMinutes` | yes | Added by `CRA-03`: records `CraDeadline` events and queues the e-mails about them (`cra.md` section 6). |
+| `UserEmails` | `5m` | `Enabled`, `IntervalMinutes` | yes | Added by `NTF-03`: queues e-mails to Auditors and Admins about what waits for review (`email-users.md` section 6). |
 | `ReportGenerator` | `15s` poll (also woken when an artifact is queued) | `Enabled`, `PollSeconds` | yes | Added by `REP-01`: renders queued `ReportArtifacts` (`plan/specs/reporting.md`). |
 | `ReportCleanup` | `24h` | `Enabled`, `IntervalHours` | yes | Added by `REP-01`: deletes expired artifact files, then marks rows `Expired`. |
 | `PackageHealthSync` | `6h` | `Enabled`, `IntervalHours`, `RunOnStartup`, `RefreshHours`, `ErrorRetryHours`, `MaxNamesPerRun`, `MaxConcurrency`, `NpmMaxBytes` | yes | Added by `PH-01`: refreshes public nuget.org/npm metadata and offline typosquat checks into `package_health` (`plan/specs/package-health.md`). |
@@ -51,7 +52,8 @@ Every `pg_try_advisory_lock` key the portal uses. A new job or serialized operat
 | `728391053` | `PackageHealthSync` | `PackageHealthSyncService.AdvisoryLockKey` |
 | `728391054` | `CraDeadlines` | `AdvisoryLockKeys.CraDeadlines` (`PortalJobs.cs`) |
 | `728391055` | `WatchlistSync` (`P4-10`, `plan/specs/watchlist.md`) | `AdvisoryLockKeys.WatchlistSync` (`WatchlistSyncService.AdvisoryLockKey`) |
-| `728391056` | next free | — |
+| `728391056` | `UserEmails` (`NTF-03`, `plan/specs/email-users.md`) | `AdvisoryLockKeys.UserEmails` (`PortalJobs.cs`) |
+| `728391057` | next free | — |
 
 ## 4. Configuration (`appsettings.json`)
 
@@ -66,6 +68,7 @@ Defaults as shipped in `backend/src/TrombaPortal.Api/appsettings.json`:
     "ReportsDigest": { "Enabled": false, "IntervalHours": 168 },
     "SlaAlerts": { "Enabled": true, "IntervalMinutes": 5 },
     "CraDeadlines": { "Enabled": true, "IntervalMinutes": 15 },
+    "UserEmails": { "Enabled": true, "IntervalMinutes": 5 },
     "ReportGenerator": { "Enabled": true, "PollSeconds": 15 },
     "ReportCleanup": { "Enabled": true, "IntervalHours": 24 },
     "PackageHealthSync": { "Enabled": true, "IntervalHours": 6, "RunOnStartup": false, "RefreshHours": 24, "ErrorRetryHours": 6, "MaxNamesPerRun": 2000, "MaxConcurrency": 4, "NpmMaxBytes": 67108864 },

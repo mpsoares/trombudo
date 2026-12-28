@@ -13,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { formatDateTime, toNumber } from '@/lib/format'
+import { useUrlParam } from '@/lib/router'
 import { cn } from '@/lib/utils'
 import { ErrorBox, Field, Pager, SampleList, plural, selectorText, statusBadgeClass, useProjectOptions } from './package-approval-ui'
 
@@ -39,8 +40,10 @@ function useRefreshApprovals() {
 
 export function PackageApprovals() {
   const auth = useAuth()
-  const [status, setStatus] = useState<Status | ''>('Pending')
-  const [permission, setPermission] = useState<Permission | ''>('')
+  // The e-mail about licenses links to the undecided ones. A package can be audited and still have an undecided license.
+  const [linked] = useUrlParam('permission')
+  const [status, setStatus] = useState<Status | ''>(linked === 'Pending' ? '' : 'Pending')
+  const [permission, setPermission] = useState<Permission | ''>(linked === 'Pending' ? 'Pending' : '')
   const [ecosystem, setEcosystem] = useState('')
   const [projectId, setProjectId] = useState('')
   const [license, setLicense] = useState('')

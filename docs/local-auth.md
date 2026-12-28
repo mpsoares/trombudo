@@ -145,6 +145,7 @@ The OpenAPI document at `/openapi/v1.json` is the authoritative description. Thi
 | `POST /api/v1/auth/change-password` | A signed-in local account | Body `{ "currentPassword", "newPassword" }`. 204 and a fresh cookie. 400 for a wrong current password or a weak or unchanged new one. 429 while locked. |
 | `POST /api/v1/auth/forgot-password` | Anyone | Body `{ "email" }`. Always 202 after one second, also for an unknown address. 400 without an address. 403 for a foreign `Origin`. 404 when links are not available. |
 | `POST /api/v1/auth/set-password` | Anyone with a link | Body `{ "token", "newPassword" }`. 204. 400 for a weak password, or a link that is unknown, used or expired. 403 for a foreign `Origin`. 404 when local sign-in is off. |
+| `GET`, `PUT /api/v1/auth/email-settings` | Signed in | Body of `PUT`: `{ "reviews" }`, true or false. Which [e-mails](email.md#tell-reviewers) the caller gets. 404 without an account, for example with an API key or in `Dev` mode. |
 | `GET /api/v1/admin/users` | Admin | All accounts, without hashes or security stamps. |
 | `POST /api/v1/admin/users` | Admin | Body `{ "email", "displayName", "role", "temporaryPassword"?, "sendLink"? }`. 201 with the user and the generated `temporaryPassword`, if any. With `sendLink`, `emailError` is null when the mail server took the mail. 409 for a duplicate email, or when links are not available. |
 | `PATCH /api/v1/admin/users/{id}` | Admin | Any of `displayName`, `role`, `isActive`. 200 with the user. 409 for the last active Admin. |
@@ -181,6 +182,7 @@ Every action below is written to the audit log in the same transaction as the ch
 | `User.Created`, `User.Updated`, `User.Enabled`, `User.Disabled` | An Admin changes an account. `User.Updated` lists the old and new display name or role. |
 | `User.PasswordReset` | An Admin resets a password. Details say whether the portal generated it and whether a link was requested. |
 | `User.LinkSent` | A link was sent for an Admin. Details hold the error if the mail server did not take it. |
+| `User.EmailSettingsChanged` | A user chose which [e-mails](email.md#tell-reviewers) to get. Details hold the old and new choice. |
 
 A repeated `Auth.LoginFailed` with reason `UnknownUser` from one address is the pattern of a password-guessing run against the sign-in page. The portal limits guesses per account, not per address. Put a rate limit on `/api/v1/auth/login`, `/api/v1/auth/forgot-password` and `/api/v1/auth/set-password` at your proxy if the portal is exposed beyond a trusted network.
 

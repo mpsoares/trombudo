@@ -177,10 +177,11 @@ internal static class PackageApprovalEndpoints
     }
 
     /// <param name="Applicable">Every decision that covers the package, also the ones a stronger decision hides.</param>
-    private sealed record Reviewed(InventoryPackage Package, PackagePermissionDecision Permission, PackagePermissionSource DecidedBy,
-        PackageAuditStatus AuditStatus, PackageDecision? Decision, Guid[] Applicable);
+    /// <param name="Undecided">Its licenses that no rule approves or denies.</param>
+    internal sealed record Reviewed(InventoryPackage Package, PackagePermissionDecision Permission, PackagePermissionSource DecidedBy,
+        PackageAuditStatus AuditStatus, PackageDecision? Decision, Guid[] Applicable, string[] Undecided);
 
-    private static async Task<(List<Reviewed> Rows, List<PackageDecision> Decisions)> LoadAsync(TrombaDbContext db, Guid? projectId, CancellationToken ct)
+    internal static async Task<(List<Reviewed> Rows, List<PackageDecision> Decisions)> LoadAsync(TrombaDbContext db, Guid? projectId, CancellationToken ct)
     {
         var packages = await PackageInventory.LoadAsync(db, projectId, ct);
         var rules = LicenseRuleSet.Build(
@@ -190,9 +191,11 @@ internal static class PackageApprovalEndpoints
         var decisions = new PackageDecisionIndex(inForce);
         var rows = packages.Select(p =>
         {
+            var answers = p.Licenses
+                .Select(l => (License: l, Result: PackagePermission.Decide(p.Ecosystem, p.Name, p.Version, l, projectId, decisions.For(p.Ecosystem, p.Name), rules)))
+                .ToList();
             // Projects can report different licenses for one package; the answer that needs the most attention stands for it.
-            var worst = p.Licenses
-                .Select(l => PackagePermission.Decide(p.Ecosystem, p.Name, p.Version, l, projectId, decisions.For(p.Ecosystem, p.Name), rules))
+            var worst = answers.Select(a => a.Result)
                 .OrderBy(r => r.Decision switch { PackagePermissionDecision.Denied => 0, PackagePermissionDecision.Pending => 1, _ => 2 })
                 .ThenBy(r => r.AuditStatus == PackageAuditStatus.Pending ? 0 : 1)
                 .ToList();
@@ -200,7 +203,8 @@ internal static class PackageApprovalEndpoints
             return new Reviewed(p, worst[0].Decision, worst[0].DecidedBy,
                 pending ? PackageAuditStatus.Pending : worst[0].AuditStatus, pending ? null : worst[0].PackageDecision,
                 decisions.For(p.Ecosystem, p.Name).Where(d => PackagePermission.Selector(d).Matches(p.Ecosystem, p.Name, p.Version))
-                    .Select(d => d.Id).Order().ToArray());
+                    .Select(d => d.Id).Order().ToArray(),
+                answers.Where(a => a.Result.Decision == PackagePermissionDecision.Pending).Select(a => a.License).ToArray());
         }).ToList();
         return (rows, inForce);
     }
