@@ -17,6 +17,7 @@ public sealed class OutboxDispatcherService(
     TrombaDbContext db,
     JobRunner jobs,
     AzureDevOpsConnector azure,
+    IEnumerable<IPullRequestCommentPoster> prCommentPosters,
     EmailReminders email,
     IEnumerable<IUserEmailSender> userEmail,
     IOptions<IntegrationsOptions> options,
@@ -119,6 +120,9 @@ public sealed class OutboxDispatcherService(
                     case "AzureDevOps":
                         await azure.HandleAsync(message, ct);
                         break;
+                    case "AzureDevOpsPrComment":
+                        await prCommentPosters.Single(p => p.Provider == AzureDevOpsPrCommentPoster.ProviderName).PostAsync(message, ct);
+                        break;
                     case "Email":
                         // One dead mail server costs one timeout per batch and not one per contact.
                         if (mailServerFailure is not null) throw mailServerFailure;
@@ -168,7 +172,7 @@ public sealed class OutboxDispatcherService(
                         "LastError" = {reason}, "Status" = {state}
                     WHERE "Id" = {id} AND "ProcessedAt" IS NULL
                     """, ct);
-                if (claim.Destination == "AzureDevOps")
+                if (claim.Destination is "AzureDevOps" or "AzureDevOpsPrComment")
                 {
                     TrombaTelemetry.RecordAzdoRetry(metricReason);
                 }

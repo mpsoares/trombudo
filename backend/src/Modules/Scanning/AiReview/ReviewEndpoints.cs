@@ -159,6 +159,8 @@ internal static class ReviewEndpoints
         var settings = await db.Set<ProjectAiReviewSettings>().FindAsync([id], ct);
         if (settings == null) db.Add(settings = new() { ProjectId = id });
         db.Entry(settings).CurrentValues.SetValues(body);
+        settings.AzureRepositoryProject = string.IsNullOrWhiteSpace(body.AzureRepositoryProject) ? null : body.AzureRepositoryProject.Trim();
+        settings.AzureRepositoryId = string.IsNullOrWhiteSpace(body.AzureRepositoryId) ? null : body.AzureRepositoryId.Trim();
         settings.UpdatedBy = Actor(user);
         settings.UpdatedAt = DateTimeOffset.UtcNow;
         Audit(db, user, "ProjectAiReviewSettings.Updated", id.ToString(), new { changed = Changes(db, settings) });
@@ -172,8 +174,10 @@ internal static class ReviewEndpoints
         var size = Math.Clamp(pageSize ?? 20, 1, 100);
         var number = Math.Clamp(page ?? 1, 1, int.MaxValue / size);
         var reviews = db.Set<AiReview>().AsNoTracking().Where(r => r.ProjectId == id);
-        return Results.Ok(new ReviewPage(number, size, await reviews.CountAsync(ct),
-            await reviews.OrderByDescending(r => r.RequestedAt).ThenBy(r => r.Id).Skip((number - 1) * size).Take(size).ToArrayAsync(ct)));
+        var items = await reviews.OrderByDescending(r => r.RequestedAt).ThenBy(r => r.Id)
+            .Skip((number - 1) * size).Take(size).ToArrayAsync(ct);
+        await ReviewPrComments.PopulateStatusesAsync(db, items, ct);
+        return Results.Ok(new ReviewPage(number, size, await reviews.CountAsync(ct), items));
     }
 
     private static async Task<IResult> Detail(Guid reviewId, ClaimsPrincipal user, IAuthorizationService auth,
@@ -181,6 +185,7 @@ internal static class ReviewEndpoints
     {
         var review = await db.Set<AiReview>().FindAsync([reviewId], ct);
         if (review == null) return Results.Problem(statusCode: 404);
+        await ReviewPrComments.PopulateStatusesAsync(db, [review], ct);
         var privileged = (await auth.AuthorizeAsync(user, AuthPolicies.RequireAppSecAuditor)).Succeeded;
         var allowed = (await Global(db, ct)).SnippetRetentionMode == "FlaggedSnippets" &&
             await db.Set<ProjectAiReviewSettings>().AnyAsync(p => p.ProjectId == review.ProjectId && p.StoreFlaggedSnippets, ct);

@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations.Schema;
+
 namespace TrombaPortal.Infrastructure.Entities;
 
 public sealed class AiReviewSettings
@@ -70,6 +72,9 @@ public sealed class AiReview
     public int HighOrCriticalCount { get; set; } = 0;
     public DateTimeOffset RequestedAt { get; set; }
     public DateTimeOffset? CompletedAt { get; set; }
+
+    [NotMapped]
+    public string PrCommentStatus { get; set; } = "NotRequested";
 }
 
 public sealed class AiReviewFinding

@@ -101,7 +101,7 @@ public static class TrombaTelemetry
     public static void UpdateOutboxSnapshot(double oldestPendingAgeSeconds, IReadOnlyDictionary<string, long> deadLettersByDestination)
     {
         Volatile.Write(ref _oldestPendingAgeSeconds, Math.Max(0, oldestPendingAgeSeconds));
-        foreach (var known in new[] { "AzureDevOps", "Email", "Portal", "Unsupported" })
+        foreach (var known in new[] { "AzureDevOps", "AzureDevOpsPrComment", "Email", "Portal", "Unsupported" })
         {
             DeadLettersByDestination[known] = deadLettersByDestination.TryGetValue(known, out var count) ? count : 0;
         }

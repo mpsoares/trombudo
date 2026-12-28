@@ -19,8 +19,15 @@ public sealed class AzureDevOpsCredentials(IDataProtectionProvider provider)
         provider.CreateProtector("TrombaPortal.AzureDevOps.Pat.v1", config.Id.ToString("N"),
             config.OrganizationUrl.TrimEnd('/'));
 
+    private IDataProtector PrCommentProtector(ProjectAzureDevOpsIntegration config) =>
+        provider.CreateProtector("TrombaPortal.AzureDevOps.PrCommentPat.v1", config.Id.ToString("N"),
+            config.OrganizationUrl.TrimEnd('/'));
+
     public string Protect(ProjectAzureDevOpsIntegration config, string token) =>
         Prefix + Protector(config).Protect(token);
+
+    public string ProtectPrComment(ProjectAzureDevOpsIntegration config, string token) =>
+        Prefix + PrCommentProtector(config).Protect(token);
 
     public string? Read(ProjectAzureDevOpsIntegration config)
     {
@@ -30,6 +37,17 @@ public sealed class AzureDevOpsCredentials(IDataProtectionProvider provider)
         if (!config.PersonalAccessToken.StartsWith(Prefix, StringComparison.Ordinal))
             throw new CryptographicException("Unprotected Azure DevOps credential.");
         return Protector(config).Unprotect(config.PersonalAccessToken[Prefix.Length..]);
+    }
+
+    public string? ReadPrComment(ProjectAzureDevOpsIntegration config)
+    {
+        if (!IsSecure(config.OrganizationUrl))
+            throw new InvalidOperationException("Azure DevOps requires an HTTPS organization URL.");
+        if (string.IsNullOrEmpty(config.PrCommentPersonalAccessToken))
+            return Read(config);
+        if (!config.PrCommentPersonalAccessToken.StartsWith(Prefix, StringComparison.Ordinal))
+            throw new CryptographicException("Unprotected Azure DevOps PR comment credential.");
+        return PrCommentProtector(config).Unprotect(config.PrCommentPersonalAccessToken[Prefix.Length..]);
     }
 
     // Upgrade existing secrets once, without changing incident approval timestamps.

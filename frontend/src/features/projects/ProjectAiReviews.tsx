@@ -12,6 +12,7 @@ import { Link } from '@/lib/router'
 
 type Review = components['schemas']['AiReview']
 const active = (review?: Review) => review?.status === 'Queued' || review?.status === 'Running'
+const pendingComments = (review?: Review) => review?.prCommentStatus === 'Queued'
 const tokens = (review: Review) => (toNumber(review.inputTokens) + toNumber(review.outputTokens)).toLocaleString()
 const pr = (review: Review) => review.pullRequestId ? 'PR #' + review.pullRequestId : 'Local review'
 
@@ -19,6 +20,19 @@ function Status({ review }: { review: Review }) {
   return <Badge variant={review.status === 'Failed' ? 'destructive' : active(review) ? 'default' : 'secondary'}>
     {review.status === 'CachedHit' ? 'Cache hit' : review.status}
   </Badge>
+}
+
+function PrCommentStatus({ status }: { status?: string }) {
+  switch (status) {
+    case 'Delivered':
+      return <Badge variant="secondary" title="PR comments posted to Azure DevOps.">Delivered</Badge>
+    case 'Queued':
+      return <Badge variant="default" title="Waiting for Outbox delivery to Azure DevOps.">Queued</Badge>
+    case 'Failed':
+      return <Badge variant="destructive" title="Delivery moved to Outbox dead letters. Fix the Azure DevOps configuration or token and retry from Admin → Operations.">Failed</Badge>
+    default:
+      return <Badge variant="outline" title="PR comment delivery was not requested for this review.">Not requested</Badge>
+  }
 }
 
 export function ProjectAiReviews({ projectId, reviewId }: { projectId: string; reviewId?: string }) {
@@ -33,7 +47,7 @@ export function ProjectAiReviews({ projectId, reviewId }: { projectId: string; r
       if (!data) throw new Error('Could not load reviews.')
       return data
     },
-    refetchInterval: query => query.state.data?.items.some(active) ? 5000 : false,
+    refetchInterval: query => query.state.data?.items.some(item => active(item) || pendingComments(item)) ? 5000 : false,
   })
   if (reviewId) return <ReviewDetail projectId={projectId} reviewId={reviewId} />
   const data = list.data
@@ -61,7 +75,7 @@ export function ProjectAiReviews({ projectId, reviewId }: { projectId: string; r
                 <TableCell><Status review={review} /></TableCell>
                 <TableCell>{review.findingsCount}</TableCell>
                 <TableCell>{tokens(review)}</TableCell>
-                <TableCell><Badge variant="outline" title="PR comment delivery is not available yet.">Unavailable</Badge></TableCell>
+                <TableCell><PrCommentStatus status={review.prCommentStatus} /></TableCell>
               </TableRow>
             ))}</TableBody>
           </Table>)}
@@ -90,7 +104,7 @@ function ReviewDetail({ projectId, reviewId }: { projectId: string; reviewId: st
       }
       return data
     },
-    refetchInterval: query => active(query.state.data?.review) ? 5000 :
+    refetchInterval: query => (active(query.state.data?.review) || pendingComments(query.state.data?.review)) ? 5000 :
       canDecideAppSec && query.state.data?.findings.some(item => item.hasContent) ? 30_000 : false,
   })
   const review = detail.data?.review
@@ -102,7 +116,9 @@ function ReviewDetail({ projectId, reviewId }: { projectId: string; reviewId: st
       {detail.isSuccess && review && <>
         <Card>
           <CardHeader>
-            <CardTitle className="flex flex-wrap items-center gap-3 text-base">{pr(review)} <Status review={review} /></CardTitle>
+            <CardTitle className="flex flex-wrap items-center gap-3 text-base">
+              {pr(review)} <Status review={review} /> <PrCommentStatus status={review.prCommentStatus} />
+            </CardTitle>
             <CardDescription className="break-all">{review.sourceBranch} → {review.targetBranch} · {review.commitSha} · {formatDateTime(review.requestedAt)}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">

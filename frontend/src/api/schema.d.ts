@@ -2598,6 +2598,7 @@ export interface components {
             requestedAt?: string;
             /** Format: date-time */
             completedAt?: null | string;
+            prCommentStatus?: string;
         };
         AiReviewFinding: {
             /** Format: uuid */
@@ -2785,6 +2786,8 @@ export interface components {
             updatedBy: string;
             /** Format: date-time */
             updatedAt: string;
+            /** @default false */
+            hasPrCommentPat: boolean;
         };
         BadgeSettingsResponse: {
             enabled: boolean;
@@ -5811,6 +5814,9 @@ export interface components {
              * @default 0.7
              */
             autoCreateEpssThreshold: number | string;
+            prCommentPersonalAccessToken?: null | string;
+            /** @default false */
+            clearPrCommentPersonalAccessToken: boolean;
         };
         UpsertTeamsIntegrationRequest: {
             /** Format: uuid */

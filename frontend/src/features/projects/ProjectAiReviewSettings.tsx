@@ -97,11 +97,11 @@ function ProjectForm({ id, saved }: { id: string; saved: Settings }) {
         </label>
         {metadataOnly && <p className="text-xs text-muted-foreground">Global retention allows metadata only. {saved.storeFlaggedSnippets && 'The saved opt-in will resume if this changes.'}</p>}
         <div className="space-y-3 border-t pt-4">
-          <h4 className="font-semibold">Azure DevOps</h4>
-          <p className="text-muted-foreground">These preferences are saved for future use. PR comment delivery is unavailable.</p>
+          <h4 className="font-semibold">Azure DevOps PR comments</h4>
+          <p className="text-muted-foreground">Comments are delivered via the Outbox only when the submitted repository matches the bound Azure DevOps project and repository ID. Configure the Azure DevOps connection and Code (Read &amp; write) PAT under <Link className="text-primary hover:underline" to="/admin/integrations">Admin → Integrations</Link>.</p>
           <label className="flex items-center gap-2">
             <input type="checkbox" name="postPrComments" checked={comments} onChange={e => setComments(e.target.checked)} />
-            Request PR comments for this repository
+            Post PR comments for this repository
           </label>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field id="azureRepositoryProject" label="Azure DevOps project">

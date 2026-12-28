@@ -35,6 +35,9 @@ export function AzureDevOpsCard() {
   const [iterationPath, setIterationPath] = useState('')
   const [pat, setPat] = useState('')
   const [hasPat, setHasPat] = useState(false)
+  const [prCommentPat, setPrCommentPat] = useState('')
+  const [hasPrCommentPat, setHasPrCommentPat] = useState(false)
+  const [clearPrCommentPat, setClearPrCommentPat] = useState(false)
   const [autoCreate, setAutoCreate] = useState(false)
   const [minSeverity, setMinSeverity] = useState<FindingSeverity>('Critical')
   const [onKev, setOnKev] = useState(true)
@@ -79,6 +82,9 @@ export function AzureDevOpsCard() {
       setIterationPath(cfg.iterationPath ?? '')
       setHasPat(cfg.hasPersonalAccessToken)
       setPat('')
+      setHasPrCommentPat(Boolean(cfg.hasPrCommentPat))
+      setPrCommentPat('')
+      setClearPrCommentPat(false)
       setAutoCreate(cfg.autoCreateEnabled)
       setMinSeverity(cfg.autoCreateMinSeverity)
       setOnKev(cfg.autoCreateOnKev)
@@ -92,6 +98,9 @@ export function AzureDevOpsCard() {
       setIterationPath('')
       setHasPat(false)
       setPat('')
+      setHasPrCommentPat(false)
+      setPrCommentPat('')
+      setClearPrCommentPat(false)
       setAutoCreate(false)
       setMinSeverity('Critical')
       setOnKev(true)
@@ -116,6 +125,8 @@ export function AzureDevOpsCard() {
           areaPath: areaPath.trim() || null,
           iterationPath: iterationPath.trim() || null,
           personalAccessToken: pat.trim() || null,
+          prCommentPersonalAccessToken: clearPrCommentPat ? null : (prCommentPat.trim() || null),
+          clearPrCommentPersonalAccessToken: clearPrCommentPat,
           autoCreateEnabled: autoCreate,
           autoCreateMinSeverity: minSeverity,
           autoCreateOnKev: onKev,
@@ -130,6 +141,9 @@ export function AzureDevOpsCard() {
     onSuccess: (saved) => {
       setPat('')
       setHasPat(saved.hasPersonalAccessToken)
+      setPrCommentPat('')
+      setHasPrCommentPat(Boolean(saved.hasPrCommentPat))
+      setClearPrCommentPat(false)
       setFeedback({ kind: 'ok', text: 'Azure DevOps settings saved.' })
       void queryClient.invalidateQueries({ queryKey: ['integrations', 'azure-devops'] })
     },
@@ -285,6 +299,50 @@ export function AzureDevOpsCard() {
               onChange={(e) => setPat(e.target.value)}
               placeholder={hasPat ? 'Leave blank to keep existing PAT (write-only)' : 'Paste Azure DevOps PAT (write-only)'}
             />
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label htmlFor="azdo-pr-pat" className="text-sm font-medium">
+                PR Comment PAT (optional, Code Read &amp; write)
+              </label>
+              {hasPrCommentPat && (
+                <Badge
+                  variant="outline"
+                  className="gap-1 border-emerald-200 bg-emerald-50 text-emerald-700"
+                >
+                  <CheckCircle2 className="h-3 w-3" />
+                  PR PAT Stored
+                </Badge>
+              )}
+            </div>
+            <Input
+              id="azdo-pr-pat"
+              type="password"
+              autoComplete="new-password"
+              disabled={clearPrCommentPat}
+              value={prCommentPat}
+              onChange={(e) => setPrCommentPat(e.target.value)}
+              placeholder={
+                hasPrCommentPat
+                  ? 'Leave blank to keep existing PR comment PAT (write-only)'
+                  : 'Optional separate PAT for AI PR review comments (falls back to main PAT)'
+              }
+            />
+            {hasPrCommentPat && (
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={clearPrCommentPat}
+                  onChange={(e) => {
+                    setClearPrCommentPat(e.target.checked)
+                    if (e.target.checked) setPrCommentPat('')
+                  }}
+                  className="h-3.5 w-3.5 rounded border-input"
+                />
+                Clear saved PR comment PAT (fall back to main PAT)
+              </label>
+            )}
           </div>
 
           <div className="space-y-3 rounded-md border bg-muted/30 p-3 text-xs">

@@ -52,6 +52,7 @@ public static class IntegrationsModule
 
         services.AddScoped<TeamsWebhookConnector>();
         services.AddScoped<AzureDevOpsConnector>();
+        services.AddScoped<IPullRequestCommentPoster, AzureDevOpsPrCommentPoster>();
         services.AddScoped<OutboxDispatcherService>();
         // Whether a certificate was revoked is not checked, as in the other connections of the portal. That needs a further
         // server, and without it no reminder would go out.

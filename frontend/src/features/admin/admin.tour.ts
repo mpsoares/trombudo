@@ -126,7 +126,7 @@ export const adminTours: Record<AdminSection, Tour> = {
         id: 'admin.counters',
         title: 'Status',
         shows: 'How many jobs are enabled, how many messages wait to be sent, and how many could not be sent.',
-        read: 'Messages here are Azure DevOps tickets and e-mail reminders. Dead letters should be zero.',
+        read: 'Messages here are Azure DevOps tickets, PR review comments and e-mail reminders. Dead letters should be zero.',
         act: 'If there are dead letters, look at the list at the bottom of the page.',
       },
       {
@@ -165,8 +165,8 @@ export const adminTours: Record<AdminSection, Tour> = {
       {
         id: 'admin.azure-devops',
         title: 'Azure DevOps Work Items',
-        shows: 'The connection used to create tickets, for all projects or for one.',
-        read: 'The access token (PAT) is stored but never shown again. Leave the field empty to keep the current one.',
+        shows: 'The connection used to create tickets and post AI PR review comments, for all projects or for one.',
+        read: 'Access tokens (PATs) are stored encrypted and never shown again. Leave a field empty to keep the current token, or supply a separate Code (Read & write) PAT for PR comments.',
         act: 'Enter the organization, project and token, and save. You can also let the portal create tickets by itself for serious findings.',
       },
       {

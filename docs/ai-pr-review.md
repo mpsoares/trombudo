@@ -2,14 +2,14 @@
 
 Both the installation and the project start with reviews off. An Admin can enable the API for selected projects. The provider receives changed lines, nearby context, paths, organization guidance and up to 20 relevant package and advisory entries. Check the provider's data policy before enabling it. Redaction catches common credential patterns and can miss secrets. Review results are advisory and have no effect on scan findings or build gates.
 
-Until CLI-11 publishes a release from this repository, use a CLI built from this checkout. Azure DevOps comment delivery and triage actions are still pending.
+Until CLI-11 publishes a release from this repository, use a CLI built from this checkout. Cross-project AppSec triage actions (`AI-04`) are still pending.
 
 ## Set up reviews in the portal
 
 1. As an Admin, open **Admin Console → AI Review** (`/admin/ai-review`). Enter the base URL, model, authentication and model parameters. **Test connection** sends a short prompt without code. A changed address needs a fresh key or explicit removal of the previous key. For a keyless provider, save the address with reviews disabled before testing.
 2. Check the provider's data policy. Select **Metadata only** unless projects may retain flagged code, explanations and suggested fixes. Set the token cap, request limits and optional prices. Enable reviews and choose **Save AI Review settings**.
-3. In the project, open **Settings & Onboarding → AI Reviews**. Enable the project, choose the scope and quotas and save. Snippet storage requires global permission. A previously saved project opt-in becomes effective again if the global policy allows it. Azure DevOps preferences only record the intended repository and comment settings. The delivery badge reads **Unavailable** until posting is supported.
-4. Open **AI Reviews** in the project or follow a pipeline link to `/projects/{projectId}/ai-reviews/{reviewId}`. Select a review to check locations, severity and confidence. **Not in latest review** means a subsequent successful review of this PR did not report the finding. Verify the fix in source.
+3. In the project, open **Settings & Onboarding → AI Reviews**. Enable the project, choose the scope and quotas and save. Snippet storage requires global permission. A previously saved project opt-in becomes effective again if the global policy allows it. To post Azure DevOps PR comments, bind the Azure DevOps project and repository ID, enable **Post PR comments**, and ensure an Azure DevOps connection with Code (Read & write) PAT scope is configured under **Admin Console → Integrations**.
+4. Open **AI Reviews** in the project or follow a pipeline link to `/projects/{projectId}/ai-reviews/{reviewId}`. Select a review to check locations, severity, confidence and the PR comment delivery badge (`Not requested`, `Queued`, `Delivered`, or `Failed`). **Not in latest review** means a subsequent successful review of this PR did not report the finding. Verify the fix in source.
 
 To clear retained content across all projects, save **Metadata only** first, then choose **Purge all stored code and explanations now** and confirm. The purge also removes suggested fixes and shows how many findings were affected.
 
@@ -81,7 +81,19 @@ Files linked to changed or vulnerable packages get priority, followed by securit
 
 If Git cannot find a merge base, make sure the target ref is available locally and fetch full history. Disabled reviews, Git failures, timeouts and portal errors print a warning and exit 0. Incorrect command-line usage exits 2. A queued response confirms submission only.
 
-No Azure DevOps PAT is needed for review submission. Leave `postPrComments` off. Future comment delivery requires an explicit repository binding and a credential with [PR thread write access](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-threads/create?view=azure-devops-rest-7.1) (`vso.code_write` in the planned integration).
+No Azure DevOps PAT is needed for review submission.
+
+## Post Azure DevOps PR comments
+
+1. As an Admin, configure an Azure DevOps integration (global default or project override) under **Admin Console → Integrations**. Supply a PAT with [PR thread write access](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-threads/create?view=azure-devops-rest-7.1) (`vso.code_write`) either in the optional **PR Comment PAT** field (preferred when keeping work-item and PR scopes separate) or in the main PAT field. Changing the organization URL requires re-entering or clearing stored PATs.
+2. In the project's **Settings & Onboarding → AI Reviews**, enable **Post PR comments** and set both **Azure DevOps project** and **Repository ID** (matching `BUILD_REPOSITORY_ID`). Both fields are required when PR comments are enabled. Choose the minimum inline severity (default `High`) and inline thread cap (default `5`, or `0` for summary only).
+3. When a review ends (`Completed`, `CachedHit`, or `Failed`) for a pull request matching the bound repository, the portal enqueues an `AzureDevOpsPrComment` outbox message. Submissions naming a different repository still run the review, return a `repository_mismatch` warning, and post nothing.
+4. On delivery, the portal always renders the PR's newest finished review:
+   * Maintains one summary thread marked `<!-- tromba-ai-review -->` (updated in place on re-pushes; edits only comments authored by the PAT's own identity).
+   * Posts nothing when a PR has zero findings and no prior Tromba thread. Updates an existing thread when a later review finds no issues (naming skipped files without claiming fixes) or fails.
+   * Posts at most `maxInlineComments` inline diff threads per PR for `High`-confidence findings meeting the severity threshold, deduplicated by finding ID (`<!-- tromba-ai-finding:<id> -->`) and excluding `FalsePositive` / `RiskAccepted` findings.
+   * Sanitizes all untrusted model text, file paths, and package names (HTML-encoded, links/images/tables neutralized, `@`/`#`/`!` mentions broken, forged Tromba markers stripped). Under `MetadataOnly`, comments omit explanations and suggested fixes.
+5. Delivery status is derived live from the Outbox (`Not requested`, `Queued`, `Delivered`, `Failed`). If delivery fails permanently (e.g., expired PAT or missing `vso.code_write` scope), fix the token and retry the dead-lettered `AzureDevOpsPrComment` message under **Admin Console → Operations**.
 
 ## Read results and manage retention
 
