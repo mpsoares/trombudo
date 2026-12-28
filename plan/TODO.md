@@ -7,12 +7,10 @@
 | Lock | Owner | Task / Branch |
 | :--- | :--- | :--- |
 | `migrations` (`TrombaDbContextModelSnapshot.cs`) | — | — |
-| `openapi-client` (`frontend/src/api/schema.d.ts`) | `codex` | `AI-05` / `feat/ai-05-review-ui` |
+| `openapi-client` (`frontend/src/api/schema.d.ts`) | — | — |
 | `cli-flags` (`cli/`: `ArgParser`, `CliApp`, options, env vars) | — | — |
 | `portal-contract` (`cli/` `PortalClient` + backend scan/policy/reachability DTOs) | — | — |
 | `report-schema` (`cli/`: JSON/SARIF schema and models) | — | — |
-| `route:/admin` | `codex` | `AI-05` / `feat/ai-05-review-ui` |
-| `route:/projects` | `codex` | `AI-05` / `feat/ai-05-review-ui` |
 
 Ad hoc `route:<path>` locks (for example `route:/admin`) are added as rows here when claimed and removed when released (`plan/WORKFLOW.md`, section 2).
 
@@ -80,7 +78,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **CLI-11** | `[ ]` | `[cli]` `[infra]` `[docs]` | — | — | `cli-embedding.md` §7 | A tag in this repository publishes the CLI, `tromba update` and the install guides point here, and no portal image is built by a CLI tag |
 | **AI-03** | `[ ]` | `[backend]` `[frontend]` | — | — | `ai-pr-security-review.md` | Portal posts updatable Azure DevOps PR summary and capped inline threads via Outbox behind `IPullRequestCommentPoster`, only in the bound repository. After `AI-05` |
 | **AI-04** | `[ ]` | `[backend]` `[frontend]` | — | — | `ai-pr-security-review.md` | Cross-project `/ai-reviews` AppSec triage queue, precision metrics and Azure DevOps work item creation from confirmed findings. After `AI-05` |
-| **AI-05** | `[~]` | `[backend]` `[frontend]` | `feat/ai-05-review-ui` | `codex` | `ai-pr-security-review.md` | Admin AI Review page with usage, and the project AI Reviews tab and settings. After `AI-01` |
+| **AI-05** | `[x]` | `[backend]` `[frontend]` | `feat/ai-05-review-ui` | `codex` | `ai-pr-security-review.md` | Admin AI Review page with usage, and the project AI Reviews tab and settings. After `AI-01` |
 
 ## Completed Milestones (Summary)
 

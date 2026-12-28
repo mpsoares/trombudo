@@ -2,7 +2,20 @@
 
 Both the installation and the project start with reviews off. An Admin can enable the API for selected projects. The provider receives changed lines, nearby context, paths, organization guidance and up to 20 relevant package and advisory entries. Check the provider's data policy before enabling it. Redaction catches common credential patterns and can miss secrets. Review results are advisory and have no effect on scan findings or build gates.
 
-The portal API and the embedded CLI support this workflow. Until CLI-11 publishes a release from this repository, use a CLI built from this checkout. Portal screens, the usage dashboard, Azure DevOps comments and triage actions are separate follow-ups. Use the API to read results until the project view ships.
+Until CLI-11 publishes a release from this repository, use a CLI built from this checkout. Azure DevOps comment delivery and triage actions are still pending.
+
+## Set up reviews in the portal
+
+1. As an Admin, open **Admin Console → AI Review** (`/admin/ai-review`). Enter the base URL, model, authentication and model parameters. **Test connection** sends a short prompt without code. A changed address needs a fresh key or explicit removal of the previous key. For a keyless provider, save the address with reviews disabled before testing.
+2. Check the provider's data policy. Select **Metadata only** unless projects may retain flagged code, explanations and suggested fixes. Set the token cap, request limits and optional prices. Enable reviews and choose **Save AI Review settings**.
+3. In the project, open **Settings & Onboarding → AI Reviews**. Enable the project, choose the scope and quotas and save. Snippet storage requires global permission. A previously saved project opt-in becomes effective again if the global policy allows it. Azure DevOps preferences only record the intended repository and comment settings. The delivery badge reads **Unavailable** until posting is supported.
+4. Open **AI Reviews** in the project or follow a pipeline link to `/projects/{projectId}/ai-reviews/{reviewId}`. Select a review to check locations, severity and confidence. **Not in latest review** means a subsequent successful review of this PR did not report the finding. Verify the fix in source.
+
+To clear retained content across all projects, save **Metadata only** first, then choose **Purge all stored code and explanations now** and confirm. The purge also removes suggested fixes and shows how many findings were affected.
+
+## Read usage
+
+**Review usage** and `GET /api/v1/admin/ai-review/usage?days=30` show actual recorded tokens for the current UTC month. The cap also accounts for in-flight reservations when accepting requests. The trend covers 1–90 UTC days including today, independently of the monthly totals. Connection tests and deleted projects share a row. Cache hit rate divides hits by logged reviews, including failures and excluding tests and quota denials. Missing prices can make estimates incomplete. A dash means no estimate or rate is available.
 
 ## Set up the provider
 

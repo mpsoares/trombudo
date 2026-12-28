@@ -401,6 +401,8 @@ All tests use mocked HTTP handlers; no test calls a real LLM or Azure DevOps end
 
 `AI-01` implements the portal engine, settings, pipeline and review read APIs, metering, retention, recovery and cleanup. The generated portal API client includes these contracts.
 
-`AI-02` implements `tromba ai-review` in the embedded CLI. It reads committed changes with Git, applies component and scope rules, scrubs secrets and fits complete file diffs to the portal budget. The CLI limits each Git command to 33,554,432 characters of output and 60 seconds. Larger inputs skip review with a warning. A published CLI still depends on `CLI-11`. Azure DevOps posting (`AI-03`), triage and work items (`AI-04`), UI and usage dashboard endpoint (`AI-05`) remain open.
+`AI-02` implements `tromba ai-review` in the embedded CLI. It reads committed changes with Git, applies component and scope rules, scrubs secrets and fits complete file diffs to the portal budget. The CLI limits each Git command to 33,554,432 characters of output and 60 seconds. Larger inputs skip review with a warning. A published CLI still depends on `CLI-11`.
+
+`AI-05` adds Admin AI Review settings and usage, project settings, review history, linked detail views and tours. Usage aggregates the UTC month and a separate 1–90 day trend. Cache rates exclude connection tests and quota denials. Project settings save Azure DevOps preferences. Delivery remains unavailable pending `AI-03`. The cross-project queue, its tour, triage and work items remain with `AI-04`.
 
 Sightings preserve lines, severity and confidence. The title and triage belong to the shared finding. If a later report replaces its content for a different cache key, the older review no longer returns that content. This also applies when replaying a cached result. See [the operator guide](../../docs/ai-pr-review.md) for configured limits.
