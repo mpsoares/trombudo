@@ -125,6 +125,21 @@ public sealed class ProductEvidenceTests(WebApplicationFactory<Program> root) : 
     }
 
     [Fact]
+    public async Task AVulnerabilityInADevelopmentPackage_IsListedAndMarked()
+    {
+        var release = NewRelease("1.0", "2026-01-01");
+        await SeedAsync(release);
+        await SeedVulnerabilityAsync(release, "test-runner", "1.0.0", "CVE-2026-1", ["CVE-2026-1"], isDev: true);
+        await SeedVulnerabilityAsync(release, "unknown", "1.0.0", "CVE-2026-2", ["CVE-2026-2"]);
+
+        var found = (await JsonAsync()).GetProperty("vulnerabilities").EnumerateArray()
+            .ToDictionary(v => v.GetProperty("advisoryId").GetString()!, v => v.GetProperty("foundIn")[0].GetProperty("isDevOnly").GetBoolean());
+        Assert.Equal((2, true, false), (found.Count, found["CVE-2026-1"], found["CVE-2026-2"]));
+        Assert.Contains("test-runner 1.0.0 in Shop code (only for development or tests): High", Encoding.UTF8.GetString(await BytesAsync("html")));
+        Assert.Contains("only for development", PdfText.Read(await BytesAsync("pdf")));
+    }
+
+    [Fact]
     public async Task AVulnerability_KeepsWhatWasFoundInEachRelease_AlsoInAWithdrawnOne()
     {
         var (first, second, withdrawn) = (NewRelease("1.0", "2026-01-01"), NewRelease("2.0", "2026-02-01"), NewRelease("3.0", "2026-03-01"));
@@ -257,11 +272,11 @@ public sealed class ProductEvidenceTests(WebApplicationFactory<Program> root) : 
         Justification = "Because", Status = status, ExpiresAt = At(expires), RequestedBy = "dev", ReviewedBy = "auditor", ReviewedAt = At(reviewed)
     };
 
-    private async Task SeedVulnerabilityAsync(Release release, string package, string version, string advisory, string[] ids, bool isKev = false, bool isCurrent = true, string? fixedVersion = null)
+    private async Task SeedVulnerabilityAsync(Release release, string package, string version, string advisory, string[] ids, bool isKev = false, bool isCurrent = true, string? fixedVersion = null, bool? isDev = null)
     {
         var id = Guid.NewGuid();
         await SeedAsync(new Package { Id = id, Ecosystem = "npm", Name = package, Version = version },
-            new ReleasePackage { ReleaseId = release.Id, ProjectId = _project, PackageId = id },
+            new ReleasePackage { ReleaseId = release.Id, ProjectId = _project, PackageId = id, IsDev = isDev },
             new ReleaseFinding
             {
                 ReleaseId = release.Id, PackageId = id, AdvisoryId = advisory, Ids = ids, Severity = FindingSeverity.High, IsKev = isKev, FixedVersion = fixedVersion,

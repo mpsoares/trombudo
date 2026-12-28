@@ -2363,6 +2363,7 @@ export interface components {
             supportEndsOn: string;
             packages: string[];
             isCurrent: boolean;
+            isDevOnly: boolean;
         };
         ApiKeyListItem: {
             /** Format: uuid */
@@ -4355,6 +4356,7 @@ export interface components {
             /** Format: date-time */
             firstSeenAt: string;
             isCurrent: boolean;
+            isDevOnly: boolean;
             projects: string[];
         };
         ReleaseProjectResponse: {
@@ -4395,6 +4397,8 @@ export interface components {
             checkedAt: null | string;
             /** Format: int32 */
             vulnerabilities: number | string;
+            /** Format: int32 */
+            devOnlyVulnerabilities: number | string;
             /** Format: int32 */
             exploited: number | string;
             projects: components["schemas"]["ReleaseProjectResponse"][];

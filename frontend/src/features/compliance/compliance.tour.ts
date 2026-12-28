@@ -63,7 +63,7 @@ export const complianceTour: Tour = {
       id: 'compliance.releases',
       title: 'Releases',
       shows: 'The versions of a product that you sold, what each one contained, its known vulnerabilities, and until when you support it.',
-      read: 'Has gaps means that the list of packages was not complete when the release was created. The SHA-256 proves that an SBOM is still the same file.',
+      read: 'The number of vulnerabilities is about the packages that the product runs with. Those of dev and test packages are counted apart. Has gaps means that the list of packages was not complete when the release was created. The SHA-256 proves that an SBOM is still the same file.',
       act: 'Create a release for each version that you ship, and download its SBOM when a customer or an authority asks. When a vulnerability in one is exploited, it appears under Exploited vulnerabilities.',
     },
   ],

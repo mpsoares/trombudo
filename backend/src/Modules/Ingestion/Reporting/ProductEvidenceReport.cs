@@ -177,7 +177,7 @@ internal static partial class ProductEvidenceReport
 
     /// <summary>Releases for which the same is true share one line. None is left out.</summary>
     private static string Found(string package, EvidenceFound what, EvidenceFound[] releases) =>
-        $"{package} {what.PackageVersion} in {what.ProjectName}: {what.Severity}{(what.IsKev ? ", known to be exploited" : "")}, {(what.FixedVersion is { } version ? $"fixed in {version}" : "no fixed version known")}, "
+        $"{package} {what.PackageVersion} in {what.ProjectName}{(what.IsDevOnly ? " (only for development or tests)" : "")}: {what.Severity}{(what.IsKev ? ", known to be exploited" : "")}, {(what.FixedVersion is { } version ? $"fixed in {version}" : "no fixed version known")}, "
         + $"first seen {Time(what.FirstSeenAt)}{(what.IsReported ? "" : ", no longer reported by the last check")}. "
         + $"Release{(releases.Length == 1 ? "" : "s")} {string.Join(", ", releases.Select(f => f.Release + (f.IsWithdrawn ? " (withdrawn)" : "")))}";
 

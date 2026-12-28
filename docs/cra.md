@@ -44,6 +44,11 @@ All files of one release can have 30 MiB together. **SBOM** downloads the kept f
 
 Each active scan also checks the packages of every release, including those of archived projects and after the end of support. A new release is checked soon after you create it. The column **Vulnerabilities** shows how many are known and when the portal last looked. **Not checked yet** does not mean that there are none. **Show** lists them with the fixed version.
 
+The number is about the packages that the product runs with. Vulnerabilities that are only in dev and test packages are counted apart, and **Show** leaves them out until you select **Show dev and test packages too**. One that is known to be exploited is always listed.
+
+- **What counts as dev or test** was fixed when the release was created. A package counts as production if one project of the release runs with it, or if nobody said what it is for. In an uploaded file, only a CycloneDX component with the scope `excluded` counts as dev or test.
+- **Dev or test does not prove that it was not shipped.** A frontend build can put a `devDependency` of npm into the product. So look at both lists before you say that a release is not affected.
+
 - **If one is known to be exploited**, it appears under **Exploited vulnerabilities** with the affected releases, and you can open a case. If there is an entry for the same project and vulnerability already, the release is added to it without a second notification, also when its case is closed.
 - **Nothing else follows.** There is no finding in the project, no SLA and no work item. A release cannot be fixed, only followed by a new version.
 - **A vulnerability that the feeds no longer report** stays in the list with a note, and is not counted.
@@ -99,7 +104,7 @@ On **Products**, choose **Evidence report**, a period and a format. Auditors and
 
 - the product, its scope and the reason for it
 - each release that was supported in the period, with its dates and the SHA-256 of its SBOMs
-- the known vulnerabilities of these releases, with what was found in each one. For a withdrawn release this is from its last check
+- the known vulnerabilities of these releases, with what was found in each one. For a withdrawn release this is from its last check. Those in dev and test packages are included and marked
 - each case that was open in the period, with its times, references, texts and history
 - the vulnerabilities that somebody accepted, with the reasons
 
@@ -130,7 +135,7 @@ All endpoints are for Auditors and Admins. Only an Admin can change products and
 | `/api/v1/cra-cases/{id}` | `GET`, `PUT` on `/decision`, `/details`, `/measure`, `/steps/{step}`, `POST` on `/close`, `/reopen`, and `GET /steps/{step}/draft` |
 | `/api/v1/products/{id}/releases` | `GET`, and `POST` as `multipart/form-data`: the details as JSON in the part `release`, and each SBOM file in a part named after the ID of its project |
 | `POST /api/v1/releases/{id}/withdraw` | Withdraw a release. Needs a `reason` |
-| `GET /api/v1/releases/{id}/findings` | The vulnerabilities of a release. `isCurrent` is `false` for one that the last check did not find |
+| `GET /api/v1/releases/{id}/findings` | The vulnerabilities of a release. `isCurrent` is `false` for one that the last check did not find, `isDevOnly` is `true` for one in a dev or test package |
 | `GET /api/v1/releases/{id}/sbom/{projectId}` | The kept SBOM, always the same bytes, with its SHA-256 as `ETag` |
 
 A change of a product or a case sends the `version` that was read. Times need a time zone, such as `2026-12-01T10:00:00Z`.

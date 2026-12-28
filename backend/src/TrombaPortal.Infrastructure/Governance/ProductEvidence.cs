@@ -28,7 +28,7 @@ public sealed record ProductEvidence(Guid ProductId, string ProductName, string 
     ];
 
     private sealed record FindingRow(Guid ReleaseId, Guid ProjectId, string Ecosystem, string Name, string PackageVersion, string AdvisoryId, string[] Ids,
-        FindingSeverity Severity, bool IsKev, string? FixedVersion, DateTimeOffset FirstSeenAt, bool IsCurrent);
+        FindingSeverity Severity, bool IsKev, string? FixedVersion, DateTimeOffset FirstSeenAt, bool IsCurrent, bool IsDevOnly);
 
     private sealed record EventDetails(string? Reason, EvidenceChange[] Changes);
 
@@ -53,7 +53,7 @@ public sealed record ProductEvidence(Guid ProductId, string ProductName, string 
                           where f.Release.ProductId == productId
                           join x in db.ReleasePackages on new { f.ReleaseId, f.PackageId } equals new { x.ReleaseId, x.PackageId }
                           select new FindingRow(f.ReleaseId, x.ProjectId, f.Package.Ecosystem, f.Package.Name, f.Package.Version, f.AdvisoryId, f.Ids, f.Severity, f.IsKev,
-                              f.FixedVersion, f.FirstSeenAt, f.LastSeenAt >= f.Release.CheckedAt)).ToListAsync(ct);
+                              f.FixedVersion, f.FirstSeenAt, f.LastSeenAt >= f.Release.CheckedAt, x.IsDev == true)).ToListAsync(ct);
         var vulnerabilities = Group(rows, [.. all.AsEnumerable().Reverse().Select(r => ToEvidence(r.Release, r.Projects))], releases);
 
         var cases = await db.CraCases.AsNoTracking().Include(c => c.Steps).Where(c => c.ProductId == productId).OrderBy(c => c.OpenedAt).ThenBy(c => c.Number).ToListAsync(ct);
@@ -98,7 +98,7 @@ public sealed record ProductEvidence(Guid ProductId, string ProductName, string 
                     [.. g.OrderBy(r => position[r.ReleaseId]).ThenBy(r => names[r.ProjectId], StringComparer.OrdinalIgnoreCase).ThenBy(r => r.PackageVersion, StringComparer.Ordinal).Select(r =>
                     {
                         var release = ordered[position[r.ReleaseId]];
-                        return new EvidenceFound(release.Version, release.WithdrawnAt is not null, names[r.ProjectId], r.PackageVersion, r.Severity, r.IsKev, r.FixedVersion, r.FirstSeenAt, r.IsCurrent);
+                        return new EvidenceFound(release.Version, release.WithdrawnAt is not null, names[r.ProjectId], r.PackageVersion, r.Severity, r.IsKev, r.FixedVersion, r.FirstSeenAt, r.IsCurrent, r.IsDevOnly);
                     })],
                     affected.Count > 0, without is null ? null : new(without.Version, without.ReleasedOn));
             }).OrderByDescending(v => v.IsReported).ThenByDescending(v => v.FoundIn.Any(f => f.IsKev)).ThenByDescending(v => v.FoundIn.Max(f => f.Severity))
@@ -148,8 +148,9 @@ public sealed record EvidenceVulnerability(string AdvisoryId, string[] Ids, stri
 /// <summary>What the checks found in one project of one release.</summary>
 /// <param name="FixedVersion">Of the package, not of the product.</param>
 /// <param name="IsReported">False when the last check did not find it any more, although the release did not change. A withdrawn release is not checked again.</param>
+/// <param name="IsDevOnly">This project uses the package only to build or test. False when that is not known.</param>
 public sealed record EvidenceFound(string Release, bool IsWithdrawn, string ProjectName, string PackageVersion, FindingSeverity Severity, bool IsKev, string? FixedVersion,
-    DateTimeOffset FirstSeenAt, bool IsReported);
+    DateTimeOffset FirstSeenAt, bool IsReported, bool IsDevOnly);
 
 public sealed record EvidenceReleaseName(string Version, DateOnly ReleasedOn);
 
