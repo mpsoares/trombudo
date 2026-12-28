@@ -170,6 +170,7 @@ Once by hand against live data: rules for `keycloak`, `microsoft iis` and `postg
 * The EU list of exploited vulnerabilities for findings and CRA signals. It would change `Finding.IsKev`, SLA dates and legal deadlines, so it needs a decision of its own (`cra.md` section 11).
 * A summary of new matches on the dashboard.
 * EUVD as another source of severities for findings (`nvd-ratings.md` section 11).
+* Optional local vendor, product, and version-scope refinements on watchlist rules: built as `WL-01` (`plan/specs/watchlist-enrichment.md`).
 
 ## 12. As Built
 
