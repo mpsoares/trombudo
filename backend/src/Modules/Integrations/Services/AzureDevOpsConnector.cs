@@ -562,14 +562,18 @@ public sealed class AzureDevOpsConnector(
         if (config is not { Enabled: true } || config.Id != notice.ConfigId || config.UpdatedAt != notice.ConfigUpdatedAt)
             throw new InvalidOperationException("The Azure DevOps destination changed after incident approval.");
 
-        var findings = await db.Findings.Where(f => f.ProjectId == message.ProjectId && notice.FindingIds.Contains(f.Id))
+        var findings = await db.Findings
+            .Include(f => f.Project)
+            .Where(f => f.ProjectId == message.ProjectId && notice.FindingIds.Contains(f.Id))
             .ToListAsync(ct);
         if (findings.Any(f => !string.IsNullOrEmpty(f.WorkItemId)))
             throw new InvalidOperationException("A matching finding already received a ticket after incident approval.");
 
+        var sla = findings.Count > 0 ? DescribeSla(await LoadSlasAsync(findings, ct)) : "";
         var title = $"[Tromba] Investigate {notice.Subject} ({notice.ProjectSlug})";
         var description = $"<p>Verify exposure to {System.Net.WebUtility.HtmlEncode(notice.Subject)} and review mitigations.</p>" +
             $"<p>{System.Net.WebUtility.HtmlEncode(notice.ProjectSlug)} · {System.Net.WebUtility.HtmlEncode(notice.Owner)} · {notice.Tier}</p>" +
+            sla +
             "<ul>" + string.Concat(notice.Packages.Select(p => $"<li>{System.Net.WebUtility.HtmlEncode(p)}</li>")) + "</ul>";
         var (id, _) = await PostWorkItemAsync(config, title[..Math.Min(title.Length, 255)], description, "incident", $"tromba-incident-{message.Id:N}", ct);
         foreach (var finding in findings) finding.WorkItemId = id;

@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Integrations.Contracts;
@@ -173,5 +174,152 @@ public sealed partial class AdvisoryFeedsTests
         Assert.True(result!.Failed > 0);
         Assert.Equal(0, result.Dispatched);
         Assert.Equal(0, sends);
+    }
+
+    /// <summary>ADO-03: war room tickets state the earliest SLA deadline of the findings they cover (and omit it when none apply).</summary>
+    [Fact]
+    public async Task Incident_TicketsStateEarliestSlaDeadlineOfCoveredFindings_AndOmitWhenNoneApply()
+    {
+        var descriptions = new Dictionary<string, string>(StringComparer.Ordinal);
+        var nextId = 2000;
+        await using var app = Start(request =>
+        {
+            if (request.RequestUri!.Host == "api.osv.dev")
+                return Json(new { id = Cve, aliases = new[] { Ghsa } });
+            if (request.RequestUri.Host == "api.github.com")
+                return Json(new { ghsa_id = Ghsa, cve_id = Cve, vulnerabilities = new[] {
+                    new { package = new { ecosystem = "npm", name = "@team/lib" }, vulnerable_version_range = ">= 1.0, < 2.0.0" } } });
+            if (request.RequestUri.Host == "azure.test" && request.RequestUri.AbsolutePath.EndsWith("/wiql", StringComparison.Ordinal))
+                return Json(new { workItems = Array.Empty<int>() });
+            if (request.RequestUri.Host == "azure.test")
+            {
+                var patch = request.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+                var ops = JsonDocument.Parse(patch).RootElement.EnumerateArray().ToList();
+                var title = ops.Single(o => o.GetProperty("path").GetString() == "/fields/System.Title").GetProperty("value").GetString()!;
+                var desc = ops.Single(o => o.GetProperty("path").GetString() == "/fields/System.Description").GetProperty("value").GetString()!;
+                descriptions[title] = desc;
+                return Json(new { id = ++nextId });
+            }
+            throw new InvalidOperationException("Unexpected destination: " + request.RequestUri);
+        });
+
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        var now = DateTimeOffset.UtcNow;
+
+        var pkg1 = new Package { Id = Guid.NewGuid(), Ecosystem = "npm", Name = "@team/lib", Version = "1.1.0" };
+        var pkg2 = new Package { Id = Guid.NewGuid(), Ecosystem = "npm", Name = "@team/lib", Version = "1.2.0" };
+        db.Packages.AddRange(pkg1, pkg2);
+        db.ProjectAzureDevOpsIntegrations.Add(new ProjectAzureDevOpsIntegration
+        {
+            Id = Guid.NewGuid(), Enabled = true, AzureProject = "example", OrganizationUrl = "https://azure.test", UpdatedAt = now
+        });
+
+        Project AddProject(string slug, ProjectCriticalityTier tier = ProjectCriticalityTier.Tier2)
+        {
+            var project = new Project { Id = Guid.NewGuid(), Slug = slug, Name = slug, CreatedAt = now, CriticalityTier = tier };
+            var scan = new Scan { Id = Guid.NewGuid(), Project = project, Branch = "main", CommitSha = "abc", ScannedAt = now };
+            db.Projects.Add(project);
+            db.Scans.Add(scan);
+            db.ProjectDependencies.Add(new ProjectDependency { Project = project, Package = pkg1, LastSeenScan = scan });
+            return project;
+        }
+
+        // 1. Multiple open findings with different deadlines -> earliest deadline wins.
+        var multi = AddProject("multi", ProjectCriticalityTier.Tier1);
+        var multiScan = db.Scans.Local.Single(s => s.Project == multi);
+        db.ProjectDependencies.Add(new ProjectDependency { Project = multi, Package = pkg2, LastSeenScan = multiScan });
+        var laterFinding = new Finding
+        {
+            Id = Guid.NewGuid(), Project = multi, Package = pkg1, ExternalId = Cve, Type = FindingType.Vulnerability,
+            Severity = FindingSeverity.Medium, Status = FindingStatus.Open, FirstSeenAt = now, LastSeenAt = now
+        };
+        var earlierFinding = new Finding
+        {
+            Id = Guid.NewGuid(), Project = multi, Package = pkg2, ExternalId = Ghsa, Type = FindingType.Vulnerability,
+            Severity = FindingSeverity.Critical, Status = FindingStatus.Open, FirstSeenAt = now.AddHours(-2), LastSeenAt = now
+        };
+        db.Findings.AddRange(laterFinding, earlierFinding);
+
+        // 2. Breached finding + on-track finding -> earliest (breached) deadline with ", already overdue".
+        var overdue = AddProject("overdue", ProjectCriticalityTier.Tier1);
+        var overdueScan = db.Scans.Local.Single(s => s.Project == overdue);
+        db.ProjectDependencies.Add(new ProjectDependency { Project = overdue, Package = pkg2, LastSeenScan = overdueScan });
+        var breachedFinding = new Finding
+        {
+            Id = Guid.NewGuid(), Project = overdue, Package = pkg1, ExternalId = Cve, Type = FindingType.Vulnerability,
+            Severity = FindingSeverity.Critical, Status = FindingStatus.Open, FirstSeenAt = now.AddDays(-400), LastSeenAt = now
+        };
+        var freshFinding = new Finding
+        {
+            Id = Guid.NewGuid(), Project = overdue, Package = pkg2, ExternalId = Ghsa, Type = FindingType.Vulnerability,
+            Severity = FindingSeverity.High, Status = FindingStatus.Open, FirstSeenAt = now, LastSeenAt = now
+        };
+        db.Findings.AddRange(breachedFinding, freshFinding);
+
+        // 3. Open finding whose SLA clock is paused by an approved suppression.
+        var paused = AddProject("paused");
+        var pausedFinding = new Finding
+        {
+            Id = Guid.NewGuid(), Project = paused, Package = pkg1, ExternalId = Cve, Type = FindingType.Vulnerability,
+            Severity = FindingSeverity.High, Status = FindingStatus.Open, FirstSeenAt = now, LastSeenAt = now
+        };
+        db.Findings.Add(pausedFinding);
+
+        // 4. Non-production finding excluded from SLA.
+        var nonProd = AddProject("nonprod");
+        var nonProdFinding = new Finding
+        {
+            Id = Guid.NewGuid(), Project = nonProd, Package = pkg1, ExternalId = Cve, Type = FindingType.Vulnerability,
+            Severity = FindingSeverity.Critical, Status = FindingStatus.Open, IsNonProduction = true, FirstSeenAt = now, LastSeenAt = now
+        };
+        db.Findings.Add(nonProdFinding);
+
+        // 5. Inventory-only match (no findings recorded).
+        _ = AddProject("invonly");
+
+        await SlaRecorder.SaveAsync(db, now, CancellationToken.None);
+
+        using var admin = Client(app, AuthRoles.Admin);
+        (await admin.PostAsJsonAsync("/api/v1/suppressions", new
+        {
+            projectId = paused.Id, targetType = "Cve", targetValue = Cve, reasonType = "Mitigated",
+            justification = "WAF rule active", expiresAt = now.AddDays(30)
+        })).EnsureSuccessStatusCode();
+
+        async Task<string> PortalDueAsync(Guid findingId) =>
+            (await admin.GetFromJsonAsync<JsonElement>($"/api/v1/findings/{findingId}"))
+                .GetProperty("slaDueAt").GetDateTimeOffset().ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'", System.Globalization.CultureInfo.InvariantCulture);
+
+        var expectedMultiDue = await PortalDueAsync(earlierFinding.Id);
+        var expectedOverdueDue = await PortalDueAsync(breachedFinding.Id);
+
+        var preview = await Preview(admin, Cve);
+        Assert.Equal(5, preview.TicketsToQueue);
+        Assert.Equal(HttpStatusCode.Accepted, (await admin.PostAsJsonAsync(RespondPath, new IncidentRequest(Cve, preview.PreviewId))).StatusCode);
+        var dispatch = await admin.PostAsync(DispatchPath, null);
+        Assert.Equal(new OutboxDispatchResponse(5, 5, 0), await dispatch.Content.ReadFromJsonAsync<OutboxDispatchResponse>());
+
+        var multiDesc = descriptions[$"[Tromba] Investigate {Cve} (multi)"];
+        Assert.Contains($"<p><strong>Fix by:</strong> {expectedMultiDue} (SLA when this ticket was created)</p>", multiDesc);
+
+        var overdueDesc = descriptions[$"[Tromba] Investigate {Cve} (overdue)"];
+        Assert.Contains($"<p><strong>Fix by:</strong> {expectedOverdueDue}, already overdue (SLA when this ticket was created)</p>", overdueDesc);
+
+        var pausedDesc = descriptions[$"[Tromba] Investigate {Cve} (paused)"];
+        Assert.Contains("<p><strong>Fix by:</strong> SLA paused by a suppression when this ticket was created</p>", pausedDesc);
+
+        var nonProdDesc = descriptions[$"[Tromba] Investigate {Cve} (nonprod)"];
+        Assert.DoesNotContain("Fix by:", nonProdDesc);
+
+        var invOnlyDesc = descriptions[$"[Tromba] Investigate {Cve} (invonly)"];
+        Assert.DoesNotContain("Fix by:", invOnlyDesc);
+
+        // 6. Package-range investigation covers no findings -> omits Fix by.
+        var rangePreview = await Preview(admin, "npm:@team/lib@>=1.0 <2.0.0");
+        Assert.Equal(HttpStatusCode.Accepted, (await admin.PostAsJsonAsync(RespondPath, new IncidentRequest(rangePreview.Query, rangePreview.PreviewId))).StatusCode);
+        (await admin.PostAsync(DispatchPath, null)).EnsureSuccessStatusCode();
+        var rangeMultiDesc = descriptions[$"[Tromba] Investigate {rangePreview.Query} (multi)"];
+        Assert.DoesNotContain("Fix by:", rangeMultiDesc);
     }
 }
