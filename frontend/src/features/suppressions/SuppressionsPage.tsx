@@ -59,11 +59,11 @@ export function SuppressionsPage() {
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set())
   const [bulkDecision, setBulkDecision] = useState<SuppressionReviewDecision | null>(null)
 
-  const emailStatus = useEmailStatus(auth.isAuditor)
+  const emailStatus = useEmailStatus(auth.canDecideAppSec)
   const pendingQueueQuery = useQuery({
     queryKey: ['suppressions', 'pending-queue', queuePage],
     placeholderData: keepPreviousData,
-    enabled: auth.isAuditor,
+    enabled: auth.isAnyAuditor,
     queryFn: async () => {
       const { data, error } = await apiClient.GET('/api/v1/suppressions', {
         params: {
@@ -160,7 +160,7 @@ export function SuppressionsPage() {
 
   return (
     <div className="space-y-6">
-      {auth.isAuditor && (
+      {auth.isAnyAuditor && (
         <Card data-tour="suppressions.queue" className="border-amber-200/80">
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
             <div className="flex items-center gap-2">
@@ -355,10 +355,10 @@ export function SuppressionsPage() {
               <CardTitle>Suppressions</CardTitle>
               <CardDescription>
                 Time-bounded exceptions for CVEs, packages, or licenses synced by Tromba CLI.
-                {!auth.isAuditor && ' (Read-only — switch to Auditor or Admin to manage.)'}
+                {!auth.isAnyAuditor && ' (Read-only — switch to Auditor or Admin to manage.)'}
               </CardDescription>
             </div>
-            {auth.isAuditor && (
+            {auth.isAnyAuditor && (
               <Button
                 onClick={() => {
                   setEditing(null)
@@ -489,7 +489,7 @@ export function SuppressionsPage() {
                     <TableHead>Reason & Justification</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Expires At</TableHead>
-                    {auth.isAuditor && <TableHead className="text-right">Actions</TableHead>}
+                    {auth.isAnyAuditor && <TableHead className="text-right">Actions</TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -537,7 +537,7 @@ export function SuppressionsPage() {
                             <div className="text-[11px]">By {sup.reviewedBy}</div>
                           )}
                         </TableCell>
-                        {auth.isAuditor && (
+                        {auth.isAnyAuditor && (
                           <TableCell className="text-right">
                             <div className="inline-flex items-center gap-1">
                               <Button

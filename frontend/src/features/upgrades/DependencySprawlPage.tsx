@@ -31,7 +31,7 @@ interface Filters {
 const NO_FILTERS: Filters = { search: '', ecosystem: '', team: '', tier: '', minVersions: 2 }
 
 export function DependencySprawlPage() {
-  const { isAuditor } = useAuth()
+  const { canDecideAppSec } = useAuth()
   const { navigate } = useRouter()
   const [draft, setDraft] = useState<Filters>(NO_FILTERS)
   const [applied, setApplied] = useState<Filters>(NO_FILTERS)
@@ -190,7 +190,7 @@ export function DependencySprawlPage() {
       {selected && (
         <VersionBreakdownDialog
           item={selected}
-          canStart={isAuditor}
+          canStart={canDecideAppSec}
           onClose={() => setSelected(null)}
           onStart={(latest) => {
             setCampaignDraft({ ecosystem: selected.ecosystem, packageName: selected.name, targetVersion: latest })
@@ -266,7 +266,7 @@ function VersionBreakdownDialog({ item, canStart, onClose, onStart }: {
                 </Link>
               ) : canStart && data.latestVersion ? (
                 <Button onClick={() => onStart(data.latestVersion!)}><Flag /> Start campaign</Button>
-              ) : <span className="text-xs text-muted-foreground">Only auditors and admins start campaigns.</span>}
+              ) : <span className="text-xs text-muted-foreground">Only an AppSec Auditor, Auditor or Admin starts campaigns.</span>}
               <Button variant="outline" onClick={onClose}>Close</Button>
             </div>
           </>

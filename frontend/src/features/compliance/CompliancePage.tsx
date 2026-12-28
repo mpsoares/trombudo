@@ -22,13 +22,13 @@ export function CompliancePage() {
   const [tab] = useUrlParam('tab')
   const [caseId] = useUrlParam('case')
 
-  if (!auth.isAuditor) {
+  if (!auth.canDecideAppSec) {
     return (
       <Card>
         <CardContent className="flex flex-col items-center justify-center gap-3 py-14 text-center">
           <Lock className="h-10 w-10 text-muted-foreground/60" />
-          <p className="text-base font-semibold">Auditor or Admin Role Required</p>
-          <p className="max-w-md text-sm text-muted-foreground">Exploited vulnerabilities and cases are handled by Auditors and Admins.</p>
+          <p className="text-base font-semibold">AppSec Auditor, Auditor or Admin Role Required</p>
+          <p className="max-w-md text-sm text-muted-foreground">Exploited vulnerabilities and cases are handled by AppSec Auditors, Auditors and Admins.</p>
         </CardContent>
       </Card>
     )

@@ -1,0 +1,59 @@
+/** Who may decide what. The server enforces it (`AuditorAreas.cs`); the UI only shows what will work. */
+export const USER_ROLES = ['Dev', 'LicenseAuditor', 'AppSecAuditor', 'Auditor', 'Admin'] as const
+export type UserRole = (typeof USER_ROLES)[number]
+
+export const ROLE_LABELS: Record<UserRole, string> = {
+  Dev: 'Dev',
+  LicenseAuditor: 'License Auditor',
+  AppSecAuditor: 'AppSec Auditor',
+  Auditor: 'Auditor',
+  Admin: 'Admin',
+}
+
+export const ROLE_HELP: Record<UserRole, string> = {
+  Dev: 'Sees projects, findings and reports, and requests suppressions.',
+  LicenseAuditor: 'Also decides on license policies, package approvals and license suppressions.',
+  AppSecAuditor: 'Also decides on vulnerability suppressions, compliance cases, SLA policies, watchlist matches and upgrade campaigns.',
+  Auditor: 'Does the work of a License Auditor and an AppSec Auditor, and decides on suppressions of whole packages.',
+  Admin: 'Can do everything, including users, settings and integrations.',
+}
+
+type TargetType = 'Cve' | 'Package' | 'License'
+
+export interface Areas {
+  canDecideLicenses: boolean
+  canDecideAppSec: boolean
+  isAnyAuditor: boolean
+  isAdmin: boolean
+}
+
+export function areasOf(roles: readonly string[]): Areas {
+  const has = (role: UserRole) => roles.some((r) => r.toLowerCase() === role.toLowerCase())
+  const isAdmin = has('Admin')
+  const both = isAdmin || has('Auditor')
+  const canDecideLicenses = both || has('LicenseAuditor')
+  const canDecideAppSec = both || has('AppSecAuditor')
+  return { canDecideLicenses, canDecideAppSec, isAnyAuditor: canDecideLicenses || canDecideAppSec, isAdmin }
+}
+
+/** A package suppression hides vulnerability and license findings, so it needs both areas. */
+export function canDecide(areas: Areas, type: TargetType): boolean {
+  if (type === 'Cve') return areas.canDecideAppSec
+  if (type === 'License') return areas.canDecideLicenses
+  return areas.canDecideAppSec && areas.canDecideLicenses
+}
+
+/** The one type that a specialist decides on. Undefined for someone who decides on all of them. */
+export function queueTargetType(areas: Areas): 'Cve' | 'License' | undefined {
+  if (areas.canDecideAppSec === areas.canDecideLicenses) return undefined
+  return areas.canDecideAppSec ? 'Cve' : 'License'
+}
+
+/** The name in a rule file is not verified, so a request that came from one belongs to nobody. */
+export function isOwnRequest(rule: { requestedBy: string; requestedFromBranch?: string | null }, user: string | null): boolean {
+  return rule.requestedFromBranch == null && user !== null && rule.requestedBy.toLowerCase() === user.toLowerCase()
+}
+
+export function parseRole(value: string | null | undefined): UserRole | null {
+  return USER_ROLES.find((role) => role === value) ?? null
+}

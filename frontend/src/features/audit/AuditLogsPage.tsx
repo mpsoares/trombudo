@@ -41,7 +41,7 @@ export function AuditLogsPage() {
 
   const auditQuery = useQuery({
     queryKey: ['audit-logs', applied, page, PAGE_SIZE],
-    enabled: auth.isAuditor,
+    enabled: auth.isAnyAuditor,
     queryFn: async () => {
       const { data, error } = await apiClient.GET('/api/v1/audit-logs', {
         params: {
@@ -63,14 +63,14 @@ export function AuditLogsPage() {
     },
   })
 
-  if (!auth.isAuditor) {
+  if (!auth.isAnyAuditor) {
     return (
       <Card>
         <CardContent className="flex flex-col items-center justify-center gap-3 py-14 text-center">
           <Lock className="h-10 w-10 text-muted-foreground/60" />
           <p className="text-base font-semibold">Auditor or Admin Role Required</p>
           <p className="max-w-md text-sm text-muted-foreground">
-            Audit logs are restricted to Auditors and Admins.
+            Audit logs are restricted to Auditors, License Auditors, AppSec Auditors and Admins.
             {auth.devAuthEnabled
               ? ' Use the Dev Role switcher in the top bar to preview this view.'
               : ''}

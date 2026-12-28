@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { areasOf, canDecide, isOwnRequest, parseRole, queueTargetType, USER_ROLES } from './roles.ts'
+
+test('a role decides only in its area', () => {
+  const decides = (...roles: string[]) => (['Cve', 'License', 'Package'] as const).filter((t) => canDecide(areasOf(roles), t))
+  assert.deepEqual(decides('Dev'), [])
+  assert.deepEqual(decides('LicenseAuditor'), ['License'])
+  assert.deepEqual(decides('AppSecAuditor'), ['Cve'])
+  assert.deepEqual(decides('Auditor'), ['Cve', 'License', 'Package'])
+  assert.deepEqual(decides('Admin'), ['Cve', 'License', 'Package'])
+  assert.deepEqual(decides('licenseauditor', 'AppSecAuditor'), ['Cve', 'License', 'Package'])
+})
+
+test('a specialist queue asks for one type', () => {
+  assert.equal(queueTargetType(areasOf(['LicenseAuditor'])), 'License')
+  assert.equal(queueTargetType(areasOf(['AppSecAuditor'])), 'Cve')
+  assert.equal(queueTargetType(areasOf(['Auditor'])), undefined)
+})
+
+test('a request from a rule file is not an own request', () => {
+  assert.equal(isOwnRequest({ requestedBy: 'A@x.test' }, 'a@x.test'), true)
+  assert.equal(isOwnRequest({ requestedBy: 'a@x.test', requestedFromBranch: '' }, 'a@x.test'), false)
+  assert.equal(isOwnRequest({ requestedBy: 'a@x.test' }, null), false)
+})
+
+test('every stored role is read back', () => {
+  for (const role of USER_ROLES) assert.equal(parseRole(role), role)
+  assert.equal(parseRole('Root'), null)
+})
