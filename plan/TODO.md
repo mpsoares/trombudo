@@ -57,6 +57,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `plan/specs/decision-register.md` — A reason for license policies, and the export of all license and package decisions (`GOV-10`).
 * `plan/specs/auditor-roles.md` — Separate roles for license and security decisions, and no approval of one's own suppression (`AUTH-03`).
 * `plan/specs/cli-upload-parity.md` — The CLI uses the portal's VEX kinds and uploads package digests (`CLI-02`).
+* `plan/specs/ai-pr-security-review.md` — Opt-in AI-assisted PR security review via a generic OpenAI-compatible endpoint, usage limits, Azure DevOps PR comments via Outbox, and AppSec triage (`AI-01`..`AI-04`).
 * `plan/specs/_TEMPLATE.md` — Template for new specs.
 
 ## Active & Next Tasks
@@ -74,6 +75,10 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **CRA-07** | `[x]` | `[backend]` `[frontend]` | `feat/cra-07-exploited-mail` | `claude` | `email-accounts-alerts.md` §3.4 | Contacts get an e-mail about new exploited vulnerabilities |
 | **NTF-03** | `[x]` | `[backend]` `[frontend]` | `feat/ntf-03-review-mails` | `claude` | `email-users.md` §3.1–3.3 | Auditors and Admins get an e-mail about new suppression requests and undecided licenses |
 | **NTF-04** | `[ ]` | `[backend]` `[frontend]` | — | — | `email-users.md` §3.4 | A user gets an e-mail when a request is decided or a report is ready or failed |
+| **AI-01** | `[ ]` | `[backend]` `[frontend]` | — | — | `ai-pr-security-review.md` | Admin generic OpenAI settings, quotas, retention modes, `POST /pr-reviews`, in-memory worker, diff-hash cache, `AiReviewCleanup`, Project tab and Admin usage UI |
+| **AI-02** | `[ ]` | `[cli]` | — | — | `ai-pr-security-review.md` | `tromba ai-review` collects filtered, secret-scrubbed PR diffs, auto-detects Azure DevOps PR metadata, uploads to portal and fails open |
+| **AI-03** | `[ ]` | `[backend]` `[frontend]` | — | — | `ai-pr-security-review.md` | Portal posts updatable Azure DevOps PR summary and capped inline threads via Outbox behind `IPullRequestCommentPoster` |
+| **AI-04** | `[ ]` | `[backend]` `[frontend]` | — | — | `ai-pr-security-review.md` | Cross-project `/ai-reviews` AppSec triage queue, precision metrics and Azure DevOps work item creation from confirmed findings |
 
 ## Completed Milestones (Summary)
 
