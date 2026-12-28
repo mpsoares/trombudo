@@ -53,6 +53,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `plan/specs/email-accounts-alerts.md` — Password reset and invitations by e-mail, and e-mail about exploited vulnerabilities (`AUTH-02`, `CRA-07`).
 * `plan/specs/email-users.md` — E-mail to Auditors and Admins about waiting requests and undecided licenses, and to requesters about results (`NTF-03`, `NTF-04`).
 * `plan/specs/watchlist.md` — New vulnerabilities in products that are not packages, from NVD, ENISA EUVD and KEV (`P4-10`).
+* `plan/specs/watchlist-enrichment.md` — Optional local `Vendor`, `Product`, and `VersionScope` refinements on watchlist rules (`WL-01`).
 * `plan/specs/decision-register.md` — A reason for license policies, and the export of all license and package decisions (`GOV-10`).
 * `plan/specs/auditor-roles.md` — Separate roles for license and security decisions, and no approval of one's own suppression (`AUTH-03`).
 * `plan/specs/cli-upload-parity.md` — The CLI uses the portal's VEX kinds and uploads package digests (`CLI-02`).
@@ -63,6 +64,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | ID | Status | Scope | Branch | Owner | Spec / Ref | Done When |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **P4-10** | `[x]` | `[backend]` `[frontend]` | `feat/p4-10-watchlist` | `gemini` | `watchlist.md` | Rules, the `WatchlistSync` job over NVD, EUVD and KEV, `/watchlist` and work items as specified |
+| **WL-01** | `[ ]` | `[backend]` `[frontend]` | — | — | `watchlist-enrichment.md` | Watchlist rules support optional local `Vendor`, `Product`, and `VersionScope` refinements, NVD CPE & EUVD version extraction, and dropping provably out-of-scope versions |
 | **CLI-02** | `[ ]` | `[cli]` `[backend]` | — | — | `cli-upload-parity.md` | The CLI uses the portal's VEX kinds and uploads package digests |
 | **AUTH-03** | `[ ]` | `[backend]` `[frontend]` | — | — | `auditor-roles.md` | License and AppSec auditors decide only in their area, and nobody but an Admin approves their own suppression |
 | **GOV-10** | `[x]` | `[backend]` `[frontend]` | `feat/gov-10-decision-register` | `gemini` | `decision-register.md` | License policies need a reason, and an Auditor exports the complete register of package decisions, license policies and identification rules |
