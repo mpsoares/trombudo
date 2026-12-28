@@ -10,12 +10,12 @@
 #       - repository: tromba
 #         type: github
 #         endpoint: <GitHub service connection>
-#         name: mpsoares/tromba
-#         ref: refs/tags/vX.Y.Z          # pin a release tag; never track main
+#         name: mpsoares/trombudo
+#         ref: refs/tags/cli-vX.Y.Z      # pin a CLI release tag; never track main
 #   steps:
 #     - checkout: self
-#     # (download the vX.Y.Z native binary to $(Agent.TempDirectory)/tromba-bin, see docs/azure-devops.md)
-#     - template: ci/azure-pipelines/tromba-scan.yml@tromba
+#     # (download the cli-vX.Y.Z native binary to $(Agent.TempDirectory)/tromba-bin, see cli/docs/azure-devops.md)
+#     - template: cli/ci/azure-pipelines/tromba-scan.yml@tromba
 #       parameters:
 #         toolPath: $(Agent.TempDirectory)/tromba-bin/tromba   # or toolVersion: X.Y.Z + toolFeed: <your feed>
 #

@@ -16,8 +16,8 @@ version=$1 sums=$2 root=${3:-.} winget=${4:-}
 printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::stable SemVer expected, got: $version" >&2; exit 1; }
 [ -f "$sums" ] || { echo "::error::missing $sums" >&2; exit 1; }
 
-repo_url=https://github.com/mpsoares/tromba
-base="$repo_url/releases/download/v$version"
+repo_url=https://github.com/mpsoares/trombudo
+base="$repo_url/releases/download/cli-v$version"
 desc="Dependency vulnerability scanner for NuGet and npm: CLI gate and terminal UI"
 release_date=${RELEASE_DATE:-$(date -u +%F)}
 
@@ -45,10 +45,10 @@ jq -n --arg v "$version" --arg desc "$desc" --arg home "$repo_url" \
     checkver: {github: $home},
     autoupdate: {
       architecture: {
-        "64bit": {url: ($home + "/releases/download/v$version/tromba-$version-win-x64.zip")},
-        arm64: {url: ($home + "/releases/download/v$version/tromba-$version-win-arm64.zip")}
+        "64bit": {url: ($home + "/releases/download/cli-v$version/tromba-$version-win-x64.zip")},
+        arm64: {url: ($home + "/releases/download/cli-v$version/tromba-$version-win-arm64.zip")}
       },
-      hash: {url: ($home + "/releases/download/v$version/SHA256SUMS"), regex: "$sha256\\s+\\*?$basename"}
+      hash: {url: ($home + "/releases/download/cli-v$version/SHA256SUMS"), regex: "$sha256\\s+\\*?$basename"}
     }
   }' > "$root/bucket/tromba.json"
 
@@ -155,7 +155,7 @@ Tags:
   - sbom
   - sca
   - cli
-ReleaseNotesUrl: $repo_url/releases/tag/v$version
+ReleaseNotesUrl: $repo_url/releases/tag/cli-v$version
 ManifestType: defaultLocale
 ManifestVersion: $mv
 EOF

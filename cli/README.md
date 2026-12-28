@@ -20,7 +20,7 @@ Dependency vulnerability scanner for **NuGet** and **npm** (incl. pnpm and Yarn)
 
 ## Install
 
-Releases: <https://github.com/mpsoares/tromba/releases>. Every merge to `main` is released automatically (SemVer from Conventional Commits), so the latest version moves often: pin an exact version in CI. Every release ships native (NativeAOT) binaries (no .NET install needed, ~15 MB, millisecond startup), a .NET tool package, an SBOM and build-provenance attestations.
+CLI releases are published from this repository under `cli-v<version>` tags: <https://github.com/mpsoares/trombudo/releases>. Pin an exact `cli-v<version>` tag in CI. Every release ships native (NativeAOT) binaries (no .NET install needed, ~15 MB, millisecond startup), a .NET tool package, an SBOM, checksums and build-provenance attestations.
 
 | Asset | Platform |
 | --- | --- |
@@ -29,35 +29,29 @@ Releases: <https://github.com/mpsoares/tromba/releases>. Every merge to `main` i
 | `Tromba.<version>.nupkg` | .NET tool (needs the .NET 10 runtime) |
 | `SHA256SUMS` | checksums for all of the above, by asset name: `sha256sum -c --ignore-missing SHA256SUMS` in the download folder |
 
-**Package managers** (native binaries, upgraded with the package manager). `tromba update` tells you whether a newer release exists and prints the upgrade command for however you installed it:
+`tromba update` checks <https://github.com/mpsoares/trombudo/releases> for the highest stable `cli-v<version>` release and prints the upgrade command for however you installed it.
 
-| Manager | Install | Upgrade |
-| --- | --- | --- |
-| Scoop (Windows) | `scoop bucket add tromba https://github.com/mpsoares/tromba && scoop install tromba/tromba` | `scoop update tromba` |
-| winget (Windows) | `winget install mpsoares.Tromba` (pending its first winget-pkgs review) | `winget upgrade mpsoares.Tromba` |
-| Homebrew (Linux) | `brew tap mpsoares/tromba https://github.com/mpsoares/tromba && brew install mpsoares/tromba/tromba` | `brew upgrade tromba` |
-
-**Single-file binary** (latest release with the [GitHub CLI](https://cli.github.com); add a tag such as `v<version>` after `download` to pin one, or download the archive from the releases page). Windows, cmd or PowerShell:
+**Single-file binary** (with the [GitHub CLI](https://cli.github.com), pinning a `cli-v<version>` tag, or download the archive from the releases page). Windows, cmd or PowerShell:
 
 ```
-gh release download -R mpsoares/tromba -p "tromba-*-win-x64.zip" -O tromba.zip && tar -xf tromba.zip && tromba --version
+gh release download cli-v<version> -R mpsoares/trombudo -p "tromba-*-win-x64.zip" -O tromba.zip && tar -xf tromba.zip && tromba --version
 ```
 
-Put `tromba.exe` on `PATH`. Linux: `gh release download -R mpsoares/tromba -p "tromba-*-linux-x64.tar.gz" -O - | tar -xz && ./tromba --version`. Without `gh`: `https://github.com/mpsoares/tromba/releases/download/v<version>/tromba-<version>-<rid>.zip` (`.tar.gz` on Linux).
+Put `tromba.exe` on `PATH`. Linux: `gh release download cli-v<version> -R mpsoares/trombudo -p "tromba-*-linux-x64.tar.gz" -O - | tar -xz && ./tromba --version`. Without `gh`: `https://github.com/mpsoares/trombudo/releases/download/cli-v<version>/tromba-<version>-<rid>.zip` (`.tar.gz` on Linux).
 
-**.NET global tool** (not on NuGet.org yet, install from the release asset; needs the .NET 10 runtime):
+**.NET global tool** (install from the release asset; needs the .NET 10 runtime):
 
 ```
-gh release download -R mpsoares/tromba -p "Tromba.*.nupkg" -D tromba-pkg && dotnet tool install -g Tromba --add-source tromba-pkg
+gh release download cli-v<version> -R mpsoares/trombudo -p "Tromba.*.nupkg" -D tromba-pkg && dotnet tool install -g Tromba --add-source tromba-pkg
 ```
 
 **Verify a download** (build provenance, signed by the release workflow):
 
 ```
-gh attestation verify tromba.zip --repo mpsoares/tromba
+gh attestation verify tromba.zip --repo mpsoares/trombudo
 ```
 
-**From source:** `dotnet publish src/Tromba.Cli -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o out` (needs the .NET 10 SDK). A container image (NativeAOT binary on chiseled Ubuntu, non-root, about 42 MB) can be built from the repository `Dockerfile`; see [docs/azure-devops.md](https://github.com/mpsoares/tromba/blob/main/docs/azure-devops.md#container-image).
+**From source:** `dotnet publish src/Tromba.Cli -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o out` (needs the .NET 10 SDK). A container image (NativeAOT binary on chiseled Ubuntu, non-root, about 42 MB) can be built from `cli/Dockerfile`; see [docs/azure-devops.md](docs/azure-devops.md#container-image).
 
 ## Quick start
 

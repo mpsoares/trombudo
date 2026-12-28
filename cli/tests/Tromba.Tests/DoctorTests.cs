@@ -466,7 +466,7 @@ public sealed class DoctorTests
         var ok = await RunWith(OfflineDeps(http: okHttp), "doctor", repo, "--network", "--json");
         Assert.Equal(ExitCodes.Ok, ok.ExitCode);
         Assert.Equal(6, okHttp.Requests.Count); // osv, ghsa, kev, epss, npm (no nuget: only an npm manifest), update check
-        Assert.Single(okHttp.Requests, r => r.Uri.AbsoluteUri == "https://api.github.com/repos/mpsoares/tromba/releases/latest");
+        Assert.Single(okHttp.Requests, r => r.Uri.AbsoluteUri == UpdateCommand.ReleasesApiUrl);
         var osvReq = Assert.Single(okHttp.Requests, r => r.Uri.Host == "osv.test");
         Assert.Equal(HttpMethod.Post, osvReq.Method);
         Assert.Equal("""{"queries":[]}""", osvReq.Body);

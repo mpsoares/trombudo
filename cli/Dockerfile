@@ -31,7 +31,7 @@ FROM mcr.microsoft.com/dotnet/runtime-deps:10.0-noble-chiseled
 ARG VERSION=0.0.0-local
 LABEL org.opencontainers.image.title="tromba" \
       org.opencontainers.image.description="NuGet and npm dependency vulnerability scanner (CLI)" \
-      org.opencontainers.image.source="https://github.com/mpsoares/tromba" \
+      org.opencontainers.image.source="https://github.com/mpsoares/trombudo" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.version="$VERSION"
 COPY --from=build /out/tromba /usr/local/bin/tromba
