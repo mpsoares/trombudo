@@ -43,7 +43,7 @@ Select **Refresh impact** to check progress after the outbox dispatcher runs. An
 - **No repeats.** Each project and package set is queued once per incident. Confirming the same impact again returns 409. Two admins confirming at once cannot both succeed, because the outbox key is unique.
 - **Revalidation at delivery.** Before sending, the worker checks that the project is still active, the packages are still in inventory, matching findings are still open and unticketed, and the Azure DevOps configuration has not changed since approval. Otherwise the message fails and nothing is sent. Changing an integration after confirming therefore needs a new review. A failed message keeps its key, so the same incident cannot be queued again for that project and package set.
 - **Audit.** Queuing writes an `Incident.ResponseQueued` audit record. A created work item writes `Incident.WorkItemCreated`.
-- **Findings.** For advisory searches only matching open vulnerability findings on the selected packages receive the ticket number. Package-range searches are investigations and do not change findings.
+- **Findings.** For advisory searches only matching open vulnerability findings on the selected packages receive the ticket number, and the ticket states their earliest [SLA](sla-engine.md) deadline as of ticket creation (or notes if the SLA is paused). Package-range searches are investigations and do not change findings or carry an SLA deadline.
 
 ## API
 
