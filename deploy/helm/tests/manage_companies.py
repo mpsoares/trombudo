@@ -59,13 +59,24 @@ class Tool:
             }))
         self.connect()
 
-    def connect(self):
+    def _open_tunnel(self):
         if self.tunnel:
             self.tunnel.kill()
-        self.tunnel = subprocess.Popen(["kubectl", "--context", args.context, "-n", TOOL, "port-forward", f"deployment/{TOOL}", ":8080"],
-                                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-        self.port = int(re.search(r":(\d+) ->", self.tunnel.stdout.readline()).group(1))
-        wait_for("the tool can change companies", lambda: self.call("GET", "")[1]["management"].get("problem") is None)
+            self.tunnel.wait()
+        self.tunnel, self.port = isolation.port_forward(TOOL, f"deployment/{TOOL}", 8080)
+
+    def connect(self):
+        self._open_tunnel()
+
+        def ready():
+            try:
+                status, body = self.call("GET", "")
+                return status == 200 and body["management"].get("problem") is None
+            except (OSError, http.client.HTTPException):
+                self._open_tunnel()
+                return False
+
+        wait_for("the tool can change companies", ready)
 
     def call(self, method, path, body=None, origin=None):
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
@@ -93,7 +104,20 @@ class Tool:
         """Kills the tool in the middle of an operation, and starts it again."""
         wait_for(moment, ready)
         self.keep_log()
+        old_pods = set(kubectl(TOOL, "get", "pods", "-l", f"app.kubernetes.io/name={TOOL}",
+                               "-o", "jsonpath={.items[*].metadata.name}").stdout.split())
         kubectl(TOOL, "delete", "pod", "-l", f"app.kubernetes.io/name={TOOL}", "--force", "--grace-period=0")
+
+        def replacement_ready():
+            pods = json.loads(kubectl(TOOL, "get", "pods", "-l", f"app.kubernetes.io/name={TOOL}", "-o", "json").stdout)["items"]
+            return any(
+                pod["metadata"]["name"] not in old_pods
+                and not pod["metadata"].get("deletionTimestamp")
+                and any(c.get("type") == "Ready" and c.get("status") == "True" for c in pod.get("status", {}).get("conditions", []))
+                for pod in pods
+            )
+
+        wait_for("a replacement operator pod is ready", replacement_ready)
         kubectl(TOOL, "rollout", "status", f"deployment/{TOOL}", "--timeout=60s")
         self.connect()
         check("the interruption is shown", self.company(name)["lastOperation"]["result"], "Interrupted")
