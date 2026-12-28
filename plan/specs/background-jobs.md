@@ -28,6 +28,7 @@ Define a lightweight, reliable background execution model in .NET 10 using nativ
 | `UserEmails` | `5m` | `Enabled`, `IntervalMinutes` | yes | Added by `NTF-03`: queues e-mails to Auditors and Admins about what waits for review (`email-users.md` section 6). |
 | `ReportGenerator` | `15s` poll (also woken when an artifact is queued) | `Enabled`, `PollSeconds` | yes | Added by `REP-01`: renders queued `ReportArtifacts` (`plan/specs/reporting.md`). |
 | `ReportCleanup` | `24h` | `Enabled`, `IntervalHours` | yes | Added by `REP-01`: deletes expired artifact files, then marks rows `Expired`. |
+| `AiReviewCleanup` | `24h` | `Enabled`, `IntervalHours` | yes | Clears expired and disallowed snippets, explanations and suggested fixes (`AI-01`). |
 | `PackageHealthSync` | `6h` | `Enabled`, `IntervalHours`, `RunOnStartup`, `RefreshHours`, `ErrorRetryHours`, `MaxNamesPerRun`, `MaxConcurrency`, `NpmMaxBytes` | yes | Added by `PH-01`: refreshes public nuget.org/npm metadata and offline typosquat checks into `package_health` (`plan/specs/package-health.md`). |
 | `LicenseEvaluation` | `6h` (also queued after baseline-moving SBOM imports and license policy/suppression changes) | `Enabled`, `IntervalHours`, `RunOnStartup`, `ProjectBatchSize` | yes | Added by `SBOM-03`: evaluates effective license policies and suppressions for import-fed (`SbomImport`) projects (`plan/specs/sbom-import.md`). |
 | `WatchlistSync` | `6h` (also queued when a rule is added or starts over, trigger `WatchlistRuleChanged`) | `Enabled`, `IntervalHours`, `RunOnStartup` | yes | Added by `P4-10`: syncs product watchlist rules against NVD API 2.0, ENISA EUVD, CISA KEV and ENISA KEV (`plan/specs/watchlist.md`). |
@@ -53,7 +54,8 @@ Every `pg_try_advisory_lock` key the portal uses. A new job or serialized operat
 | `728391054` | `CraDeadlines` | `AdvisoryLockKeys.CraDeadlines` (`PortalJobs.cs`) |
 | `728391055` | `WatchlistSync` (`P4-10`, `plan/specs/watchlist.md`) | `AdvisoryLockKeys.WatchlistSync` (`WatchlistSyncService.AdvisoryLockKey`) |
 | `728391056` | `UserEmails` (`NTF-03`, `plan/specs/email-users.md`) | `AdvisoryLockKeys.UserEmails` (`PortalJobs.cs`) |
-| `728391057` | next free | — |
+| `728391057` | `AiReviewCleanup` (`AI-01`) | `AdvisoryLockKeys.AiReviewCleanup` (`PortalJobs.cs`) |
+| `728391058` | next free | — |
 
 ## 4. Configuration (`appsettings.json`)
 
@@ -71,6 +73,7 @@ Defaults as shipped in `backend/src/TrombaPortal.Api/appsettings.json`:
     "UserEmails": { "Enabled": true, "IntervalMinutes": 5 },
     "ReportGenerator": { "Enabled": true, "PollSeconds": 15 },
     "ReportCleanup": { "Enabled": true, "IntervalHours": 24 },
+    "AiReviewCleanup": { "Enabled": true, "IntervalHours": 24 },
     "PackageHealthSync": { "Enabled": true, "IntervalHours": 6, "RunOnStartup": false, "RefreshHours": 24, "ErrorRetryHours": 6, "MaxNamesPerRun": 2000, "MaxConcurrency": 4, "NpmMaxBytes": 67108864 },
     "LicenseEvaluation": { "Enabled": true, "IntervalHours": 6, "RunOnStartup": false, "ProjectBatchSize": 50 },
     "WatchlistSync": { "Enabled": true, "IntervalHours": 6, "RunOnStartup": false }
@@ -138,7 +141,7 @@ All endpoints require `Admin` role (`RequireAdmin`):
 * `GET /api/v1/admin/jobs/runs?name=&limit=`
   * Run history from `job_runs`, newest first (`limit` 1–200, default 50).
 * `POST /api/v1/admin/jobs/{jobName}/run`
-  * Triggers an immediate asynchronous execution (non-blocking `202 Accepted`) for `FeedSync`, `ActiveScan`, `ReportsDigest`, `ReportGenerator` or `ReportCleanup` (section 3). Respects the same PostgreSQL advisory lock so concurrent manual + scheduled runs never overlap.
+  * Triggers an immediate asynchronous execution (`202 Accepted`) for jobs marked as manual in section 3. Uses the same PostgreSQL advisory lock so concurrent manual and scheduled runs never overlap.
 * `GET /api/v1/admin/outbox/dead-letter`
   * Lists messages in `DeadLetter` status (paginated) for diagnosis.
 * `POST /api/v1/admin/outbox/{id}/retry`

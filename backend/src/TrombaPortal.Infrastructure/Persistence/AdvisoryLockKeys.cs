@@ -19,4 +19,5 @@ public static class AdvisoryLockKeys
     public const long CraDeadlines = 728391054L;
     public const long WatchlistSync = 728391055L;
     public const long UserEmails = 728391056L;
+    public const long AiReviewCleanup = 728391057L;
 }

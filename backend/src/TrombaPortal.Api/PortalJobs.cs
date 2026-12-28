@@ -10,6 +10,7 @@ using TrombaPortal.Modules.Ingestion.Reporting;
 using TrombaPortal.Modules.Ingestion.Sbom;
 using TrombaPortal.Modules.Integrations.Services;
 using TrombaPortal.Modules.Scanning.Services;
+using TrombaPortal.Modules.Scanning.Reviews;
 using TrombaPortal.Modules.Scanning.Services.LicenseEvaluation;
 using TrombaPortal.Modules.Scanning.Services.PackageHealth;
 using TrombaPortal.Modules.Scanning.Services.Watchlist;
@@ -19,7 +20,7 @@ namespace TrombaPortal.Api;
 internal sealed record PortalJob(string Name, bool Enabled, TimeSpan Interval, bool RunOnStartup)
 {
     public bool CanRunManually => Name is "FeedSync" or "ActiveScan" or "ReportsDigest" or "ReportGenerator" or "ReportCleanup"
-        or "PackageHealthSync" or "LicenseEvaluation" or "CraDeadlines" or "UserEmails" or "WatchlistSync";
+        or "PackageHealthSync" or "LicenseEvaluation" or "CraDeadlines" or "UserEmails" or "WatchlistSync" or "AiReviewCleanup";
 }
 
 internal sealed record QueuedPortalJob(PortalJob Job, string Trigger);
@@ -44,6 +45,7 @@ internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerati
         new("ReportGenerator", configuration.GetValue("BackgroundJobs:ReportGenerator:Enabled", true),
             TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("BackgroundJobs:ReportGenerator:PollSeconds", 15), 1, 3600)), true),
         Hours(configuration, "ReportCleanup", 24, true, false),
+        Hours(configuration, "AiReviewCleanup", 24, true, false),
         Hours(configuration, "PackageHealthSync", 6, true, false),
         Hours(configuration, "LicenseEvaluation", 6, true, false),
         Hours(configuration, "WatchlistSync", 6, true, false)
@@ -260,6 +262,11 @@ internal sealed class PortalWorker(PortalJobs jobs, IServiceScopeFactory scopes,
                 case "ReportGenerator":
                     await runner.RunAsync(job.Name, AdvisoryLockKeys.ReportGenerator, cadence, async token =>
                         new { Count = await sp.GetRequiredService<ReportJobService>().GeneratePendingAsync(token) },
+                        r => r.Count, ct);
+                    break;
+                case "AiReviewCleanup":
+                    await runner.RunAsync(job.Name, AdvisoryLockKeys.AiReviewCleanup, cadence, async token =>
+                        new { Count = await sp.GetRequiredService<ReviewFindings>().PurgeAsync(false, token) },
                         r => r.Count, ct);
                     break;
                 case "ReportCleanup":

@@ -1,0 +1,120 @@
+using TrombaPortal.Infrastructure.Entities;
+
+namespace TrombaPortal.Modules.Scanning.Reviews;
+
+public sealed record ReviewPackage(string Ecosystem, string Name, string Version);
+public sealed record VulnerablePackage(string Ecosystem, string Name);
+public sealed record ReviewOverride(string Path, string Classification);
+public sealed record ReviewConfig(bool Enabled, string ScopeMode, int MaxDiffBytes, int MaxFilesPerReview,
+    ReviewOverride[] ComponentOverrides, VulnerablePackage[] VulnerablePackages);
+
+public sealed record ReviewFile(string Path, string PriorityBucket, string DiffHunks, string? ComponentKind = null);
+public sealed record SubmitPrReviewRequest(string Provider, string SourceBranch, string TargetBranch, string CommitSha,
+    ReviewFile[] Files, string? PullRequestId = null, string? RepositoryId = null, string? RepositoryName = null,
+    int FilesSkippedByBudget = 0, ReviewPackage[]? AddedPackages = null);
+public sealed record SubmitPrReviewResponse(Guid ReviewId, string Status, string ReviewUrl, string[] Warnings, int? FindingsCount = null);
+public sealed record ReviewPage(int Page, int PageSize, int Total, AiReview[] Items);
+public sealed record ReviewDetail(AiReview Review, ReviewFindingResponse[] Findings);
+public sealed record ReviewFindingResponse(AiReviewFinding Finding, bool HasContent, bool InLatestReview);
+public sealed record PurgeResponse(int Purged);
+public sealed record ConnectionResult(bool Ok, long LatencyMs, string? Model, string? Error);
+public sealed record ConnectionRequest(string? BaseUrl = null, string? Model = null, string? ApiKey = null,
+    string? AuthHeaderName = null, string? ApiVersionQuery = null, string? OutputTokenParameter = null, decimal? Temperature = null);
+
+public sealed record UpdateAiReviewSettings(
+    bool Enabled = false,
+    string? BaseUrl = null,
+    string AuthHeaderName = "Authorization",
+    string? ApiVersionQuery = null,
+    string? Model = null,
+    string SnippetRetentionMode = "MetadataOnly",
+    int SnippetRetentionDays = 30,
+    long MonthlyTokenLimit = 2000000,
+    decimal? InputCostPerMillionUsd = null,
+    decimal? OutputCostPerMillionUsd = null,
+    int MaxDiffBytes = 40960,
+    int MaxFilesPerReview = 15,
+    int MaxOutputTokens = 4000,
+    string OutputTokenParameter = "max_tokens",
+    decimal? Temperature = 0,
+    string? CustomOrgGuidance = null,
+    string? ApiKey = null,
+    bool ClearApiKey = false);
+
+public sealed record AiReviewSettingsResponse(
+    bool Enabled,
+    string? BaseUrl,
+    string AuthHeaderName,
+    string? ApiVersionQuery,
+    string? Model,
+    string SnippetRetentionMode,
+    int SnippetRetentionDays,
+    long MonthlyTokenLimit,
+    decimal? InputCostPerMillionUsd,
+    decimal? OutputCostPerMillionUsd,
+    int MaxDiffBytes,
+    int MaxFilesPerReview,
+    int MaxOutputTokens,
+    string OutputTokenParameter,
+    decimal? Temperature,
+    string? CustomOrgGuidance,
+    bool HasApiKey)
+{
+    internal static AiReviewSettingsResponse From(AiReviewSettings s) => new(
+        s.Enabled,
+        s.BaseUrl,
+        s.AuthHeaderName,
+        s.ApiVersionQuery,
+        s.Model,
+        s.SnippetRetentionMode,
+        s.SnippetRetentionDays,
+        s.MonthlyTokenLimit,
+        s.InputCostPerMillionUsd,
+        s.OutputCostPerMillionUsd,
+        s.MaxDiffBytes,
+        s.MaxFilesPerReview,
+        s.MaxOutputTokens,
+        s.OutputTokenParameter,
+        s.Temperature,
+        s.CustomOrgGuidance,
+        s.ApiKeyProtected != null);
+}
+
+public sealed record UpdateProjectAiReviewSettings(
+    bool Enabled = false,
+    string ScopeMode = "AllProdChanges",
+    bool StoreFlaggedSnippets = false,
+    int DailyReviewLimit = 20,
+    long? MonthlyTokenLimit = null,
+    bool PostPrComments = false,
+    string? AzureRepositoryProject = null,
+    string? AzureRepositoryId = null,
+    string MinInlineCommentSeverity = "High",
+    int MaxInlineComments = 5);
+
+public sealed record ProjectAiReviewSettingsResponse(
+    bool Enabled,
+    string ScopeMode,
+    bool StoreFlaggedSnippets,
+    int DailyReviewLimit,
+    long? MonthlyTokenLimit,
+    bool PostPrComments,
+    string? AzureRepositoryProject,
+    string? AzureRepositoryId,
+    string MinInlineCommentSeverity,
+    int MaxInlineComments,
+    bool GlobalEnabled, string SnippetRetentionMode)
+{
+    internal static ProjectAiReviewSettingsResponse From(ProjectAiReviewSettings s, AiReviewSettings global) => new(
+        s.Enabled,
+        s.ScopeMode,
+        s.StoreFlaggedSnippets,
+        s.DailyReviewLimit,
+        s.MonthlyTokenLimit,
+        s.PostPrComments,
+        s.AzureRepositoryProject,
+        s.AzureRepositoryId,
+        s.MinInlineCommentSeverity,
+        s.MaxInlineComments,
+        global.Enabled, global.SnippetRetentionMode);
+}

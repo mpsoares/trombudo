@@ -1,6 +1,6 @@
 # AI-Assisted PR Security Review (`AI-01`..`AI-05`)
 
-Status: planned
+Status: partial
 Scope: `[backend]` `[frontend]` `[cli]`
 Depends on: `BG-01` (`plan/specs/background-jobs.md`), `MONO-COMP` (`plan/specs/monorepo-components.md`), `AUTH-03` (`plan/specs/auditor-roles.md`), `AI-PR-REVIEW`, `AI-PR-CONTENT`, `CLI-REL-HERE`
 Locks: `migrations`, `openapi-client`, `portal-contract`, `cli-flags`, `route:/admin`, `route:/projects`, `route:/ai-reviews` (claimed per task as built)
@@ -399,4 +399,6 @@ All tests use mocked HTTP handlers; no test calls a real LLM or Azure DevOps end
 
 ## 12. As Built
 
-Not built yet.
+`AI-01` implements the portal engine, settings, pipeline and review read APIs, metering, retention, recovery and cleanup. The generated portal API client includes these contracts. The CLI command (`AI-02`), Azure DevOps posting (`AI-03`), triage and work items (`AI-04`), UI and usage dashboard endpoint (`AI-05`) remain open.
+
+Sightings preserve lines, severity and confidence. The title and triage belong to the shared finding. If a later report replaces its content for a different cache key, the older review no longer returns that content. This also applies when replaying a cached result. See [the operator guide](../../docs/ai-pr-review.md) for configured limits.

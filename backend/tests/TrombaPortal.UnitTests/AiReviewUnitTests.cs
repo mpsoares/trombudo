@@ -1,0 +1,85 @@
+using System.Net;
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.DataProtection;
+using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Modules.Scanning.Reviews;
+using Xunit;
+
+namespace TrombaPortal.UnitTests;
+
+public sealed class AiReviewUnitTests
+{
+    [Theory]
+    [InlineData("169.254.169.254")]
+    [InlineData("::ffff:169.254.169.254")]
+    [InlineData("fe80::1")]
+    [InlineData("0.0.0.0")]
+    [InlineData("::")]
+    [InlineData("ff02::1")]
+    [InlineData("224.0.0.1")]
+    public void MetadataAndSpecialAddressesAreAlwaysBlocked(string address)
+    {
+        foreach (var allow in new[] { true, false })
+            Assert.False(new AiReviewOptions { AllowPrivateEndpoints = allow }.Allowed(IPAddress.Parse(address), false));
+    }
+
+    [Fact]
+    public void SelfHostingIsExplicitAndHttpCannotGoPublic()
+    {
+        var options = new AiReviewOptions();
+        Assert.Null(options.Normalize("http://localhost:5000"));
+        Assert.Null(options.Normalize("https://user:pass@example.org"));
+        Assert.Null(options.Normalize("https://example.org/#a"));
+        Assert.Null(options.Normalize("https://[::ffff:169.254.169.254]"));
+        Assert.Equal("https://example.org/v1", options.Normalize("https://EXAMPLE.org/v1/"));
+        foreach (var local in new[] { "127.0.0.1", "10.10.0.1", "172.31.0.1", "192.168.1.1", "100.64.1.2", "fd00::1" })
+            Assert.False(options.Allowed(IPAddress.Parse(local), false));
+        options.AllowPrivateEndpoints = true;
+        Assert.Null(options.Normalize("http://8.8.8.8"));
+        Assert.Equal("http://127.0.0.1", options.Normalize("http://127.0.0.1"));
+        using var handler = options.Handler();
+        Assert.False(handler.AllowAutoRedirect);
+        Assert.False(handler.UseProxy);
+        Assert.NotNull(handler.ConnectCallback);
+        Assert.False(AiReviewOptions.ValidHeader("x\r\nfoo"));
+        Assert.False(AiReviewOptions.ValidHeader("Host"));
+    }
+
+    [Fact]
+    public void CredentialsAreBoundToTheProvider()
+    {
+        var keys = new ProviderCredentials(new EphemeralDataProtectionProvider());
+        var value = keys.Protect("https://one", "test-value");
+        Assert.StartsWith("dp:v1:", value);
+        Assert.Equal("test-value", keys.Unprotect("https://one", value));
+        Assert.Throws<CryptographicException>(() => keys.Unprotect("https://two", value));
+    }
+
+    [Theory]
+    [InlineData("AKIAABCDEFGHIJKLMNOP")]
+    [InlineData("AccountKey=examplekey")]
+    [InlineData("Password=test-secret;")]
+    [InlineData("Bearer example.token")]
+    [InlineData("ghp_abcdefghijklmnopqrstuvwxyz")]
+    [InlineData("eyJabcdef.aabbcc.dddd")]
+    [InlineData("-----BEGIN PRIVATE KEY-----\nexample\n-----END PRIVATE KEY-----")]
+    public void ScrubsSecrets(string secret)
+    {
+        Assert.StartsWith("[REDACTED_SECRET]", ReviewText.Scrub(secret));
+        Assert.Equal("a", ReviewText.Cap("a😀", 4));
+    }
+
+    [Fact]
+    public void MatchesByClosestLineThenOnlyOneRemainingPair()
+    {
+        static AiReviewFinding At(int line) => new() { FilePath = "A.cs", StartLine = line, CweId = "CWE-20" };
+        var old = new[] { At(4), At(30), At(50) };
+        var next = new[] { At(29), At(10), At(600) };
+        next[1].FilePath = "a.cs";
+        var matches = ReviewFindings.Match(next, old);
+        Assert.Same(old[1], matches[next[0]]);
+        Assert.Same(old[0], matches[next[1]]);
+        Assert.Same(old[2], matches[next[2]]);
+        Assert.Empty(ReviewFindings.Match([At(80), At(90)], old));
+    }
+}

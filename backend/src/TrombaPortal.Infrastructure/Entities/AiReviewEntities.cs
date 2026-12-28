@@ -1,0 +1,127 @@
+namespace TrombaPortal.Infrastructure.Entities;
+
+public sealed class AiReviewSettings
+{
+    public int Id { get; set; } = 1;
+    public bool Enabled { get; set; } = false;
+    public string? BaseUrl { get; set; }
+    public string? ApiKeyProtected { get; set; }
+    public string AuthHeaderName { get; set; } = "Authorization";
+    public string? ApiVersionQuery { get; set; }
+    public string? Model { get; set; }
+    public string SnippetRetentionMode { get; set; } = "MetadataOnly";
+    public int SnippetRetentionDays { get; set; } = 30;
+    public long MonthlyTokenLimit { get; set; } = 2000000;
+    public decimal? InputCostPerMillionUsd { get; set; }
+    public decimal? OutputCostPerMillionUsd { get; set; }
+    public int MaxDiffBytes { get; set; } = 40960;
+    public int MaxFilesPerReview { get; set; } = 15;
+    public int MaxOutputTokens { get; set; } = 4000;
+    public string OutputTokenParameter { get; set; } = "max_tokens";
+    public decimal? Temperature { get; set; } = 0;
+    public string? CustomOrgGuidance { get; set; }
+    public string UpdatedBy { get; set; } = "";
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+public sealed class ProjectAiReviewSettings
+{
+    public Guid ProjectId { get; set; }
+    public bool Enabled { get; set; } = false;
+    public string ScopeMode { get; set; } = "AllProdChanges";
+    public bool StoreFlaggedSnippets { get; set; } = false;
+    public int DailyReviewLimit { get; set; } = 20;
+    public long? MonthlyTokenLimit { get; set; }
+    public bool PostPrComments { get; set; } = false;
+    public string? AzureRepositoryProject { get; set; }
+    public string? AzureRepositoryId { get; set; }
+    public string MinInlineCommentSeverity { get; set; } = "High";
+    public int MaxInlineComments { get; set; } = 5;
+    public string UpdatedBy { get; set; } = "";
+    public DateTimeOffset UpdatedAt { get; set; }
+}
+
+public sealed class AiReview
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid ProjectId { get; set; }
+    public string Provider { get; set; } = "Unknown";
+    public string? PullRequestId { get; set; }
+    public string? RepositoryId { get; set; }
+    public string? RepositoryName { get; set; }
+    public string PullRequestKey { get; set; } = "";
+    public string SourceBranch { get; set; } = "";
+    public string TargetBranch { get; set; } = "";
+    public string CommitSha { get; set; } = "";
+    public string DiffSha256 { get; set; } = "";
+    public string CacheKey { get; set; } = "";
+    public string Model { get; set; } = "";
+    public string PromptVersion { get; set; } = "";
+    public string Status { get; set; } = "";
+    public string? SkipOrErrorReason { get; set; }
+    public int FilesSubmitted { get; set; } = 0;
+    public int FilesSkippedByBudget { get; set; } = 0;
+    public int DiffBytes { get; set; } = 0;
+    public int InputTokens { get; set; } = 0;
+    public int OutputTokens { get; set; } = 0;
+    public decimal? EstimatedCostUsd { get; set; }
+    public long? DurationMs { get; set; }
+    public int FindingsCount { get; set; } = 0;
+    public int HighOrCriticalCount { get; set; } = 0;
+    public DateTimeOffset RequestedAt { get; set; }
+    public DateTimeOffset? CompletedAt { get; set; }
+}
+
+public sealed class AiReviewFinding
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid FirstReviewId { get; set; }
+    public Guid LastReviewId { get; set; }
+    public string PullRequestKey { get; set; } = "";
+    public Guid ProjectId { get; set; }
+    public string Category { get; set; } = "";
+    public string Severity { get; set; } = "";
+    public string Confidence { get; set; } = "";
+    public string? CweId { get; set; }
+    public string? RelatedAdvisoryId { get; set; }
+    public string? RelatedPackage { get; set; }
+    public string FilePath { get; set; } = "";
+    public int StartLine { get; set; }
+    public int EndLine { get; set; }
+    public string Title { get; set; } = "";
+    public string? Explanation { get; set; }
+    public string? SuggestedFix { get; set; }
+    public string? FlaggedSnippet { get; set; }
+    public DateTimeOffset? ContentExpiresAt { get; set; }
+    public string TriageStatus { get; set; } = "Open";
+    public string? TriageNote { get; set; }
+    public string? TriagedBy { get; set; }
+    public DateTimeOffset? TriagedAt { get; set; }
+    public string? WorkItemId { get; set; }
+    public string? WorkItemUrl { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+public sealed class AiReviewFindingSighting
+{
+    public Guid ReviewId { get; set; }
+    public Guid FindingId { get; set; }
+    public string Severity { get; set; } = "";
+    public string Confidence { get; set; } = "";
+    public int StartLine { get; set; }
+    public int EndLine { get; set; }
+}
+
+public sealed class AiUsageLog
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid? ProjectId { get; set; }
+    public Guid? ReviewId { get; set; }
+    public DateTimeOffset OccurredAt { get; set; }
+    public string Model { get; set; } = "";
+    public int InputTokens { get; set; } = 0;
+    public int OutputTokens { get; set; } = 0;
+    public decimal? EstimatedCostUsd { get; set; }
+    public bool WasCacheHit { get; set; } = false;
+    public string Outcome { get; set; } = "";
+}
