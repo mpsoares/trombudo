@@ -102,8 +102,8 @@ public sealed class WatchlistSyncService(
                     Aliases: [],
                     Title: entry.VulnerabilityName,
                     Summary: entry.ShortDescription,
-                    Vendor: entry.VendorProject,
-                    Product: entry.Product,
+                    Vendor: WatchlistMetadata.SanitizeLabel(entry.VendorProject),
+                    Product: WatchlistMetadata.SanitizeLabel(entry.Product),
                     Severity: FindingSeverity.Unknown,
                     CvssScore: null,
                     IsKev: true,
@@ -217,13 +217,14 @@ public sealed class WatchlistSyncService(
                             Aliases: [],
                             Title: null,
                             Summary: item.Description,
-                            Vendor: null,
-                            Product: null,
+                            Vendor: item.Vendor,
+                            Product: item.Product,
                             Severity: item.Severity,
                             CvssScore: item.CvssScore,
                             IsKev: false,
                             PublishedAt: item.PublishedAt,
-                            ExploitedSince: null));
+                            ExploitedSince: null,
+                            AffectedEntries: item.AffectedVersions));
                     }
 
                     stateUpdates[(rule.Id, WatchlistSource.Nvd)] = (true, null);
@@ -257,12 +258,14 @@ public sealed class WatchlistSyncService(
         foreach (var merged in mergedCandidates)
         {
             var candidate = merged.Candidate;
-            var matchedRules = WatchlistMatcher.AllMatches(rules, candidate);
-            if (matchedRules.Count == 0) continue;
-
-            var primaryRule = matchedRules[0];
-            var workItemRule = matchedRules.FirstOrDefault(r => r.CreateWorkItem);
             var existing = FindMatchingAdvisory(existingAdvisories, candidate);
+            var matchResults = WatchlistMatcher.EvaluateMatches(rules, candidate);
+            if (matchResults.Count == 0 && existing is null) continue;
+
+            var primaryMatch = matchResults.FirstOrDefault();
+            var primaryRule = primaryMatch?.Rule;
+            var matchedRules = matchResults.Select(m => m.Rule).ToList();
+            var workItemRule = matchedRules.FirstOrDefault(r => r.CreateWorkItem);
 
             if (existing is null)
             {
@@ -275,6 +278,8 @@ public sealed class WatchlistSyncService(
                     Summary = WatchlistMerger.TruncateNullable(candidate.Summary, 2000),
                     Vendor = WatchlistMerger.TruncateNullable(candidate.Vendor, 200),
                     Product = WatchlistMerger.TruncateNullable(candidate.Product, 200),
+                    AffectedVersions = WatchlistMerger.TruncateNullable(candidate.AffectedVersions, 500),
+                    VersionMatch = primaryMatch!.VersionMatch,
                     Severity = candidate.Severity,
                     CvssScore = candidate.CvssScore,
                     IsKev = candidate.IsKev,
@@ -282,7 +287,7 @@ public sealed class WatchlistSyncService(
                     Sources = candidate.Sources.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(),
                     PublishedAt = candidate.PublishedAt,
                     Status = SystemAdvisoryStatus.New,
-                    MatchedRuleId = primaryRule.Id,
+                    MatchedRuleId = primaryRule!.Id,
                     MatchedKeyword = WatchlistMerger.Truncate(primaryRule.Keyword, 100),
                     FirstSeenAt = now,
                     LastSeenAt = now,
@@ -350,7 +355,11 @@ public sealed class WatchlistSyncService(
             {
                 var wasKev = existing.IsKev;
                 var wasStatus = existing.Status;
-                var changed = UpdateExistingAdvisory(existing, candidate, now);
+                var matchedRuleForExisting = existing.MatchedRuleId is { } existingRuleId
+                    && rulesById.TryGetValue(existingRuleId, out var existingRule)
+                        ? existingRule
+                        : primaryRule;
+                var changed = UpdateExistingAdvisory(existing, candidate, matchedRuleForExisting, now);
 
                 // §3.5 rule 3: Acknowledged or Dismissed advisory that becomes known exploited goes back to New.
                 var reopenedForExploited = !wasKev && existing.IsKev
@@ -366,7 +375,7 @@ public sealed class WatchlistSyncService(
                         {
                             destination = "Portal",
                             advisoryId = existing.Id,
-                            ruleId = existing.MatchedRuleId ?? primaryRule.Id,
+                            ruleId = existing.MatchedRuleId ?? primaryRule?.Id,
                             keyword = existing.MatchedKeyword,
                             externalId = existing.ExternalId,
                             kind = "exploited"
@@ -596,7 +605,11 @@ public sealed class WatchlistSyncService(
         return null;
     }
 
-    private static bool UpdateExistingAdvisory(SystemAdvisory existing, AdvisoryCandidate candidate, DateTimeOffset now)
+    private static bool UpdateExistingAdvisory(
+        SystemAdvisory existing,
+        AdvisoryCandidate candidate,
+        WatchlistRule? matchedRule,
+        DateTimeOffset now)
     {
         var changed = false;
 
@@ -650,6 +663,21 @@ public sealed class WatchlistSyncService(
         if (newProduct is not null && !string.Equals(existing.Product, newProduct, StringComparison.Ordinal))
         {
             existing.Product = newProduct;
+            changed = true;
+        }
+
+        var newAffectedVersions = WatchlistMerger.TruncateNullable(candidate.AffectedVersions, 500);
+        if (newAffectedVersions is not null && !string.Equals(existing.AffectedVersions, newAffectedVersions, StringComparison.Ordinal))
+        {
+            existing.AffectedVersions = newAffectedVersions;
+            changed = true;
+        }
+
+        if (matchedRule is not null
+            && WatchlistMatcher.EvaluateVersionScope(matchedRule, candidate, out var nextVersionMatch)
+            && existing.VersionMatch != nextVersionMatch)
+        {
+            existing.VersionMatch = nextVersionMatch;
             changed = true;
         }
 

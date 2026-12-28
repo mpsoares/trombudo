@@ -246,33 +246,49 @@ public sealed class EuvdClient(
 
         var vendors = new List<string>();
         var products = new List<string>();
+        var affectedEntries = new List<AffectedVersionEntry>();
 
         if (Get(item, "enisaIdVendor") is { ValueKind: JsonValueKind.Array } vendorList)
         {
             foreach (var v in vendorList.EnumerateArray())
             {
-                if (Get(v, "vendor") is { } inner && Text(inner, "name") is { Length: > 0 } name)
+                if (Get(v, "vendor") is { } inner && WatchlistMetadata.SanitizeLabel(Text(inner, "name")) is { } name)
                 {
-                    vendors.Add(name.Trim());
+                    vendors.Add(name);
                 }
             }
         }
+
+        var fallbackVendor = vendors.FirstOrDefault();
 
         if (Get(item, "enisaIdProduct") is { ValueKind: JsonValueKind.Array } productList)
         {
             foreach (var p in productList.EnumerateArray())
             {
+                string? prodName = null;
+                string? prodVendor = null;
+                string? rawVersion = Text(p, "product_version");
+
                 if (Get(p, "product") is { } inner)
                 {
-                    if (Text(inner, "name") is { Length: > 0 } prodName)
-                    {
-                        products.Add(prodName.Trim());
-                    }
+                    prodName = WatchlistMetadata.SanitizeLabel(Text(inner, "name"));
+                    rawVersion ??= Text(inner, "product_version");
 
-                    if (Get(inner, "vendor") is { } prodVendor && Text(prodVendor, "name") is { Length: > 0 } vendName)
+                    if (Get(inner, "vendor") is { } innerVendor)
                     {
-                        vendors.Add(vendName.Trim());
+                        prodVendor = WatchlistMetadata.SanitizeLabel(Text(innerVendor, "name"));
                     }
+                }
+
+                if (prodName is not null) products.Add(prodName);
+                if (prodVendor is not null) vendors.Add(prodVendor);
+
+                if (prodName is not null || !string.IsNullOrWhiteSpace(rawVersion))
+                {
+                    affectedEntries.Add(WatchlistMetadata.ParseEuvdProductVersion(
+                        prodVendor ?? fallbackVendor,
+                        prodName,
+                        rawVersion));
                 }
             }
         }
@@ -292,7 +308,8 @@ public sealed class EuvdClient(
             CvssScore: score,
             IsKev: forceKev || itemExploited.HasValue,
             PublishedAt: publishedAt,
-            ExploitedSince: exploitedSince);
+            ExploitedSince: exploitedSince,
+            AffectedEntries: affectedEntries);
     }
 
     public static DateTimeOffset? ParseDate(string? raw)

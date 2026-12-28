@@ -12,6 +12,9 @@ public sealed class WatchlistRuleConfiguration : IEntityTypeConfiguration<Watchl
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.Keyword).HasMaxLength(100).IsRequired();
+        builder.Property(x => x.Vendor).HasMaxLength(100);
+        builder.Property(x => x.Product).HasMaxLength(100);
+        builder.Property(x => x.VersionScope).HasMaxLength(100);
         builder.Property(x => x.MinSeverity).HasConversion<string>().HasMaxLength(32).IsRequired();
         builder.Property(x => x.TargetAreaPath).HasMaxLength(400);
         builder.Property(x => x.TargetTags).HasMaxLength(400);
@@ -54,6 +57,8 @@ public sealed class SystemAdvisoryConfiguration : IEntityTypeConfiguration<Syste
         builder.Property(x => x.Summary).HasMaxLength(2000);
         builder.Property(x => x.Vendor).HasMaxLength(200);
         builder.Property(x => x.Product).HasMaxLength(200);
+        builder.Property(x => x.AffectedVersions).HasMaxLength(500);
+        builder.Property(x => x.VersionMatch).HasConversion<string>().HasMaxLength(20).HasDefaultValue(SystemAdvisoryVersionMatch.NotScoped).IsRequired();
         builder.Property(x => x.Severity).HasConversion<string>().HasMaxLength(32).IsRequired();
         builder.Property(x => x.CvssScore).HasPrecision(3, 1);
         builder.Property(x => x.Sources).HasColumnType("text[]").HasDefaultValueSql("'{}'::text[]").IsRequired();

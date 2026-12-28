@@ -11,6 +11,9 @@ public sealed record WatchlistRuleSyncStateResponse(
 public sealed record WatchlistRuleResponse(
     Guid Id,
     string Keyword,
+    string? Vendor,
+    string? Product,
+    string? VersionScope,
     FindingSeverity MinSeverity,
     bool RequireKev,
     bool CreateWorkItem,
@@ -32,7 +35,10 @@ public sealed record CreateWatchlistRuleRequest(
     bool CreateWorkItem = false,
     string? TargetAreaPath = null,
     string? TargetTags = null,
-    bool IsEnabled = true);
+    bool IsEnabled = true,
+    string? Vendor = null,
+    string? Product = null,
+    string? VersionScope = null);
 
 public sealed record UpdateWatchlistRuleRequest(
     FindingSeverity MinSeverity,
@@ -40,7 +46,10 @@ public sealed record UpdateWatchlistRuleRequest(
     bool CreateWorkItem,
     string? TargetAreaPath,
     string? TargetTags,
-    bool IsEnabled);
+    bool IsEnabled,
+    string? Vendor = null,
+    string? Product = null,
+    string? VersionScope = null);
 
 public sealed record SystemAdvisoryLink(string Source, string Url);
 
@@ -52,6 +61,8 @@ public sealed record SystemAdvisoryResponse(
     string? Summary,
     string? Vendor,
     string? Product,
+    string? AffectedVersions,
+    SystemAdvisoryVersionMatch VersionMatch,
     FindingSeverity Severity,
     decimal? CvssScore,
     bool IsKev,

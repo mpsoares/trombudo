@@ -16,6 +16,13 @@ public enum WatchlistSource
     EnisaKev = 3
 }
 
+public enum SystemAdvisoryVersionMatch
+{
+    NotScoped = 0,
+    Confirmed = 1,
+    Unconfirmed = 2
+}
+
 /// <summary>
 /// A keyword rule for infrastructure and system products (Keycloak, IIS, AKS, PostgreSQL) that are not
 /// package dependencies. Matches never touch findings, so health and SLA metrics stay unaffected.
@@ -24,6 +31,9 @@ public sealed class WatchlistRule
 {
     public Guid Id { get; set; }
     public string Keyword { get; set; } = string.Empty;
+    public string? Vendor { get; set; }
+    public string? Product { get; set; }
+    public string? VersionScope { get; set; }
     public FindingSeverity MinSeverity { get; set; } = FindingSeverity.High;
     public bool RequireKev { get; set; }
     public bool CreateWorkItem { get; set; }
@@ -61,6 +71,8 @@ public sealed class SystemAdvisory
     public string? Summary { get; set; }
     public string? Vendor { get; set; }
     public string? Product { get; set; }
+    public string? AffectedVersions { get; set; }
+    public SystemAdvisoryVersionMatch VersionMatch { get; set; } = SystemAdvisoryVersionMatch.NotScoped;
     public FindingSeverity Severity { get; set; }
     public decimal? CvssScore { get; set; }
     public bool IsKev { get; set; }

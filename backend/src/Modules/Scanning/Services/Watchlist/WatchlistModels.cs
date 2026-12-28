@@ -36,7 +36,8 @@ public sealed record WatchlistRawRecord(
     decimal? CvssScore,
     bool IsKev,
     DateTimeOffset? PublishedAt,
-    DateTimeOffset? ExploitedSince);
+    DateTimeOffset? ExploitedSince,
+    IReadOnlyList<AffectedVersionEntry>? AffectedEntries = null);
 
 public sealed record MergedWatchlistCandidate(
     AdvisoryCandidate Candidate,
@@ -268,6 +269,11 @@ public static class WatchlistMerger
 
             var vendor = CombineField(Records.Select(r => r.Vendor));
             var product = CombineField(Records.Select(r => r.Product));
+            var affectedEntries = Records
+                .Where(r => r.AffectedEntries is { Count: > 0 })
+                .SelectMany(r => r.AffectedEntries!)
+                .ToList();
+            var affectedVersions = FormatAffectedVersions(affectedEntries);
 
             var candidate = new AdvisoryCandidate(
                 ExternalId: canonical,
@@ -281,16 +287,49 @@ public static class WatchlistMerger
                 IsKev: isKev,
                 PublishedAt: publishedAt,
                 ExploitedSince: exploitedSince,
-                Sources: sources.Order(StringComparer.Ordinal).ToArray());
+                Sources: sources.Order(StringComparer.Ordinal).ToArray(),
+                AffectedVersions: affectedVersions,
+                AffectedEntries: affectedEntries);
 
             return new MergedWatchlistCandidate(candidate, contributing);
+        }
+
+        private static string? FormatAffectedVersions(IReadOnlyList<AffectedVersionEntry> entries)
+        {
+            if (entries.Count == 0) return null;
+
+            var nvdLabels = ExtractDisplayLabels(entries.Where(e => e.Source == WatchlistSource.Nvd));
+            var labels = nvdLabels.Count > 0
+                ? nvdLabels
+                : ExtractDisplayLabels(entries.Where(e => e.Source != WatchlistSource.Nvd));
+
+            return labels.Count == 0 ? null : Truncate(string.Join("; ", labels), 500);
+        }
+
+        private static List<string> ExtractDisplayLabels(IEnumerable<AffectedVersionEntry> entries)
+        {
+            var distinct = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var entry in entries)
+            {
+                var text = entry.Range?.FormatDisplay() ?? entry.RawText?.Trim();
+                if (string.IsNullOrWhiteSpace(text)) continue;
+                if (seen.Add(text))
+                {
+                    distinct.Add(text);
+                }
+            }
+
+            return distinct;
         }
 
         private static string? CombineField(IEnumerable<string?> values)
         {
             var distinct = values
                 .SelectMany(v => (v ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                .Where(v => v.Length > 0)
+                .Select(WatchlistMetadata.SanitizeLabel)
+                .OfType<string>()
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
 

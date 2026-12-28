@@ -253,6 +253,167 @@ public sealed class WatchlistEndpointTests(WebApplicationFactory<Program> root)
         Assert.Equal(HttpStatusCode.Conflict, enableResp.StatusCode);
     }
 
+    // WL-01 AC #10, #11, #12
+    [Fact]
+    public async Task RuleRefinements_ValidationStartOverAuditAndVersionMatchFilter_WorkAsSpecified()
+    {
+        using var admin = Client(AuthRoles.Admin);
+        using var dev = Client(AuthRoles.Dev);
+
+        // AC #10: invalid vendor (1 char), invalid product (1 char), invalid versionScope ("16") -> 400 naming fields.
+        var badResp = await admin.PostAsJsonAsync("/api/v1/watchlist-rules", new
+        {
+            keyword = "postgresql",
+            vendor = "x",
+            product = "y",
+            versionScope = "16"
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, badResp.StatusCode);
+        var badBody = await badResp.Content.ReadAsStringAsync();
+        Assert.Contains("vendor", badBody);
+        Assert.Contains("product", badBody);
+        Assert.Contains("versionScope", badBody);
+
+        // Create rule without refinements first.
+        var createResp = await admin.PostAsJsonAsync("/api/v1/watchlist-rules", new
+        {
+            keyword = "postgresql",
+            minSeverity = "High",
+            isEnabled = true
+        });
+        Assert.Equal(HttpStatusCode.Created, createResp.StatusCode);
+        var created = await createResp.Content.ReadFromJsonAsync<WatchlistRuleResponse>(JsonOptions);
+        Assert.NotNull(created);
+        Assert.Null(created!.Vendor);
+        Assert.Null(created.Product);
+        Assert.Null(created.VersionScope);
+
+        // Seed a sync state so we can observe whether PUT clears it.
+        var initialStartedAt = created.StartedAt;
+        using (var scope = _app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            db.WatchlistSyncStates.Add(new WatchlistSyncState
+            {
+                RuleId = created.Id,
+                Source = WatchlistSource.Nvd,
+                LastSucceededAt = initialStartedAt
+            });
+            await db.SaveChangesAsync();
+        }
+
+        // AC #11: pure tightening (null -> non-null) does NOT reset StartedAt or clear sync states.
+        await Task.Delay(25);
+        var tightenResp = await admin.PutAsJsonAsync($"/api/v1/watchlist-rules/{created.Id}", new
+        {
+            minSeverity = "High",
+            requireKev = false,
+            createWorkItem = false,
+            targetAreaPath = (string?)null,
+            targetTags = (string?)null,
+            isEnabled = true,
+            vendor = "  PostgreSQL  ",
+            product = "  PostgreSQL  ",
+            versionScope = "16.*"
+        });
+        Assert.Equal(HttpStatusCode.OK, tightenResp.StatusCode);
+        var tightened = await tightenResp.Content.ReadFromJsonAsync<WatchlistRuleResponse>(JsonOptions);
+        Assert.Equal("postgresql", tightened!.Vendor);
+        Assert.Equal("postgresql", tightened.Product);
+        Assert.Equal("16.x", tightened.VersionScope);
+        Assert.True((tightened.StartedAt - initialStartedAt).Duration() < TimeSpan.FromMilliseconds(1));
+        Assert.Contains(tightened.SyncStates, s => s.Source == WatchlistSource.Nvd && s.LastSucceededAt.HasValue);
+
+        // AC #11: changing versionScope (16.x -> 17.x) DOES reset StartedAt and clear sync states.
+        await Task.Delay(25);
+        var changeResp = await admin.PutAsJsonAsync($"/api/v1/watchlist-rules/{created.Id}", new
+        {
+            minSeverity = "High",
+            requireKev = false,
+            createWorkItem = false,
+            targetAreaPath = (string?)null,
+            targetTags = (string?)null,
+            isEnabled = true,
+            vendor = "postgresql",
+            product = "postgresql",
+            versionScope = "17.x"
+        });
+        Assert.Equal(HttpStatusCode.OK, changeResp.StatusCode);
+        var changed = await changeResp.Content.ReadFromJsonAsync<WatchlistRuleResponse>(JsonOptions);
+        Assert.Equal("17.x", changed!.VersionScope);
+        Assert.True(changed.StartedAt > tightened.StartedAt);
+        Assert.All(changed.SyncStates, s => Assert.Null(s.LastSucceededAt));
+
+        // AC #10: audit log records Vendor, Product, VersionScope.
+        using (var scope = _app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            var audits = await db.AuditLogs.AsNoTracking()
+                .Where(a => a.EntityId == created.Id.ToString() && a.Action == "WatchlistRule.Updated")
+                .ToListAsync();
+            Assert.Contains(audits, a =>
+            {
+                using var doc = JsonDocument.Parse(a.DetailsJson);
+                return doc.RootElement.TryGetProperty("StartedOver", out var so) && so.GetBoolean()
+                    && doc.RootElement.TryGetProperty("Current", out var cur)
+                    && cur.GetProperty("VersionScope").GetString() == "17.x"
+                    && cur.GetProperty("Vendor").GetString() == "postgresql"
+                    && cur.GetProperty("Product").GetString() == "postgresql";
+            });
+
+            var now = DateTimeOffset.UtcNow;
+            db.SystemAdvisories.AddRange(
+                new SystemAdvisory
+                {
+                    Id = Guid.NewGuid(),
+                    ExternalId = "CVE-2026-9901",
+                    Title = "PG 17 flaw",
+                    Vendor = "postgresql",
+                    Product = "postgresql",
+                    AffectedVersions = ">= 17.0, < 17.2",
+                    VersionMatch = SystemAdvisoryVersionMatch.Confirmed,
+                    Severity = FindingSeverity.High,
+                    Sources = ["Nvd"],
+                    Status = SystemAdvisoryStatus.New,
+                    MatchedRuleId = created.Id,
+                    MatchedKeyword = created.Keyword,
+                    FirstSeenAt = now,
+                    LastSeenAt = now,
+                    UpdatedBy = "system:watchlist-sync",
+                    UpdatedAt = now
+                },
+                new SystemAdvisory
+                {
+                    Id = Guid.NewGuid(),
+                    ExternalId = "CVE-2026-9902",
+                    Title = "PG unanalyzed flaw",
+                    VersionMatch = SystemAdvisoryVersionMatch.Unconfirmed,
+                    Severity = FindingSeverity.High,
+                    Sources = ["Nvd"],
+                    Status = SystemAdvisoryStatus.New,
+                    MatchedRuleId = created.Id,
+                    MatchedKeyword = created.Keyword,
+                    FirstSeenAt = now,
+                    LastSeenAt = now,
+                    UpdatedBy = "system:watchlist-sync",
+                    UpdatedAt = now
+                });
+            await db.SaveChangesAsync();
+        }
+
+        // AC #12: GET /api/v1/system-advisories returns affectedVersions & versionMatch and filters by versionMatch.
+        var confirmedPage = await dev.GetFromJsonAsync<SystemAdvisoryPageResponse>("/api/v1/system-advisories?versionMatch=Confirmed", JsonOptions);
+        var confirmed = Assert.Single(confirmedPage!.Items);
+        Assert.Equal("CVE-2026-9901", confirmed.ExternalId);
+        Assert.Equal(">= 17.0, < 17.2", confirmed.AffectedVersions);
+        Assert.Equal(SystemAdvisoryVersionMatch.Confirmed, confirmed.VersionMatch);
+
+        var unconfirmedPage = await dev.GetFromJsonAsync<SystemAdvisoryPageResponse>("/api/v1/system-advisories?versionMatch=Unconfirmed", JsonOptions);
+        var unconfirmed = Assert.Single(unconfirmedPage!.Items);
+        Assert.Equal("CVE-2026-9902", unconfirmed.ExternalId);
+        Assert.Equal(SystemAdvisoryVersionMatch.Unconfirmed, unconfirmed.VersionMatch);
+    }
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
