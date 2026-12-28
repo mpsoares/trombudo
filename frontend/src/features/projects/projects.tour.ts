@@ -129,6 +129,27 @@ export const projectDetailTour: Tour = {
       act: 'Select Compare to see what a scan changes. Admins can import an SBOM.',
     },
     {
+      id: 'project.ai-reviews',
+      title: 'AI Reviews',
+      shows: 'Advisory pull request reviews, their status, findings and token usage.',
+      read: 'A cache hit reuses an earlier result and consumes no tokens.',
+      act: 'Select a pull request or local review to inspect the findings for that commit.',
+    },
+    {
+      id: 'project.ai-detail',
+      title: 'Review findings',
+      shows: 'Locations, severity and confidence for the selected review.',
+      read: 'Missing from the latest review does not prove a fix. Stored code is restricted and expires.',
+      act: 'Check the flagged lines against the source before acting on a suggestion.',
+    },
+    {
+      id: 'project.ai-settings',
+      title: 'Review settings',
+      shows: 'Project consent, change scope, daily and monthly limits and repository binding.',
+      read: 'Opting in allows the configured provider to receive code. Keeping snippets requires global permission.',
+      act: 'Review the privacy settings and agree on limits before enabling this project.',
+    },
+    {
       id: 'project.sla-setting',
       title: 'SLA for test and dev-only components',
       shows: 'Whether findings used only by test or dev-only components have a deadline and count in the health score.',

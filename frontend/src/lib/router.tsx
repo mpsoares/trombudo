@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type AnchorHTMLAttributes, type ReactNode } from 'react'
 
-export type AdminSection = 'company' | 'access' | 'projects' | 'feeds' | 'operations' | 'integrations'
+export type AdminSection = 'company' | 'access' | 'projects' | 'feeds' | 'operations' | 'integrations' | 'ai-review'
 
 export type AppRoute =
   | { page: 'login' }
@@ -18,7 +18,7 @@ export type AppRoute =
   | { page: 'campaigns' }
   | { page: 'reports' }
   | { page: 'projects' }
-  | { page: 'project-detail'; projectId: string }
+  | { page: 'project-detail'; projectId: string; reviewId?: string }
   | { page: 'packages' }
   | { page: 'licenses' }
   | { page: 'sla-settings' }
@@ -42,6 +42,7 @@ export function parseRoute(pathname: string): AppRoute {
   if (clean === '/admin/projects') return { page: 'admin', section: 'projects' }
   if (clean === '/admin/feeds') return { page: 'admin', section: 'feeds' }
   if (clean === '/admin/operations') return { page: 'admin', section: 'operations' }
+  if (clean === '/admin/ai-review') return { page: 'admin', section: 'ai-review' }
   if (clean === '/admin/integrations' || clean === '/integrations') {
     return { page: 'admin', section: 'integrations' }
   }
@@ -62,9 +63,9 @@ export function parseRoute(pathname: string): AppRoute {
   if (clean === '/projects') {
     return { page: 'projects' }
   }
-  const projectMatch = /^\/projects\/([^/]+)$/.exec(clean)
+  const projectMatch = /^\/projects\/([^/]+)(?:\/ai-reviews\/([^/]+))?$/.exec(clean)
   if (projectMatch?.[1]) {
-    return { page: 'project-detail', projectId: decodeURIComponent(projectMatch[1]) }
+    return { page: 'project-detail', projectId: decodeURIComponent(projectMatch[1]), reviewId: projectMatch[2] }
   }
   if (clean === '/packages') {
     return { page: 'packages' }

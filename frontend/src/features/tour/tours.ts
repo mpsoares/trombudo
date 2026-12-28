@@ -63,6 +63,7 @@ export function tourFor(route: AppRoute): Tour | null {
 /** What the browser remembers as taken. Tabs with their own address count on their own, because each explains other sections. */
 export function tourKey(route: AppRoute, search: string): string {
   if (route.page === 'admin') return `admin.${route.section}`
+  if (route.page === 'project-detail' && route.reviewId) return 'project-detail.ai-review-detail'
   if (route.page === 'project-detail') return `project-detail.${new URLSearchParams(search).get('tab') ?? 'overview'}`
   if (route.page === 'compliance') {
     const params = new URLSearchParams(search)

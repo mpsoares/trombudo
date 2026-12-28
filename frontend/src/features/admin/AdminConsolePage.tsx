@@ -1,3 +1,4 @@
+import { AdminAiReviewSection } from './AdminAiReviewSection'
 import { Lock } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { AdminAccessSection } from '@/features/admin/AdminAccessSection'
@@ -63,6 +64,7 @@ export function AdminConsolePage({ section }: { section: AdminSection }) {
         })}
       </nav>
 
+      {section === 'ai-review' && <AdminAiReviewSection />}
       {section === 'company' && <AdminCompanySection />}
       {section === 'access' && <AdminAccessSection />}
       {section === 'projects' && <AdminProjectsSection />}
