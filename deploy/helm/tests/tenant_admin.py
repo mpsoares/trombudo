@@ -14,6 +14,7 @@ import re
 import secrets
 import subprocess
 import sys
+import tempfile
 import time
 
 CHARTS = pathlib.Path(__file__).resolve().parent.parent
@@ -44,6 +45,27 @@ def run(*command, stdin=None, may_fail=False):
     if result.returncode and not may_fail:
         sys.exit(f"{' '.join(command[:8])} ... failed:\n{result.stdout}{result.stderr}")
     return result
+
+
+def port_forward(namespace, target, remote_port, timeout=30):
+    """Opens a kubectl port-forward tunnel, retrying across transient pod replacement races."""
+    deadline = time.monotonic() + timeout
+    last_error = ""
+    while True:
+        with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as stderr_file:
+            tunnel = subprocess.Popen(
+                ["kubectl", "--context", args.context, "-n", namespace, "port-forward", target, f":{remote_port}"],
+                stdout=subprocess.PIPE, stderr=stderr_file, text=True)
+            for line in tunnel.stdout:
+                match = re.search(r":(\d+) ->", line)
+                if match:
+                    return tunnel, int(match.group(1))
+            tunnel.wait(timeout=5)
+            stderr_file.seek(0)
+            last_error = stderr_file.read().strip() or f"exit code {tunnel.returncode}"
+        if time.monotonic() >= deadline:
+            sys.exit(f"kubectl port-forward {namespace}/{target} :{remote_port} failed after {timeout}s: {last_error}")
+        time.sleep(0.5)
 
 
 def kubectl(namespace, *command, **options):
@@ -174,9 +196,7 @@ def main():
             ]
             for job in jobs:
                 job.result()
-        tunnel = subprocess.Popen(["kubectl", "--context", args.context, "-n", TOOL, "port-forward", f"deployment/{TOOL}", ":8080"],
-                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-        port = int(re.search(r":(\d+) ->", tunnel.stdout.readline()).group(1))
+        tunnel, port = port_forward(TOOL, f"deployment/{TOOL}", 8080)
         verify_list(port)
         verify_access(port)
         verify_rights()

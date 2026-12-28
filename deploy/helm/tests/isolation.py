@@ -72,6 +72,27 @@ def kubectl(namespace, *command, **options):
     return run("kubectl", "--context", args.context, "-n", namespace, *command, **options)
 
 
+def port_forward(namespace, target, remote_port, timeout=30):
+    """Opens a kubectl port-forward tunnel, retrying across transient pod replacement races."""
+    deadline = time.monotonic() + timeout
+    last_error = ""
+    while True:
+        with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as stderr_file:
+            tunnel = subprocess.Popen(
+                ["kubectl", "--context", args.context, "-n", namespace, "port-forward", target, f":{remote_port}"],
+                stdout=subprocess.PIPE, stderr=stderr_file, text=True)
+            for line in tunnel.stdout:
+                match = re.search(r":(\d+) ->", line)
+                if match:
+                    return tunnel, int(match.group(1))
+            tunnel.wait(timeout=5)
+            stderr_file.seek(0)
+            last_error = stderr_file.read().strip() or f"exit code {tunnel.returncode}"
+        if time.monotonic() >= deadline:
+            sys.exit(f"kubectl port-forward {namespace}/{target} :{remote_port} failed after {timeout}s: {last_error}")
+        time.sleep(0.5)
+
+
 def create_secret(namespace, name, values, kind="generic"):
     with tempfile.TemporaryDirectory() as folder:
         for key, value in values.items():
@@ -139,10 +160,8 @@ class Company:
     def connect(self):
         if self.tunnel:
             self.tunnel.kill()
-        self.tunnel = subprocess.Popen(
-            ["kubectl", "--context", args.context, "-n", self.namespace, "port-forward", "service/web", ":80"],
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
-        self.port = int(re.search(r":(\d+) ->", self.tunnel.stdout.readline()).group(1))
+            self.tunnel.wait()
+        self.tunnel, self.port = port_forward(self.namespace, "service/web", 80)
         # The network of the cluster follows about a second after the API is ready. Until then nginx answers 502.
         deadline = time.monotonic() + 30
         while (status := self.first_answer()) != 200:
