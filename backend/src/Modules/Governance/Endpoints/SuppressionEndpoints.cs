@@ -361,7 +361,8 @@ internal static class SuppressionEndpoints
                 entity.Status,
                 entity.ExpiresAt
             },
-            timestamp: now);
+            timestamp: now,
+            selfApproved: true);
 
         await SlaRecorder.SaveAsync(db, now, ct, refresh: true, projectId: entity.ProjectId);
         policyCache.Invalidate();
@@ -405,6 +406,12 @@ internal static class SuppressionEndpoints
 
         var now = DateTimeOffset.UtcNow;
         var targetStatus = request.Status ?? entity.Status;
+        var approving = targetStatus == SuppressionStatus.Approved;
+        if (Refusal(user, [entity], approving) is { } refusal)
+        {
+            return refusal;
+        }
+
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
 
         if (string.IsNullOrWhiteSpace(request.Justification))
@@ -474,7 +481,8 @@ internal static class SuppressionEndpoints
                     entity.ReviewComment
                 }
             },
-            timestamp: now);
+            timestamp: now,
+            selfApproved: approving && IsOwnRequest(user, entity));
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await SlaRecorder.SaveAsync(db, now, ct, refresh: true, projectId: entity.ProjectId);
@@ -737,6 +745,12 @@ internal static class SuppressionEndpoints
             return (NotFound(ids.Except(rules.Select(s => s.Id)).First()), []);
         }
 
+        var approved = request.Decision == SuppressionReviewDecision.Approve;
+        if (Refusal(user, rules, approved) is { } refusal)
+        {
+            return (refusal, []);
+        }
+
         var decided = rules.Where(s => s.Status != SuppressionStatus.Pending).ToList();
         if (decided.Count > 0)
         {
@@ -747,7 +761,6 @@ internal static class SuppressionEndpoints
         }
 
         var now = DateTimeOffset.UtcNow;
-        var approved = request.Decision == SuppressionReviewDecision.Approve;
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
         var trimmedComment = string.IsNullOrWhiteSpace(request.Comment) ? null : request.Comment.Trim();
 
@@ -799,7 +812,8 @@ internal static class SuppressionEndpoints
                     entity.ExpiresAt,
                     entity.ReviewComment
                 },
-                timestamp: now);
+                timestamp: now,
+                selfApproved: approved && IsOwnRequest(user, entity));
         }
 
         // SLA clocks are refreshed for one project only when every rule belongs to it. A global rule can touch any project.
@@ -833,6 +847,11 @@ internal static class SuppressionEndpoints
             return NotFound(id);
         }
 
+        if (Refusal(user, [entity], approving: false) is { } refusal)
+        {
+            return refusal;
+        }
+
         var now = DateTimeOffset.UtcNow;
         db.Suppressions.Remove(entity);
 
@@ -863,6 +882,41 @@ internal static class SuppressionEndpoints
 
         return Results.NoContent();
     }
+
+    /// <summary>
+    /// Null when the caller may decide on all rules. Each needs the area of its target, and nobody but an Admin approves what they
+    /// requested themselves (<c>plan/specs/auditor-roles.md</c>, sections 3.2 and 3.3).
+    /// </summary>
+    private static IResult? Refusal(ClaimsPrincipal user, IReadOnlyCollection<Suppression> rules, bool approving)
+    {
+        var foreign = rules.Where(s => !user.CanDecide(s.TargetType)).ToLookup(s => s.TargetType);
+        if (foreign.Count > 0)
+        {
+            return Results.Problem(
+                title: "Not your area",
+                detail: $"Nothing was changed. {string.Join(" ", foreign.Select(g => $"{Targets(g)} can only be decided by {Reviewers(g.Key)}."))}",
+                statusCode: StatusCodes.Status403Forbidden);
+        }
+
+        var own = approving && !user.IsInRole(AuthRoles.Admin) ? rules.Where(s => IsOwnRequest(user, s)).ToList() : [];
+        return own.Count == 0 ? null : Results.Problem(
+            title: "Own request",
+            detail: $"Nothing was changed. Another person has to approve {Targets(own)}, because you requested it.",
+            statusCode: StatusCodes.Status403Forbidden);
+
+        static string Targets(IEnumerable<Suppression> rules) => string.Join(", ", rules.Select(s => s.TargetValue));
+    }
+
+    /// <summary>The name in a rule file is not verified, so such a request belongs to nobody.</summary>
+    private static bool IsOwnRequest(ClaimsPrincipal user, Suppression rule) =>
+        rule.RequestedFromBranch is null && string.Equals(rule.RequestedBy, AuditLogger.GetActor(user), StringComparison.OrdinalIgnoreCase);
+
+    private static string Reviewers(SuppressionTargetType type) => type switch
+    {
+        SuppressionTargetType.Cve => "an AppSec Auditor, Auditor or Admin",
+        SuppressionTargetType.License => "a License Auditor, Auditor or Admin",
+        _ => "an Auditor or Admin"
+    };
 
     private static IResult NotFound(Guid id) =>
         Results.Problem(

@@ -25,8 +25,13 @@ internal static class AuditLogger
         string entityType,
         Guid entityId,
         object details,
-        DateTimeOffset timestamp)
+        DateTimeOffset timestamp,
+        bool selfApproved = false)
     {
+        var json = JsonSerializer.SerializeToNode(details, JsonOptions)!.AsObject();
+        // Only written when true, so that such an entry stands out and all others keep their form.
+        if (selfApproved) json["selfApproved"] = true;
+
         db.AuditLogs.Add(new AuditLog
         {
             Id = Guid.NewGuid(),
@@ -34,7 +39,7 @@ internal static class AuditLogger
             Action = action,
             EntityType = entityType,
             EntityId = entityId.ToString(),
-            DetailsJson = JsonSerializer.Serialize(details, JsonOptions),
+            DetailsJson = json.ToJsonString(JsonOptions),
             Timestamp = timestamp
         });
     }

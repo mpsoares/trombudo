@@ -306,7 +306,7 @@ public sealed class GovernanceEndpointsTests(WebApplicationFactory<Program> fact
                 HttpMethod.Post,
                 "/api/v1/suppressions",
                 new CreateSuppressionRequest(projectId, SuppressionTargetType.Cve, $"CVE-2025-{suffix}", SuppressionReasonType.NotExploitable, "Not reachable", ExpiresAt: null),
-                AuthRoles.Auditor,
+                AuthRoles.Admin,
                 actor);
             Assert.Equal(HttpStatusCode.BadRequest, missingExpiryResp.StatusCode);
             Assert.Equal("application/problem+json", missingExpiryResp.Content.Headers.ContentType?.MediaType);
@@ -316,7 +316,7 @@ public sealed class GovernanceEndpointsTests(WebApplicationFactory<Program> fact
                 HttpMethod.Post,
                 "/api/v1/suppressions",
                 new CreateSuppressionRequest(projectId, SuppressionTargetType.Cve, $"CVE-2025-{suffix}", SuppressionReasonType.NotExploitable, "Not reachable", ExpiresAt: DateTimeOffset.UtcNow.AddMinutes(-5)),
-                AuthRoles.Auditor,
+                AuthRoles.Admin,
                 actor);
             Assert.Equal(HttpStatusCode.BadRequest, pastExpiryResp.StatusCode);
 
@@ -327,7 +327,7 @@ public sealed class GovernanceEndpointsTests(WebApplicationFactory<Program> fact
                 HttpMethod.Post,
                 "/api/v1/suppressions",
                 new CreateSuppressionRequest(projectId, SuppressionTargetType.Cve, $"CVE-2025-{suffix}", SuppressionReasonType.Mitigated, "WAF rule active", futureExpiry),
-                AuthRoles.Auditor,
+                AuthRoles.Admin,
                 actor);
             Assert.Equal(HttpStatusCode.Created, createSupResp.StatusCode);
             var sup = await createSupResp.Content.ReadFromJsonAsync<SuppressionResponse>(JsonOptions);
@@ -342,7 +342,7 @@ public sealed class GovernanceEndpointsTests(WebApplicationFactory<Program> fact
                 HttpMethod.Put,
                 $"/api/v1/suppressions/{sup.Id}",
                 new UpdateSuppressionRequest(SuppressionReasonType.Temporary, "Upgrade scheduled next sprint", DateTimeOffset.UtcNow.AddDays(14), ReviewComment: "Shortened window"),
-                AuthRoles.Auditor,
+                AuthRoles.Admin,
                 actor);
             Assert.Equal(HttpStatusCode.OK, updateSupResp.StatusCode);
             var updatedSup = await updateSupResp.Content.ReadFromJsonAsync<SuppressionResponse>(JsonOptions);
@@ -514,14 +514,14 @@ public sealed class GovernanceEndpointsTests(WebApplicationFactory<Program> fact
             var supGlobal = await (await SendJsonAsync(
                 client, HttpMethod.Post, "/api/v1/suppressions",
                 new CreateSuppressionRequest(null, SuppressionTargetType.Cve, $"CVE-GLOBAL-{suffix}", SuppressionReasonType.FalsePositive, "Global FP", DateTimeOffset.UtcNow.AddDays(30)),
-                AuthRoles.Auditor, actor)).Content.ReadFromJsonAsync<SuppressionResponse>(JsonOptions);
+                AuthRoles.Admin, actor)).Content.ReadFromJsonAsync<SuppressionResponse>(JsonOptions);
             Assert.NotNull(supGlobal);
             createdSuppressionIds.Add(supGlobal.Id);
 
             var supProjA = await (await SendJsonAsync(
                 client, HttpMethod.Post, "/api/v1/suppressions",
                 new CreateSuppressionRequest(projectAId, SuppressionTargetType.License, $"LGPL-{suffix}", SuppressionReasonType.Mitigated, "Dynamic linking", DateTimeOffset.UtcNow.AddDays(20)),
-                AuthRoles.Auditor, actor)).Content.ReadFromJsonAsync<SuppressionResponse>(JsonOptions);
+                AuthRoles.Admin, actor)).Content.ReadFromJsonAsync<SuppressionResponse>(JsonOptions);
             Assert.NotNull(supProjA);
             createdSuppressionIds.Add(supProjA.Id);
 

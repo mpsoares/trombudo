@@ -105,4 +105,160 @@ public sealed class AuditorRoleTests(WebApplicationFactory<Program> root)
             }
         }
     }
+
+    // ---- suppressions ----------------------------------------------------------------------------------------
+
+    private async Task<Guid> Seed(SuppressionTargetType type, string requestedBy = "dev@roles.test",
+        SuppressionStatus status = SuppressionStatus.Pending, string? branch = null)
+    {
+        var rule = new Suppression
+        {
+            Id = Guid.NewGuid(), TargetType = type, TargetValue = $"{type}-{Guid.NewGuid():N}", ReasonType = SuppressionReasonType.Mitigated,
+            Justification = "because", Status = status, ExpiresAt = DateTimeOffset.UtcNow.AddDays(10), RequestedBy = requestedBy, RequestedFromBranch = branch
+        };
+        await InDb(async db => { db.Suppressions.Add(rule); await db.SaveChangesAsync(); return 0; });
+        return rule.Id;
+    }
+
+    private async Task<T> InDb<T>(Func<TrombaDbContext, Task<T>> action)
+    {
+        using var scope = app.Services.CreateScope();
+        return await action(scope.ServiceProvider.GetRequiredService<TrombaDbContext>());
+    }
+
+    private Task<Suppression?> Read(Guid id) => InDb(db => db.Suppressions.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id));
+
+    private Task<List<string>> AuditOf(params Guid[] ids)
+    {
+        var keys = ids.Select(i => i.ToString()).ToArray();
+        return InDb(db => db.AuditLogs.Where(a => keys.Contains(a.EntityId)).OrderBy(a => a.Timestamp).Select(a => a.DetailsJson!).ToListAsync());
+    }
+
+    private static object Put(string status, int days = 20) =>
+        new { reasonType = "Mitigated", justification = "changed", expiresAt = DateTimeOffset.UtcNow.AddDays(days), status };
+
+    private static async Task<string> Refused(HttpResponseMessage response, string title)
+    {
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(title, problem.GetProperty("title").GetString());
+        return problem.GetProperty("detail").GetString()!;
+    }
+
+    [Theory]
+    [InlineData(AuthRoles.LicenseAuditor, SuppressionTargetType.License)]
+    [InlineData(AuthRoles.AppSecAuditor, SuppressionTargetType.Cve)]
+    [InlineData(AuthRoles.Auditor, SuppressionTargetType.Cve, SuppressionTargetType.License, SuppressionTargetType.Package)]
+    public async Task ASuppression_IsDecidedOnlyInItsArea(string role, params SuppressionTargetType[] own)
+    {
+        foreach (var type in Enum.GetValues<SuppressionTargetType>())
+        {
+            var (review, put, delete) = (await Seed(type), await Seed(type), await Seed(type));
+            var responses = new[]
+            {
+                await Send("POST", $"/api/v1/suppressions/{review}/review", role, new { decision = "Approve" }),
+                await Send("PUT", $"/api/v1/suppressions/{put}", role, Put("Approved")),
+                await Send("DELETE", $"/api/v1/suppressions/{delete}", role)
+            };
+            if (own.Contains(type))
+            {
+                Assert.Equal([HttpStatusCode.OK, HttpStatusCode.OK, HttpStatusCode.NoContent], responses.Select(r => r.StatusCode));
+                continue;
+            }
+
+            foreach (var response in responses) await Refused(response, "Not your area");
+            Assert.Equal(SuppressionStatus.Pending, (await Read(review))!.Status);
+            Assert.Equal("because", (await Read(put))!.Justification);
+            Assert.NotNull(await Read(delete));
+            Assert.Empty(await AuditOf(review, put, delete));
+        }
+    }
+
+    [Fact]
+    public async Task ABulkReviewAcrossAreas_ChangesNothing()
+    {
+        var (cve, license) = (await Seed(SuppressionTargetType.Cve), await Seed(SuppressionTargetType.License));
+
+        var detail = await Refused(await Send("POST", "/api/v1/suppressions/review", AuthRoles.AppSecAuditor,
+            new { ids = new[] { cve, license }, decision = "Approve" }), "Not your area");
+
+        Assert.Contains((await Read(license))!.TargetValue, detail);
+        Assert.Contains("a License Auditor, Auditor or Admin", detail);
+        Assert.DoesNotContain((await Read(cve))!.TargetValue, detail);
+        Assert.Equal(SuppressionStatus.Pending, (await Read(cve))!.Status);
+        Assert.Equal(SuppressionStatus.Pending, (await Read(license))!.Status);
+        Assert.Empty(await AuditOf(cve, license));
+    }
+
+    [Theory]
+    [InlineData(AuthRoles.Auditor)]
+    [InlineData(AuthRoles.AppSecAuditor)]
+    public async Task NobodyApprovesTheirOwnRequest(string role)
+    {
+        // The name differs only in case.
+        const string me = "ann@roles.test";
+        var pending = await Seed(SuppressionTargetType.Cve, "Ann@Roles.test");
+        var approved = await Seed(SuppressionTargetType.Cve, "Ann@Roles.test", SuppressionStatus.Approved);
+
+        await Refused(await Send("POST", $"/api/v1/suppressions/{pending}/review", role, new { decision = "Approve" }, me), "Own request");
+        await Refused(await Send("POST", "/api/v1/suppressions/review", role, new { ids = new[] { pending }, decision = "Approve" }, me), "Own request");
+        await Refused(await Send("PUT", $"/api/v1/suppressions/{pending}", role, Put("Approved"), me), "Own request");
+        await Refused(await Send("PUT", $"/api/v1/suppressions/{approved}", role, Put("Approved", 300), me), "Own request");
+        Assert.Equal(SuppressionStatus.Pending, (await Read(pending))!.Status);
+        Assert.Equal("because", (await Read(approved))!.Justification);
+        Assert.Empty(await AuditOf(pending, approved));
+
+        Assert.Equal(HttpStatusCode.OK, (await Send("POST", $"/api/v1/suppressions/{pending}/review", role, new { decision = "Reject", comment = "not needed" }, me)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Send("DELETE", $"/api/v1/suppressions/{approved}", role, user: me)).StatusCode);
+    }
+
+    [Fact]
+    public async Task ABulkReviewWithAnOwnRequest_ChangesNothing()
+    {
+        const string me = "ann@roles.test";
+        var (mine, other) = (await Seed(SuppressionTargetType.Cve, me), await Seed(SuppressionTargetType.Cve));
+
+        var detail = await Refused(await Send("POST", "/api/v1/suppressions/review", AuthRoles.Auditor,
+            new { ids = new[] { mine, other }, decision = "Approve" }, me), "Own request");
+
+        Assert.Contains((await Read(mine))!.TargetValue, detail);
+        Assert.DoesNotContain((await Read(other))!.TargetValue, detail);
+        Assert.Equal(SuppressionStatus.Pending, (await Read(mine))!.Status);
+        Assert.Equal(SuppressionStatus.Pending, (await Read(other))!.Status);
+    }
+
+    [Fact]
+    public async Task AnAdminMayApproveTheirOwn_AndItIsMarked()
+    {
+        const string me = "root@roles.test";
+        var (review, put, other) = (await Seed(SuppressionTargetType.Package, me), await Seed(SuppressionTargetType.Cve, me), await Seed(SuppressionTargetType.Cve));
+        var created = await Send("POST", "/api/v1/suppressions", AuthRoles.Admin, new
+        {
+            targetType = "Cve", targetValue = "CVE-2099-77", reasonType = "Mitigated", justification = "because", expiresAt = DateTimeOffset.UtcNow.AddDays(5)
+        }, me);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send("POST", $"/api/v1/suppressions/{review}/review", AuthRoles.Admin, new { decision = "Approve" }, me)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send("PUT", $"/api/v1/suppressions/{put}", AuthRoles.Admin, Put("Approved"), me)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Send("POST", $"/api/v1/suppressions/{other}/review", AuthRoles.Admin, new { decision = "Approve" }, me)).StatusCode);
+
+        foreach (var id in new[] { (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid(), review, put })
+            Assert.True(JsonDocument.Parse(Assert.Single(await AuditOf(id))).RootElement.GetProperty("selfApproved").GetBoolean());
+        Assert.DoesNotContain("selfApproved", Assert.Single(await AuditOf(other)));
+    }
+
+    [Fact]
+    public async Task ARequestFromARuleFile_IsNotAnOwnRequest()
+    {
+        var id = await Seed(SuppressionTargetType.Cve, "ann@roles.test", branch: "main");
+        Assert.Equal(HttpStatusCode.OK, (await Send("POST", $"/api/v1/suppressions/{id}/review", AuthRoles.Auditor, new { decision = "Approve" }, "ann@roles.test")).StatusCode);
+    }
+
+    [Fact]
+    public async Task AMissingSuppression_IsNotFound_BeforeAnyRefusal()
+    {
+        var license = await Seed(SuppressionTargetType.License);
+        Assert.Equal(HttpStatusCode.NotFound, (await Send("POST", "/api/v1/suppressions/review", AuthRoles.AppSecAuditor,
+            new { ids = new[] { license, Guid.NewGuid() }, decision = "Approve" })).StatusCode);
+    }
 }
