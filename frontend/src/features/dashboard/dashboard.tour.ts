@@ -99,7 +99,7 @@ export const dashboardTour: Tour = {
       title: 'Production vs dev & test',
       shows: 'Where dependencies and open findings sit: in production, in development tools or in tests.',
       read: 'Excluded packages are those that the Tromba CLI was told to leave out. This card is for information only.',
-      act: 'Nothing to do here. If a component has the wrong type, an Auditor or Admin can change it on the Components tab of its project.',
+      act: 'Nothing to do here. If a component has the wrong type, an AppSec Auditor, Auditor or Admin can change it on the Components tab of its project.',
     },
   ],
 }

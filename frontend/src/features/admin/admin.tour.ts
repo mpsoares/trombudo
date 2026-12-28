@@ -22,7 +22,7 @@ export const adminTours: Record<AdminSection, Tour> = {
         id: 'admin.users',
         title: 'User accounts',
         shows: 'The local accounts, with their role and last sign-in.',
-        read: 'Dev can read and make requests. Auditor also decides on policies and suppressions. Admin can do everything.',
+        read: 'Dev can read and make requests. License Auditor also decides on licenses, AppSec Auditor on vulnerabilities, and Auditor on both. Admin can do everything.',
         act: 'Add a user, change a role, reset a password or disable an account. The last two end that person\'s sessions at once.',
       },
       {

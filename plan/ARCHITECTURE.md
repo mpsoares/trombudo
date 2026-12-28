@@ -107,9 +107,11 @@ Integrations reads current project inventory, owner, criticality and vulnerabili
 ## 4. Security & Roles
 - **User Auth** is selected by `AUTH_MODE` (`Local`, `EntraId`, `Hybrid`, `Dev`; details in `docs/local-auth.md` and `plan/specs/local-auth.md`). `Local` uses portal-owned accounts in `users` with a cookie session and an Origin check, and `password_links` holds hashes of links sent by e-mail that set a password once; `EntraId` is OIDC/JWT (browser login deferred, `B6`).
   - `Dev`: Read projects/scans/findings, search packages, request suppressions.
-  - `Auditor`: All `Dev` permissions + manage license policies, approve/reject/create suppressions, view audit logs.
+  - `LicenseAuditor`: All `Dev` permissions + license policies, package approvals and license suppressions, view audit logs without CRA cases and exploitation signals.
+  - `AppSecAuditor`: All `Dev` permissions + vulnerability suppressions, CRA cases, SLA policies, component types, watchlist and upgrade campaigns, view audit logs.
+  - `Auditor`: Both of the above + suppressions of whole packages. `AuditorAreas` answers in code who may decide what. Only an `Admin` can approve their own suppression (`FOUR-EYES`).
   - `Admin`: All permissions + manage projects, API keys, integrations, jobs and user accounts.
-  - *Local Dev Bypass:* The `Dev` auth mode is enabled ONLY in the `Development` environment (the bundled compose binds to `127.0.0.1`), to test all 3 roles without an identity provider.
+  - *Local Dev Bypass:* The `Dev` auth mode is enabled ONLY in the `Development` environment (the bundled compose binds to `127.0.0.1`), to test all roles without an identity provider.
 - **Pipeline Auth:** `X-Api-Key` header validated against SHA-256 hashed keys in DB (scoped globally or to a specific `ProjectId`).
 
 ## 5. Scalability Path (Do Not Over-Engineer Now)

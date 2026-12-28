@@ -4,7 +4,7 @@ A suppression is a time-limited exception. Use it when a finding needs a documen
 
 ## Submit a request
 
-1. As a Dev, Auditor or Admin, open a finding under `/findings` or in the project's **Findings** tab. Choose **Request suppression**. The form scopes the request to that project.
+1. Open a finding under `/findings` or in the project's **Findings** tab. Choose **Request suppression**. The form scopes the request to that project.
 2. Check the target. Use `Cve` for the recorded CVE or GHSA ID, `Package` for a package or `License` for a license ID. Check the [matching rules](suppression-taxonomy.md) before choosing a broad target.
 3. Read how many current findings the rule would cover. A rule applies to every match in the project, not only the finding you opened. A known exploited vulnerability (KEV) shows an extra warning.
 4. Select the reason (none is preselected), explain the evidence and mitigation, and choose a future expiry. Submit.
@@ -21,23 +21,37 @@ Developers can request the rules of a repository without a scan, and see what wa
 
 ## Review and verify
 
-An Auditor or Admin opens **Pending Approvals Queue** in `/suppressions`. Waiting requests also appear in their [notifications](dashboard.md#follow-notifications), and an [e-mail](email.md#tell-reviewers) tells them about new ones. Check the project or global scope, requester, evidence, expiry and any **Would override policy gate** warning. A requester marked **(unverified)** comes from a rule file in a repository: anyone who can edit that file can write any name there. The branch it came from is shown next to it. The suppression register and reports mark it too, and the API returns the branch as `requestedFromBranch` (`null` for a request made in the portal).
+### Who decides
+
+| Target of the suppression | Who can approve, reject, change or delete it |
+| --- | --- |
+| `Cve` | AppSec Auditor, Auditor, Admin |
+| `License` | License Auditor, Auditor, Admin |
+| `Package`, which hides vulnerabilities **and** licenses of the package | Auditor, Admin |
+
+**Nobody but an Admin can approve their own request.** Another person has to do it. The same holds for changing an approved suppression that you requested, for example to extend it. You can always reject or delete it, if your role can decide on it. An Admin is exempt, so that a company with one reviewer can work. The audit log then shows `selfApproved: true`.
+
+**Limit:** this cannot be checked for a request from a rule file, because the name in the file is unverified. An auditor who wrote the rule can approve it, so look at the names marked **(unverified)**.
+
+### Decide
+
+Reviewers open **Pending Approvals Queue** in `/suppressions`. It shows the requests that they can decide on, and marks their own with **Your request**. Waiting requests also appear in their [notifications](dashboard.md#follow-notifications), and an [e-mail](email.md#tell-reviewers) tells them about new ones. Check the project or global scope, requester, evidence, expiry and any **Would override policy gate** warning. A requester marked **(unverified)** comes from a rule file in a repository: anyone who can edit that file can write any name there. The branch it came from is shown next to it. The suppression register and reports mark it too, and the API returns the branch as `requestedFromBranch` (`null` for a request made in the portal).
 
 | Decision | Required input | Result |
 | --- | --- | --- |
 | Approve | Keep or set a future expiry | `Approved`. The active rule enters [policy sync](scan-upload.md) and can pause a matching [SLA](sla-engine.md). |
 | Reject | Explain the decision in a comment | `Rejected`. The rule stays out of policy. |
 
-`POST /api/v1/suppressions/{id}/review` accepts `decision` (`Approve` or `Reject`), `comment` (up to 1,000 characters) and an optional `expiresAt`. A `400` indicates invalid input, including a missing or unknown `decision`, and nothing is decided. A `409` means the request is no longer pending. Reload the register before acting again.
+`POST /api/v1/suppressions/{id}/review` accepts `decision` (`Approve` or `Reject`), `comment` (up to 1,000 characters) and an optional `expiresAt`. A `400` indicates invalid input, including a missing or unknown `decision`, and nothing is decided. A `403` means that your role cannot decide on the target, or that it is your own request; the message says which. A `409` means the request is no longer pending. Reload the register before acting again.
 
-To give several requests the same decision, select them in the queue and choose **Approve selected** or **Reject selected**. The queue shows 50 requests per page and a selection covers one page. The dialog lists every request with its warnings. The comment is recorded for each one, and each approval keeps the expiry its request asked for. If one request can no longer be reviewed, nothing changes and the message names it. To approve a request past its expiry, review it on its own and set a new date.
+To give several requests the same decision, select them in the queue and choose **Approve selected** or **Reject selected**. The queue shows 50 requests per page and a selection covers one page. The dialog lists every request with its warnings. The comment is recorded for each one, and each approval keeps the expiry its request asked for. If one request can no longer be reviewed, or you may not decide on it, nothing changes and the message names it. To approve a request past its expiry, review it on its own and set a new date.
 
 `POST /api/v1/suppressions/review` does the same with `ids` (1 to 100), `decision` and `comment`.
 
-Auditors and Admins can also create an approved rule directly with `POST /api/v1/suppressions` or update or delete it with `PUT` or `DELETE` on `/api/v1/suppressions/{id}`. Check the effective policy for the project's slug after a decision. A rule stops applying at expiry even if its stored status still says `Approved`. When an approval ends, its findings open again unless another approval covers them: at once when it is deleted or changed, and within minutes when it expires (the [`SlaAlerts` job](background-jobs.md), or the project's next protected-branch scan if that job is off). Use **Rule state → Expired rules** to find it.
+An Admin can also create an approved rule directly, with **New Suppression** or `POST /api/v1/suppressions`. For the auditor roles the button is **Request suppression**, and another person approves. Those who can decide on a suppression can update or delete it with `PUT` or `DELETE` on `/api/v1/suppressions/{id}`. Check the effective policy for the project's slug after a decision. A rule stops applying at expiry even if its stored status still says `Approved`. When an approval ends, its findings open again unless another approval covers them: at once when it is deleted or changed, and within minutes when it expires (the [`SlaAlerts` job](background-jobs.md), or the project's next protected-branch scan if that job is off). Use **Rule state → Expired rules** to find it.
 
 ## Trace a decision
 
-Auditors and Admins can open `/audit`, filter by actor, entity type `Suppression`, action and date range, then inspect the details. Follow `Suppression.Requested` to `Suppression.Approved` or `Suppression.Rejected`. A request from a rule file starts with `Suppression.ImportedFromCli`, whose actor is the API key that uploaded the scan, not the name in the file. `Suppression.Replaced` records a request that a protected branch replaced. Direct administration produces `Suppression.Created`, `Suppression.Updated` and `Suppression.Deleted`.
+The auditor roles and Admins can open `/audit`, filter by actor, entity type `Suppression`, action and date range, then inspect the details. Follow `Suppression.Requested` to `Suppression.Approved` or `Suppression.Rejected`. A request from a rule file starts with `Suppression.ImportedFromCli`, whose actor is the API key that uploaded the scan, not the name in the file. `Suppression.Replaced` records a request that a protected branch replaced. Direct administration produces `Suppression.Created`, `Suppression.Updated` and `Suppression.Deleted`.
 
-For one rule use `GET /api/v1/audit-logs?entityType=Suppression&entityId={id}`. Results are newest first. `actor` and `action` accept partial matches. `from` and `to` are inclusive timestamps. Pagination starts at `page=1`, with `pageSize=50` by default and a maximum of 200.
+For one rule use `GET /api/v1/audit-logs?entityType=Suppression&entityId={id}`. Results are newest first. `actor` and `action` accept partial matches. `from` and `to` are inclusive timestamps. A License Auditor gets no entries about exploited vulnerabilities and compliance cases, and no note that they are missing. Pagination starts at `page=1`, with `pageSize=50` by default and a maximum of 200.

@@ -7,7 +7,7 @@ A repository remains a single project in Tromba Portal. Each manifest discovered
 Every component has a classification: `Production`, `Test`, or `DevOnly`.
 
 - **CLI suggestion:** Each scan supplies `suggestedClassification` and `suggestedReason` (e.g., `msbuild IsTestProject`, `test path pattern`, `dev-only path pattern`, `devDependencies only`, or `default`). Unknown values fall back safely to `Production` with a warning.
-- **Portal override (`Auditor` / `Admin`):** Call `PUT /api/v1/projects/{id}/components/classification` with `componentIds`, `classification` (`Production`, `Test`, `DevOnly`, or `null` to clear), and a required `reason` (1–1000 chars when setting). Every changed component writes a `ProjectComponent.ClassificationChanged` audit row.
+- **Portal override (`AppSecAuditor` / `Auditor` / `Admin`):** Call `PUT /api/v1/projects/{id}/components/classification` with `componentIds`, `classification` (`Production`, `Test`, `DevOnly`, or `null` to clear), and a required `reason` (1–1000 chars when setting). Every changed component writes a `ProjectComponent.ClassificationChanged` audit row.
 - **Effective classification:** `ClassificationOverride ?? SuggestedClassification`. Rescans update suggestions and never overwrite portal overrides. Reactivating a previously removed component restores its override.
 
 ## Attribution of Shared Dependencies
@@ -40,7 +40,7 @@ Monorepo components are integrated across the Project detail page and SLA Analyt
 - **Components tab:** Every .NET project and npm package in the repository, grouped by solution or npm workspace. The Overview tab links to it.
   - Search by name, path or solution, and filter by type, kind and status. Group totals count a finding once, even when several components share it; they are hidden while a filter hides part of the group.
   - Open a component to see its type, where that type comes from, its findings and its packages. The address (`?tab=components&component=<id>`) can be shared.
-  - **Fix a wrong type:** `Auditor` and `Admin` use **Change type** on one component or on a selection to set `Production`, `Test` or `Dev-only`, or to clear an override. A reason is required when setting a type and is kept in the audit log; the dialog says how many open findings are linked and what happens to SLA. `Dev` sees the tab read-only.
+  - **Fix a wrong type:** `AppSecAuditor`, `Auditor` and `Admin` use **Change type** on one component or on a selection to set `Production`, `Test` or `Dev-only`, or to clear an override. A reason is required when setting a type and is kept in the audit log; the dialog says how many open findings are linked and what happens to SLA. The other roles see the tab read-only.
   - **Production by default** lists the components the CLI called Production only because it found no sign of a test or dev-only project. Start there when looking for mistakes.
 - **Findings tab (`List | By component`):**
   - Switch between the flat **List** view and the **By component** tree view (persisted in the URL query via `view=list|tree`).
@@ -49,5 +49,5 @@ Monorepo components are integrated across the Project detail page and SLA Analyt
 - **Finding drawer:** Displays the full **Components** list from `GET /api/v1/projects/{id}/findings/{findingId}/components` (path, solution paths, effective classification, Direct/Transitive) and an SLA status banner explaining when a finding is excluded as non-production or counted because the repository opt-in is enabled.
 - **Dependencies tab:** Adds the same searchable solution-grouped **Component** multi-select to filter the package inventory by component.
 - **Settings tab:**
-  - **SLA for test and dev-only components:** Per-repository toggle (`Admin` editable with open-finding impact confirmation; read-only for `Auditor` and `Dev`).
+  - **SLA for test and dev-only components:** Per-repository toggle (`Admin` editable with open-finding impact confirmation; read-only for all other roles).
 - **SLA Analytics (`/sla`):** Shows a footnote under the KPI cards reporting how many open findings are excluded as test or dev-only (`excludedNonProduction`).

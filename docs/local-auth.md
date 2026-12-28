@@ -97,11 +97,33 @@ After a password was set by link or changed by its owner, the owner gets a mail 
 
 Admins open **User Accounts** (`/admin/users`). The page is shown only when local sign-in is on.
 
+### Roles
+
 | Role | Can do |
 | --- | --- |
 | `Dev` | Read projects, scans and findings, search packages, request suppressions. |
-| `Auditor` | Everything `Dev` can, plus license policies, suppression decisions and the audit log. |
+| `LicenseAuditor` | Everything `Dev` can, plus all decisions about licenses. |
+| `AppSecAuditor` | Everything `Dev` can, plus all decisions about vulnerabilities. |
+| `Auditor` | Everything `LicenseAuditor` and `AppSecAuditor` can, plus suppressions of whole packages. |
 | `Admin` | Everything `Auditor` can, plus projects, API keys, integrations and user accounts. |
+
+A user has one role. What the auditor roles can do in detail:
+
+| Decision or page | License Auditor | AppSec Auditor | Auditor, Admin |
+| --- | :---: | :---: | :---: |
+| [License policies](license-policy-preview.md), identification rules and [package approvals](license-compliance.md) | yes | – | yes |
+| License report and decision register | yes | – | yes |
+| Suppressions of a license | yes | – | yes |
+| Suppressions of a vulnerability | – | yes | yes |
+| Suppressions of a whole package, which hide both | – | – | yes |
+| [Compliance](cra.md): exploited vulnerabilities, cases, product evidence, releases | – | yes | yes |
+| [SLA policies](sla-engine.md), [component types](monorepo-components.md), [upgrade campaigns](upgrade-campaigns.md) and [watchlist](watchlist.md) decisions | – | yes | yes |
+| Executive report, and reports on several projects | yes | yes | yes |
+| Audit log | without exploited vulnerabilities and cases | yes | yes |
+
+Nobody but an Admin can approve [their own suppression](suppression-review.md#who-decides). Existing accounts with the role `Auditor` keep all their rights. Change their role if they should decide on one area only.
+
+### Accounts
 
 - **New user:** email, display name and role, and how the user gets a password:
   - **Send a link by e-mail**, when [links are available](#forgot-password). The user chooses a password with it. The link works once, for 7 days. The portal says at once if the mail server refused the mail. The account exists then, so choose **Reset password** to send again.

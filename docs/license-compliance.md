@@ -20,7 +20,7 @@ A new package with an approved license, such as MIT, is therefore allowed and st
 
 ## Identify licenses by package name
 
-Vendors such as DevExpress ship packages without a usable license, so they show as `UNKNOWN`. An Auditor or Admin adds one rule under **License Policies**, tab **Identification rules**:
+Vendors such as DevExpress ship packages without a usable license, so they show as `UNKNOWN`. A License Auditor, Auditor or Admin adds one rule under **License Policies**, tab **Identification rules**:
 
 1. Choose **Add rule** and enter the ecosystem and a pattern, for example `nuget` and `DevExpress.*`.
 2. Enter the license ID, for example `LicenseRef-DevExpress`, a category and a reason. Use `LicenseRef-` and a name for a license that has no SPDX ID.
@@ -38,7 +38,7 @@ Every license list, report and SBOM export uses the identified license. The proj
 
 ## Approve or deny packages
 
-**License Policies**, tab **Package approvals**, lists every package active projects use. All packages start as **Waiting**. Everyone can look, and an Auditor or Admin can decide. An [e-mail](email.md#tell-reviewers) tells them about new licenses that no rule approves or denies (permission **Undecided**), but not about every waiting package. They can decide:
+**License Policies**, tab **Package approvals**, lists every package active projects use. All packages start as **Waiting**. Everyone can look, and a License Auditor, Auditor or Admin can decide. An [e-mail](email.md#tell-reviewers) tells them about new licenses that no rule approves or denies (permission **Undecided**), but not about every waiting package. They can decide:
 
 - on selected packages, or on everything the filters show;
 - for these versions only, or for all versions, future ones included. Another version with a different license than the ones you chose still waits;
@@ -57,7 +57,7 @@ Rules:
 
 Every addition, change, and removal of a license policy requires a **reason** (3 to 1,000 characters after trimming). The policy stores the reason of its latest change and displays it in **License Policies** (`"Not recorded"` for policies created before reasons were required). Every action also records the reason in `AuditLogs` (`LicensePolicy.Created`, `LicensePolicy.Updated`, `LicensePolicy.Deleted`), and `DELETE /api/v1/license-policies/{id}` expects `{ "reason": "..." }` in the JSON request body (never in the URL). The reason is never included in `GET /api/v1/policy` synced to CI pipelines.
 
-Auditors and Admins can export the complete **Decision register** (all package decisions, license policies, and license identification rules — both in force and ended, including decisions whose project was deleted) as printable HTML, CSV, or JSON from **Reports → License & Compliance** (`GET /api/v1/reports/decisions/register`). Suppressions stay in the separate Risk-Acceptance Register. Missing historical values read `"Not recorded"` and unreadable audit entries appear as `"Details could not be read"` rather than being skipped. See [Reporting Workspace](reporting.md) for filters and role rules.
+License Auditors, Auditors and Admins can export the complete **Decision register** (all package decisions, license policies, and license identification rules — both in force and ended, including decisions whose project was deleted) as printable HTML, CSV, or JSON from **Reports → License & Compliance** (`GET /api/v1/reports/decisions/register`). Suppressions stay in the separate Risk-Acceptance Register. Missing historical values read `"Not recorded"` and unreadable audit entries appear as `"Details could not be read"` rather than being skipped. See [Reporting Workspace](reporting.md) for filters and role rules.
 
 ## What you see
 
@@ -148,7 +148,7 @@ Obligations, curation and text links belong to a project's dependencies. A [prot
 
 ## API
 
-All endpoints need at least the **Dev** role; creating, deciding, previewing and deleting need **Auditor**. Evidence, including the curation reason, author and reference, is readable by every signed-in role, like suppression justifications. Only the notices report hides those fields.
+All endpoints need at least the **Dev** role; creating, deciding, previewing and deleting need **License Auditor**, **Auditor** or **Admin** (see [roles](local-auth.md#roles)). Evidence, including the curation reason, author and reference, is readable by every signed-in role, like suppression justifications. Only the notices report hides those fields.
 
 | Endpoint | Purpose |
 | --- | --- |

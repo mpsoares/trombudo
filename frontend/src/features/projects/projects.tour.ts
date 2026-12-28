@@ -77,14 +77,14 @@ export const projectDetailTour: Tour = {
       title: 'Components',
       shows: 'Every .NET project and npm package in the repository, grouped by solution or workspace.',
       read: 'Production ships to users. Test and Dev-only do not. Production by default means that the CLI saw no sign of the other two, so it is worth a check.',
-      act: 'Open a component to see its own findings and packages. Auditors and Admins can tick components and change their type.',
+      act: 'Open a component to see its own findings and packages. AppSec Auditors, Auditors and Admins can tick components and change their type.',
     },
     {
       id: 'project.component',
       title: 'This component',
       shows: 'Its path, type, solution and open findings.',
       read: 'The line next to the type says why it has that type: the CLI found it, or someone changed it in the portal.',
-      act: 'Switch between its findings and its packages below. Auditors and Admins can change the type.',
+      act: 'Switch between its findings and its packages below. AppSec Auditors, Auditors and Admins can change the type.',
     },
     {
       id: 'project.finding-filters',

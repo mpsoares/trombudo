@@ -1,6 +1,6 @@
 # Preview a license policy
 
-Open **License Policies** as an Auditor or Admin. Select a different decision, choose the delete icon, or fill out **Add License Policy** and select **Preview impact**. Expand a project to see affected versions and whether each dependency is direct or transitive. Enter a **Reason** (3 to 1,000 characters) explaining why the policy is being added, changed, or removed — the confirmation button stays disabled until a valid reason is provided. Cancel or go back to revise the proposal. Only the final confirmation writes the change and records the reason on the policy (for create/update) and in `AuditLogs` (including deletions).
+Open **License Policies** as a License Auditor, Auditor or Admin. Select a different decision, choose the delete icon, or fill out **Add License Policy** and select **Preview impact**. Expand a project to see affected versions and whether each dependency is direct or transitive. Enter a **Reason** (3 to 1,000 characters) explaining why the policy is being added, changed, or removed — the confirmation button stays disabled until a valid reason is provided. Cancel or go back to revise the proposal. Only the final confirmation writes the change and records the reason on the policy (for create/update) and in `AuditLogs` (including deletions).
 
 ## Reading the result
 
@@ -11,7 +11,7 @@ Open **License Policies** as an Auditor or Admin. Select a different decision, c
 
 ## API
 
-Send `POST /api/v1/license-policies/simulate` with the same Auditor or Admin authorization as policy editing. For example, to preview a new global policy for an ID that has no existing global rule, send
+Send `POST /api/v1/license-policies/simulate` with the same role as for policy editing. For example, to preview a new global policy for an ID that has no existing global rule, send
 
 ```json
 {

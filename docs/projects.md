@@ -12,7 +12,7 @@ A project holds a repository's scan history, current package inventory (SBOM) an
 
 ## Find and compare scans
 
-Dev, Auditor and Admin users can search the directory and filter by product group, team or tier. Open a project to inspect dependencies, findings and scans.
+Every signed-in user can search the directory and filter by product group, team or tier. Open a project to inspect dependencies, findings and scans.
 
 **Compare** under **Scan History & Diffs** names the findings a scan adds and the ones it no longer has:
 

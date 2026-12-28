@@ -56,7 +56,7 @@ export const slaSettingsTour: Tour = {
       title: 'Deadlines per severity',
       shows: 'The time to fix a finding, and when the warning starts, for KEV and for each severity.',
       read: 'Times are hours: 24 is one day. A warning at 80% comes when a fifth of the time is left. KEV beats severity. Inherit takes the rule from the level above.',
-      act: 'Auditors and Admins can edit and save. A change also applies to open findings, counted from the day they were first seen, so some can be overdue at once.',
+      act: 'AppSec Auditors, Auditors and Admins can edit and save. A change also applies to open findings, counted from the day they were first seen, so some can be overdue at once.',
     },
   ],
 }

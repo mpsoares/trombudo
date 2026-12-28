@@ -17,7 +17,7 @@ During preview, the portal sends only validated CVE or GHSA identifiers to OSV a
 
 ## Responding
 
-Every role that can read projects can search. Only an **Admin** can use **Review response**. Developers and auditors see the results and receive 403 from the API if they try to respond.
+Every role that can read projects can search. Only an **Admin** can use **Review response**. The other roles see the results and receive 403 from the API if they try to respond.
 
 Review the matching packages, owners and existing ticket numbers. **Queue response** adds one Azure DevOps work item request per ready project, covering its eligible packages. The Teams count in the UI is a legacy field and stays at zero.
 
@@ -49,5 +49,5 @@ Select **Refresh impact** to check progress after the outbox dispatcher runs. An
 
 | Request | Role | Result |
 | --- | --- | --- |
-| `POST /api/v1/incidents/preview` with `{"query": "..."}` | Dev, Auditor or Admin | 200 with impact and a `previewId`. 400 for unsupported input |
+| `POST /api/v1/incidents/preview` with `{"query": "..."}` | Every signed-in user | 200 with impact and a `previewId`. 400 for unsupported input |
 | `POST /api/v1/incidents/respond` with `{"query": "...", "previewId": "..."}` | Admin | 202 with the queued counts. 400 for invalid input, 403 for insufficient access, 409 for a changed preview or no new actions |
