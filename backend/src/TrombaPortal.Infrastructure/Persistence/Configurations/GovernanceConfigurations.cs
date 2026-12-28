@@ -13,6 +13,7 @@ public sealed class LicensePolicyConfiguration : IEntityTypeConfiguration<Licens
 
         builder.Property(x => x.SpdxId).HasMaxLength(100).IsRequired();
         builder.Property(x => x.Decision).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(x => x.Reason).HasMaxLength(1000);
         builder.Property(x => x.UpdatedBy).HasMaxLength(200).IsRequired();
         builder.Property(x => x.UpdatedAt).IsRequired();
 

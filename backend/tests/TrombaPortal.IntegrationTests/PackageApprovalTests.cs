@@ -142,7 +142,7 @@ public sealed class PackageApprovalTests(WebApplicationFactory<Program> root)
             new LicenseIdentificationRuleRequest(eco, pattern, license, LicenseCategory.Proprietary, "Company licence"), HttpStatusCode.Created);
 
     private Task<LicensePolicyResponse> Policy(string license, LicenseDecision decision) =>
-        Call<LicensePolicyResponse>(HttpMethod.Post, "license-policies", new CreateLicensePolicyRequest(license, null, decision), HttpStatusCode.Created);
+        Call<LicensePolicyResponse>(HttpMethod.Post, "license-policies", new CreateLicensePolicyRequest(license, null, decision, "Policy set for test"), HttpStatusCode.Created);
 
     private async Task<PackageDecisionResponse> Decide(string pattern, PackageDecisionKind decision, Guid? project = null, string? version = null)
     {
@@ -564,7 +564,7 @@ public sealed class PackageApprovalTests(WebApplicationFactory<Program> root)
 
         await Send(HttpMethod.Delete, "package-decisions/" + revoked.Id);
         await Decide("Acme.Allowed", PackageDecisionKind.Approved, await DbAsync(db => db.Projects.Select(p => p.Id).SingleAsync()));
-        await Call<LicensePolicyResponse>(HttpMethod.Put, "license-policies/" + policy.Id, new UpdateLicensePolicyRequest(LicenseDecision.Approved));
+        await Call<LicensePolicyResponse>(HttpMethod.Put, "license-policies/" + policy.Id, new UpdateLicensePolicyRequest(LicenseDecision.Approved, "Approved for test"));
         await Upload("shop", components, [], packages.Where(p => p.Item1 != "Acme.Removed").ToArray());
 
         Assert.All(await Statuses(), f => Assert.Equal(FindingStatus.Resolved, f.Value));

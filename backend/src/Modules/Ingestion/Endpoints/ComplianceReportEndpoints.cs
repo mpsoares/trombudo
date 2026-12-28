@@ -1,4 +1,7 @@
+using System.Globalization;
+using System.Security.Claims;
 using System.Text;
+using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -7,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Infrastructure.Persistence;
+using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Ingestion.Contracts;
 using TrombaPortal.Modules.Ingestion.Services;
 using TrombaPortal.Modules.Ingestion.Reporting;
@@ -40,6 +44,16 @@ public static class ComplianceReportEndpoints
         group.MapGet("/suppressions/register", ExportSuppressionsRegisterAsync)
             .WithName("ExportSuppressionsRegister")
             .WithSummary("Export the ISO 27001 / SOC 2 risk-acceptance and suppression register in CSV or printable HTML.");
+
+        group.MapGet("/decisions/register", ExportDecisionsRegisterAsync)
+            .RequireAuthorization(AuthPolicies.RequireAuditor)
+            .WithName("ExportDecisionsRegister")
+            .WithSummary("Export the complete register of package decisions, license policies, and license identification rules in HTML, CSV, or JSON.")
+            .Produces(StatusCodes.Status200OK)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
 
         return endpoints;
     }
@@ -438,5 +452,174 @@ public static class ComplianceReportEndpoints
                 ["format"] = ["Unsupported format. Expected: html or csv."]
             })
         };
+    }
+
+    private static async Task<IResult> ExportDecisionsRegisterAsync(
+        [FromQuery] string? format,
+        [FromQuery] string[]? type,
+        [FromQuery] string? state,
+        [FromQuery] Guid? projectId,
+        [FromQuery] string? from,
+        [FromQuery] string? to,
+        HttpResponse httpResponse,
+        ClaimsPrincipal user,
+        TrombaDbContext db,
+        CancellationToken ct)
+    {
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+
+        var fmt = (format ?? "html").Trim().ToLowerInvariant();
+        if (fmt is not ("html" or "csv" or "json"))
+        {
+            errors["format"] = ["Unsupported format. Expected: html, csv, or json."];
+        }
+
+        var selectedTypes = new HashSet<string>(StringComparer.Ordinal);
+        if (type is { Length: > 0 })
+        {
+            foreach (var raw in type)
+            {
+                var token = raw?.Trim() ?? string.Empty;
+                if (token.Length == 0) continue;
+                if (token.Equals(DecisionRegisterBuilder.TypePackageDecision, StringComparison.OrdinalIgnoreCase))
+                    selectedTypes.Add(DecisionRegisterBuilder.TypePackageDecision);
+                else if (token.Equals(DecisionRegisterBuilder.TypeLicensePolicy, StringComparison.OrdinalIgnoreCase))
+                    selectedTypes.Add(DecisionRegisterBuilder.TypeLicensePolicy);
+                else if (token.Equals(DecisionRegisterBuilder.TypeIdentificationRule, StringComparison.OrdinalIgnoreCase))
+                    selectedTypes.Add(DecisionRegisterBuilder.TypeIdentificationRule);
+                else
+                    errors["type"] = [$"Unknown decision type '{token}'. Expected: PackageDecision, LicensePolicy, or IdentificationRule."];
+            }
+        }
+
+        var normalizedState = (state ?? DecisionRegisterBuilder.StateAll).Trim();
+        if (normalizedState.Equals(DecisionRegisterBuilder.StateInForce, StringComparison.OrdinalIgnoreCase))
+            normalizedState = DecisionRegisterBuilder.StateInForce;
+        else if (normalizedState.Equals(DecisionRegisterBuilder.StateEnded, StringComparison.OrdinalIgnoreCase))
+            normalizedState = DecisionRegisterBuilder.StateEnded;
+        else if (normalizedState.Equals(DecisionRegisterBuilder.StateAll, StringComparison.OrdinalIgnoreCase))
+            normalizedState = DecisionRegisterBuilder.StateAll;
+        else
+            errors["state"] = ["Unknown state. Expected: InForce, Ended, or All."];
+
+        DateOnly? fromDate = null;
+        if (!string.IsNullOrWhiteSpace(from))
+        {
+            if (DateOnly.TryParseExact(from.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedFrom))
+                fromDate = parsedFrom;
+            else
+                errors["from"] = ["Enter a UTC date in YYYY-MM-DD format."];
+        }
+
+        DateOnly? toDate = null;
+        if (!string.IsNullOrWhiteSpace(to))
+        {
+            if (DateOnly.TryParseExact(to.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsedTo))
+                toDate = parsedTo;
+            else
+                errors["to"] = ["Enter a UTC date in YYYY-MM-DD format."];
+        }
+
+        if (fromDate.HasValue && toDate.HasValue && fromDate.Value > toDate.Value)
+        {
+            errors["from"] = ["'from' date must not be after 'to' date."];
+        }
+
+        if (errors.Count > 0)
+        {
+            return TypedResults.ValidationProblem(errors);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var actor = user.Identity?.Name ?? user.FindFirstValue(ClaimTypes.NameIdentifier) ?? "unknown";
+
+        var (report, notFoundDetail) = await DecisionRegisterBuilder.BuildAsync(
+            db, selectedTypes, normalizedState, projectId, fromDate, toDate, actor, now, ct);
+
+        if (notFoundDetail is not null)
+        {
+            return TypedResults.Problem(
+                title: "Project not found",
+                detail: notFoundDetail,
+                statusCode: StatusCodes.Status404NotFound);
+        }
+
+        // Render payload and ASCII-safe headers before recording the export audit entry.
+        byte[]? fileBytes = null;
+        string? htmlContent = null;
+        string? fileName = null;
+        string? generatedAtHeader = null;
+        string? generatedByHeader = null;
+        string? rowCountHeader = null;
+        string? filtersHeader = null;
+
+        if (fmt == "csv")
+        {
+            generatedAtHeader = report!.GeneratedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+            generatedByHeader = DecisionRegisterBuilder.SanitizeHeaderValue(report.GeneratedBy);
+            rowCountHeader = report.RowCount.ToString(CultureInfo.InvariantCulture);
+            filtersHeader = DecisionRegisterBuilder.SanitizeHeaderValue(DecisionRegisterBuilder.DescribeFilters(report.Filters));
+            fileBytes = Encoding.UTF8.GetBytes(DecisionRegisterBuilder.BuildCsv(report));
+            fileName = DecisionRegisterBuilder.BuildFileName(report.Filters, now, "csv");
+        }
+        else if (fmt == "json")
+        {
+            fileBytes = Encoding.UTF8.GetBytes(DecisionRegisterBuilder.BuildJson(report!));
+            fileName = DecisionRegisterBuilder.BuildFileName(report!.Filters, now, "json");
+        }
+        else
+        {
+            htmlContent = DecisionRegisterBuilder.BuildHtml(report!);
+        }
+
+        db.AuditLogs.Add(new AuditLog
+        {
+            Id = Guid.NewGuid(),
+            Actor = actor,
+            Action = "Report.Exported",
+            EntityType = "Report",
+            EntityId = projectId?.ToString() ?? "global",
+            DetailsJson = JsonSerializer.Serialize(new
+            {
+                ReportType = "decision-register",
+                Format = fmt,
+                RowCount = report!.RowCount,
+                Filters = new
+                {
+                    Types = report.Filters.Types,
+                    State = report.Filters.State,
+                    ProjectId = report.Filters.ProjectId,
+                    From = report.Filters.From?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    To = report.Filters.To?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                }
+            }),
+            Timestamp = now
+        });
+        await db.SaveChangesAsync(ct);
+
+        if (fmt == "csv")
+        {
+            httpResponse.Headers["X-Report-Generated-At"] = generatedAtHeader!;
+            httpResponse.Headers["X-Report-Generated-By"] = generatedByHeader!;
+            httpResponse.Headers["X-Report-Row-Count"] = rowCountHeader!;
+            httpResponse.Headers["X-Report-Filters"] = filtersHeader!;
+
+            return Results.File(
+                fileBytes!,
+                contentType: "text/csv; charset=utf-8",
+                fileDownloadName: fileName!);
+        }
+
+        if (fmt == "json")
+        {
+            return Results.File(
+                fileBytes!,
+                contentType: "application/json; charset=utf-8",
+                fileDownloadName: fileName!);
+        }
+
+        return Results.Content(
+            htmlContent!,
+            contentType: "text/html; charset=utf-8");
     }
 }

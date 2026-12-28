@@ -86,6 +86,17 @@ export function ReportsCenterPage() {
   const [licGroupId, setLicGroupId] = useState('')
   const [regStatus, setRegStatus] = useState<'' | SuppressionStatus>('')
 
+  // 3b. Decision register filters (Auditor/Admin only)
+  const [decTypes, setDecTypes] = useState({
+    PackageDecision: true,
+    LicensePolicy: true,
+    IdentificationRule: true,
+  })
+  const [decState, setDecState] = useState<'All' | 'InForce' | 'Ended'>('All')
+  const [decProjectId, setDecProjectId] = useState('')
+  const [decFrom, setDecFrom] = useState('')
+  const [decTo, setDecTo] = useState('')
+
   // 4. SBOM & Interop selection
   const [sbomProjectId, setSbomProjectId] = useState('')
 
@@ -178,6 +189,34 @@ export function ReportsCenterPage() {
       includeTest: techIncludeTest,
       includeExcluded: techIncludeExcluded,
     }
+  }
+
+  const selectedDecTypes = (
+    ['PackageDecision', 'LicensePolicy', 'IdentificationRule'] as const
+  ).filter((t) => decTypes[t])
+  const decDateRangeInvalid = Boolean(decFrom && decTo && decFrom > decTo)
+
+  function buildDecisionRegisterQuery(format: 'html' | 'csv' | 'json'): string {
+    const qs = new URLSearchParams()
+    qs.set('format', format)
+    if (selectedDecTypes.length > 0 && selectedDecTypes.length < 3) {
+      for (const t of selectedDecTypes) {
+        qs.append('type', t)
+      }
+    }
+    if (decState !== 'All') {
+      qs.set('state', decState)
+    }
+    if (decProjectId) {
+      qs.set('projectId', decProjectId)
+    }
+    if (decFrom) {
+      qs.set('from', decFrom)
+    }
+    if (decTo) {
+      qs.set('to', decTo)
+    }
+    return `?${qs.toString()}`
   }
 
   return (
@@ -749,6 +788,180 @@ export function ReportsCenterPage() {
               </div>
             </CardContent>
           </Card>
+
+          {auth.isAuditor && (
+            <Card data-tour="reports.decision-register">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <FileText className="h-4 w-4 text-primary" />
+                  Decision register
+                </CardTitle>
+                <CardDescription>
+                  Complete audit register of package decisions, license policies, and license identification
+                  rules (in force and ended), showing who decided, when, why, and until when each applied.
+                  Suppressions are exported in the separate Risk-Acceptance Register above.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-muted-foreground">Decision types</p>
+                  <div className="flex flex-wrap gap-4 rounded-md border bg-muted/20 p-3 text-xs">
+                    {(
+                      [
+                        ['PackageDecision', 'Package decisions'],
+                        ['LicensePolicy', 'License policies'],
+                        ['IdentificationRule', 'Identification rules'],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <label key={key} className="inline-flex cursor-pointer items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={decTypes[key]}
+                          onChange={(e) =>
+                            setDecTypes((prev) => ({ ...prev, [key]: e.target.checked }))
+                          }
+                          className="h-3.5 w-3.5 accent-primary"
+                        />
+                        <span>{label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="space-y-1">
+                    <label htmlFor="dec-reg-state" className="text-xs font-medium text-muted-foreground">
+                      State
+                    </label>
+                    <Select
+                      id="dec-reg-state"
+                      value={decState}
+                      onChange={(e) => setDecState(e.target.value as 'All' | 'InForce' | 'Ended')}
+                    >
+                      <option value="All">All (in force &amp; ended)</option>
+                      <option value="InForce">In force</option>
+                      <option value="Ended">Ended</option>
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="dec-reg-project" className="text-xs font-medium text-muted-foreground">
+                      Project (includes Global)
+                    </label>
+                    <Select
+                      id="dec-reg-project"
+                      value={decProjectId}
+                      onChange={(e) => setDecProjectId(e.target.value)}
+                    >
+                      <option value="">All projects</option>
+                      {projects.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} ({p.slug})
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="dec-reg-from" className="text-xs font-medium text-muted-foreground">
+                      From (UTC date)
+                    </label>
+                    <Input
+                      id="dec-reg-from"
+                      type="date"
+                      value={decFrom}
+                      onChange={(e) => setDecFrom(e.target.value)}
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="dec-reg-to" className="text-xs font-medium text-muted-foreground">
+                      To (UTC date)
+                    </label>
+                    <Input
+                      id="dec-reg-to"
+                      type="date"
+                      value={decTo}
+                      onChange={(e) => setDecTo(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                {selectedDecTypes.length === 0 && (
+                  <p role="alert" className="text-xs text-destructive">
+                    Select at least one decision type to export.
+                  </p>
+                )}
+                {decDateRangeInvalid && (
+                  <p role="alert" className="text-xs text-destructive">
+                    The From date must be on or before the To date.
+                  </p>
+                )}
+
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busyAction !== null || selectedDecTypes.length === 0 || decDateRangeInvalid}
+                    onClick={() => {
+                      const qs = buildDecisionRegisterQuery('html')
+                      void runExport(
+                        'dec-reg-html',
+                        () => openAuthenticatedHtmlReport(`/api/v1/reports/decisions/register${qs}`),
+                        'Opened Decision register (HTML) in a new tab.',
+                      )
+                    }}
+                  >
+                    <Printer className="mr-1.5 h-3.5 w-3.5" />
+                    Export HTML
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busyAction !== null || selectedDecTypes.length === 0 || decDateRangeInvalid}
+                    onClick={() => {
+                      const qs = buildDecisionRegisterQuery('csv')
+                      void runExport(
+                        'dec-reg-csv',
+                        () =>
+                          downloadAuthenticatedReport(
+                            `/api/v1/reports/decisions/register${qs}`,
+                            `tromba-decision-register-${dateStamp}.csv`,
+                          ),
+                        'Downloaded Decision register (CSV).',
+                      )
+                    }}
+                  >
+                    <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
+                    Export CSV
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busyAction !== null || selectedDecTypes.length === 0 || decDateRangeInvalid}
+                    onClick={() => {
+                      const qs = buildDecisionRegisterQuery('json')
+                      void runExport(
+                        'dec-reg-json',
+                        () =>
+                          downloadAuthenticatedReport(
+                            `/api/v1/reports/decisions/register${qs}`,
+                            `tromba-decision-register-${dateStamp}.json`,
+                          ),
+                        'Downloaded Decision register (JSON).',
+                      )
+                    }}
+                  >
+                    <FileCode2 className="mr-1.5 h-3.5 w-3.5" />
+                    Export JSON
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
         </div>
       )}
 

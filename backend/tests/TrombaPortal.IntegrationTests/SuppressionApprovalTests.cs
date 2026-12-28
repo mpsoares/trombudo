@@ -320,7 +320,7 @@ public sealed class SuppressionApprovalTests(WebApplicationFactory<Program> root
     public async Task ADenialTheScanLeftOut_IsNotLiftedByApprovingOneOfTwoLicenses()
     {
         foreach (var id in new[] { "GPL-3.0-only", "AGPL-3.0-only" })
-            await Call(HttpMethod.Post, "license-policies", new { spdxId = id, projectId = (Guid?)null, decision = "Denied" }, HttpStatusCode.Created);
+            await Call(HttpMethod.Post, "license-policies", new { spdxId = id, projectId = (Guid?)null, decision = "Denied", reason = "Copyleft denied for test" }, HttpStatusCode.Created);
         await Approve(SuppressionTargetType.License, "GPL-3.0-only");
         await Approve(SuppressionTargetType.License, "AGPL-3.0-only");
         await Scan(true, [new("npm", "lib", "1.0.0", FindingType.License, "GPL-3.0-only", FindingSeverity.High)], license: "GPL-3.0-only AND AGPL-3.0-only");
@@ -425,7 +425,7 @@ public sealed class SuppressionApprovalTests(WebApplicationFactory<Program> root
     public async Task ALicenseApproval_LiftsOnlyADenialItFullyCovers(string license, string reported, FindingStatus expected)
     {
         foreach (var id in new[] { "GPL-3.0-only", "AGPL-3.0-only" })
-            await Call(HttpMethod.Post, "license-policies", new { spdxId = id, projectId = (Guid?)null, decision = "Denied" }, HttpStatusCode.Created);
+            await Call(HttpMethod.Post, "license-policies", new { spdxId = id, projectId = (Guid?)null, decision = "Denied", reason = "Copyleft denied for test" }, HttpStatusCode.Created);
         await Approve(SuppressionTargetType.License, "GPL-3.0-only");
 
         await Scan(true, [new("npm", "lib", "1.0.0", FindingType.License, reported, FindingSeverity.High, IsSuppressed: true)], license: license);
@@ -638,7 +638,7 @@ public sealed class SuppressionApprovalTests(WebApplicationFactory<Program> root
     private async Task DenyBothLicenses()
     {
         foreach (var id in new[] { "GPL-3.0-only", "AGPL-3.0-only" })
-            await Call(HttpMethod.Post, "license-policies", new { spdxId = id, projectId = (Guid?)null, decision = "Denied" }, HttpStatusCode.Created);
+            await Call(HttpMethod.Post, "license-policies", new { spdxId = id, projectId = (Guid?)null, decision = "Denied", reason = "Copyleft denied for test" }, HttpStatusCode.Created);
     }
 
     private async Task<JsonElement> Get(string url)

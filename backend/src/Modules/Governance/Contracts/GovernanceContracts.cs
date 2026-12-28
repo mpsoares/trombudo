@@ -13,10 +13,15 @@ public sealed record GovernancePagedResponse<T>(
 public sealed record CreateLicensePolicyRequest(
     string SpdxId,
     Guid? ProjectId,
-    LicenseDecision? Decision);
+    LicenseDecision? Decision,
+    string? Reason = null);
 
 public sealed record UpdateLicensePolicyRequest(
-    LicenseDecision? Decision);
+    LicenseDecision? Decision,
+    string? Reason = null);
+
+public sealed record DeleteLicensePolicyRequest(
+    string? Reason = null);
 
 public sealed record LicensePolicyResponse(
     Guid Id,
@@ -24,6 +29,7 @@ public sealed record LicensePolicyResponse(
     Guid? ProjectId,
     string? ProjectSlug,
     LicenseDecision Decision,
+    string? Reason,
     string UpdatedBy,
     DateTimeOffset UpdatedAt);
 

@@ -38,9 +38,9 @@ public sealed class GovernanceEndpointsTests(WebApplicationFactory<Program> fact
             return await client.SendAsync(request);
         }
 
-        var created = await Send(HttpMethod.Post, "/api/v1/license-policies", $$"""{ "spdxId": "{{spdxId}}", "projectId": null{{decision}} }""");
+        var created = await Send(HttpMethod.Post, "/api/v1/license-policies", $$"""{ "spdxId": "{{spdxId}}", "projectId": null, "reason": "Test policy reason"{{decision}} }""");
         var valid = await SendJsonAsync(client, HttpMethod.Post, "/api/v1/license-policies",
-            new CreateLicensePolicyRequest(spdxId, null, LicenseDecision.Denied), AuthRoles.Auditor, actor);
+            new CreateLicensePolicyRequest(spdxId, null, LicenseDecision.Denied, "Test policy reason"), AuthRoles.Auditor, actor);
         try
         {
             Assert.Equal(HttpStatusCode.BadRequest, created.StatusCode);
@@ -49,7 +49,7 @@ public sealed class GovernanceEndpointsTests(WebApplicationFactory<Program> fact
             Assert.Equal(HttpStatusCode.Created, valid.StatusCode);
             var policy = await valid.Content.ReadFromJsonAsync<LicensePolicyResponse>(JsonOptions);
 
-            var updated = await Send(HttpMethod.Put, $"/api/v1/license-policies/{policy!.Id}", $$"""{ "unused": 0{{decision}} }""");
+            var updated = await Send(HttpMethod.Put, $"/api/v1/license-policies/{policy!.Id}", $$"""{ "reason": "Updated test policy reason"{{decision}} }""");
 
             Assert.Equal(HttpStatusCode.BadRequest, updated.StatusCode);
             using var scope = factory.Services.CreateScope();
@@ -222,7 +222,7 @@ public sealed class GovernanceEndpointsTests(WebApplicationFactory<Program> fact
                 client,
                 HttpMethod.Post,
                 "/api/v1/license-policies",
-                new CreateLicensePolicyRequest(spdxGlobal, null, LicenseDecision.Approved),
+                new CreateLicensePolicyRequest(spdxGlobal, null, LicenseDecision.Approved, "Test global policy"),
                 AuthRoles.Dev,
                 $"dev-{suffix}@company.test");
             Assert.Equal(HttpStatusCode.Forbidden, devCreateResp.StatusCode);
@@ -232,7 +232,7 @@ public sealed class GovernanceEndpointsTests(WebApplicationFactory<Program> fact
                 client,
                 HttpMethod.Post,
                 "/api/v1/license-policies",
-                new CreateLicensePolicyRequest(spdxGlobal, null, LicenseDecision.Approved),
+                new CreateLicensePolicyRequest(spdxGlobal, null, LicenseDecision.Approved, "Approved for org-wide use"),
                 AuthRoles.Auditor,
                 actor);
             Assert.Equal(HttpStatusCode.Created, createGlobalResp.StatusCode);
@@ -243,13 +243,14 @@ public sealed class GovernanceEndpointsTests(WebApplicationFactory<Program> fact
             Assert.Null(globalPolicy.ProjectId);
             Assert.Equal(LicenseDecision.Approved, globalPolicy.Decision);
             Assert.Equal(actor, globalPolicy.UpdatedBy);
+            Assert.Equal("Approved for org-wide use", globalPolicy.Reason);
 
             // Duplicate global policy -> 409 Conflict
             var dupResp = await SendJsonAsync(
                 client,
                 HttpMethod.Post,
                 "/api/v1/license-policies",
-                new CreateLicensePolicyRequest(spdxGlobal, null, LicenseDecision.Denied),
+                new CreateLicensePolicyRequest(spdxGlobal, null, LicenseDecision.Denied, "Duplicate test"),
                 AuthRoles.Auditor,
                 actor);
             Assert.Equal(HttpStatusCode.Conflict, dupResp.StatusCode);
@@ -259,7 +260,7 @@ public sealed class GovernanceEndpointsTests(WebApplicationFactory<Program> fact
                 client,
                 HttpMethod.Post,
                 "/api/v1/license-policies",
-                new CreateLicensePolicyRequest(spdxGlobal, projectId, LicenseDecision.ReviewRequired),
+                new CreateLicensePolicyRequest(spdxGlobal, projectId, LicenseDecision.ReviewRequired, "Requires project legal review"),
                 AuthRoles.Auditor,
                 actor);
             Assert.Equal(HttpStatusCode.Created, createProjResp.StatusCode);
@@ -280,15 +281,22 @@ public sealed class GovernanceEndpointsTests(WebApplicationFactory<Program> fact
                 client,
                 HttpMethod.Put,
                 $"/api/v1/license-policies/{projPolicy.Id}",
-                new UpdateLicensePolicyRequest(LicenseDecision.Denied),
+                new UpdateLicensePolicyRequest(LicenseDecision.Denied, "Denied after project legal review"),
                 AuthRoles.Auditor,
                 actor);
             Assert.Equal(HttpStatusCode.OK, updatePolicyResp.StatusCode);
             var updatedPolicy = await updatePolicyResp.Content.ReadFromJsonAsync<LicensePolicyResponse>(JsonOptions);
             Assert.NotNull(updatedPolicy);
             Assert.Equal(LicenseDecision.Denied, updatedPolicy.Decision);
+            Assert.Equal("Denied after project legal review", updatedPolicy.Reason);
 
-            var deletePolicyResp = await SendAsync(client, HttpMethod.Delete, $"/api/v1/license-policies/{projPolicy.Id}", AuthRoles.Auditor, actor);
+            var deletePolicyResp = await SendJsonAsync(
+                client,
+                HttpMethod.Delete,
+                $"/api/v1/license-policies/{projPolicy.Id}",
+                new DeleteLicensePolicyRequest("Policy superseded by global rule"),
+                AuthRoles.Auditor,
+                actor);
             Assert.Equal(HttpStatusCode.NoContent, deletePolicyResp.StatusCode);
             Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(client, HttpMethod.Get, $"/api/v1/license-policies/{projPolicy.Id}", AuthRoles.Dev)).StatusCode);
 
@@ -483,21 +491,21 @@ public sealed class GovernanceEndpointsTests(WebApplicationFactory<Program> fact
             // Create policies via API so cache invalidation is exercised too
             var pGlobalOnly = await (await SendJsonAsync(
                 client, HttpMethod.Post, "/api/v1/license-policies",
-                new CreateLicensePolicyRequest(spdxGlobalOnly, null, LicenseDecision.Approved),
+                new CreateLicensePolicyRequest(spdxGlobalOnly, null, LicenseDecision.Approved, "Standard permissive license"),
                 AuthRoles.Auditor, actor)).Content.ReadFromJsonAsync<LicensePolicyResponse>(JsonOptions);
             Assert.NotNull(pGlobalOnly);
             createdPolicyIds.Add(pGlobalOnly.Id);
 
             var pGlobalOverride = await (await SendJsonAsync(
                 client, HttpMethod.Post, "/api/v1/license-policies",
-                new CreateLicensePolicyRequest(spdxOverride, null, LicenseDecision.Denied),
+                new CreateLicensePolicyRequest(spdxOverride, null, LicenseDecision.Denied, "Copyleft restricted globally"),
                 AuthRoles.Auditor, actor)).Content.ReadFromJsonAsync<LicensePolicyResponse>(JsonOptions);
             Assert.NotNull(pGlobalOverride);
             createdPolicyIds.Add(pGlobalOverride.Id);
 
             var pProjectOverride = await (await SendJsonAsync(
                 client, HttpMethod.Post, "/api/v1/license-policies",
-                new CreateLicensePolicyRequest(spdxOverride, projectAId, LicenseDecision.Approved),
+                new CreateLicensePolicyRequest(spdxOverride, projectAId, LicenseDecision.Approved, "Approved for Project A"),
                 AuthRoles.Auditor, actor)).Content.ReadFromJsonAsync<LicensePolicyResponse>(JsonOptions);
             Assert.NotNull(pProjectOverride);
             createdPolicyIds.Add(pProjectOverride.Id);
@@ -551,7 +559,7 @@ public sealed class GovernanceEndpointsTests(WebApplicationFactory<Program> fact
             // 3. Mutating a policy invalidates cache and changes ETag
             var mutateResp = await SendJsonAsync(
                 client, HttpMethod.Put, $"/api/v1/license-policies/{pProjectOverride.Id}",
-                new UpdateLicensePolicyRequest(LicenseDecision.ReviewRequired),
+                new UpdateLicensePolicyRequest(LicenseDecision.ReviewRequired, "Needs annual re-review"),
                 AuthRoles.Auditor, actor);
             Assert.Equal(HttpStatusCode.OK, mutateResp.StatusCode);
 

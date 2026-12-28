@@ -12,7 +12,7 @@ All new exports and snapshots are generated from a single normalized `ReportMode
 | --- | --- | --- | --- |
 | **Executive Summary** | `executive` | `pdf`, `html`, `json`, `csv` | Posture by org/group/tier/team, burn-down trend, SLA/MTTR, blast-radius hotspots, quick wins, plus Weekly Executive Digest settings. |
 | **Technical & Vulnerabilities** | `technical` | `pdf`, `html`, `json`, `csv`, `sarif` | CLI-parity findings: severity, reachability (`reachable` / `unreachable` / `unknown`), EPSS/KEV, `fixedVersion`, `isDev` / `isTestProject` / `isExcluded`, and VEX status. |
-| **License & Compliance** | `license-compliance` | `pdf`, `html`, `notice` (`NOTICE.txt`), `csv`, `json` | License inventory with `licenseSource`, `obligations`, curation status, policy violations, risk-acceptance / VEX register, and upstream attribution notices. |
+| **License & Compliance** | `license-compliance` | `pdf`, `html`, `notice` (`NOTICE.txt`), `csv`, `json` | License inventory with `licenseSource`, `obligations`, curation status, policy violations, risk-acceptance / VEX register, upstream attribution notices, and the Auditor/Admin **Decision register** (HTML/CSV/JSON). |
 | **SBOM & Interop** | `sbom` | `cyclonedx`, `spdx`, `spdx3`, `csv`, `json`, `html`, `pdf` | CycloneDX 1.6 JSON, SPDX 2.3 JSON, SPDX 3.0.1 JSON, CSV, or printable HTML/PDF snapshots with lockfile hashes and dependency scope. |
 | **History & Snapshots** | — | Download / Preview | Lists queued, completed, failed, and expired `ReportArtifacts` with `sourceRevision`, `assessmentId`, author, size, and expiration. |
 
@@ -101,8 +101,8 @@ Both jobs support manual **Run now** triggering via `POST /api/v1/admin/jobs/{jo
 
 | Role | Access |
 | --- | --- |
-| `Dev` | Can generate, list, and download **single-project** `technical` and `sbom` exports and artifacts. Requests for global, multi-project, `executive`, or `license-compliance` artifacts return `403 Forbidden`. |
-| `Auditor` | Full access to all report types, global/multi-project scopes, and historical snapshots. |
+| `Dev` | Can generate, list, and download **single-project** `technical` and `sbom` exports and artifacts. Requests for global, multi-project, `executive`, `license-compliance`, or the **Decision register** return `403 Forbidden`. |
+| `Auditor` | Full access to all report types, global/multi-project scopes, historical snapshots, and the **Decision register**. |
 | `Admin` | Everything `Auditor` can, plus retention TTL settings (`GET/PUT /api/v1/reports/settings`) and manual job triggers (`ReportGenerator`, `ReportCleanup`). |
 
 Audit actions recorded in `AuditLogs` (with zero secrets):
@@ -114,10 +114,11 @@ Audit actions recorded in `AuditLogs` (with zero secrets):
 
 ## API reference
 
-Existing synchronous endpoints in `ComplianceReportEndpoints` keep their addresses (`GET /api/v1/reports/sbom/{projectId}`, `.../third-party-notices/{projectId}`, `.../executive`, `.../findings/export`, `.../suppressions/register`). New workspace endpoints:
+Existing synchronous endpoints in `ComplianceReportEndpoints` keep their addresses (`GET /api/v1/reports/sbom/{projectId}`, `.../third-party-notices/{projectId}`, `.../executive`, `.../findings/export`, `.../suppressions/register`, `.../decisions/register`). New workspace and register endpoints:
 
 | Endpoint | Role | Description |
 | --- | --- | --- |
+| `GET /api/v1/reports/decisions/register` | `Auditor`+ | Complete register of package decisions, license policies, and license identification rules (in force and ended) in `html` (default), `csv`, or `json`, read in one `REPEATABLE READ` transaction. Supports repeatable `type` (`PackageDecision`, `LicensePolicy`, `IdentificationRule`), `state` (`InForce`, `Ended`, `All`), `projectId` (includes Global), and inclusive UTC `from`/`to` dates (`YYYY-MM-DD`). Suppressions stay in `.../suppressions/register`. |
 | `POST /api/v1/reports/export` | `Dev`+ (single-project `technical`/`sbom`), `Auditor`+ (single-project any non-PDF) | Synchronous single-project export from `ReportModel`. |
 | `POST /api/v1/reports/artifacts` | `Dev`+ (single-project `technical`/`sbom`), `Auditor`+ (all) | Queue async generation (`202 Accepted`). |
 | `GET /api/v1/reports/artifacts` | `Dev`+ (filtered by role) | Paginated history of report artifacts. |
