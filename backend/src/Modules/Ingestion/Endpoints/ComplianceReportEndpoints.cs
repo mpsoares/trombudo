@@ -46,7 +46,7 @@ public static class ComplianceReportEndpoints
             .WithSummary("Export the ISO 27001 / SOC 2 risk-acceptance and suppression register in CSV or printable HTML.");
 
         group.MapGet("/decisions/register", ExportDecisionsRegisterAsync)
-            .RequireAuthorization(AuthPolicies.RequireAuditor)
+            .RequireAuthorization(AuthPolicies.RequireLicenseAuditor)
             .WithName("ExportDecisionsRegister")
             .WithSummary("Export the complete register of package decisions, license policies, and license identification rules in HTML, CSV, or JSON.")
             .Produces(StatusCodes.Status200OK)

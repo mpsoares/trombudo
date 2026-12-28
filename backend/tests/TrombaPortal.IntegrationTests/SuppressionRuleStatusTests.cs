@@ -130,7 +130,7 @@ public sealed class SuppressionRuleStatusTests(WebApplicationFactory<Program> ro
         new(projectId, type, target, reason, "because", DateTimeOffset.UtcNow.AddDays(30));
 
     private static async Task<SuppressionResponse> Create(Harness h, CreateSuppressionRequest request) =>
-        await Ok<SuppressionResponse>(h, HttpMethod.Post, "/api/v1/suppressions", AuthRoles.Auditor, request, HttpStatusCode.Created);
+        await Ok<SuppressionResponse>(h, HttpMethod.Post, "/api/v1/suppressions", AuthRoles.Admin, request, HttpStatusCode.Created);
 
     private static async Task<List<SuppressionResponse>> List(Harness h, string query = "") =>
         (await Ok<GovernancePagedResponse<SuppressionResponse>>(h, HttpMethod.Get, "/api/v1/suppressions?pageSize=200" + query, AuthRoles.Auditor)).Items.ToList();

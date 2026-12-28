@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { components } from '@/api/schema'
 import { apiClient, extractErrorMessage, SESSION_EXPIRED_EVENT } from '@/lib/api-client'
 import { getDevRole, isClientDevAuthEnabled, setDevRole as persistDevRole, type DevRole } from '@/lib/auth'
+import { areasOf, type Areas } from '@/lib/roles'
 
 export type AuthConfig = components['schemas']['AuthConfigResponse']
 export type CurrentUser = components['schemas']['CurrentUserResponse']
@@ -12,7 +13,7 @@ const SESSION_SCHEME = 'TrombaSession'
 
 export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'error'
 
-interface AuthContextValue {
+interface AuthContextValue extends Areas {
   user: string | null
   email: string | null
   displayName: string | null
@@ -30,8 +31,6 @@ interface AuthContextValue {
   mustChangePassword: boolean
   /** True for a cookie session, i.e. there is something to sign out of. */
   canSignOut: boolean
-  isAuditor: boolean
-  isAdmin: boolean
   hasRole: (role: DevRole) => boolean
   switchDevRole: (role: DevRole) => void
   /** Store the user returned by a successful login so the app can render without another round trip. */
@@ -116,8 +115,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const me = meQuery.data ?? null
     const roles = me?.roles ?? (meQuery.isPending && isClientDevAuthEnabled() ? [devRole] : [])
     const hasRole = (role: DevRole) => roles.some((r) => r.toLowerCase() === role.toLowerCase())
-    const isAdmin = hasRole('Admin')
-    const isAuditor = isAdmin || hasRole('Auditor')
     const devAuthEnabled = me?.devAuthEnabled ?? configQuery.data?.devAuthEnabled ?? false
 
     const status: AuthStatus = meQuery.isPending
@@ -144,8 +141,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       errorMessage: meQuery.error instanceof Error ? meQuery.error.message : null,
       mustChangePassword: me?.mustChangePassword ?? false,
       canSignOut: me?.authScheme === SESSION_SCHEME,
-      isAuditor,
-      isAdmin,
+      ...areasOf(roles),
       hasRole,
       switchDevRole,
       setSession,

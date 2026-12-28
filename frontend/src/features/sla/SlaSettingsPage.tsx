@@ -29,7 +29,7 @@ function editFor(row: Row, inherit = !row.local && !!row.inherited): Edit {
 }
 
 export function SlaSettingsPage() {
-  const { isAuditor } = useAuth()
+  const { canDecideAppSec } = useAuth()
   const cache = useQueryClient()
   const [scope, setScope] = useState('Tier2')
   const [projectId, setProjectId] = useState('')
@@ -71,7 +71,7 @@ export function SlaSettingsPage() {
         <CardDescription>
           Project rules take precedence over tier rules, then organization defaults.
           KEV takes priority over severity. Changes apply to open findings from the time they were first seen.
-          {!isAuditor && ' Only auditors and admins can edit these rules.'}
+          {!canDecideAppSec && ' Only an AppSec Auditor, Auditor or Admin can edit these rules.'}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
@@ -99,7 +99,7 @@ export function SlaSettingsPage() {
           {tier && <p className="text-sm text-muted-foreground">
             Choose Inherit to use the organization default for that condition.
           </p>}
-          <fieldset disabled={!isAuditor || save.isPending} className="min-w-0 divide-y rounded-lg border">
+          <fieldset disabled={!canDecideAppSec || save.isPending} className="min-w-0 divide-y rounded-lg border">
             {view.rules.map(row => {
               const change = draft?.changes.find(e => e.condition === row.condition)
               const edit = change ?? editFor(row)
@@ -161,7 +161,7 @@ export function SlaSettingsPage() {
               )
             })}
           </fieldset>
-          {isAuditor && <div className="flex flex-wrap items-center gap-3">
+          {canDecideAppSec && <div className="flex flex-wrap items-center gap-3">
             <Button type="submit" disabled={!draft || save.isPending}>Save rules</Button>
             {draft && <Button type="button" variant="outline" disabled={save.isPending}
               onClick={() => { save.reset(); setDraft(undefined); void policy.refetch() }}>Discard and reload</Button>}

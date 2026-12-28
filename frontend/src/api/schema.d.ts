@@ -5355,7 +5355,7 @@ export interface components {
         /** @enum {unknown} */
         UserAuthProvider: "Local" | "EntraId";
         /** @enum {unknown} */
-        UserRole: "Dev" | "Auditor" | "Admin";
+        UserRole: "Dev" | "Auditor" | "Admin" | "LicenseAuditor" | "AppSecAuditor";
         /** @enum {unknown} */
         VulnerabilityDataStatus: "Current" | "UpdateFailed" | "Stale" | "NeverChecked";
         VulnerabilityDataStatusResponse: {

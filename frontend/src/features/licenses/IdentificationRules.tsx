@@ -56,7 +56,7 @@ export function IdentificationRules() {
             current and future packages. A license policy then decides whether that license is allowed.
           </CardDescription>
         </div>
-        {auth.isAuditor && (
+        {auth.canDecideLicenses && (
           <Button className="shrink-0" onClick={() => setAdding(true)}>
             <Plus className="h-4 w-4" />
             Add rule
@@ -82,7 +82,7 @@ export function IdentificationRules() {
                 <TableHead className="text-right">Identified</TableHead>
                 <TableHead>Reason</TableHead>
                 <TableHead>Added</TableHead>
-                {auth.isAuditor && <TableHead className="text-right">Actions</TableHead>}
+                {auth.canDecideLicenses && <TableHead className="text-right">Actions</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -100,7 +100,7 @@ export function IdentificationRules() {
                     {rule.createdBy}
                     <span className="block">{formatDateTime(rule.createdAt)}</span>
                   </TableCell>
-                  {auth.isAuditor && (
+                  {auth.canDecideLicenses && (
                     <TableCell className="text-right">
                       <Button variant="ghost" size="icon" aria-label={`Delete rule ${selectorText(rule)}`} onClick={() => setDeleting(rule)}>
                         <Trash2 className="h-4 w-4 text-destructive" />

@@ -1,4 +1,6 @@
-export type DevRole = 'Dev' | 'Auditor' | 'Admin'
+import { parseRole, type UserRole } from '@/lib/roles'
+
+export type DevRole = UserRole
 
 const DEV_ROLE_STORAGE_KEY = 'tromba.devRole'
 
@@ -10,15 +12,7 @@ export function getDevRole(): DevRole {
   if (typeof window === 'undefined') {
     return 'Dev'
   }
-  const stored = window.localStorage.getItem(DEV_ROLE_STORAGE_KEY)
-  if (stored === 'Dev' || stored === 'Auditor' || stored === 'Admin') {
-    return stored
-  }
-  const envDefault = import.meta.env.VITE_DEV_AUTH_ROLE
-  if (envDefault === 'Dev' || envDefault === 'Auditor' || envDefault === 'Admin') {
-    return envDefault
-  }
-  return 'Dev'
+  return parseRole(window.localStorage.getItem(DEV_ROLE_STORAGE_KEY)) ?? parseRole(import.meta.env.VITE_DEV_AUTH_ROLE) ?? 'Dev'
 }
 
 export function setDevRole(role: DevRole): void {

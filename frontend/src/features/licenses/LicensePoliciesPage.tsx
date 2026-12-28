@@ -86,10 +86,10 @@ export function LicensePoliciesPage() {
               <CardTitle>License Policies</CardTitle>
               <CardDescription>
                 Preview how global and project rules affect current dependencies before saving.
-                {!auth.isAuditor && ' (Read-only — switch to Auditor or Admin to edit.)'}
+                {!auth.canDecideLicenses && ' (Read-only — only a License Auditor, Auditor or Admin can edit.)'}
               </CardDescription>
             </div>
-            {auth.isAuditor && (
+            {auth.canDecideLicenses && (
               <Button
                 onClick={() => {
                   setFormError(null)
@@ -180,7 +180,7 @@ export function LicensePoliciesPage() {
                     <TableHead>Reason</TableHead>
                     <TableHead>Updated By</TableHead>
                     <TableHead>Updated At</TableHead>
-                    {auth.isAuditor && <TableHead className="text-right">Actions</TableHead>}
+                    {auth.canDecideLicenses && <TableHead className="text-right">Actions</TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -199,7 +199,7 @@ export function LicensePoliciesPage() {
                         )}
                       </TableCell>
                       <TableCell>
-                        {auth.isAuditor ? (
+                        {auth.canDecideLicenses ? (
                           <Select
                             aria-label={`Decision for ${policy.spdxId}`}
                             value={policy.decision}
@@ -240,7 +240,7 @@ export function LicensePoliciesPage() {
                       <TableCell className="text-xs text-muted-foreground">
                         {formatDateTime(policy.updatedAt)}
                       </TableCell>
-                      {auth.isAuditor && (
+                      {auth.canDecideLicenses && (
                         <TableCell className="text-right">
                           <Button
                             variant="ghost"
@@ -293,7 +293,7 @@ export function LicensePoliciesPage() {
         </CardContent>
       </Card>
 
-      {auth.isAuditor && draft && (
+      {auth.canDecideLicenses && draft && (
         <PolicyPreviewDialog
           draft={draft}
           onClose={() => setDraft(null)}
@@ -307,7 +307,7 @@ export function LicensePoliciesPage() {
         />
       )}
       <Dialog
-        open={auth.isAuditor && createOpen && !draft}
+        open={auth.canDecideLicenses && createOpen && !draft}
         onClose={() => setCreateOpen(false)}
         title="Add License Policy"
         description="Define how Tromba evaluates a specific SPDX license globally or for one project."

@@ -1,7 +1,9 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Governance.Contracts;
@@ -14,7 +16,7 @@ internal static class AuditLogEndpoints
     public static IEndpointRouteBuilder MapAuditLogEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGet("/api/v1/audit-logs", ListAsync)
-            .RequireAuthorization(AuthPolicies.RequireAuditor)
+            .RequireAuthorization(AuthPolicies.RequireAnyAuditor)
             .WithName("GetAuditLogs")
             .WithTags("Governance")
             .Produces<GovernancePagedResponse<AuditLogResponse>>(StatusCodes.Status200OK)
@@ -27,6 +29,7 @@ internal static class AuditLogEndpoints
 
     private static async Task<IResult> ListAsync(
         TrombaDbContext db,
+        ClaimsPrincipal user,
         string? actor = null,
         string? entityType = null,
         string? entityId = null,
@@ -49,6 +52,11 @@ internal static class AuditLogEndpoints
         var currentPageSize = Math.Clamp(pageSize ?? 50, 1, 200);
 
         var query = db.AuditLogs.AsNoTracking();
+        if (!user.CanDecideAppSec())
+        {
+            // Who may not open a case or its signals must not find them here either.
+            query = query.Where(a => a.EntityType != nameof(CraCase) && a.EntityType != nameof(ExploitationSignal));
+        }
 
         if (!string.IsNullOrWhiteSpace(actor))
         {

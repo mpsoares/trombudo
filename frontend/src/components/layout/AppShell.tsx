@@ -34,6 +34,7 @@ import { VulnerabilityDataBadge, VulnerabilityDataBanner } from '@/features/scan
 import { apiClient } from '@/lib/api-client'
 import type { DevRole } from '@/lib/auth'
 import { useAuth } from '@/lib/auth-context'
+import { ROLE_LABELS, roleLabel, USER_ROLES } from '@/lib/roles'
 import { Link, useRouter, type AppRoute } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
@@ -42,7 +43,8 @@ interface NavItem {
   to: string
   match: (route: AppRoute) => boolean
   icon: typeof FolderGit2
-  auditorOnly?: boolean
+  /** Only shown to those who decide on security, or to any auditor. */
+  area?: 'appsec' | 'any'
   adminOnly?: boolean
   /** Only shown when the server accepts local sign-in (AUTH_MODE Local or Hybrid). */
   localAuthOnly?: boolean
@@ -138,14 +140,14 @@ const GOVERNANCE_NAV: NavItem[] = [
     to: '/compliance',
     match: (r) => r.page === 'compliance',
     icon: Scale,
-    auditorOnly: true,
+    area: 'appsec',
   },
   {
     label: 'Audit Logs',
     to: '/audit',
     match: (r) => r.page === 'audit',
     icon: History,
-    auditorOnly: true,
+    area: 'any',
   },
 ]
 
@@ -200,8 +202,6 @@ const FINDING_PAGES = new Set<AppRoute['page']>([
   'compliance',
 ])
 
-const DEV_ROLES: DevRole[] = ['Dev', 'Auditor', 'Admin']
-
 export function AppShell({ children }: { children: ReactNode }) {
   const { route, navigate } = useRouter()
   const auth = useAuth()
@@ -214,7 +214,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [route.page])
 
   const isVisible = (item: NavItem) =>
-    (!item.auditorOnly || auth.isAuditor) &&
+    (!item.area || (item.area === 'appsec' ? auth.canDecideAppSec : auth.isAnyAuditor)) &&
     (!item.adminOnly || auth.isAdmin) &&
     (!item.localAuthOnly || auth.config?.localLoginEnabled === true)
 
@@ -268,7 +268,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               >
                 <Icon className="h-4 w-4 shrink-0" />
                 <span>{item.label}</span>
-                {(item.auditorOnly || item.adminOnly) && (
+                {(item.area || item.adminOnly) && (
                   <span
                     className={cn(
                       'ml-auto rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase',
@@ -277,7 +277,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         : 'bg-secondary text-secondary-foreground',
                     )}
                   >
-                    {item.adminOnly ? 'Admin' : 'Auditor'}
+                    {item.adminOnly ? 'Admin' : item.area === 'appsec' ? 'AppSec' : 'Auditor'}
                   </span>
                 )}
               </Link>
@@ -429,11 +429,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                   aria-label="Switch local development role"
                   value={auth.devRole}
                   onChange={(e) => auth.switchDevRole(e.target.value as DevRole)}
-                  className="h-7 w-28 border-0 bg-background px-2 text-xs font-medium shadow-none"
+                  className="h-7 w-36 border-0 bg-background px-2 text-xs font-medium shadow-none"
                 >
-                  {DEV_ROLES.map((r) => (
+                  {USER_ROLES.map((r) => (
                     <option key={r} value={r}>
-                      {r}
+                      {ROLE_LABELS[r]}
                     </option>
                   ))}
                 </Select>
@@ -456,7 +456,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </span>
                   {auth.roles.map((role) => (
                     <Badge key={role} variant="secondary">
-                      {role}
+                      {roleLabel(role)}
                     </Badge>
                   ))}
                 </>
@@ -472,7 +472,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <KeyRound className="h-3.5 w-3.5" />
                   Password
                 </Link>
-                {auth.isAuditor && (
+                {auth.isAnyAuditor && (
                   <Link
                     to="/email-settings"
                     className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground"

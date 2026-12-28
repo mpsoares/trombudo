@@ -28,7 +28,7 @@ const STATUS_CLASS: Record<ProjectStatus, string> = {
 export function UpgradeCampaignsPage() {
   const { search } = useRouter()
   const focused = new URLSearchParams(search).get('campaign')
-  const { isAuditor } = useAuth()
+  const { canDecideAppSec } = useAuth()
   const [status, setStatus] = useState<StatusFilter>('')
   const [editing, setEditing] = useState<Summary | null>(null)
   const [creating, setCreating] = useState(false)
@@ -58,7 +58,7 @@ export function UpgradeCampaignsPage() {
             <option value="Active">Active</option>
             <option value="Closed">Closed</option>
           </Select>
-          {isAuditor && <Button onClick={() => setCreating(true)}><Flag /> New campaign</Button>}
+          {canDecideAppSec && <Button onClick={() => setCreating(true)}><Flag /> New campaign</Button>}
         </div>
       </div>
 
@@ -73,7 +73,7 @@ export function UpgradeCampaignsPage() {
         </Card>
       )}
       {campaigns.map((campaign) => (
-        <CampaignCard key={campaign.id} campaign={campaign} canManage={isAuditor} initiallyOpen={campaign.id === focused}
+        <CampaignCard key={campaign.id} campaign={campaign} canManage={canDecideAppSec} initiallyOpen={campaign.id === focused}
           onEdit={() => setEditing(campaign)} />
       ))}
 

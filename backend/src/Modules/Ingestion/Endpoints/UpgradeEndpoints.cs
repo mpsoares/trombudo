@@ -37,16 +37,16 @@ internal static class UpgradeEndpoints
             .WithName("GetUpgradeCampaigns").Produces<IReadOnlyList<UpgradeCampaignSummary>>();
         group.MapGet("/{id:guid}", GetCampaignAsync).RequireAuthorization(AuthPolicies.RequireDev)
             .WithName("GetUpgradeCampaign").Produces<UpgradeCampaignDetail>().ProducesProblem(404);
-        group.MapPost("", CreateCampaignAsync).RequireAuthorization(AuthPolicies.RequireAuditor)
+        group.MapPost("", CreateCampaignAsync).RequireAuthorization(AuthPolicies.RequireAppSecAuditor)
             .WithName("CreateUpgradeCampaign").Produces<UpgradeCampaignDetail>(201)
             .ProducesValidationProblem().ProducesProblem(403).ProducesProblem(409);
-        group.MapPut("/{id:guid}", UpdateCampaignAsync).RequireAuthorization(AuthPolicies.RequireAuditor)
+        group.MapPut("/{id:guid}", UpdateCampaignAsync).RequireAuthorization(AuthPolicies.RequireAppSecAuditor)
             .WithName("UpdateUpgradeCampaign").Produces<UpgradeCampaignDetail>()
             .ProducesValidationProblem().ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
-        group.MapPost("/{id:guid}/close", CloseCampaignAsync).RequireAuthorization(AuthPolicies.RequireAuditor)
+        group.MapPost("/{id:guid}/close", CloseCampaignAsync).RequireAuthorization(AuthPolicies.RequireAppSecAuditor)
             .WithName("CloseUpgradeCampaign").Produces<UpgradeCampaignDetail>()
             .ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
-        group.MapPost("/{id:guid}/reopen", ReopenCampaignAsync).RequireAuthorization(AuthPolicies.RequireAuditor)
+        group.MapPost("/{id:guid}/reopen", ReopenCampaignAsync).RequireAuthorization(AuthPolicies.RequireAppSecAuditor)
             .WithName("ReopenUpgradeCampaign").Produces<UpgradeCampaignDetail>()
             .ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
         return endpoints;

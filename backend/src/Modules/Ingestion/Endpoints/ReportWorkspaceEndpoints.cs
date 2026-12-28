@@ -92,7 +92,7 @@ public static class ReportWorkspaceEndpoints
 
         if (!IsAuthorizedForReport(user, reportType!, request.ProjectId))
         {
-            return Forbidden("Only Auditors and Admins can generate global, multi-project, executive, or license compliance reports.");
+            return Forbidden(ReportNeeds(reportType!));
         }
 
         if (format == ReportFormats.Pdf || !request.ProjectId.HasValue)
@@ -151,7 +151,7 @@ public static class ReportWorkspaceEndpoints
 
         if (!IsAuthorizedForReport(user, reportType!, request.ProjectId))
         {
-            return Forbidden("Only Auditors and Admins can request global, multi-project, executive, or license compliance report artifacts.");
+            return Forbidden(ReportNeeds(reportType!));
         }
 
         string? projectName = null;
@@ -254,9 +254,13 @@ public static class ReportWorkspaceEndpoints
         var number = Math.Clamp(page ?? 1, 1, int.MaxValue / size);
 
         var query = db.ReportArtifacts.AsNoTracking();
-        if (!IsAuditorOrAdmin(user))
+        // The same rules as IsAuthorizedForReport, in SQL.
+        if (!user.CanDecideLicenses())
         {
-            // Dev users can only view single-project technical & SBOM artifacts.
+            query = query.Where(a => a.ReportType != ReportTypes.LicenseCompliance);
+        }
+        if (!user.CanDecideLicenses() && !user.CanDecideAppSec())
+        {
             query = query.Where(a =>
                 a.ProjectId != null
                 && (a.ReportType == ReportTypes.Technical || a.ReportType == ReportTypes.Sbom));
@@ -446,14 +450,17 @@ public static class ReportWorkspaceEndpoints
         return errors.Count > 0 ? (null, null, Results.ValidationProblem(errors)) : (reportType, format, null);
     }
 
-    private static bool IsAuditorOrAdmin(ClaimsPrincipal user) =>
-        user.IsInRole(AuthRoles.Admin) || user.IsInRole(AuthRoles.Auditor);
-
-    private static bool IsAuthorizedForReport(ClaimsPrincipal user, string reportType, Guid? projectId)
+    /// <summary>Rules: <c>plan/specs/auditor-roles.md</c>, section 3.5.</summary>
+    private static bool IsAuthorizedForReport(ClaimsPrincipal user, string reportType, Guid? projectId) => reportType switch
     {
-        if (IsAuditorOrAdmin(user)) return true;
-        return projectId.HasValue && reportType is ReportTypes.Technical or ReportTypes.Sbom;
-    }
+        ReportTypes.LicenseCompliance => user.CanDecideLicenses(),
+        ReportTypes.Technical or ReportTypes.Sbom when projectId.HasValue => true,
+        _ => user.CanDecideLicenses() || user.CanDecideAppSec()
+    };
+
+    private static string ReportNeeds(string reportType) => reportType == ReportTypes.LicenseCompliance
+        ? "Only License Auditors, Auditors and Admins can create license compliance reports."
+        : "Only auditors and Admins can create executive reports, and reports for several projects.";
 
     private static ReportScope ToScope(GenerateReportRequest request) => new(
         ProjectId: request.ProjectId,

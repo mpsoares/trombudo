@@ -27,19 +27,19 @@ internal static class PackageApprovalEndpoints
             .RequireAuthorization(AuthPolicies.RequireDev).WithName("GetPackageApprovals").WithTags("Governance")
             .Produces<PackageApprovalsResponse>().ProducesProblem(401).ProducesProblem(403);
         endpoints.MapPost("/api/v1/package-approvals/review", ReviewAsync)
-            .RequireAuthorization(AuthPolicies.RequireAuditor).WithName("ReviewPackages").WithTags("Governance")
+            .RequireAuthorization(AuthPolicies.RequireLicenseAuditor).WithName("ReviewPackages").WithTags("Governance")
             .Produces<ReviewPackagesResponse>().ProducesValidationProblem().ProducesProblem(401).ProducesProblem(403).ProducesProblem(409);
         endpoints.MapGet("/api/v1/package-decisions", ListAsync)
             .RequireAuthorization(AuthPolicies.RequireDev).WithName("GetPackageDecisions").WithTags("Governance")
             .Produces<GovernancePagedResponse<PackageDecisionResponse>>().ProducesProblem(401).ProducesProblem(403);
         endpoints.MapPost("/api/v1/package-decisions/preview", PreviewAsync)
-            .RequireAuthorization(AuthPolicies.RequireAuditor).WithName("PreviewPackageDecision").WithTags("Governance")
+            .RequireAuthorization(AuthPolicies.RequireLicenseAuditor).WithName("PreviewPackageDecision").WithTags("Governance")
             .Produces<PackageDecisionPreview>().ProducesValidationProblem().ProducesProblem(401).ProducesProblem(403);
         endpoints.MapPost("/api/v1/package-decisions", CreateAsync)
-            .RequireAuthorization(AuthPolicies.RequireAuditor).WithName("CreatePackageDecision").WithTags("Governance")
+            .RequireAuthorization(AuthPolicies.RequireLicenseAuditor).WithName("CreatePackageDecision").WithTags("Governance")
             .Produces<PackageDecisionResponse>(201).ProducesValidationProblem().ProducesProblem(401).ProducesProblem(403).ProducesProblem(409);
         endpoints.MapDelete("/api/v1/package-decisions/{id:guid}", RevokeAsync)
-            .RequireAuthorization(AuthPolicies.RequireAuditor).WithName("RevokePackageDecision").WithTags("Governance")
+            .RequireAuthorization(AuthPolicies.RequireLicenseAuditor).WithName("RevokePackageDecision").WithTags("Governance")
             .Produces(204).ProducesProblem(401).ProducesProblem(403).ProducesProblem(404);
     }
 

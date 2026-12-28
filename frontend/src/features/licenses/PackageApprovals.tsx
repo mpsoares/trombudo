@@ -96,10 +96,10 @@ export function PackageApprovals() {
               <CardTitle>Package approvals</CardTitle>
               <CardDescription>
                 Every new package waits here for an audit, even when its license is allowed. Vulnerabilities are handled
-                separately.{!auth.isAuditor && ' (Read-only: only an Auditor or Admin can decide.)'}
+                separately.{!auth.canDecideLicenses && ' (Read-only: only a License Auditor, Auditor or Admin can decide.)'}
               </CardDescription>
             </div>
-            {auth.isAuditor && (
+            {auth.canDecideLicenses && (
               <Button variant="outline" className="shrink-0" onClick={() => setPatternOpen(true)}>Decide by pattern</Button>
             )}
           </div>
@@ -169,7 +169,7 @@ export function PackageApprovals() {
             </p>
           ) : (
             <>
-              {auth.isAuditor && (
+              {auth.canDecideLicenses && (
                 <div className="mb-3 flex min-h-8 flex-wrap items-center gap-2 text-xs">
                   <span className="text-muted-foreground" aria-live="polite">
                     {selected.length === 0 ? 'Select packages, or decide on everything the filters show:' : `${selected.length} selected`}
@@ -194,7 +194,7 @@ export function PackageApprovals() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    {auth.isAuditor && (
+                    {auth.canDecideLicenses && (
                       <TableHead className="w-8">
                         <input type="checkbox" aria-label="Select all packages on this page" checked={allSelected} className="h-3.5 w-3.5 accent-primary"
                           onChange={() => setSelectedIds(allSelected ? new Set() : new Set(items.map((i) => i.packageId)))} />
@@ -210,7 +210,7 @@ export function PackageApprovals() {
                 <TableBody>
                   {items.map((item) => (
                     <TableRow key={item.packageId}>
-                      {auth.isAuditor && (
+                      {auth.canDecideLicenses && (
                         <TableCell>
                           <input type="checkbox" aria-label={`Select ${item.name} ${item.version}`} checked={selectedIds.has(item.packageId)} className="h-3.5 w-3.5 accent-primary"
                             onChange={() => setSelectedIds((current) => {
@@ -553,7 +553,7 @@ function Decisions() {
                   <TableHead>Scope</TableHead>
                   <TableHead>Notes</TableHead>
                   <TableHead>Reviewed</TableHead>
-                  {auth.isAuditor && <TableHead className="text-right">Actions</TableHead>}
+                  {auth.canDecideLicenses && <TableHead className="text-right">Actions</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -578,7 +578,7 @@ function Decisions() {
                     <TableCell className="text-xs text-muted-foreground">
                       {d.reviewedBy}<span className="block">{formatDateTime(d.reviewedAt)}</span>
                     </TableCell>
-                    {auth.isAuditor && (
+                    {auth.canDecideLicenses && (
                       <TableCell className="text-right">
                         {!d.revokedAt && (
                           <Button variant="ghost" size="sm" aria-label={`Revoke the decision for ${selectorText(d)}`}

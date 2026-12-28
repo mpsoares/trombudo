@@ -16,6 +16,7 @@ import { SuppressionModal } from '@/features/suppressions/SuppressionModal'
 import { RuleStatusChips, VexKindChip } from '@/features/suppressions/SuppressionTaxonomy'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
+import { canDecide, isOwnRequest, queueTargetType } from '@/lib/roles'
 import { Link } from '@/lib/router'
 import { formatDateTime, suppressionStatusBadgeClass, toNumber } from '@/lib/format'
 import { Requester } from './Requester'
@@ -34,6 +35,13 @@ const RULE_STATE_LABELS: Record<Exclude<RuleState, ''>, string> = {
   expired: 'Expired rules',
   unmatched: 'Unmatched rules',
   gate: 'Overrides policy gate',
+}
+
+const NEEDS_ANOTHER = 'Another person has to approve this'
+const QUEUE_TEXT = {
+  Cve: 'Vulnerability requests waiting for your decision.',
+  License: 'License requests waiting for your decision.',
+  all: 'Requests waiting for your decision.',
 }
 
 export function SuppressionsPage() {
@@ -59,16 +67,19 @@ export function SuppressionsPage() {
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set())
   const [bulkDecision, setBulkDecision] = useState<SuppressionReviewDecision | null>(null)
 
-  const emailStatus = useEmailStatus(auth.isAuditor)
+  // A specialist sees only the requests they can decide on.
+  const queueType = queueTargetType(auth)
+  const emailStatus = useEmailStatus(auth.canDecideAppSec)
   const pendingQueueQuery = useQuery({
-    queryKey: ['suppressions', 'pending-queue', queuePage],
+    queryKey: ['suppressions', 'pending-queue', queueType, queuePage],
     placeholderData: keepPreviousData,
-    enabled: auth.isAuditor,
+    enabled: auth.isAnyAuditor,
     queryFn: async () => {
       const { data, error } = await apiClient.GET('/api/v1/suppressions', {
         params: {
           query: {
             status: 'Pending',
+            targetType: queueType,
             page: queuePage,
             pageSize: QUEUE_PAGE_SIZE,
           },
@@ -136,9 +147,12 @@ export function SuppressionsPage() {
   const pendingItems = pendingQueueQuery.data?.items ?? []
   const pendingTotal = toNumber(pendingQueueQuery.data?.totalCount)
   const queuePages = Math.max(1, Math.ceil(pendingTotal / QUEUE_PAGE_SIZE))
+  // Only an Admin approves their own request, so nobody else can select theirs.
+  const needsAnother = (req: SuppressionResponse) => !auth.isAdmin && isOwnRequest(req, auth.user)
+  const selectable = pendingItems.filter((req) => !needsAnother(req))
   // Only requests still waiting on this page count as selected, so one reviewed elsewhere drops out.
-  const selected = pendingItems.filter((req) => selectedIds.has(req.id))
-  const allSelected = pendingItems.length > 0 && selected.length === pendingItems.length
+  const selected = selectable.filter((req) => selectedIds.has(req.id))
+  const allSelected = selectable.length > 0 && selected.length === selectable.length
 
   const goToQueuePage = (next: number) => {
     setQueuePage(next)
@@ -160,7 +174,7 @@ export function SuppressionsPage() {
 
   return (
     <div className="space-y-6">
-      {auth.isAuditor && (
+      {auth.isAnyAuditor && (
         <Card data-tour="suppressions.queue" className="border-amber-200/80">
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
             <div className="flex items-center gap-2">
@@ -168,7 +182,7 @@ export function SuppressionsPage() {
               <div>
                 <CardTitle className="text-base">Pending Approvals Queue</CardTitle>
                 <CardDescription>
-                  Developer suppression requests awaiting Auditor approval or rejection.
+                  {QUEUE_TEXT[queueType ?? 'all']}
                 </CardDescription>
               </div>
             </div>
@@ -183,7 +197,7 @@ export function SuppressionsPage() {
           <CardContent>
             {emailStatus.data?.state === 'Ready' && emailStatus.data.allReviewersOptedOut && (
               <p className="mb-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs">
-                Every Auditor and Admin has switched off e-mails about new requests, so nobody is told about them by e-mail.{' '}
+                Everyone who can decide on some of these requests has switched off e-mails, so nobody is told about those by e-mail.{' '}
                 {auth.canSignOut && <Link to="/email-settings" className="text-primary hover:underline">Your e-mails</Link>}
               </p>
             )}
@@ -233,8 +247,9 @@ export function SuppressionsPage() {
                         type="checkbox"
                         aria-label="Select all requests on this page"
                         checked={allSelected}
+                        disabled={selectable.length === 0}
                         onChange={() =>
-                          setSelectedIds(allSelected ? new Set() : new Set(pendingItems.map((req) => req.id)))
+                          setSelectedIds(allSelected ? new Set() : new Set(selectable.map((req) => req.id)))
                         }
                         className="h-3.5 w-3.5 accent-primary"
                       />
@@ -253,7 +268,9 @@ export function SuppressionsPage() {
                         <input
                           type="checkbox"
                           aria-label={`Select request for ${req.targetValue} in ${req.projectSlug ?? 'all projects'}`}
-                          checked={selectedIds.has(req.id)}
+                          checked={!needsAnother(req) && selectedIds.has(req.id)}
+                          disabled={needsAnother(req)}
+                          title={needsAnother(req) ? NEEDS_ANOTHER : undefined}
                           onChange={() => toggleSelected(req.id)}
                           className="h-3.5 w-3.5 accent-primary"
                         />
@@ -278,7 +295,8 @@ export function SuppressionsPage() {
                           <p className="text-xs font-medium">
                             <Requester request={req} className="font-medium" />{' '}
                             <span className="text-muted-foreground">• {req.reasonType}</span>{' '}
-                            <VexKindChip vexKind={req.vexKind} />
+                            <VexKindChip vexKind={req.vexKind} />{' '}
+                            {isOwnRequest(req, auth.user) && <Badge variant="secondary">Your request</Badge>}
                           </p>
                           <p className="line-clamp-2 text-xs text-muted-foreground">
                             {req.justification}
@@ -294,6 +312,8 @@ export function SuppressionsPage() {
                           <Button
                             size="sm"
                             variant="default"
+                            disabled={needsAnother(req)}
+                            title={needsAnother(req) ? NEEDS_ANOTHER : undefined}
                             onClick={() =>
                               setReviewing({ suppression: req, decision: 'Approve' })
                             }
@@ -355,10 +375,10 @@ export function SuppressionsPage() {
               <CardTitle>Suppressions</CardTitle>
               <CardDescription>
                 Time-bounded exceptions for CVEs, packages, or licenses synced by Tromba CLI.
-                {!auth.isAuditor && ' (Read-only — switch to Auditor or Admin to manage.)'}
+                {!auth.isAnyAuditor && ' (Read-only: request a suppression from a finding.)'}
               </CardDescription>
             </div>
-            {auth.isAuditor && (
+            {auth.isAnyAuditor && (
               <Button
                 onClick={() => {
                   setEditing(null)
@@ -366,7 +386,7 @@ export function SuppressionsPage() {
                 }}
               >
                 <Plus className="h-4 w-4" />
-                New Suppression
+                {auth.isAdmin ? 'New Suppression' : 'Request suppression'}
               </Button>
             )}
           </div>
@@ -489,7 +509,7 @@ export function SuppressionsPage() {
                     <TableHead>Reason & Justification</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Expires At</TableHead>
-                    {auth.isAuditor && <TableHead className="text-right">Actions</TableHead>}
+                    {auth.isAnyAuditor && <TableHead className="text-right">Actions</TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -537,9 +557,9 @@ export function SuppressionsPage() {
                             <div className="text-[11px]">By {sup.reviewedBy}</div>
                           )}
                         </TableCell>
-                        {auth.isAuditor && (
+                        {auth.isAnyAuditor && (
                           <TableCell className="text-right">
-                            <div className="inline-flex items-center gap-1">
+                            {canDecide(auth, sup.targetType) && <div className="inline-flex items-center gap-1">
                               <Button
                                 variant="ghost"
                                 size="icon"
@@ -568,7 +588,7 @@ export function SuppressionsPage() {
                               >
                                 <Trash2 className="h-4 w-4 text-destructive" />
                               </Button>
-                            </div>
+                            </div>}
                           </TableCell>
                         )}
                       </TableRow>
@@ -607,7 +627,7 @@ export function SuppressionsPage() {
         </CardContent>
       </Card>
 
-      <SuppressionModal open={modalOpen} editing={editing} onClose={() => setModalOpen(false)} />
+      <SuppressionModal open={modalOpen} editing={editing} mode={auth.isAdmin ? 'create' : 'request'} onClose={() => setModalOpen(false)} />
 
       {bulkDecision && (
         <BulkReviewModal

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Caching.Memory;
 using TrombaPortal.Infrastructure;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
+using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Governance.Services;
 using TrombaPortal.Modules.Integrations.Contracts;
 using TrombaPortal.Modules.Integrations.Services;
@@ -12,8 +13,8 @@ using TrombaPortal.Modules.Integrations.Services;
 namespace TrombaPortal.Api;
 
 /// <summary>
-/// E-mails to Auditors and Admins about suppression requests and licenses that wait for a decision. It is in the API project because it
-/// needs accounts, governance and e-mail. Rules: <c>plan/specs/email-users.md</c>, section 3.
+/// E-mails to auditors and Admins about suppression requests and licenses that wait for a decision in their area. It is in the API project because it
+/// needs accounts, governance and e-mail. Rules: <c>plan/specs/email-users.md</c>, section 3, and <c>auditor-roles.md</c>, section 3.7.
 /// </summary>
 public sealed class ReviewEmails(TrombaDbContext db, EmailSettings settings, EmailSender sender, IConfiguration configuration,
     IMemoryCache cache, TimeProvider clock) : IUserEmailSender
@@ -27,7 +28,9 @@ public sealed class ReviewEmails(TrombaDbContext db, EmailSettings settings, Ema
     /// <summary>What the outbox holds: no address and nothing about the content.</summary>
     private sealed record Payload(MailKind Kind, Guid UserId, Guid MailId);
 
-    private static Expression<Func<User, bool>> IsReviewer => u => u.IsActive && u.EmailReviews && (u.Role == UserRole.Auditor || u.Role == UserRole.Admin);
+    private static Expression<Func<User, bool>> IsReviewer => u => u.IsActive && u.EmailReviews && u.Role != UserRole.Dev;
+
+    private sealed record Reviewer(Guid Id, UserRole Role);
 
     public string EventType => DomainEventTypes.UserEmail;
 
@@ -37,25 +40,30 @@ public sealed class ReviewEmails(TrombaDbContext db, EmailSettings settings, Ema
     {
         // Without a way to tell someone, nothing is marked, and it is mailed later.
         if (settings.State != EmailState.Ready) return 0;
-        var reviewers = await db.Users.AsNoTracking().Where(IsReviewer).Select(u => u.Id).ToListAsync(ct);
+        var reviewers = await db.Users.AsNoTracking().Where(IsReviewer).Select(u => new Reviewer(u.Id, u.Role)).ToListAsync(ct);
         if (reviewers.Count == 0) return 0;
 
         var queued = await EnqueueRequestsAsync(reviewers, ct);
         if (checkLicenses || !cache.TryGetValue(LicensesChecked, out _))
         {
-            queued += await EnqueueLicensesAsync(reviewers, ct);
+            queued += await EnqueueLicensesAsync([.. reviewers.Where(r => r.Role.CanDecideLicenses()).Select(r => r.Id)], ct);
             cache.Set(LicensesChecked, true, TimeSpan.FromHours(1));
         }
         return queued;
     }
 
-    private async Task<int> EnqueueRequestsAsync(List<Guid> reviewers, CancellationToken ct)
+    private async Task<int> EnqueueRequestsAsync(List<Reviewer> reviewers, CancellationToken ct)
     {
-        var requests = await Waiting().Where(s => s.ReviewMailId == null).Select(s => new { s.Id, s.RequestedByUserId }).ToListAsync(ct);
-        var recipients = reviewers.Where(id => requests.Any(r => r.RequestedByUserId != id)).ToList();
+        var requests = await Waiting().Where(s => s.ReviewMailId == null).Select(s => new { s.Id, s.TargetType, s.RequestedByUserId }).ToListAsync(ct);
+        // One that nobody in its area is told about stays unmarked, so it is mailed once somebody can be told.
+        var pairs = (from request in requests
+                     from reviewer in reviewers
+                     where request.RequestedByUserId != reviewer.Id && reviewer.Role.CanDecide(request.TargetType)
+                     select (RequestId: request.Id, ReviewerId: reviewer.Id)).ToList();
+        var recipients = pairs.Select(p => p.ReviewerId).Distinct().ToList();
         if (recipients.Count == 0 || await WasMailedAsync(MailKind.Requests, RequestInterval, ct)) return 0;
 
-        var (mailId, ids) = (Guid.NewGuid(), requests.Select(r => r.Id).ToArray());
+        var (mailId, ids) = (Guid.NewGuid(), pairs.Select(p => p.RequestId).Distinct().ToArray());
         // The marks and the e-mails are saved together, so nothing is mailed twice and nothing is lost.
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.Suppressions.Where(s => ids.Contains(s.Id)).ExecuteUpdateAsync(s => s.SetProperty(x => x.ReviewMailId, mailId), ct);
@@ -71,7 +79,7 @@ public sealed class ReviewEmails(TrombaDbContext db, EmailSettings settings, Ema
         var mailed = await db.LicenseReviewMails.ToListAsync(ct);
         db.LicenseReviewMails.RemoveRange(mailed.Where(m => !undecided.Contains(m.Key)));
         var added = undecided.Except(mailed.Select(m => m.Key)).ToList();
-        var isDue = added.Count > 0 && !await WasMailedAsync(MailKind.Licenses, LicenseInterval, ct);
+        var isDue = added.Count > 0 && reviewers.Count > 0 && !await WasMailedAsync(MailKind.Licenses, LicenseInterval, ct);
         if (isDue)
         {
             var mailId = Guid.NewGuid();
@@ -87,7 +95,8 @@ public sealed class ReviewEmails(TrombaDbContext db, EmailSettings settings, Ema
         var payload = JsonSerializer.Deserialize<Payload>(message.PayloadJson)!;
         var user = await db.Users.AsNoTracking().Where(IsReviewer).FirstOrDefaultAsync(u => u.Id == payload.UserId, ct);
         if (user is null) return false;
-        var content = payload.Kind == MailKind.Requests ? await RequestsAsync(user.Id, payload.MailId, ct) : await LicensesAsync(payload.MailId, ct);
+        var content = payload.Kind == MailKind.Requests ? await RequestsAsync(user, payload.MailId, ct)
+            : user.Role.CanDecideLicenses() ? await LicensesAsync(payload.MailId, ct) : null;
         if (content is not var (subject, text, target, path)) return false;
 
         var address = EmailSettings.NormalizeAddress(user.Email) ?? throw new EmailException("Address not usable", isPermanent: true);
@@ -102,12 +111,14 @@ public sealed class ReviewEmails(TrombaDbContext db, EmailSettings settings, Ema
         return true;
     }
 
-    private async Task<(string Subject, string Text, string Target, string Path)?> RequestsAsync(Guid reviewer, Guid mailId, CancellationToken ct)
+    private async Task<(string Subject, string Text, string Target, string Path)?> RequestsAsync(User reviewer, Guid mailId, CancellationToken ct)
     {
-        var added = await Waiting().Where(s => s.ReviewMailId == mailId).Select(s => s.RequestedByUserId).ToListAsync(ct);
-        if (added.All(requester => requester == reviewer)) return null;
+        var types = Enum.GetValues<SuppressionTargetType>().Where(t => reviewer.Role.CanDecide(t)).ToArray();
+        var waiting = Waiting().Where(s => types.Contains(s.TargetType));
+        var added = await waiting.Where(s => s.ReviewMailId == mailId).Select(s => s.RequestedByUserId).ToListAsync(ct);
+        if (added.All(requester => requester == reviewer.Id)) return null;
         return ("suppression requests to review", $"""
-            New since the last e-mail: {added.Count}. Waiting in total: {await Waiting().CountAsync(ct)}.
+            New since the last e-mail: {added.Count}. Waiting in total: {await waiting.CountAsync(ct)}.
 
             Until a request is approved, its finding stays open and can fail builds.
             """, "queue", "/suppressions");

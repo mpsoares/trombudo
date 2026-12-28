@@ -122,9 +122,9 @@ public sealed class PackageApprovalTests(WebApplicationFactory<Program> root)
         return await client.SendAsync(request);
     }
 
-    private async Task<T> Call<T>(HttpMethod method, string url, object? body = null, HttpStatusCode expected = HttpStatusCode.OK, string? key = null)
+    private async Task<T> Call<T>(HttpMethod method, string url, object? body = null, HttpStatusCode expected = HttpStatusCode.OK, string? key = null, string role = AuthRoles.Auditor)
     {
-        var response = await Send(method, url, body, key: key);
+        var response = await Send(method, url, body, role, key);
         Assert.True(expected == response.StatusCode, $"{url}: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}");
         return (await response.Content.ReadFromJsonAsync<T>(Json))!;
     }
@@ -580,7 +580,7 @@ public sealed class PackageApprovalTests(WebApplicationFactory<Program> root)
         await Policy("LicenseRef-DevExpress", LicenseDecision.Denied);
         await Identify("DevExpress.*", "LicenseRef-DevExpress");
         await Call<SuppressionResponse>(HttpMethod.Post, "suppressions", new CreateSuppressionRequest(null, SuppressionTargetType.License, "LicenseRef-DevExpress",
-            SuppressionReasonType.Temporary, "Contract is being renewed", DateTimeOffset.UtcNow.AddDays(10)), HttpStatusCode.Created);
+            SuppressionReasonType.Temporary, "Contract is being renewed", DateTimeOffset.UtcNow.AddDays(10)), HttpStatusCode.Created, role: AuthRoles.Admin);
         await Upload("shop", components, [Denial("DevExpress.Xpo", "LicenseRef-DevExpress", suppressed: true), Denial("DevExpress.Win", "LicenseRef-DevExpress", suppressed: true)], packages);
         await Decide("DevExpress.*", PackageDecisionKind.Denied);
 
@@ -592,7 +592,7 @@ public sealed class PackageApprovalTests(WebApplicationFactory<Program> root)
 
     private Task<SuppressionResponse> Suppress(string package) =>
         Call<SuppressionResponse>(HttpMethod.Post, "suppressions", new CreateSuppressionRequest(null, SuppressionTargetType.Package, "nuget:" + package,
-            SuppressionReasonType.Temporary, "Accepted until the replacement ships", DateTimeOffset.UtcNow.AddDays(10)), HttpStatusCode.Created);
+            SuppressionReasonType.Temporary, "Accepted until the replacement ships", DateTimeOffset.UtcNow.AddDays(10)), HttpStatusCode.Created, role: AuthRoles.Admin);
 
     [Theory]
     [InlineData(true)]

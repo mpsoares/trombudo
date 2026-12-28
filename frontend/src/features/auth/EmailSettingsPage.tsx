@@ -35,10 +35,10 @@ export function EmailSettingsPage() {
       {settings.data && !settings.data.emailReady && (
         <p className="text-sm text-muted-foreground">The portal cannot send e-mail at the moment. Your choice counts once it can.</p>
       )}
-      {settings.data && !auth.isAuditor && (
-        <p className="text-sm text-muted-foreground">There is nothing to choose yet. Only Auditors and Admins get e-mails about work in the portal.</p>
+      {settings.data && !auth.isAnyAuditor && (
+        <p className="text-sm text-muted-foreground">There is nothing to choose yet. Only auditors and Admins get e-mails about work in the portal.</p>
       )}
-      {settings.data && auth.isAuditor && (
+      {settings.data && auth.isAnyAuditor && (
         <label className="flex items-start gap-3 text-sm">
           <input
             type="checkbox"
@@ -50,7 +50,9 @@ export function EmailSettingsPage() {
           <span>
             <span className="font-medium">Requests and licenses to review</span>
             <span className="block text-muted-foreground">
-              New suppression requests, at most once an hour. Licenses that no rule approves or denies, at most once a day.
+              {auth.canDecideLicenses
+                ? 'New suppression requests, at most once an hour. Licenses that no rule approves or denies, at most once a day.'
+                : 'New suppression requests, at most once an hour.'}
             </span>
           </span>
         </label>

@@ -10,7 +10,9 @@ public enum UserRole
 {
     Dev = 0,
     Auditor = 1,
-    Admin = 2
+    Admin = 2,
+    LicenseAuditor = 3,
+    AppSecAuditor = 4
 }
 
 /// <summary>

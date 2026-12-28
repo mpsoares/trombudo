@@ -25,7 +25,7 @@ internal static class CraCaseEndpoints
 
     internal static void MapCraCases(this IEndpointRouteBuilder endpoints)
     {
-        var cases = endpoints.MapGroup(Route).RequireAuthorization(AuthPolicies.RequireAuditor).WithTags("Compliance");
+        var cases = endpoints.MapGroup(Route).RequireAuthorization(AuthPolicies.RequireAppSecAuditor).WithTags("Compliance");
         cases.MapGet("", ListAsync).WithName("ListCraCases").WithSummary("Open cases by their next deadline, or closed ones, newest first.").Produces<CraCasePage>();
         cases.MapGet("/{id:guid}", async (Guid id, TrombaDbContext db, CancellationToken ct) => await DetailAsync(db, id, ct) is { } item ? Results.Ok(item) : NotFound())
             .WithName("GetCraCase").Produces<CraCaseResponse>().ProducesProblem(404);

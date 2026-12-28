@@ -1,6 +1,7 @@
 import type { components } from '@/api/schema'
 import { Badge } from '@/components/ui/badge'
 import { formatDateShort, suppressionStatusBadgeClass } from '@/lib/format'
+import { reviewersOf } from '@/lib/roles'
 import { Requester } from './Requester'
 
 type Finding = Pick<components['schemas']['FindingListItem'], 'status' | 'suppression'>
@@ -43,7 +44,7 @@ export function SuppressionSection({ finding }: { finding: Finding }) {
         <p>
           {suppression.isExpired
             ? `Nobody reviewed the request before its expiry date, ${expiry}. You can request it again.`
-            : `Waiting for an Auditor to review it. If approved, it lasts until ${expiry}.`}
+            : `Waiting for ${reviewersOf(suppression.targetType)} to review it. If approved, it lasts until ${expiry}.`}
         </p>
       ) : suppression.status === 'Rejected' ? (
         <p>Rejected{reviewed}.</p>

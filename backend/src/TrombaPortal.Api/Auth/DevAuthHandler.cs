@@ -2,6 +2,7 @@ using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
+using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Security;
 
 namespace TrombaPortal.Api.Auth;
@@ -35,7 +36,7 @@ public sealed class DevAuthHandler(
         if (canonicalRole is null)
         {
             return Task.FromResult(AuthenticateResult.Fail(
-                $"Invalid {AuthHeaders.DevRole} value '{requestedRole}'. Allowed: Dev, Auditor, Admin."));
+                $"Invalid {AuthHeaders.DevRole} value '{requestedRole}'. Allowed: {string.Join(", ", Enum.GetNames<UserRole>())}."));
         }
 
         var userName = Request.Headers.TryGetValue(AuthHeaders.DevUser, out var userHeader)

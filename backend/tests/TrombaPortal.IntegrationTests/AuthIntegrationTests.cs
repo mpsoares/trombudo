@@ -33,6 +33,8 @@ public sealed class AuthIntegrationTests(WebApplicationFactory<Program> factory)
 
     [Theory]
     [InlineData("Dev")]
+    [InlineData("LicenseAuditor")]
+    [InlineData("AppSecAuditor")]
     [InlineData("Auditor")]
     [InlineData("Admin")]
     public async Task AuthMe_WithValidDevRoleHeader_Returns200AndRole(string role)
@@ -120,27 +122,23 @@ public sealed class AuthIntegrationTests(WebApplicationFactory<Program> factory)
         }
     }
 
-    [Fact]
-    public async Task RolePolicies_EnforceDevAuditorAdminHierarchy()
+    [Theory]
+    [InlineData(AuthRoles.Dev, "dev")]
+    [InlineData(AuthRoles.LicenseAuditor, "dev", "license", "any-auditor")]
+    [InlineData(AuthRoles.AppSecAuditor, "dev", "appsec", "any-auditor")]
+    [InlineData(AuthRoles.Auditor, "dev", "license", "appsec", "any-auditor")]
+    [InlineData(AuthRoles.Admin, "dev", "license", "appsec", "any-auditor", "admin")]
+    public async Task RolePolicies_AcceptOnlyTheirRoles(string role, params string[] accepted)
     {
         await using var host = await CreatePolicyTestHostAsync();
         using var client = host.GetTestClient();
 
-        // Dev can access /dev, forbidden on /auditor, /admin, /pipeline
-        Assert.Equal(HttpStatusCode.OK, (await SendWithDevRoleAsync(client, "/test/dev", AuthRoles.Dev)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await SendWithDevRoleAsync(client, "/test/auditor", AuthRoles.Dev)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await SendWithDevRoleAsync(client, "/test/admin", AuthRoles.Dev)).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await SendWithDevRoleAsync(client, "/test/pipeline", AuthRoles.Dev)).StatusCode);
-
-        // Auditor can access /dev and /auditor, forbidden on /admin
-        Assert.Equal(HttpStatusCode.OK, (await SendWithDevRoleAsync(client, "/test/dev", AuthRoles.Auditor)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await SendWithDevRoleAsync(client, "/test/auditor", AuthRoles.Auditor)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await SendWithDevRoleAsync(client, "/test/admin", AuthRoles.Auditor)).StatusCode);
-
-        // Admin can access /dev, /auditor, /admin
-        Assert.Equal(HttpStatusCode.OK, (await SendWithDevRoleAsync(client, "/test/dev", AuthRoles.Admin)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await SendWithDevRoleAsync(client, "/test/auditor", AuthRoles.Admin)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await SendWithDevRoleAsync(client, "/test/admin", AuthRoles.Admin)).StatusCode);
+        foreach (var policy in new[] { "dev", "license", "appsec", "any-auditor", "admin" })
+        {
+            var expected = accepted.Contains(policy) ? HttpStatusCode.OK : HttpStatusCode.Forbidden;
+            Assert.Equal((policy, expected), (policy, (await SendWithDevRoleAsync(client, $"/test/{policy}", role)).StatusCode));
+        }
+        Assert.Equal(HttpStatusCode.Unauthorized, (await SendWithDevRoleAsync(client, "/test/pipeline", role)).StatusCode);
     }
 
     [Fact]
@@ -294,7 +292,9 @@ public sealed class AuthIntegrationTests(WebApplicationFactory<Program> factory)
         app.UseAuthorization();
 
         app.MapGet("/test/dev", () => Results.Ok()).RequireAuthorization(AuthPolicies.RequireDev);
-        app.MapGet("/test/auditor", () => Results.Ok()).RequireAuthorization(AuthPolicies.RequireAuditor);
+        app.MapGet("/test/license", () => Results.Ok()).RequireAuthorization(AuthPolicies.RequireLicenseAuditor);
+        app.MapGet("/test/appsec", () => Results.Ok()).RequireAuthorization(AuthPolicies.RequireAppSecAuditor);
+        app.MapGet("/test/any-auditor", () => Results.Ok()).RequireAuthorization(AuthPolicies.RequireAnyAuditor);
         app.MapGet("/test/admin", () => Results.Ok()).RequireAuthorization(AuthPolicies.RequireAdmin);
         app.MapGet("/test/pipeline", (ClaimsPrincipal user) => Results.Ok(new PipelineProbeResponse(
             user.FindFirstValue(AuthClaimTypes.ApiKeyId),

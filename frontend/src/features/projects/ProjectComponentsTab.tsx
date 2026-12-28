@@ -103,7 +103,7 @@ function ErrorBox({ error }: { error: unknown }) {
 
 function ComponentList({ project }: { project: ProjectDetailResponse }) {
   const auth = useAuth()
-  const canClassify = auth.isAdmin || auth.isAuditor
+  const canClassify = auth.canDecideAppSec
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('')
   const [kindFilter, setKindFilter] = useState<ProjectComponentItem['kind'] | ''>('')
@@ -460,7 +460,7 @@ function ComponentDetail({
               <span>{typeExplanation(component)}</span>
             </div>
           </div>
-          {(auth.isAdmin || auth.isAuditor) && component.kind !== 'Unattributed' && (
+          {auth.canDecideAppSec && component.kind !== 'Unattributed' && (
             <Button type="button" variant="outline" size="sm" onClick={() => setClassifying(true)}>
               <SlidersHorizontal className="h-4 w-4" />
               Change type

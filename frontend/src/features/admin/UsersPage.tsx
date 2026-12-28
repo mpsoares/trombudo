@@ -13,11 +13,11 @@ import { FormError } from '@/features/auth/AuthLayout'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { formatDateTime } from '@/lib/format'
+import { ROLE_HELP, ROLE_LABELS, USER_ROLES } from '@/lib/roles'
 
 type AdminUser = components['schemas']['AdminUserResponse']
 type Role = AdminUser['role']
 
-const ROLES: Role[] = ['Dev', 'Auditor', 'Admin']
 const USERS_KEY = ['admin', 'users'] as const
 
 /** What the Admin has to know after an account was created or its password was reset. */
@@ -163,9 +163,9 @@ export function UsersPage() {
                           updateUser.mutate({ id: user.id, body: { role: e.target.value as Role } })
                         }
                       >
-                        {ROLES.map((role) => (
+                        {USER_ROLES.map((role) => (
                           <option key={role} value={role}>
-                            {role}
+                            {ROLE_LABELS[role]}
                           </option>
                         ))}
                       </Select>
@@ -422,13 +422,14 @@ function CreateUserDialog({
           <label htmlFor="nu-role" className="text-sm font-medium">
             Role
           </label>
-          <Select id="nu-role" value={role} onChange={(e) => setRole(e.target.value as Role)}>
-            {ROLES.map((r) => (
+          <Select id="nu-role" aria-describedby="nu-role-help" value={role} onChange={(e) => setRole(e.target.value as Role)}>
+            {USER_ROLES.map((r) => (
               <option key={r} value={r}>
-                {r}
+                {ROLE_LABELS[r]}
               </option>
             ))}
           </Select>
+          <p id="nu-role-help" className="text-xs text-muted-foreground">{ROLE_HELP[role]}</p>
         </div>
         <LinkChoice name="create-with" sendLink={sendLink} onChange={setChoice} />
         {!sendLink && (

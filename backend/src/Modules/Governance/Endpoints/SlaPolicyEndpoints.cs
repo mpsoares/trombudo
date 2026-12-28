@@ -21,7 +21,7 @@ internal static class SlaPolicyEndpoints
         var group = endpoints.MapGroup("/api/v1/sla-policies").WithTags("Governance");
         group.MapGet("", GetAsync).RequireAuthorization(AuthPolicies.RequireDev)
             .WithName("GetSlaPolicies").Produces<SlaPolicyView>().ProducesProblem(400).ProducesProblem(404);
-        group.MapPut("", UpdateAsync).RequireAuthorization(AuthPolicies.RequireAuditor)
+        group.MapPut("", UpdateAsync).RequireAuthorization(AuthPolicies.RequireAppSecAuditor)
             .WithName("UpdateSlaPolicies").Produces<SlaPolicyView>().ProducesProblem(400)
             .ProducesProblem(403).ProducesProblem(404).ProducesProblem(409);
     }

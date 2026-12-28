@@ -554,7 +554,7 @@ export function WatchlistPage() {
                         </TableCell>
 
                         <TableCell className="align-top text-right">
-                          {auth.isAuditor ? (
+                          {auth.canDecideAppSec ? (
                             <div className="flex flex-wrap justify-end gap-1">
                               {!item.workItemId && item.status !== 'Acknowledged' && (
                                 <Button

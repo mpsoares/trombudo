@@ -59,7 +59,7 @@ export function ReportsCenterPage() {
   const companyMissing = company.data !== undefined && !company.data.name
   const queryClient = useQueryClient()
 
-  const [activeTab, setActiveTab] = useState<ReportTab>(auth.isAuditor ? 'executive' : 'technical')
+  const [activeTab, setActiveTab] = useState<ReportTab>(auth.isAnyAuditor ? 'executive' : 'technical')
   const [busyAction, setBusyAction] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
@@ -86,7 +86,7 @@ export function ReportsCenterPage() {
   const [licGroupId, setLicGroupId] = useState('')
   const [regStatus, setRegStatus] = useState<'' | SuppressionStatus>('')
 
-  // 3b. Decision register filters (Auditor/Admin only)
+  // 3b. Decision register filters (license area only)
   const [decTypes, setDecTypes] = useState({
     PackageDecision: true,
     LicensePolicy: true,
@@ -125,8 +125,8 @@ export function ReportsCenterPage() {
   useEffect(() => {
     if (projects.length === 0) return
     if (!sbomProjectId) setSbomProjectId(projects[0].id)
-    if (!techProjectId && !auth.isAuditor) setTechProjectId(projects[0].id)
-  }, [projects, sbomProjectId, techProjectId, auth.isAuditor])
+    if (!techProjectId && !auth.isAnyAuditor) setTechProjectId(projects[0].id)
+  }, [projects, sbomProjectId, techProjectId, auth.isAnyAuditor])
 
   const queueArtifactMutation = useMutation({
     mutationFn: async (body: GenerateReportRequest) => {
@@ -275,11 +275,11 @@ export function ReportsCenterPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              {!auth.isAuditor && (
+              {!auth.isAnyAuditor && (
                 <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
                   <Lock className="h-3.5 w-3.5 shrink-0" />
                   <span>
-                    Saved Executive snapshots (PDF/HTML/JSON/CSV) require the <strong>Auditor</strong> or{' '}
+                    Saved Executive snapshots (PDF/HTML/JSON/CSV) require an <strong>auditor</strong> or the{' '}
                     <strong>Admin</strong> role.
                   </span>
                 </div>
@@ -334,7 +334,7 @@ export function ReportsCenterPage() {
                 </div>
               </div>
 
-              {auth.isAuditor && (
+              {auth.isAnyAuditor && (
                 <div className="space-y-2">
                   <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     Generate Saved Snapshot (Async via ReportGenerator)
@@ -481,7 +481,7 @@ export function ReportsCenterPage() {
               <div className="space-y-1">
                 <label className="text-xs font-medium text-muted-foreground">Project</label>
                 <Select value={techProjectId} onChange={(e) => setTechProjectId(e.target.value)}>
-                  {auth.isAuditor && <option value="">All Projects (Multi-Project)</option>}
+                  {auth.isAnyAuditor && <option value="">All Projects (Multi-Project)</option>}
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name} ({p.slug})
@@ -490,7 +490,7 @@ export function ReportsCenterPage() {
                 </Select>
               </div>
 
-              {auth.isAuditor && !techProjectId && (
+              {auth.isAnyAuditor && !techProjectId && (
                 <>
                   <div className="space-y-1">
                     <label className="text-xs font-medium text-muted-foreground">Product Group</label>
@@ -612,7 +612,7 @@ export function ReportsCenterPage() {
                     type="button"
                     size="sm"
                     variant={fmt === 'pdf' ? 'default' : 'secondary'}
-                    disabled={queueArtifactMutation.isPending || (!techProjectId && !auth.isAuditor)}
+                    disabled={queueArtifactMutation.isPending || (!techProjectId && !auth.isAnyAuditor)}
                     onClick={() => queueArtifactMutation.mutate(buildTechnicalRequest(fmt))}
                   >
                     <FileText className="mr-1.5 h-3.5 w-3.5" />
@@ -641,11 +641,11 @@ export function ReportsCenterPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              {!auth.isAuditor ? (
+              {!auth.canDecideLicenses ? (
                 <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
                   <Lock className="h-3.5 w-3.5 shrink-0" />
                   <span>
-                    License &amp; Compliance artifacts require the <strong>Auditor</strong> or{' '}
+                    License &amp; Compliance artifacts require the <strong>License Auditor</strong>, <strong>Auditor</strong> or{' '}
                     <strong>Admin</strong> role.
                   </span>
                 </div>
@@ -789,7 +789,7 @@ export function ReportsCenterPage() {
             </CardContent>
           </Card>
 
-          {auth.isAuditor && (
+          {auth.canDecideLicenses && (
             <Card data-tour="reports.decision-register">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">

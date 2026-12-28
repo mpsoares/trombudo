@@ -19,7 +19,7 @@ internal static class ProductEndpoints
 
     internal static void MapProducts(this IEndpointRouteBuilder endpoints)
     {
-        var read = endpoints.MapGroup(Route).RequireAuthorization(AuthPolicies.RequireAuditor).WithTags("Compliance");
+        var read = endpoints.MapGroup(Route).RequireAuthorization(AuthPolicies.RequireAppSecAuditor).WithTags("Compliance");
         read.MapGet("", async (TrombaDbContext db, CancellationToken ct) => Results.Ok(await LoadAsync(db, null, ct)))
             .WithName("ListProducts").Produces<ProductResponse[]>();
         read.MapGet("/{id:guid}", async (Guid id, TrombaDbContext db, CancellationToken ct) =>

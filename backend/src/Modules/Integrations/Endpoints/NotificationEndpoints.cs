@@ -34,7 +34,8 @@ internal static class NotificationEndpoints
     {
         var now = DateTimeOffset.UtcNow;
         var since = now.AddDays(-Days);
-        var reviews = user.IsInRole(AuthRoles.Auditor) || user.IsInRole(AuthRoles.Admin);
+        var appSec = user.CanDecideAppSec();
+        var decidable = Enum.GetValues<SuppressionTargetType>().Where(user.CanDecide).Select(t => t.ToString()).ToArray();
 
         // A signal without a finding is about releases, which only those who review can open. They stay relevant after archiving.
         // SlaAlerts and the expiry check repeat an event every day, with the day in its key. An event whose key also
@@ -53,11 +54,11 @@ internal static class NotificationEndpoints
             LEFT JOIN findings f ON f."Id" = (e."PayloadJson"->>'findingId')::uuid
                 AND e."EventType" IN ('SlaAtRisk', 'SlaBreached', 'NewCriticalFinding', 'EpssSpike', 'KnownExploited')
             LEFT JOIN suppressions s ON s."Id" = (e."PayloadJson"->>'suppressionId')::uuid AND s."ExpiresAt" > {now}
-                AND (e."EventType" = 'SuppressionRequested' AND s."Status" = 'Pending' AND {reviews}
+                AND (e."EventType" = 'SuppressionRequested' AND s."Status" = 'Pending' AND s."TargetType" = ANY({decidable})
                      OR e."EventType" = 'SuppressionExpiringSoon' AND s."Status" = 'Approved'
                         AND s."ExpiresAt" <= (e."PayloadJson"->>'expiresAt')::timestamptz)
             LEFT JOIN exploitation_signals x ON x."Id" = (e."PayloadJson"->>'signalId')::uuid
-                AND e."EventType" = 'KnownExploited' AND e."PayloadJson"->>'findingId' IS NULL AND {reviews}
+                AND e."EventType" = 'KnownExploited' AND e."PayloadJson"->>'findingId' IS NULL AND {appSec}
             WHERE (p."IsArchived" IS NOT TRUE OR x."Id" IS NOT NULL) AND coalesce(f."Id", s."Id", x."Id") IS NOT NULL
                 AND NOT EXISTS (
                     SELECT 1 FROM outbox_messages y WHERE y."DeduplicationKey" = CASE
@@ -81,7 +82,7 @@ internal static class NotificationEndpoints
             .Select(m => new { m.Id, m.CreatedAt, m.PayloadJson }).ToListAsync(ct);
 
         // Only those who may open a case hear about it, and the entry does not say what it is about.
-        var deadlines = reviews ? await CraDeadlineAlerts.CurrentAsync(db, since, ct) : [];
+        var deadlines = appSec ? await CraDeadlineAlerts.CurrentAsync(db, since, ct) : [];
 
         // Watchlist matches (for every role): one entry per rule and UTC day, counting matched advisories (§8).
         var watchlistEntries = await db.Database.SqlQuery<WatchlistEntry>($"""

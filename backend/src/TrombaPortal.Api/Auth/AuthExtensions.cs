@@ -90,14 +90,22 @@ public static class AuthExtensions
         services.AddAuthorizationBuilder()
             .AddPolicy(AuthPolicies.RequireSession, policy =>
                 policy.RequireAuthenticatedUser()
-                    .RequireRole(AuthRoles.Dev, AuthRoles.Auditor, AuthRoles.Admin))
+                    .RequireRole(AuthRoles.Dev, AuthRoles.LicenseAuditor, AuthRoles.AppSecAuditor, AuthRoles.Auditor, AuthRoles.Admin))
             .AddPolicy(AuthPolicies.RequireDev, policy =>
                 policy.RequireAuthenticatedUser()
-                    .RequireRole(AuthRoles.Dev, AuthRoles.Auditor, AuthRoles.Admin)
+                    .RequireRole(AuthRoles.Dev, AuthRoles.LicenseAuditor, AuthRoles.AppSecAuditor, AuthRoles.Auditor, AuthRoles.Admin)
                     .AddRequirements(new PasswordChangeCompletedRequirement()))
-            .AddPolicy(AuthPolicies.RequireAuditor, policy =>
+            .AddPolicy(AuthPolicies.RequireLicenseAuditor, policy =>
                 policy.RequireAuthenticatedUser()
-                    .RequireRole(AuthRoles.Auditor, AuthRoles.Admin)
+                    .RequireRole(AuthRoles.LicenseAuditor, AuthRoles.Auditor, AuthRoles.Admin)
+                    .AddRequirements(new PasswordChangeCompletedRequirement()))
+            .AddPolicy(AuthPolicies.RequireAppSecAuditor, policy =>
+                policy.RequireAuthenticatedUser()
+                    .RequireRole(AuthRoles.AppSecAuditor, AuthRoles.Auditor, AuthRoles.Admin)
+                    .AddRequirements(new PasswordChangeCompletedRequirement()))
+            .AddPolicy(AuthPolicies.RequireAnyAuditor, policy =>
+                policy.RequireAuthenticatedUser()
+                    .RequireRole(AuthRoles.LicenseAuditor, AuthRoles.AppSecAuditor, AuthRoles.Auditor, AuthRoles.Admin)
                     .AddRequirements(new PasswordChangeCompletedRequirement()))
             .AddPolicy(AuthPolicies.RequireAdmin, policy =>
                 policy.RequireAuthenticatedUser()
@@ -105,7 +113,7 @@ public static class AuthExtensions
                     .AddRequirements(new PasswordChangeCompletedRequirement()))
             .AddPolicy(AuthPolicies.RequirePolicyRead, policy =>
                 policy.RequireAuthenticatedUser()
-                    .RequireRole(AuthRoles.Pipeline, AuthRoles.Dev, AuthRoles.Auditor, AuthRoles.Admin)
+                    .RequireRole(AuthRoles.Pipeline, AuthRoles.Dev, AuthRoles.LicenseAuditor, AuthRoles.AppSecAuditor, AuthRoles.Auditor, AuthRoles.Admin)
                     .AddRequirements(new PasswordChangeCompletedRequirement()))
             .AddPolicy(AuthPolicies.RequirePipeline, policy =>
                 policy.AddAuthenticationSchemes(AuthSchemes.ApiKey)

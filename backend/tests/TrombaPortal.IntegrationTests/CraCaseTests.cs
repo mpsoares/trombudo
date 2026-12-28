@@ -382,6 +382,8 @@ public sealed class CraCaseTests(WebApplicationFactory<Program> root) : IClassFi
         Assert.Equal("CraDeadlineNear", notification.GetProperty("kind").GetString());
         Assert.Equal(Id(item), notification.GetProperty("caseId").GetGuid());
         Assert.Empty(await NotificationsAsync(_dev));
+        using (var license = Client(AuthRoles.LicenseAuditor)) Assert.Empty(await NotificationsAsync(license));
+        using (var appSec = Client(AuthRoles.AppSecAuditor)) Assert.Single(await NotificationsAsync(appSec));
 
         // Four hours before, then after the deadline. Half of the 72 hours is over by then too.
         Assert.Equal(1, await RunJobAsync(8));

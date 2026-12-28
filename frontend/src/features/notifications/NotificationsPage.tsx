@@ -64,12 +64,12 @@ const KINDS: Record<Notification['kind'], { icon: LucideIcon; one: (subject: str
   WeeklyExecutiveDigest: { icon: CalendarClock, one: () => 'Executive digest', many: () => 'Executive digest' },
 }
 
-function target(item: Notification, isAuditor: boolean): string {
+function target(item: Notification, canDecideAppSec: boolean): string {
   if (item.kind === 'WeeklyExecutiveDigest') return '/dashboard'
   if (item.kind === 'SystemAdvisoryMatched') return '/watchlist'
   if (item.caseId) return `/compliance?tab=cases&case=${item.caseId}`
   if (item.kind === 'SuppressionRequested' || item.kind === 'SuppressionExpiringSoon') return '/suppressions'
-  if (item.kind === 'KnownExploited' && isAuditor) return item.projectId ? `/compliance?project=${item.projectId}` : '/compliance'
+  if (item.kind === 'KnownExploited' && canDecideAppSec) return item.projectId ? `/compliance?project=${item.projectId}` : '/compliance'
   if (!item.projectId) return '/findings?isKev=true'
   return item.findingId ? `/findings?finding=${item.findingId}` : `/projects/${item.projectId}?tab=findings`
 }
@@ -88,7 +88,7 @@ function DigestFigures({ digest }: { digest: NonNullable<Notification['digest']>
 
 export function NotificationsPage() {
   const query = useNotifications()
-  const { isAuditor } = useAuth()
+  const { canDecideAppSec } = useAuth()
   const [readUntil, setReadUntil] = useReadUntil()
   // What was unread on arrival stays marked as new while the page is open.
   const [readOnArrival] = useState(readUntil)
@@ -104,7 +104,7 @@ export function NotificationsPage() {
         <CardTitle className="text-base">Notifications</CardTitle>
         <CardDescription>
           SLA dates, new risks, suppression reviews and digests from the last 30 days, at most 100. Some also go out
-          by e-mail: new suppression requests to Auditors and Admins, and new exploited vulnerabilities and the legal
+          by e-mail: new suppression requests to those who decide on them, and new exploited vulnerabilities and the legal
           deadlines of cases to the e-mail contacts.
         </CardDescription>
       </CardHeader>
@@ -124,7 +124,7 @@ export function NotificationsPage() {
                 <li key={item.id} className="flex items-start gap-3 py-3">
                   <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
                   <div className="min-w-0 flex-1 space-y-0.5 [overflow-wrap:anywhere]">
-                    <Link to={target(item, isAuditor)} className="text-sm font-medium hover:underline">
+                    <Link to={target(item, canDecideAppSec)} className="text-sm font-medium hover:underline">
                       {item.kind === 'SystemAdvisoryMatched'
                         ? item.subject
                           ? `${count} watchlist ${count === 1 ? 'advisory' : 'advisories'} matched ${item.subject}`

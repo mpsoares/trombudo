@@ -20,7 +20,7 @@ internal static class EmailEndpoints
 
     internal static void MapEmail(this IEndpointRouteBuilder endpoints)
     {
-        endpoints.MapGet("/api/v1/email/status", StatusAsync).RequireAuthorization(AuthPolicies.RequireAuditor)
+        endpoints.MapGet("/api/v1/email/status", StatusAsync).RequireAuthorization(AuthPolicies.RequireAppSecAuditor)
             .WithName("GetEmailStatus").WithTags("Email").Produces<EmailStatusResponse>();
 
         var contacts = endpoints.MapGroup("/api/v1/admin/email-contacts").RequireAuthorization(AuthPolicies.RequireAdmin).WithTags("Email");
@@ -33,7 +33,7 @@ internal static class EmailEndpoints
 
     private sealed record Counts(int Retrying, int Failed, string? LastError);
 
-    private static async Task<IResult> StatusAsync(EmailSettings settings, TrombaDbContext db, CancellationToken ct)
+    private static async Task<IResult> StatusAsync(ClaimsPrincipal user, EmailSettings settings, TrombaDbContext db, CancellationToken ct)
     {
         var since = DateTimeOffset.UtcNow.AddDays(-30);
         // A row that was sent can hold a note in LastError, so only the others count.
@@ -44,9 +44,10 @@ internal static class EmailEndpoints
             FROM outbox_messages
             WHERE "EventType" = 'EmailReminder' AND "Status" <> 'Sent' AND "LastError" IS NOT NULL AND "CreatedAt" >= {since}
             """).SingleAsync(ct);
-        var reviewers = await db.Users.Where(u => u.IsActive && (u.Role == UserRole.Auditor || u.Role == UserRole.Admin)).Select(u => u.EmailReviews).ToListAsync(ct);
-        return Results.Ok(new EmailStatusResponse(settings.State, await db.EmailContacts.CountAsync(ct), counts.Retrying, counts.Failed, counts.LastError,
-            reviewers.Count > 0 && !reviewers.Contains(true)));
+        var reviewers = await db.Users.Where(u => u.IsActive && u.Role != UserRole.Dev).Select(u => new { u.Role, u.EmailReviews }).ToListAsync(ct);
+        var nobodyIsTold = Enum.GetValues<SuppressionTargetType>().Where(user.CanDecide).Any(type =>
+            reviewers.Where(r => r.Role.CanDecide(type)).ToList() is { Count: > 0 } inArea && !inArea.Any(r => r.EmailReviews));
+        return Results.Ok(new EmailStatusResponse(settings.State, await db.EmailContacts.CountAsync(ct), counts.Retrying, counts.Failed, counts.LastError, nobodyIsTold));
     }
 
     private static async Task<IResult> ListAsync(TrombaDbContext db, CancellationToken ct) =>
