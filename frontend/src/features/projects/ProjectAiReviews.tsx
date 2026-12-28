@@ -5,6 +5,12 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import {
+  AiReviewTriageControls,
+  WorkItemBadge,
+  triageBadgeVariant,
+  triageLabel,
+} from '@/features/ai-reviews/AiReviewTriageControls'
 import { apiClient } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { formatDateTime, toNumber } from '@/lib/format'
@@ -104,7 +110,10 @@ function ReviewDetail({ projectId, reviewId }: { projectId: string; reviewId: st
       }
       return data
     },
-    refetchInterval: query => (active(query.state.data?.review) || pendingComments(query.state.data?.review)) ? 5000 :
+    refetchInterval: query =>
+      (active(query.state.data?.review)
+        || pendingComments(query.state.data?.review)
+        || query.state.data?.findings.some(item => item.workItemStatus === 'Queued')) ? 5000 :
       canDecideAppSec && query.state.data?.findings.some(item => item.hasContent) ? 30_000 : false,
   })
   const review = detail.data?.review
@@ -127,13 +136,17 @@ function ReviewDetail({ projectId, reviewId }: { projectId: string; reviewId: st
             {active(review) ? <p role="status">Waiting for results…</p> : <p>{review.findingsCount} findings · {review.highOrCriticalCount} high or critical</p>}
           </CardContent>
         </Card>
-        {detail.data.findings.map(({ finding, hasContent, inLatestReview }) => (
+        {detail.data.findings.map(({ finding, hasContent, inLatestReview, workItemStatus }) => (
           <Card key={finding.id} className="break-words">
             <CardHeader>
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <Badge variant={['High', 'Critical'].includes(finding.severity ?? '') ? 'destructive' : 'secondary'}>{finding.severity}</Badge>
+                <Badge variant={triageBadgeVariant(finding.triageStatus)}>{triageLabel(finding.triageStatus)}</Badge>
                 <span>{finding.category} · {finding.confidence} confidence</span>
                 {!inLatestReview && <Badge variant="outline">Not in latest review</Badge>}
+                {!canDecideAppSec && (
+                  <WorkItemBadge workItemId={finding.workItemId} workItemUrl={finding.workItemUrl} workItemStatus={workItemStatus} />
+                )}
               </div>
               <CardTitle className="text-base">{finding.title}</CardTitle>
               <CardDescription className="break-all font-mono">{finding.filePath}:{finding.startLine}–{finding.endLine}</CardDescription>
@@ -146,6 +159,18 @@ function ReviewDetail({ projectId, reviewId }: { projectId: string; reviewId: st
                 {finding.flaggedSnippet && <pre className="overflow-auto rounded-md bg-muted p-3 text-xs"><code>{finding.flaggedSnippet}</code></pre>}
                 <p className="text-xs text-muted-foreground">Content expires {formatDateTime(finding.contentExpiresAt)}</p>
               </> : <p className="text-xs text-muted-foreground">{hasContent && !canDecideAppSec ? 'Stored content is restricted to AppSec reviewers and Admins.' : 'Only metadata is available.'}</p>}
+              {canDecideAppSec && finding.id && (
+                <AiReviewTriageControls
+                  findingId={finding.id}
+                  triageStatus={finding.triageStatus}
+                  triageNote={finding.triageNote}
+                  triagedBy={finding.triagedBy}
+                  triagedAt={finding.triagedAt}
+                  workItemId={finding.workItemId}
+                  workItemUrl={finding.workItemUrl}
+                  workItemStatus={workItemStatus}
+                />
+              )}
             </CardContent>
           </Card>
         ))}

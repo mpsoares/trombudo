@@ -1,6 +1,7 @@
 import type { AppRoute } from '@/lib/router'
 import type { Tour, TourStep } from './tour-types.ts'
 import { adminTours } from '../admin/admin.tour.ts'
+import { aiReviewsTour } from '../ai-reviews/ai-reviews.tour.ts'
 import { auditTour } from '../audit/audit.tour.ts'
 import { complianceTour } from '../compliance/compliance.tour.ts'
 import { dashboardTour } from '../dashboard/dashboard.tour.ts'
@@ -40,6 +41,7 @@ const PAGE_TOURS: Record<Exclude<AppRoute['page'], 'admin'>, Tour | null> = {
   findings: withBanner(findingsTour),
   'war-room': withBanner(warRoomTour),
   watchlist: watchlistTour,
+  'ai-reviews': aiReviewsTour,
   sprawl: sprawlTour,
   campaigns: withBanner(campaignsTour),
   reports: withBanner(reportsTour),

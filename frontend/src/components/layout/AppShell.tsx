@@ -22,6 +22,7 @@ import {
   Scale,
   Settings,
   ShieldAlert,
+  ShieldCheck,
   UserCheck,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -80,6 +81,13 @@ const POSTURE_NAV: NavItem[] = [
     to: '/watchlist',
     match: (r) => r.page === 'watchlist',
     icon: Eye,
+  },
+  {
+    label: 'AI Review Triage',
+    to: '/ai-reviews',
+    match: (r) => r.page === 'ai-reviews',
+    icon: ShieldCheck,
+    area: 'appsec',
   },
   {
     label: 'Reports Center',
@@ -173,6 +181,7 @@ const PAGE_TITLES: Record<AppRoute['page'], string> = {
   findings: 'Findings Triage Inbox',
   'war-room': 'Zero-Day War Room',
   watchlist: 'Product Watchlist',
+  'ai-reviews': 'AI Review Triage',
   sprawl: 'Dependency Sprawl',
   campaigns: 'Upgrade Campaigns',
   reports: 'Reports & Compliance Center',

@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { AdminConsolePage } from '@/features/admin/AdminConsolePage'
+import { AiReviewTriagePage } from '@/features/ai-reviews/AiReviewTriagePage'
 import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage'
 import { EmailSettingsPage } from '@/features/auth/EmailSettingsPage'
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
@@ -59,6 +60,8 @@ function ActivePage() {
       return <WarRoomPage />
     case 'watchlist':
       return <WatchlistPage />
+    case 'ai-reviews':
+      return <AiReviewTriagePage />
     case 'sprawl':
       return <DependencySprawlPage />
     case 'campaigns':
