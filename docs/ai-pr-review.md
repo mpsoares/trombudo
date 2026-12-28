@@ -2,7 +2,7 @@
 
 Both the installation and the project start with reviews off. An Admin can enable the API for selected projects. The provider receives changed lines, nearby context, paths, organization guidance and up to 20 relevant package and advisory entries. Check the provider's data policy before enabling it. Redaction catches common credential patterns and can miss secrets. Review results are advisory and have no effect on scan findings or build gates.
 
-This release provides the portal API. The CLI command, portal screens, usage dashboard, Azure DevOps comments and triage actions are separate follow-ups. Use the API to read results until the project view ships.
+The portal API and the embedded CLI support this workflow. Until CLI-11 publishes a release from this repository, use a CLI built from this checkout. Portal screens, the usage dashboard, Azure DevOps comments and triage actions are separate follow-ups. Use the API to read results until the project view ships.
 
 ## Set up the provider
 
@@ -41,15 +41,32 @@ Example project settings follow. The default scope accepts all submitted files. 
 }
 ```
 
-## Pipeline preparation
+## Submit a pull request
 
-Use a project-scoped pipeline key and the [preflight and upload contract](../contracts/2026-12-28-ai-pr-security-review.md). The following Azure Pipelines checkout makes the target history available for a future CLI diff. It does not submit code.
+Use a project-scoped pipeline key. Store it as a secret pipeline variable and make the portal URL and project slug part of the trusted pipeline configuration. Only run this step for PRs that are allowed to use that credential and send code to the provider.
+
+The Azure Pipelines example assumes the agent has a build of Tromba that includes `ai-review`. The command detects the PR ID, repository ID and name, source branch, target branch and source commit from Azure Pipelines. It uses the PR's source SHA for the review even when the checkout is a merge commit.
 
 ```yaml
 steps:
   - checkout: self
     fetchDepth: 0
+  - script: tromba ai-review
+    displayName: Submit advisory PR review
+    condition: and(succeeded(), eq(variables['Build.Reason'], 'PullRequest'))
+    env:
+      TROMBA_PORTAL_URL: $(TrombaPortalUrl)
+      TROMBA_PORTAL_PROJECT: $(TrombaProjectSlug)
+      TROMBA_API_KEY: $(TrombaPipelineKey)
 ```
+
+For a local review, set the same three environment variables and run `tromba ai-review --target-branch origin/main` in the repository. To use the embedded source build, run `dotnet run -c Release --project cli/src/Tromba.Cli -- ai-review <repository> --target-branch origin/main` from this checkout. See `tromba ai-review --help` for metadata overrides and the per-request timeout.
+
+The CLI checks [project configuration](../contracts/2026-12-28-ai-pr-security-review.md) first. If enabled, it collects committed changes from the merge base to HEAD with five context lines. It ignores uncommitted changes, binary files, lockfiles, generated files, images, documentation and test or development components. Portal component overrides take precedence. Review the changes before submitting. Scrubbing common secrets cannot guarantee that every sensitive value is removed.
+
+Files linked to changed or vulnerable packages get priority, followed by security-sensitive changes, then other production files. The CLI fits complete files within both limits and reports the count skipped by budget. `HotspotsAndDepsOnly` leaves out the last group. If no files qualify in this mode, the portal records a skipped review.
+
+If Git cannot find a merge base, make sure the target ref is available locally and fetch full history. Disabled reviews, Git failures, timeouts and portal errors print a warning and exit 0. Incorrect command-line usage exits 2. A queued response confirms submission only.
 
 No Azure DevOps PAT is needed for review submission. Leave `postPrComments` off. Future comment delivery requires an explicit repository binding and a credential with [PR thread write access](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-threads/create?view=azure-devops-rest-7.1) (`vso.code_write` in the planned integration).
 

@@ -16,7 +16,7 @@ The CLI has its own documentation in `cli/docs/` (imported from upstream; see `p
 | [monorepo-components.md](monorepo-components.md) | Monorepo components, classification overrides, partial scans, and non-production SLA exclusion |
 | [project-creation.md](project-creation.md) | Explicit project creation, missing slugs and migration for older clients |
 | [scan-upload.md](scan-upload.md) | Pipeline API keys, policy sync and scan upload |
-| [ai-pr-review.md](ai-pr-review.md) | Opt-in PR review API, provider setup, privacy, quotas and cleanup |
+| [ai-pr-review.md](ai-pr-review.md) | Opt-in PR review API and CLI, Azure Pipelines, provider setup, privacy, quotas and cleanup |
 | [sbom-import.md](sbom-import.md) | CycloneDX/SPDX JSON SBOM import, purl mapping, inventory-only reconciliation and pipeline curl usage |
 | [protected-branches.md](protected-branches.md) | Protected branches, baseline selection and tolerant ingestion warnings |
 | [dashboard.md](dashboard.md) | Executive dashboard, triage inbox and executive digest |
