@@ -43,6 +43,10 @@ public sealed class User
     public string SecurityStamp { get; set; } = string.Empty;
 
     public DateTimeOffset? LastLoginAtUtc { get; set; }
+
+    /// <summary>Whether an Auditor or Admin wants e-mail about requests and licenses that wait for a decision.</summary>
+    public bool EmailReviews { get; set; } = true;
+
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
 

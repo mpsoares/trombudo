@@ -6,8 +6,9 @@ import { toNumber } from '@/lib/format'
 
 export const EMAIL_STATUS_KEY = ['email-status'] as const
 
-export function useEmailStatus() {
+export function useEmailStatus(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: EMAIL_STATUS_KEY,
     queryFn: async () => {
       const { data, error } = await apiClient.GET('/api/v1/email/status')

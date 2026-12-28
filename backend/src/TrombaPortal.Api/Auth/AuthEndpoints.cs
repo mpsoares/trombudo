@@ -2,8 +2,11 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
+using TrombaPortal.Modules.Integrations.Contracts;
+using TrombaPortal.Modules.Integrations.Services;
 
 namespace TrombaPortal.Api.Auth;
 
@@ -23,6 +26,12 @@ public sealed record ChangePasswordRequest(string? CurrentPassword, string? NewP
 public sealed record ForgotPasswordRequest(string? Email);
 
 public sealed record SetPasswordRequest(string? Token, string? NewPassword);
+
+/// <param name="EmailReady">Whether the portal can send e-mail at all.</param>
+/// <param name="Reviews">Requests and licenses that wait for a decision. Only Auditors and Admins get these.</param>
+public sealed record EmailSettingsResponse(bool EmailReady, bool Reviews);
+
+public sealed record EmailSettingsRequest(bool? Reviews);
 
 public static class AuthEndpoints
 {
@@ -89,8 +98,54 @@ public static class AuthEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        endpoints.MapGet("/api/v1/auth/email-settings", GetEmailSettingsAsync)
+            .RequireAuthorization(AuthPolicies.RequireDev)
+            .WithName("GetEmailSettings")
+            .WithTags("Auth")
+            .Produces<EmailSettingsResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        endpoints.MapPut("/api/v1/auth/email-settings", SetEmailSettingsAsync)
+            .RequireAuthorization(AuthPolicies.RequireDev)
+            .WithName("SetEmailSettings")
+            .WithTags("Auth")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         return endpoints;
     }
+
+    private static async Task<IResult> GetEmailSettingsAsync(ClaimsPrincipal caller, TrombaDbContext db, EmailSettings settings, CancellationToken ct) =>
+        await FindAccountAsync(caller, db, ct) is { } user
+            ? Results.Ok(new EmailSettingsResponse(settings.State == EmailState.Ready, user.EmailReviews))
+            : NoAccount();
+
+    private static async Task<IResult> SetEmailSettingsAsync(EmailSettingsRequest request, ClaimsPrincipal caller, TrombaDbContext db,
+        LocalAccountService accounts, TimeProvider clock, CancellationToken ct)
+    {
+        if (await FindAccountAsync(caller, db, ct) is not { } user) return NoAccount();
+        if (request.Reviews is not { } reviews)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["reviews"] = ["Choose on or off."] });
+        if (user.EmailReviews == reviews) return Results.NoContent();
+
+        accounts.Audit(user.Email, "User.EmailSettingsChanged", user.Id.ToString(), clock.GetUtcNow(),
+            new { before = new { reviews = user.EmailReviews }, after = new { reviews } });
+        user.EmailReviews = reviews;
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
+    }
+
+    /// <summary>The caller's own account. Null for an API key and in <c>Dev</c> mode.</summary>
+    private static async Task<User?> FindAccountAsync(ClaimsPrincipal caller, TrombaDbContext db, CancellationToken ct) =>
+        Guid.TryParse(caller.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? await db.Users.FindAsync([id], ct) : null;
+
+    private static IResult NoAccount() => Results.Problem(
+        title: "No account",
+        detail: "Only a signed-in user with an account has e-mail settings.",
+        statusCode: StatusCodes.Status404NotFound);
 
     private static IResult GetConfig(IOptions<AuthOptions> options, IHostEnvironment env, PasswordLinkService links)
     {

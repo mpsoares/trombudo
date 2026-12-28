@@ -10,6 +10,8 @@ public static class DomainEventTypes
     public const string EmailReminder = "EmailReminder";
     /// <summary>An e-mail to the owner of an account, about its password.</summary>
     public const string AccountEmail = "AccountEmail";
+    /// <summary>An e-mail to a user about work or a result in the portal. Each user can switch these off.</summary>
+    public const string UserEmail = "UserEmail";
     public const string CraDeadline = "CraDeadline";
     public const string SuppressionRequested = "SuppressionRequested";
     public const string SuppressionExpiringSoon = "SuppressionExpiringSoon";

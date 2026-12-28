@@ -35,9 +35,12 @@ public interface IEmailReminderSource
     Task<EmailReminder?> FindAsync(string sourceId, CancellationToken ct);
 }
 
-/// <summary>Sends the e-mails to owners of accounts (<c>AccountEmail</c>). The API project has it, because accounts are its part.</summary>
-public interface IAccountEmailSender
+/// <summary>Sends one kind of e-mail to users of the portal. The API project has them, because accounts are its part.</summary>
+public interface IUserEmailSender
 {
+    /// <summary>The outbox messages that it sends.</summary>
+    string EventType { get; }
+
     /// <summary>Returns false when the e-mail is no longer needed.</summary>
     Task<bool> SendAsync(OutboxMessage message, CancellationToken ct);
 }
@@ -47,7 +50,8 @@ public enum EmailState { Off, Invalid, Ready }
 /// <param name="Retrying">E-mails that failed and are tried again.</param>
 /// <param name="Failed">E-mails of the last 30 days that the portal gave up on.</param>
 /// <param name="LastError">Why the latest of these failed.</param>
-public sealed record EmailStatusResponse(EmailState State, int Contacts, int Retrying, int Failed, string? LastError);
+/// <param name="AllReviewersOptedOut">There are Auditors or Admins, and none of them wants e-mail about what waits for review.</param>
+public sealed record EmailStatusResponse(EmailState State, int Contacts, int Retrying, int Failed, string? LastError, bool AllReviewersOptedOut);
 
 public sealed record EmailContactResponse(Guid Id, string Name, string Address, DateTimeOffset CreatedAt);
 

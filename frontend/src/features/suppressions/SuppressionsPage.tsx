@@ -9,12 +9,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { useEmailStatus } from '@/features/integrations/EmailWarning'
 import { BulkReviewModal } from '@/features/suppressions/BulkReviewModal'
 import { ReviewSuppressionModal } from '@/features/suppressions/ReviewSuppressionModal'
 import { SuppressionModal } from '@/features/suppressions/SuppressionModal'
 import { RuleStatusChips, VexKindChip } from '@/features/suppressions/SuppressionTaxonomy'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
+import { Link } from '@/lib/router'
 import { formatDateTime, suppressionStatusBadgeClass, toNumber } from '@/lib/format'
 import { Requester } from './Requester'
 
@@ -57,6 +59,7 @@ export function SuppressionsPage() {
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set())
   const [bulkDecision, setBulkDecision] = useState<SuppressionReviewDecision | null>(null)
 
+  const emailStatus = useEmailStatus(auth.isAuditor)
   const pendingQueueQuery = useQuery({
     queryKey: ['suppressions', 'pending-queue', queuePage],
     placeholderData: keepPreviousData,
@@ -178,6 +181,12 @@ export function SuppressionsPage() {
           </CardHeader>
 
           <CardContent>
+            {emailStatus.data?.state === 'Ready' && emailStatus.data.allReviewersOptedOut && (
+              <p className="mb-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs">
+                Every Auditor and Admin has switched off e-mails about new requests, so nobody is told about them by e-mail.{' '}
+                {auth.canSignOut && <Link to="/email-settings" className="text-primary hover:underline">Your e-mails</Link>}
+              </p>
+            )}
             {pendingQueueQuery.isPending ? (
               <p className="py-4 text-center text-xs text-muted-foreground">
                 Loading pending requests…

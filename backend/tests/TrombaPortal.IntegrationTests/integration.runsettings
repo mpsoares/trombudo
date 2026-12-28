@@ -6,6 +6,7 @@
       <BackgroundJobs__ActiveScan__Enabled>false</BackgroundJobs__ActiveScan__Enabled>
       <BackgroundJobs__OutboxDispatcher__Enabled>false</BackgroundJobs__OutboxDispatcher__Enabled>
       <BackgroundJobs__SlaAlerts__Enabled>false</BackgroundJobs__SlaAlerts__Enabled>
+      <BackgroundJobs__UserEmails__Enabled>false</BackgroundJobs__UserEmails__Enabled>
       <BackgroundJobs__ReportGenerator__Enabled>false</BackgroundJobs__ReportGenerator__Enabled>
       <BackgroundJobs__ReportCleanup__Enabled>false</BackgroundJobs__ReportCleanup__Enabled>
       <BackgroundJobs__PackageHealthSync__Enabled>false</BackgroundJobs__PackageHealthSync__Enabled>

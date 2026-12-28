@@ -1,6 +1,6 @@
 # E-mail to Reviewers and Requesters (`NTF-03`, `NTF-04`)
 
-Status: planned
+Status: partial
 Scope: `[backend]` `[frontend]`
 Depends on: decision `EMAIL-USES`; `NTF-02`, `AUTH-02`, `B3-APP`, `REP-01` (all built)
 Locks: `migrations`, `openapi-client` (each task claims them when it starts)
@@ -40,7 +40,7 @@ Each is a pull request of its own.
 1. Reviewers are the active users with the role `Auditor` or `Admin`. The people in `email_contacts` get no such mail: they need no account and could not decide.
 2. Address, role, being active and the setting of 3.5 are read when the mail is sent, not when it is queued.
 3. A mail never goes to a name or an address from a rule file. Anyone who can edit the repository can write any name there.
-4. In `AUTH_MODE=Dev` nobody has an account of their own, so nobody gets these mails.
+4. In `AUTH_MODE=Dev` nobody signs in with an account, so normally nobody gets these mails. Accounts from an earlier `Local` mode still do.
 
 ### 3.2 Waiting suppression requests
 
@@ -88,7 +88,7 @@ Rule 3.3 of `email.md` stays: plain English text without CVE, package, license, 
 > Open the queue: `<link to /suppressions>`
 
 > **Tromba Portal: licenses to review**
-> New since the last e-mail: `<number>` licenses and `<number>` packages without a known license that no rule approves or denies.
+> New since the last e-mail, without a rule that approves or denies them: Licenses: `<number>`. Packages without a known license: `<number>`.
 > Builds go on, but nobody has decided whether you may use them.
 > Open the list: `<link to /licenses?view=approvals&permission=Pending>`
 
@@ -100,27 +100,27 @@ Rule 3.3 of `email.md` stays: plain English text without CVE, package, license, 
 > A report that you requested on `<date and time>` UTC is ready. (or: could not be created.)
 > Open your reports: `<link to /reports>`
 
-Each ends with: *You can switch off these e-mails in the portal, under your name.*
+Each ends with: *This e-mail leaves out the details on purpose. Sign in to the portal to see them. There you can also switch off these e-mails, under "E-mails" at the top.*
 
 ## 4. Data Model (claim `migrations`)
 
-* **`NTF-03`:** EF migration. `users`: `EmailReviews` boolean, default `true`. `suppressions`: `ReviewMailId` uuid null. Table `license_review_mails`: `Key` text primary key (the license in upper case, or ecosystem and name of a package without one), `MailId` uuid. Its row is deleted when the license is no longer undecided. `BackgroundJobs.sql`: the new event type `UserEmail` goes to `Email`.
-* **`NTF-04`:** EF migration. `users`: `EmailDecisions`, `EmailReports` boolean, default `true`. `suppressions`: `RequestedByUserId` uuid null, foreign key to `users` (set null), written only for requests made in the portal, and `DecisionMailId` uuid null. `report_artifacts`: `MailId` uuid null.
+* **`NTF-03`:** EF migration. `users`: `EmailReviews` boolean, default `true`. `suppressions`: `ReviewMailId` uuid null. Table `license_review_mails`: `Key` text primary key (the license in upper case, or ecosystem and name of a package without one), `MailId` uuid. Its row is deleted when the license is no longer undecided. `suppressions`: `RequestedByUserId` uuid null, foreign key to `users` (set null), written only for requests made in the portal, because 3.2, rule 3 needs it. `BackgroundJobs.sql`: the new event type `UserEmail` goes to `Email`.
+* **`NTF-04`:** EF migration. `users`: `EmailDecisions`, `EmailReports` boolean, default `true`. `suppressions`: `DecisionMailId` uuid null. `report_artifacts`: `MailId` uuid null.
 * The time of the last mail comes from the `UserEmail` rows of the outbox, as for the limits of `AUTH-02`.
 
 ## 5. Endpoints
 
 * `GET /api/v1/auth/email-settings` (`RequireDev`): the settings of the signed-in user. `404` for a caller without an account, such as in `Dev` mode.
 * `PUT /api/v1/auth/email-settings` (`RequireDev`): replaces them. `204`, `400`, `404`. A user can change only their own.
-* The response of the pending queue gets `reviewersMailed` (boolean) for 3.5, rule 3.
+* `GET /api/v1/email/status` gets `allReviewersOptedOut` (boolean) for 3.5, rule 3.
 
 ## 6. Background Jobs
 
-`UserEmails`: `BackgroundJobs:UserEmails` with `Enabled` (`true`) and `IntervalMinutes` (`5`), advisory lock key `728391056`, manual run: yes. `job_runs` gets the number of queued mails. It works out the undecided licenses only when the last mail about them is older than 24 hours, because that reads the whole inventory, and then at most once an hour.
+`UserEmails`: `BackgroundJobs:UserEmails` with `Enabled` (`true`) and `IntervalMinutes` (`5`), advisory lock key `728391056`, manual run: yes. `job_runs` gets the number of queued mails. It works out the undecided licenses at most once an hour, because that reads the whole inventory, and on every manual run. It does so also on days that already had a mail, or it would miss a license that was decided and became undecided again.
 
 ## 7. UI
 
-* **`/email-settings`**, in the user menu next to **Change password:** a switch for each kind. It says when e-mail is not set up. Hidden for a caller without an account.
+* **`/email-settings`**, at the top next to **Password:** a switch for each kind. It says when e-mail is not set up. Hidden for a caller without an account, and for a Dev until `NTF-04`.
 * **`/licenses`:** the tab and the filter **Permission** are read from the address. With `permission=Pending`, the audit status starts as *Any*, because a package can be audited and still be undecided.
 * **`/suppressions`:** the notice of 3.5, rule 3, for Auditors and Admins.
 
@@ -165,4 +165,4 @@ Agreed as later steps (`EMAIL-USES`), each with a spec of its own:
 
 ## 12. As Built
 
-Not built yet.
+`NTF-03` is built (`ReviewEmails`, `UndecidedLicenses`, `ReviewMailTests`). `NTF-04` is not, and `docs/reporting.md` changes with it.

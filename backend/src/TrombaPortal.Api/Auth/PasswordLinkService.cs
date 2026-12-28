@@ -17,7 +17,7 @@ namespace TrombaPortal.Api.Auth;
 /// Links by e-mail that set a password, and the mail about a changed one. Rules: <c>plan/specs/email-accounts-alerts.md</c>, section 3.
 /// </summary>
 public sealed class PasswordLinkService(TrombaDbContext db, LocalAccountService accounts, EmailSettings settings, EmailSender sender,
-    IOptions<AuthOptions> options, IHostEnvironment environment, IConfiguration configuration, TimeProvider clock) : IAccountEmailSender
+    IOptions<AuthOptions> options, IHostEnvironment environment, IConfiguration configuration, TimeProvider clock) : IUserEmailSender
 {
     private const int MaxRequestsPerDay = 5;
     private static readonly TimeSpan RequestInterval = TimeSpan.FromMinutes(5);
@@ -39,6 +39,8 @@ public sealed class PasswordLinkService(TrombaDbContext db, LocalAccountService 
         && (address.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || environment.IsDevelopment() || environment.IsEnvironment("Testing"))
             ? address
             : null;
+
+    public string EventType => DomainEventTypes.AccountEmail;
 
     public bool IsAvailable => LinkAddress is not null;
 

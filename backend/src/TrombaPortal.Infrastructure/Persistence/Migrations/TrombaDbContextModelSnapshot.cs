@@ -668,6 +668,19 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.ToTable("license_policies", (string)null);
                 });
 
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.LicenseReviewMail", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("MailId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("license_review_mails", (string)null);
+                });
+
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.LicenseText", b =>
                 {
                     b.Property<string>("Sha256")
@@ -1945,6 +1958,9 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<Guid?>("RequestedByUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("RequestedFromBranch")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
@@ -1952,6 +1968,9 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Property<string>("ReviewComment")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
+
+                    b.Property<Guid?>("ReviewMailId")
+                        .HasColumnType("uuid");
 
                     b.Property<DateTimeOffset?>("ReviewedAt")
                         .HasColumnType("timestamp with time zone");
@@ -1976,6 +1995,8 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(300)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("RequestedByUserId");
 
                     b.HasIndex("ProjectId", "Status", "ExpiresAt");
 
@@ -2186,6 +2207,11 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(320)
                         .HasColumnType("character varying(320)");
+
+                    b.Property<bool>("EmailReviews")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
 
                     b.Property<string>("ExternalSubject")
                         .HasMaxLength(200)
@@ -2814,6 +2840,11 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("ProjectId")
                         .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("TrombaPortal.Infrastructure.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Project");
                 });

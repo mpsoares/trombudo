@@ -18,6 +18,7 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.Email).HasMaxLength(320).IsRequired();
+        builder.Property(x => x.EmailReviews).HasDefaultValue(true).HasSentinel(true);
         builder.Property(x => x.DisplayName).HasMaxLength(200).IsRequired();
         builder.Property(x => x.AuthProvider).HasConversion<string>().HasMaxLength(16).IsRequired();
         builder.Property(x => x.ExternalSubject).HasMaxLength(200);

@@ -68,7 +68,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **CRA-06** | `[x]` | `[backend]` `[frontend]` | `feat/cra-06-release-scope` | `claude` | `cra.md` §3.3 rule 10 | Releases count and list vulnerabilities of production packages by default, and show those of dev and test packages on request |
 | **AUTH-02** | `[x]` | `[backend]` `[frontend]` | `feat/email-accounts-alerts` | `claude` | `email-accounts-alerts.md` §3.1–3.3 | A user resets a forgotten password by e-mail, and a new user is invited by e-mail |
 | **CRA-07** | `[x]` | `[backend]` `[frontend]` | `feat/cra-07-exploited-mail` | `claude` | `email-accounts-alerts.md` §3.4 | Contacts get an e-mail about new exploited vulnerabilities |
-| **NTF-03** | `[ ]` | `[backend]` `[frontend]` | — | — | `email-users.md` §3.1–3.3 | Auditors and Admins get an e-mail about new suppression requests and undecided licenses |
+| **NTF-03** | `[x]` | `[backend]` `[frontend]` | `feat/ntf-03-review-mails` | `claude` | `email-users.md` §3.1–3.3 | Auditors and Admins get an e-mail about new suppression requests and undecided licenses |
 | **NTF-04** | `[ ]` | `[backend]` `[frontend]` | — | — | `email-users.md` §3.4 | A user gets an e-mail when a request is decided or a report is ready or failed |
 
 ## Completed Milestones (Summary)

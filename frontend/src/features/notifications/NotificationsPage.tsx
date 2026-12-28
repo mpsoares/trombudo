@@ -103,8 +103,9 @@ export function NotificationsPage() {
       <CardHeader>
         <CardTitle className="text-base">Notifications</CardTitle>
         <CardDescription>
-          SLA dates, new risks, suppression reviews and digests from the last 30 days, at most 100. They are shown here
-          only. The e-mail contacts also hear about new exploited vulnerabilities and the legal deadlines of cases.
+          SLA dates, new risks, suppression reviews and digests from the last 30 days, at most 100. Some also go out
+          by e-mail: new suppression requests to Auditors and Admins, and new exploited vulnerabilities and the legal
+          deadlines of cases to the e-mail contacts.
         </CardDescription>
       </CardHeader>
       <CardContent>
