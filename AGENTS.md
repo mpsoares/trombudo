@@ -17,7 +17,7 @@ It stores scan results and full package inventories (SBOMs), manages centralized
 - **Frontend:** React, Vite, TypeScript (strict mode), Tailwind CSS, shadcn/ui, TanStack Query.
 - **API Contract:** OpenAPI generated from .NET backend -> TypeScript client generated via `openapi-typescript`.
 - **Auth:** `AUTH_MODE` = `Local` (portal-owned accounts, cookie session), `EntraId` (OIDC/JWT; browser login deferred), `Hybrid`, or `Dev` (loopback-only). Hashed API Keys (`X-Api-Key`) for CI/CD pipelines work in every mode. See `docs/local-auth.md`.
-- **Local Infra:** Docker Compose (PostgreSQL + Backend + Frontend).
+- **Local Infra:** Docker Compose (PostgreSQL + Backend + Frontend + Mailpit as test mail server).
 
 ## Engineering Principles
 1. **KISS:** Prefer straightforward, readable code over premature abstractions, CQRS/MediatR boilerplate, or unnecessary microservices.

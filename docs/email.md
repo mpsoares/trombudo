@@ -18,10 +18,16 @@ This is a setting of the installation. It cannot be changed in the portal.
 Kubernetes: see [e-mail for a company](../deploy/helm/README.md#e-mail).
 
 - **The connection is always encrypted**, and the certificate has to be valid for the host and issued by a public authority. Otherwise nothing is sent.
-- **For development only:** `Email__Security=None` works for a server on the same machine, without a user name, in the environments `Development` and `Testing`.
+- **For development only:** `Email__Security=None` works without a user name, in the environments `Development` and `Testing`, for a server on the same machine or for the [test server](#try-it-without-a-mail-server).
 - **Microsoft 365:** Microsoft is [phasing out](https://techcommunity.microsoft.com/blog/exchange/updated-exchange-online-smtp-auth-basic-authentication-deprecation-timeline/4489835) sending with a user name and password. The portal cannot sign in with OAuth, so use a relay or a mail service that accepts a password.
 
 Restart the portal after a change.
+
+## Try it without a mail server
+
+Docker Compose starts [Mailpit](https://mailpit.axllent.org), a test server, and the portal uses it by default. **It delivers nothing.** It accepts mail to any address and shows it at `http://127.0.0.1:8025` (another port: `MAILPIT_PORT`). Mails are kept in memory, so they are gone after a restart of Mailpit. Anyone who can open that address can read them; it is published only on your own machine.
+
+To use a real server, set `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_SECURITY` and `EMAIL_FROM` in `.env`. To send nothing, set `EMAIL_HOST=`, empty. Kubernetes does not have the test server.
 
 ## Add contacts
 

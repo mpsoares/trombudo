@@ -33,7 +33,7 @@ public sealed partial class EmailSettings
             // Not StartTlsWhenAvailable, which goes on without encryption when somebody removes the offer on the way.
             "StartTls" => SecureSocketOptions.StartTls,
             "Tls" => SecureSocketOptions.SslOnConnect,
-            "None" when user is null && password is null && IsThisMachine(host)
+            "None" when user is null && password is null && IsLocal(host)
                 && (environment.IsDevelopment() || environment.IsEnvironment("Testing")) => SecureSocketOptions.None,
             _ => null
         };
@@ -54,7 +54,8 @@ public sealed partial class EmailSettings
     public static string? NormalizeAddress(string? address) =>
         address?.Trim().ToLowerInvariant() is { Length: <= 254 } trimmed && AddressPattern().IsMatch(trimmed) ? trimmed : null;
 
-    private static bool IsThisMachine(string host) => host == "localhost" || (IPAddress.TryParse(host, out var ip) && IPAddress.IsLoopback(ip));
+    /// <summary>This machine, or the test mail server of <c>docker-compose.yml</c>, which has a container of its own.</summary>
+    private static bool IsLocal(string host) => host is "localhost" or "mailpit" || (IPAddress.TryParse(host, out var ip) && IPAddress.IsLoopback(ip));
 
     // \z and not $, which also allows a line break at the end.
     [GeneratedRegex(@"\A[a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+\z")]

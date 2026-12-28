@@ -31,6 +31,8 @@ services:
       aspire-dashboard:
         condition: service_started
         required: false
+      mailpit:
+        condition: service_started
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ASPNETCORE_URLS: http://+:8080
@@ -59,11 +61,12 @@ services:
       # Address people open the portal at. Onboarding commands and work item links use it, and the origin check accepts it.
       # Left empty, commands use the address of the request and work items carry no link.
       Portal__PublicUrl: ${PORTAL_PUBLIC_URL:-}
-      # Mail server for reminders about legal deadlines (docs/email.md). Empty EMAIL_HOST: no e-mail.
-      Email__Host: ${EMAIL_HOST:-}
-      Email__Port: ${EMAIL_PORT:-587}
-      Email__Security: ${EMAIL_SECURITY:-StartTls}
-      Email__From: ${EMAIL_FROM:-}
+      # Mail server for reminders about legal deadlines (docs/email.md). By default the test server below, which delivers
+      # nothing. For a real server set all of host, port, security and from. EMAIL_HOST set but empty: no e-mail.
+      Email__Host: ${EMAIL_HOST-mailpit}
+      Email__Port: ${EMAIL_PORT:-1025}
+      Email__Security: ${EMAIL_SECURITY:-None}
+      Email__From: ${EMAIL_FROM:-tromba@example.com}
       Email__UserName: ${EMAIL_USER_NAME:-}
       Email__Password: ${EMAIL_PASSWORD:-}
       Scanning__EnableBackgroundWorker: ${SCANNING_ENABLE_WORKER:-false}
@@ -120,6 +123,18 @@ services:
       timeout: 5s
       retries: 10
       start_period: 5s
+
+  # Test mail server: keeps every mail in memory and shows it at http://127.0.0.1:8025. It delivers nothing.
+  # The portal accepts a server without encryption only under this name, and only in Development (docs/email.md).
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    container_name: tromba-portal-mailpit
+    restart: unless-stopped
+    environment:
+      MP_DISABLE_VERSION_CHECK: "true"
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
+      - "[::1]:${MAILPIT_PORT:-8025}:8025"
 
   # Optional local OpenTelemetry viewer (DECISIONS.md OBS-DEMO, task OBS-02).
   # Loopback-only, unsecured, in-memory (lost on restart). Not a production observability stack.
