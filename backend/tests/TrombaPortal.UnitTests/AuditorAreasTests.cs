@@ -27,6 +27,18 @@ public sealed class AuditorAreasTests
     }
 
     [Fact]
+    public void AStoredRole_DecidesAsItsSignedInUser()
+    {
+        foreach (var role in Enum.GetValues<UserRole>())
+        {
+            var user = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role, role.ToString())], "test"));
+            Assert.Equal(user.CanDecideLicenses(), role.CanDecideLicenses());
+            Assert.Equal(user.CanDecideAppSec(), role.CanDecideAppSec());
+            foreach (var type in Enum.GetValues<SuppressionTargetType>()) Assert.Equal(user.CanDecide(type), role.CanDecide(type));
+        }
+    }
+
+    [Fact]
     public void EveryRoleFitsItsColumn_AndCanSignIn()
     {
         foreach (var role in Enum.GetNames<UserRole>())

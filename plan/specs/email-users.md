@@ -37,7 +37,7 @@ Each is a pull request of its own.
 
 ### 3.1 Who gets mail
 
-1. Reviewers are the active users with the role `Auditor` or `Admin`. The people in `email_contacts` get no such mail: they need no account and could not decide.
+1. Reviewers are the active auditors and Admins. Each gets mail only about what their role may decide (`auditor-roles.md`, 3.7). The people in `email_contacts` get no such mail: they need no account and could not decide.
 2. Address, role, being active and the setting of 3.5 are read when the mail is sent, not when it is queued.
 3. A mail never goes to a name or an address from a rule file. Anyone who can edit the repository can write any name there.
 4. In `AUTH_MODE=Dev` nobody signs in with an account, so normally nobody gets these mails. Accounts from an earlier `Local` mode still do.

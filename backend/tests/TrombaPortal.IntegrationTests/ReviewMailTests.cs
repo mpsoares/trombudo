@@ -237,6 +237,69 @@ public sealed class ReviewMailTests(WebApplicationFactory<Program> root)
         Assert.Contains("New since the last e-mail: 1.", Body(Assert.Single(_server.Mails).Text));
     }
 
+    /// <summary>Rules: <c>plan/specs/auditor-roles.md</c>, section 3.7.</summary>
+    [Fact]
+    public async Task EachReviewer_HearsOnlyAboutTheirArea()
+    {
+        await StartAsync();
+        await AddUserAsync("license@example.com", "LicenseAuditor");
+        await AddUserAsync("appsec@example.com", "AppSecAuditor");
+        await SeedRequestAsync("CVE-1");
+        await SeedRequestAsync("CVE-2");
+        await SeedRequestAsync("GPL-3.0-only", type: SuppressionTargetType.License);
+        await SeedRequestAsync("npm:a", type: SuppressionTargetType.Package);
+        await RunAsync();
+        Assert.Equal(["admin 4", "appsec 2", "auditor 4", "license 1"], _server.Mails.Select(m =>
+            $"{m.To.Split('@')[0]} {Enumerable.Range(0, 9).Single(n => Body(m.Text).Contains($"New since the last e-mail: {n}. Waiting in total: {n}."))}").Order());
+
+        _server.Mails.Clear();
+        await SeedPackageAsync(await SeedProjectAsync(), "a", "Apache-2.0");
+        await EnqueueAsync();
+        await AddUserAsync("moved@example.com", "LicenseAuditor");
+        await DispatchAsync();
+        Assert.Equal([Admin, Auditor, "license@example.com"], _server.Mails.Select(m => m.To).Order());
+    }
+
+    [Fact]
+    public async Task WhoMovedToTheOtherArea_GetsNoMailQueuedForTheOldOne()
+    {
+        await StartAsync();
+        await AddUserAsync("moved@example.com", "LicenseAuditor");
+        await SeedRequestAsync("GPL-3.0-only", type: SuppressionTargetType.License);
+        await SeedPackageAsync(await SeedProjectAsync(), "a", "Apache-2.0");
+        await EnqueueAsync();
+        await ExecuteAsync("""UPDATE users SET "Role" = 'AppSecAuditor' WHERE "Email" = 'moved@example.com'""");
+        await DispatchAsync();
+        Assert.Equal(4, _server.Mails.Count);
+        Assert.DoesNotContain("moved@example.com", _server.Mails.Select(m => m.To));
+    }
+
+    [Fact]
+    public async Task ARequestThatNobodyInItsAreaIsToldAbout_IsMailedLater()
+    {
+        await StartAsync();
+        await AddUserAsync("appsec@example.com", "AppSecAuditor");
+        using var admin = await SignInAsync(Admin);
+        Assert.False(await OptedOutAsync(admin));
+        await ExecuteAsync("""UPDATE users SET "EmailReviews" = false WHERE "Role" IN ('Admin', 'Auditor')""");
+        // Nobody is told about license requests, although one reviewer still gets e-mail.
+        Assert.True(await OptedOutAsync(admin));
+        using (var appSec = await SignInAsync("appsec@example.com")) Assert.False(await OptedOutAsync(appSec));
+
+        await SeedRequestAsync("CVE-1");
+        await SeedRequestAsync("GPL-3.0-only", type: SuppressionTargetType.License);
+        await RunAsync();
+        Assert.Equal("appsec@example.com", Assert.Single(_server.Mails).To);
+
+        await ExecuteAsync("""UPDATE users SET "EmailReviews" = true WHERE "Role" = 'Admin'""");
+        await PassTimeAsync("2 hours");
+        _server.Mails.Clear();
+        await RunAsync();
+        var mail = Assert.Single(_server.Mails);
+        Assert.Equal(Admin, mail.To);
+        Assert.Contains("New since the last e-mail: 1. Waiting in total: 2.", Body(mail.Text));
+    }
+
     [Fact]
     public async Task WithoutEmail_TheBacklogWaits_UntilItWorks()
     {
@@ -337,9 +400,10 @@ public sealed class ReviewMailTests(WebApplicationFactory<Program> root)
     private static async Task<bool> OptedOutAsync(HttpClient client) =>
         (await client.GetFromJsonAsync<JsonElement>("/api/v1/email/status")).GetProperty("allReviewersOptedOut").GetBoolean();
 
-    private Task SeedRequestAsync(string cve, string? branch = null, string requestedBy = Dev) => SeedAsync(new Suppression
+    private Task SeedRequestAsync(string cve, string? branch = null, string requestedBy = Dev,
+        SuppressionTargetType type = SuppressionTargetType.Cve) => SeedAsync(new Suppression
     {
-        Id = Guid.NewGuid(), TargetType = SuppressionTargetType.Cve, TargetValue = cve, ReasonType = SuppressionReasonType.FalsePositive,
+        Id = Guid.NewGuid(), TargetType = type, TargetValue = cve, ReasonType = SuppressionReasonType.FalsePositive,
         Justification = "Secret detail", Status = SuppressionStatus.Pending, ExpiresAt = DateTimeOffset.UtcNow.AddDays(30), RequestedBy = requestedBy, RequestedFromBranch = branch
     });
 

@@ -93,6 +93,13 @@ License decisions are a legal judgment, and suppressing a vulnerability is a sec
 2. Exploitation signals that concern only releases, and CRA deadlines, are returned only with the appsec area.
 3. Everything else stays as it is.
 
+### 3.7 E-mail to reviewers (`NTF-03`)
+
+1. A reviewer gets mail only about what they may decide: suppression requests by `TargetType` (3.2), undecided licenses with the license area. Both numbers in the mail count only those. The role is read again when the mail is sent.
+2. A request that nobody can be told about, because no reviewer for it wants mail, stays unmarked. It is mailed once that changes.
+3. The limits of one mail in an hour and one in 24 hours stay for all reviewers together.
+4. `allReviewersOptedOut` is true when, for some `TargetType` that the caller may decide, there are reviewers and none of them wants mail.
+
 ## 4. Data Model
 
 No migration. `users.Role` stores text of at most 16 characters; `LicenseAuditor` has 14 and `AppSecAuditor` 13. Add to `UserRole`: `LicenseAuditor = 3`, `AppSecAuditor = 4`. Existing users keep their role.
