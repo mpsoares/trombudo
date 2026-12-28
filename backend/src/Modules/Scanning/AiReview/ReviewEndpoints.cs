@@ -41,6 +41,16 @@ internal static class ReviewEndpoints
             .Produces<ReviewPage>().ProducesProblem(404).WithName("ListProjectAiReviews");
         endpoints.MapGet("/api/v1/ai-reviews/{reviewId:guid}", Detail).WithTags("AI reviews")
             .RequireAuthorization(AuthPolicies.RequireDev).Produces<ReviewDetail>().ProducesProblem(404).WithName("GetAiReview");
+
+        var triage = endpoints.MapGroup("/api/v1/ai-reviews/findings").WithTags("AI reviews")
+            .RequireAuthorization(AuthPolicies.RequireAppSecAuditor);
+        triage.MapGet("", ReviewTriage.ListQueueAsync)
+            .Produces<AiReviewFindingsQueueResponse>().WithName("ListAiReviewFindings");
+        triage.MapPatch("/{findingId:guid}", ReviewTriage.TriageAsync)
+            .Produces<AiReviewFindingQueueItem>().ProducesValidationProblem().ProducesProblem(404).WithName("TriageAiReviewFinding");
+        triage.MapPost("/{findingId:guid}/work-item", ReviewTriage.QueueWorkItemAsync)
+            .Produces<QueueAiReviewWorkItemResponse>(202).ProducesProblem(400).ProducesProblem(404).ProducesProblem(409)
+            .WithName("QueueAiReviewFindingWorkItem");
     }
 
     private static async Task<AiReviewSettings> Global(TrombaDbContext db, CancellationToken ct) =>
@@ -192,11 +202,12 @@ internal static class ReviewEndpoints
         var latest = await db.Set<AiReview>().Where(r => r.ProjectId == review.ProjectId && r.PullRequestKey == review.PullRequestKey &&
             (r.Status == "Completed" || r.Status == "CachedHit")).OrderByDescending(r => r.RequestedAt).Select(r => r.Id).FirstOrDefaultAsync(ct);
         var reported = await findings.ReportedAsync(reviewId, ct);
+        var workItemStatuses = await ReviewTriage.LoadWorkItemStatusesAsync(db, reported, ct);
         return Results.Ok(new ReviewDetail(review, reported.Select(f =>
         {
             var hasContent = allowed && f.ContentExpiresAt > DateTimeOffset.UtcNow;
             if (!privileged || !hasContent) ReviewFindings.Clear(f);
-            return new ReviewFindingResponse(f, hasContent, f.LastReviewId == latest);
+            return new ReviewFindingResponse(f, hasContent, f.LastReviewId == latest, workItemStatuses.GetValueOrDefault(f.Id, "None"));
         }).ToArray()));
     }
 }

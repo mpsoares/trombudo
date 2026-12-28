@@ -15,7 +15,80 @@ public sealed record SubmitPrReviewRequest(string Provider, string SourceBranch,
 public sealed record SubmitPrReviewResponse(Guid ReviewId, string Status, string ReviewUrl, string[] Warnings, int? FindingsCount = null);
 public sealed record ReviewPage(int Page, int PageSize, int Total, AiReview[] Items);
 public sealed record ReviewDetail(AiReview Review, ReviewFindingResponse[] Findings);
-public sealed record ReviewFindingResponse(AiReviewFinding Finding, bool HasContent, bool InLatestReview);
+public sealed record ReviewFindingResponse(AiReviewFinding Finding, bool HasContent, bool InLatestReview, string WorkItemStatus = "None");
+public sealed record TriageAiReviewFindingRequest(string TriageStatus, string? TriageNote = null);
+public sealed record QueueAiReviewWorkItemResponse(Guid FindingId, Guid OutboxMessageId, string Status);
+
+public sealed record AiReviewFindingQueueItem(
+    Guid Id,
+    Guid ProjectId,
+    string ProjectName,
+    string ProjectSlug,
+    Guid FirstReviewId,
+    Guid LastReviewId,
+    string PullRequestKey,
+    string? PullRequestId,
+    string SourceBranch,
+    string Model,
+    string Category,
+    string Severity,
+    string Confidence,
+    string? CweId,
+    string? RelatedAdvisoryId,
+    string? RelatedPackage,
+    string FilePath,
+    int StartLine,
+    int EndLine,
+    string Title,
+    string TriageStatus,
+    string? TriageNote,
+    string? TriagedBy,
+    DateTimeOffset? TriagedAt,
+    string? WorkItemId,
+    string? WorkItemUrl,
+    string WorkItemStatus,
+    DateTimeOffset CreatedAt,
+    int SightingsCount,
+    bool InLatestReview,
+    bool HasContent,
+    string? Explanation,
+    string? SuggestedFix,
+    string? FlaggedSnippet,
+    DateTimeOffset? ContentExpiresAt);
+
+public sealed record AiReviewPrecisionProjectBucket(
+    Guid ProjectId,
+    string ProjectName,
+    string ProjectSlug,
+    int Confirmed,
+    int FalsePositive,
+    double? PrecisionRate);
+
+public sealed record AiReviewPrecisionModelBucket(
+    string Model,
+    int Confirmed,
+    int FalsePositive,
+    double? PrecisionRate);
+
+public sealed record AiReviewPrecisionSummary(
+    int WindowDays,
+    int ReviewsCount,
+    int TotalFindings,
+    int OpenCount,
+    int ConfirmedCount,
+    int FalsePositiveCount,
+    int RiskAcceptedCount,
+    int FixedCount,
+    double? PrecisionRate,
+    AiReviewPrecisionProjectBucket[] ByProject,
+    AiReviewPrecisionModelBucket[] ByModel);
+
+public sealed record AiReviewFindingsQueueResponse(
+    int Page,
+    int PageSize,
+    int Total,
+    AiReviewFindingQueueItem[] Items,
+    AiReviewPrecisionSummary Precision);
 public sealed record PurgeResponse(int Purged);
 public sealed record ConnectionResult(bool Ok, long LatencyMs, string? Model, string? Error);
 public sealed record ConnectionRequest(string? BaseUrl = null, string? Model = null, string? ApiKey = null,

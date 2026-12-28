@@ -2257,6 +2257,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai-reviews/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListAiReviewFindings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-reviews/findings/{findingId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["TriageAiReviewFinding"];
+        trace?: never;
+    };
+    "/api/v1/ai-reviews/findings/{findingId}/work-item": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["QueueAiReviewFindingWorkItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/outbox/dead-letter": {
         parameters: {
             query?: never;
@@ -2636,6 +2684,106 @@ export interface components {
             workItemUrl?: null | string;
             /** Format: date-time */
             createdAt?: string;
+        };
+        AiReviewFindingQueueItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            projectId: string;
+            projectName: string;
+            projectSlug: string;
+            /** Format: uuid */
+            firstReviewId: string;
+            /** Format: uuid */
+            lastReviewId: string;
+            pullRequestKey: string;
+            pullRequestId: null | string;
+            sourceBranch: string;
+            model: string;
+            category: string;
+            severity: string;
+            confidence: string;
+            cweId: null | string;
+            relatedAdvisoryId: null | string;
+            relatedPackage: null | string;
+            filePath: string;
+            /** Format: int32 */
+            startLine: number | string;
+            /** Format: int32 */
+            endLine: number | string;
+            title: string;
+            triageStatus: string;
+            triageNote: null | string;
+            triagedBy: null | string;
+            /** Format: date-time */
+            triagedAt: null | string;
+            workItemId: null | string;
+            workItemUrl: null | string;
+            workItemStatus: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int32 */
+            sightingsCount: number | string;
+            inLatestReview: boolean;
+            hasContent: boolean;
+            explanation: null | string;
+            suggestedFix: null | string;
+            flaggedSnippet: null | string;
+            /** Format: date-time */
+            contentExpiresAt: null | string;
+        };
+        AiReviewFindingsQueueResponse: {
+            /** Format: int32 */
+            page: number | string;
+            /** Format: int32 */
+            pageSize: number | string;
+            /** Format: int32 */
+            total: number | string;
+            items: components["schemas"]["AiReviewFindingQueueItem"][];
+            precision: components["schemas"]["AiReviewPrecisionSummary"];
+        };
+        AiReviewPrecisionModelBucket: {
+            model: string;
+            /** Format: int32 */
+            confirmed: number | string;
+            /** Format: int32 */
+            falsePositive: number | string;
+            /** Format: double */
+            precisionRate: null | number | string;
+        };
+        AiReviewPrecisionProjectBucket: {
+            /** Format: uuid */
+            projectId: string;
+            projectName: string;
+            projectSlug: string;
+            /** Format: int32 */
+            confirmed: number | string;
+            /** Format: int32 */
+            falsePositive: number | string;
+            /** Format: double */
+            precisionRate: null | number | string;
+        };
+        AiReviewPrecisionSummary: {
+            /** Format: int32 */
+            windowDays: number | string;
+            /** Format: int32 */
+            reviewsCount: number | string;
+            /** Format: int32 */
+            totalFindings: number | string;
+            /** Format: int32 */
+            openCount: number | string;
+            /** Format: int32 */
+            confirmedCount: number | string;
+            /** Format: int32 */
+            falsePositiveCount: number | string;
+            /** Format: int32 */
+            riskAcceptedCount: number | string;
+            /** Format: int32 */
+            fixedCount: number | string;
+            /** Format: double */
+            precisionRate: null | number | string;
+            byProject: components["schemas"]["AiReviewPrecisionProjectBucket"][];
+            byModel: components["schemas"]["AiReviewPrecisionModelBucket"][];
         };
         AiReviewSettingsResponse: {
             enabled: boolean;
@@ -4630,6 +4778,13 @@ export interface components {
             /** Format: int32 */
             purged: number | string;
         };
+        QueueAiReviewWorkItemResponse: {
+            /** Format: uuid */
+            findingId: string;
+            /** Format: uuid */
+            outboxMessageId: string;
+            status: string;
+        };
         QuickWinRemediationItem: {
             ecosystem: string;
             packageName: string;
@@ -4904,6 +5059,8 @@ export interface components {
             finding: components["schemas"]["AiReviewFinding"];
             hasContent: boolean;
             inLatestReview: boolean;
+            /** @default None */
+            workItemStatus: string;
         };
         ReviewOverride: {
             path: string;
@@ -5573,6 +5730,10 @@ export interface components {
         TestTeamsWebhookResponse: {
             delivered: boolean;
             message: string;
+        };
+        TriageAiReviewFindingRequest: {
+            triageStatus: string;
+            triageNote?: null | string;
         };
         /**
          * @default Default
@@ -13519,6 +13680,128 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ListAiReviewFindings: {
+        parameters: {
+            query?: {
+                projectId?: string;
+                status?: string;
+                severity?: string;
+                category?: string;
+                confidence?: string;
+                days?: number | string;
+                page?: number | string;
+                pageSize?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiReviewFindingsQueueResponse"];
+                };
+            };
+        };
+    };
+    TriageAiReviewFinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                findingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TriageAiReviewFindingRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiReviewFindingQueueItem"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    QueueAiReviewFindingWorkItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                findingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueAiReviewWorkItemResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

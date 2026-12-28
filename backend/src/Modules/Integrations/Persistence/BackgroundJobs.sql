@@ -26,7 +26,8 @@ BEGIN
                WHERE a.attrelid = 'outbox_messages'::regclass AND a.attname = 'Destination'
                    AND (pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%UserEmail%'
                         OR pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%SystemAdvisoryMatched%AzureDevOps%'
-                        OR pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%AiPrReviewCompleted%AzureDevOpsPrComment%')) THEN
+                        OR pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%AiPrReviewCompleted%AzureDevOpsPrComment%'
+                        OR pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%AiReviewFindingTicket%')) THEN
         ALTER TABLE outbox_messages DROP COLUMN "Destination";
     END IF;
 END $$;
@@ -35,7 +36,7 @@ ALTER TABLE outbox_messages
         CASE WHEN "EventType" IN ('NewCriticalFinding', 'EpssSpike', 'KnownExploited') AND "PayloadJson"->>'destination' = 'Portal' THEN 'Portal'
              WHEN "EventType" = 'SystemAdvisoryMatched' AND "PayloadJson"->>'destination' = 'AzureDevOps' THEN 'AzureDevOps'
              WHEN "EventType" = 'AiPrReviewCompleted' THEN 'AzureDevOpsPrComment'
-             WHEN "EventType" IN ('IncidentTicket', 'NewCriticalFinding', 'EpssSpike', 'KnownExploited') THEN 'AzureDevOps'
+             WHEN "EventType" IN ('IncidentTicket', 'NewCriticalFinding', 'EpssSpike', 'KnownExploited', 'AiReviewFindingTicket') THEN 'AzureDevOps'
              WHEN "EventType" IN ('SlaAtRisk', 'SlaBreached', 'SuppressionRequested', 'SuppressionExpiringSoon',
                                    'WeeklyExecutiveDigest', 'SystemAdvisoryMatched', 'CraDeadline') THEN 'Portal'
              WHEN "EventType" IN ('EmailReminder', 'AccountEmail', 'UserEmail') THEN 'Email'

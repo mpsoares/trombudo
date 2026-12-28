@@ -2,7 +2,7 @@
 
 Both the installation and the project start with reviews off. An Admin can enable the API for selected projects. The provider receives changed lines, nearby context, paths, organization guidance and up to 20 relevant package and advisory entries. Check the provider's data policy before enabling it. Redaction catches common credential patterns and can miss secrets. Review results are advisory and have no effect on scan findings or build gates.
 
-Until CLI-11 publishes a release from this repository, use a CLI built from this checkout. Cross-project AppSec triage actions (`AI-04`) are still pending.
+Until CLI-11 publishes a release from this repository, use a CLI built from this checkout.
 
 ## Set up reviews in the portal
 
@@ -94,6 +94,14 @@ No Azure DevOps PAT is needed for review submission.
    * Posts at most `maxInlineComments` inline diff threads per PR for `High`-confidence findings meeting the severity threshold, deduplicated by finding ID (`<!-- tromba-ai-finding:<id> -->`) and excluding `FalsePositive` / `RiskAccepted` findings.
    * Sanitizes all untrusted model text, file paths, and package names (HTML-encoded, links/images/tables neutralized, `@`/`#`/`!` mentions broken, forged Tromba markers stripped). Under `MetadataOnly`, comments omit explanations and suggested fixes.
 5. Delivery status is derived live from the Outbox (`Not requested`, `Queued`, `Delivered`, `Failed`). If delivery fails permanently (e.g., expired PAT or missing `vso.code_write` scope), fix the token and retry the dead-lettered `AzureDevOpsPrComment` message under **Admin Console → Operations**.
+
+## Triage findings and create work items
+
+1. As an `AppSecAuditor`, `Auditor`, or `Admin`, open **AI Review Triage** (`/ai-reviews`) or any project review detail page (`/projects/{projectId}/ai-reviews/{reviewId}`). Developers and License Auditors can read review metadata in projects, but cannot access the cross-project queue or triage mutations.
+2. Filter the queue by project, triage status, severity, category, or confidence. Each finding is deduplicated per pull request across pushes and appears once in the queue with its sighting count.
+3. Set a finding's status (`Open`, `Confirmed`, `FalsePositive`, `RiskAccepted`, `Fixed`) with an optional note (up to 1,000 characters). Decisions persist across subsequent pushes on the same PR, and `FalsePositive` / `RiskAccepted` findings are excluded from PR comment summaries.
+4. Track model and project quality in the **Precision metrics** header (`Confirmed / (Confirmed + False positive)` over the last 30 or 90 days). Each finding counts once and is attributed to the model of its first review.
+5. Once a finding is `Confirmed`, select **Create Work Item** (`POST /api/v1/ai-reviews/findings/{findingId}/work-item`) to enqueue an idempotent `AiReviewFindingTicket` outbox message (`409` if already queued or linked). Outbox delivery creates the Azure DevOps work item with metadata and a portal deep-link only — `FlaggedSnippet`, `Explanation`, and `SuggestedFix` are never copied into tickets.
 
 ## Read results and manage retention
 

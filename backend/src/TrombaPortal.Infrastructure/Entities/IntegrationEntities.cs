@@ -20,6 +20,7 @@ public static class DomainEventTypes
     public const string SlaBreached = "SlaBreached";
     public const string SystemAdvisoryMatched = "SystemAdvisoryMatched";
     public const string AiPrReviewCompleted = "AiPrReviewCompleted";
+    public const string AiReviewFindingTicket = "AiReviewFindingTicket";
 }
 
 public sealed class OutboxMessage
