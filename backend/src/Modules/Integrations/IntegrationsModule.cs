@@ -60,7 +60,9 @@ public static class IntegrationsModule
         services.AddSingleton<EmailSender>();
         services.AddScoped<EmailReminders>();
         services.AddScoped<CraDeadlineAlerts>();
+        services.AddScoped<ExploitationAlerts>();
         services.AddScoped<IEmailReminderSource, CraReminderSource>();
+        services.AddScoped<IEmailReminderSource, ExploitationAlertSource>();
         services.AddScoped<ExecutiveDigestService>();
         services.AddScoped<JobRunner>();
 

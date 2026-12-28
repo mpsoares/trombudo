@@ -1,6 +1,6 @@
 # E-mail for Accounts and Exploited Vulnerabilities (`AUTH-02`, `CRA-07`)
 
-Status: partial
+Status: built
 Scope: `[backend]` `[frontend]`
 Depends on: decision `EMAIL-USES`; `NTF-02`, `AUTH-01`, `CRA-03`, `CRA-04` (all built)
 Locks: `migrations`, `openapi-client`, `route:/admin` (each task claims them when it starts)
@@ -175,4 +175,4 @@ Not planned: attachments.
 
 ## 12. As Built
 
-`AUTH-02` is built as specified (`PasswordLinkService`, `PasswordLinkTests`). `CRA-07` is not built yet, and changes `docs/cra.md`, `docs/dashboard.md` and the text about contacts.
+Built as specified: `AUTH-02` (`PasswordLinkService`, `PasswordLinkTests`) and `CRA-07` (`ExploitationAlerts`, `ExploitationAlertTests`). The signals of the upgrade have the batch ID with only zeros.

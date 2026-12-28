@@ -17,7 +17,7 @@ Each new entry creates one [notification](dashboard.md#follow-notifications) for
 
 If [automatic work items](background-jobs.md#configure-azure-devops) are on and include KEV, each entry also gets one work item, for one of its open findings that has none yet. Other affected packages get none. This includes findings that a CI scan reported first. The first check, suppressed findings and releases create none.
 
-The portal looks at the end of each active scan, every 6 hours by default. There is no e-mail about new entries, so look at the bell. [E-mail reminders](email.md) are for deadlines, which come later.
+The portal looks at the end of each active scan, every 6 hours by default. The [e-mail contacts](email.md) get one e-mail about all new entries that nobody has assessed yet, usually within 15 minutes. It gives only their number. While e-mail is off or has no contact, new entries wait and are mailed later. Entries from before the portal could do this are not mailed.
 
 ## Add your products
 

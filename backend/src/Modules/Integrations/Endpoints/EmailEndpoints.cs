@@ -98,7 +98,7 @@ internal static class EmailEndpoints
         try
         {
             await sender.SendAsync(Guid.NewGuid(), contact.Name, contact.Address, "Tromba Portal: test e-mail", """
-                This is a test of the Tromba Portal. You are a contact for reminders about legal deadlines.
+                This is a test of the Tromba Portal. You are a contact for exploited vulnerabilities and legal deadlines.
 
                 There is nothing to do.
                 """, ct);

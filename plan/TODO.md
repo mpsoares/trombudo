@@ -66,7 +66,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **ADO-03** | `[x]` | `[backend]` | `feat/ado-03-war-room-sla` | `gemini` | `docs/background-jobs.md` | War room tickets state the earliest SLA deadline of the findings they cover, as tickets for findings already do (`ADO-01`) |
 | **CRA-06** | `[x]` | `[backend]` `[frontend]` | `feat/cra-06-release-scope` | `claude` | `cra.md` §3.3 rule 10 | Releases count and list vulnerabilities of production packages by default, and show those of dev and test packages on request |
 | **AUTH-02** | `[x]` | `[backend]` `[frontend]` | `feat/email-accounts-alerts` | `claude` | `email-accounts-alerts.md` §3.1–3.3 | A user resets a forgotten password by e-mail, and a new user is invited by e-mail |
-| **CRA-07** | `[ ]` | `[backend]` `[frontend]` | — | — | `email-accounts-alerts.md` §3.4 | Contacts get an e-mail about new exploited vulnerabilities |
+| **CRA-07** | `[x]` | `[backend]` `[frontend]` | `feat/cra-07-exploited-mail` | `claude` | `email-accounts-alerts.md` §3.4 | Contacts get an e-mail about new exploited vulnerabilities |
 
 ## Completed Milestones (Summary)
 

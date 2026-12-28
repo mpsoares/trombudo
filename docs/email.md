@@ -1,6 +1,6 @@
 # E-mail
 
-The portal sends links to set a password, see [forgot password](local-auth.md#forgot-password). This page is about the mail server and the reminders: the portal e-mails named contacts when a legal deadline of the [EU Cyber Resilience Act](cra.md#get-reminded) is near or has passed. Set up the mail server, add contacts and send a test before you need it.
+The portal sends links to set a password, see [forgot password](local-auth.md#forgot-password). This page is about the mail server and the reminders: the portal e-mails named contacts when a vulnerability in your software [becomes known to be exploited](cra.md#get-told), and when a legal deadline of the [EU Cyber Resilience Act](cra.md#get-reminded) is near or has passed. Set up the mail server, add contacts and send a test before you need it.
 
 ## Set up the mail server
 
@@ -39,7 +39,7 @@ As an Admin, open **Admin Console → Integrations & System → E-mail contacts*
 
 ## What a reminder says
 
-The step, the number of the case, the deadline in UTC and a link to the portal. It leaves out the vulnerability, the package, the project and the product on purpose: mail passes through other systems, and the hole may still be open. The link needs `Portal__PublicUrl`.
+About a deadline: the step, the number of the case, the deadline in UTC and a link to the portal. About exploited vulnerabilities: how many are new, and a link to the list. It leaves out the vulnerability, the package, the project and the product on purpose: mail passes through other systems, and the hole may still be open. The link needs `Portal__PublicUrl`.
 
 ## When something goes wrong
 
@@ -56,7 +56,7 @@ Auditors and Admins see a warning on **Governance → Compliance**, and Admins a
 
 The portal tries again for about a day, first after a minute and later every hour. If the server refuses a recipient or a message for good, it gives up at once. Afterwards an Admin can send the mail again under **Operations → Outbox Dead Letters**, see [background jobs](background-jobs.md#diagnose-and-retry-delivery).
 
-**If the address was wrong,** remove the contact and add it again. The new contact gets only later reminders, so tell that person about the current deadline yourself. Then choose **Retry** for the old mail: it is not sent, because its contact is gone, and the warning disappears. Otherwise the warning stays for up to 30 days.
+**If the address was wrong,** remove the contact and add it again. The new contact gets only later reminders, so tell that person about the current deadline and any exploited vulnerabilities yourself. Then choose **Retry** for the old mail: it is not sent, because its contact is gone, and the warning disappears. Otherwise the warning stays for up to 30 days.
 
 In rare cases, for example when the portal stops in the middle of sending, a mail arrives twice.
 

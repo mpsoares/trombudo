@@ -15,7 +15,7 @@ The API host runs the jobs. Each job has an `Enabled` setting under `BackgroundJ
 | `OutboxDispatcher` | `PollSeconds=30`, `BatchSize=20`, `MaxAttempts=5` (always 30 for e-mail) | No | Process due messages |
 | `ReportsDigest` | Disabled, `IntervalHours=168` | Yes | Record an [executive digest](dashboard.md) |
 | `SlaAlerts` | `IntervalMinutes=5` | No | Open findings whose [approved suppression expired](suppression-review.md), then record [SLA events](sla-engine.md) |
-| `CraDeadlines` | `IntervalMinutes=15` | Yes | Record [legal deadlines](cra.md#get-reminded) that are near or have passed, and queue the e-mails about them |
+| `CraDeadlines` | `IntervalMinutes=15` | Yes | Record [legal deadlines](cra.md#get-reminded) that are near or have passed, and queue the e-mails about them and about new [exploited vulnerabilities](cra.md#get-told) |
 | `ReportGenerator` | `PollSeconds=15`, also wakes on queueing | Yes | Render [report artifacts](reporting.md) |
 | `ReportCleanup` | `IntervalHours=24` | Yes | Remove expired report files and mark artifacts expired |
 | `PackageHealthSync` | `IntervalHours=6`, `RunOnStartup=false`, `RefreshHours=24`, `ErrorRetryHours=6`, `MaxNamesPerRun=2000`, `MaxConcurrency=4` | Yes | Refresh public NuGet/npm [package health](package-health.md) metadata and offline typosquat checks |

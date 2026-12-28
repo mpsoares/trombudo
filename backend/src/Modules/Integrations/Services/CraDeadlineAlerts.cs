@@ -83,7 +83,7 @@ internal sealed class CraReminderSource(TrombaDbContext db) : IEmailReminderSour
         var deadline = DateTimeOffset.FromUnixTimeSeconds(long.Parse(parts[2], CultureInfo.InvariantCulture));
         var item = await db.CraCases.AsNoTracking().Include(c => c.Steps).FirstOrDefaultAsync(c => c.Id == id && c.Status != CraCaseStatus.Closed, ct);
         return item is not null && IsCurrent(item, step, deadline)
-            ? new(CraClock.Label(step), item.Number.ToString(CultureInfo.InvariantCulture), deadline, $"/compliance?tab=cases&case={id}")
+            ? EmailReminder.ForDeadline(CraClock.Label(step), item.Number.ToString(CultureInfo.InvariantCulture), deadline, $"/compliance?tab=cases&case={id}")
             : null;
     }
 }
