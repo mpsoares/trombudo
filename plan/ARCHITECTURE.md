@@ -8,6 +8,7 @@ Tromba Portal is a **Modular Monolith** designed for low operational overhead to
    │  GET /api/v1/policy?project=X   (Fetch approved licenses & active suppressions)
    │  POST /api/v1/scans             (Push findings + full package inventory / SBOM)
    │  POST /api/v1/projects/{slug}/reachability (Async reachability verdicts)
+   │  GET /api/v1/projects/{slug}/pr-reviews/config and POST /api/v1/projects/{slug}/pr-reviews (opt-in PR review)
    │  (X-Api-Key; full contract list: contracts/README.md)
    ▼
 [ASP.NET Core API (.NET 10)] ◄──► [PostgreSQL]
@@ -91,6 +92,11 @@ The list above is the original core. `backend/src/TrombaPortal.Infrastructure/Pe
 **Observability (`OBS-01`):** Structured JSON logging with secret redaction, W3C `traceparent` propagation (`frontend` → `backend` → PostgreSQL → `outbox_messages` / `job_runs`), bounded OTLP metrics (`TrombaPortal` meter + ASP.NET Core RED), `/healthz` + `/readyz` probes, and `GET /api/v1/admin/diagnostics` (`docs/monitoring.md`).
 
 **Advisory lock keys:** every PostgreSQL advisory lock key (jobs and other serialized operations) is listed in the registry in `plan/specs/background-jobs.md`, section 3. Take new keys from there.
+
+### AI-assisted pull request reviews (AI-01)
+Scanning owns `ai_review_settings`, `project_ai_review_settings`, `ai_reviews`, `ai_review_findings`, `ai_review_finding_sightings` and `ai_usage_logs`. It reads Ingestion's projects, component overrides, current dependencies and open vulnerability and denied-package findings to supply pipeline configuration and up to 20 relevant context entries. AI results stay outside inventory, SCA findings, SLA, CRA, health and CI gates.
+
+The two PR review endpoints require pipeline keys scoped to the project or global keys. The single backend process serializes admission, reserves tokens and queues scrubbed input in a bounded in-memory channel. `AiReviewWorker` makes provider calls outside database transactions. A restart marks unfinished rows failed because the diff is gone. Keep a single replica with Recreate deployment. `AiReviewCleanup` runs through PortalJobs daily and on demand. See [the guide](../docs/ai-pr-review.md) for privacy settings.
 
 ### Read-only policy simulation (P4-01)
 Governance reads the current `ProjectDependencies` inventory with its `Project` and `Package` navigation properties for active projects. It compares exact license IDs (declared, or identified by a rule) to effective global and project rules and approved exceptions. This read-only projection does not write findings, re-run scans, or change policy sync.

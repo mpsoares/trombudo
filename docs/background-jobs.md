@@ -19,6 +19,7 @@ The API host runs the jobs. Each job has an `Enabled` setting under `BackgroundJ
 | `UserEmails` | `IntervalMinutes=5` | Yes | Queue the e-mails that [tell reviewers](email.md#tell-reviewers) what waits for review. Looks for undecided licenses once an hour, and on every manual run |
 | `ReportGenerator` | `PollSeconds=15`, also wakes on queueing | Yes | Render [report artifacts](reporting.md) |
 | `ReportCleanup` | `IntervalHours=24` | Yes | Remove expired report files and mark artifacts expired |
+| `AiReviewCleanup` | `IntervalHours=24` | Yes | Purge expired or disallowed [AI review content](ai-pr-review.md) while preserving metadata and triage |
 | `PackageHealthSync` | `IntervalHours=6`, `RunOnStartup=false`, `RefreshHours=24`, `ErrorRetryHours=6`, `MaxNamesPerRun=2000`, `MaxConcurrency=4` | Yes | Refresh public NuGet/npm [package health](package-health.md) metadata and offline typosquat checks |
 | `LicenseEvaluation` | `IntervalHours=6`, `RunOnStartup=false`, `ProjectBatchSize=50` (also queued after SBOM imports and policy/suppression changes) | Yes | Evaluate effective license policies and suppressions for [SBOM-import-fed projects](sbom-import.md) |
 | `WatchlistSync` | `IntervalHours=6`, `RunOnStartup=false` (also queued when a rule is added or starts over) | Yes | Fetch NVD API 2.0, ENISA EUVD, CISA KEV and ENISA KEV advisories for [product watchlist](watchlist.md) rules |
