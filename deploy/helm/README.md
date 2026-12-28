@@ -72,7 +72,7 @@ All settings are described in [`values.yaml`](tromba-portal/values.yaml). The in
 
 ## E-mail
 
-The portal can [e-mail reminders](../../docs/email.md) about exploited vulnerabilities and legal deadlines, and links to [reset a password](../../docs/local-auth.md#forgot-password) or invite a user. Setting up e-mail turns on both. One mail service can send for all companies. Add it to the values of the company:
+The portal can [e-mail reminders](../../docs/email.md) about exploited vulnerabilities and legal deadlines, and links to [reset a password](../../docs/local-auth.md#forgot-password) or invite a user. It also tells Auditors and Admins [what waits for review](../../docs/email.md#tell-reviewers). Setting up e-mail turns on all of these. One mail service can send for all companies. Add it to the values of the company:
 
 ```yaml
 email:

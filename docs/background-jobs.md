@@ -16,6 +16,7 @@ The API host runs the jobs. Each job has an `Enabled` setting under `BackgroundJ
 | `ReportsDigest` | Disabled, `IntervalHours=168` | Yes | Record an [executive digest](dashboard.md) |
 | `SlaAlerts` | `IntervalMinutes=5` | No | Open findings whose [approved suppression expired](suppression-review.md), then record [SLA events](sla-engine.md) |
 | `CraDeadlines` | `IntervalMinutes=15` | Yes | Record [legal deadlines](cra.md#get-reminded) that are near or have passed, and queue the e-mails about them and about new [exploited vulnerabilities](cra.md#get-told) |
+| `UserEmails` | `IntervalMinutes=5` | Yes | Queue the e-mails that [tell Auditors and Admins](email.md#tell-reviewers) what waits for review. Looks for undecided licenses once an hour, and on every manual run |
 | `ReportGenerator` | `PollSeconds=15`, also wakes on queueing | Yes | Render [report artifacts](reporting.md) |
 | `ReportCleanup` | `IntervalHours=24` | Yes | Remove expired report files and mark artifacts expired |
 | `PackageHealthSync` | `IntervalHours=6`, `RunOnStartup=false`, `RefreshHours=24`, `ErrorRetryHours=6`, `MaxNamesPerRun=2000`, `MaxConcurrency=4` | Yes | Refresh public NuGet/npm [package health](package-health.md) metadata and offline typosquat checks |
@@ -63,7 +64,7 @@ Each destination has its own message. The dispatcher claims due rows (`Pending` 
 
 Failures return to `Pending` with increasing delays starting at one minute, capped at one hour. Exhausted attempts, an unsupported destination or an [e-mail](email.md) that the mail server refuses for good lead to `DeadLetter`.
 
-Mails to owners of accounts (`AccountEmail`) go the same way. A [password reset](local-auth.md#forgot-password) lapses after an hour, so a later **Retry** sends nothing.
+Mails to owners of accounts (`AccountEmail`) and to reviewers (`UserEmail`) go the same way. A [password reset](local-auth.md#forgot-password) lapses after an hour, so a later **Retry** sends nothing.
 
 1. Open **Outbox Dead Letters** or `GET /api/v1/admin/outbox/dead-letter?page=1&pageSize=50`. Check the destination, event type, attempts, idempotency key and last error.
 2. Check the project's effective configuration, PAT access and Azure DevOps availability. For incident tickets, check the approved scope and destination before retrying. A changed destination can invalidate the original approval.

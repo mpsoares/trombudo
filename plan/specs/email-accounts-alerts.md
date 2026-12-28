@@ -167,7 +167,7 @@ No new job. `OutboxDispatcher` (every 30 seconds) sends `AccountEmail`, and `Cra
 
 Agreed as later steps (`EMAIL-USES`), each with a spec of its own:
 
-* Mails to a user, which each user can switch off: a report is ready or failed, a suppression request waits, a request was decided.
+* Mails to a user, which each user can switch off: a report is ready or failed, a suppression request or an undecided license waits, a request was decided. Spec: `email-users.md`.
 * The weekly digest, and errors for Admins such as feeds or scans that keep failing.
 * Scheduled reports, sent as a link.
 

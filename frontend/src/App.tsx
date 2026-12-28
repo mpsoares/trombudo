@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { AdminConsolePage } from '@/features/admin/AdminConsolePage'
 import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage'
+import { EmailSettingsPage } from '@/features/auth/EmailSettingsPage'
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { SetPasswordPage } from '@/features/auth/SetPasswordPage'
@@ -44,6 +45,7 @@ function ActivePage() {
   switch (route.page) {
     case 'login':
     case 'change-password':
+    case 'email-settings':
       return null
     case 'admin':
       return <AdminConsolePage section={route.section} />
@@ -141,6 +143,7 @@ function AuthGate() {
 
   if (route.page === 'login') return <LoginPage />
   if (route.page === 'change-password') return <ChangePasswordPage />
+  if (route.page === 'email-settings') return <EmailSettingsPage />
 
   return (
     <AppShell>

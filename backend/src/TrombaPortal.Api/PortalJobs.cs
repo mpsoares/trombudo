@@ -19,7 +19,7 @@ namespace TrombaPortal.Api;
 internal sealed record PortalJob(string Name, bool Enabled, TimeSpan Interval, bool RunOnStartup)
 {
     public bool CanRunManually => Name is "FeedSync" or "ActiveScan" or "ReportsDigest" or "ReportGenerator" or "ReportCleanup"
-        or "PackageHealthSync" or "LicenseEvaluation" or "CraDeadlines" or "WatchlistSync";
+        or "PackageHealthSync" or "LicenseEvaluation" or "CraDeadlines" or "UserEmails" or "WatchlistSync";
 }
 
 internal sealed record QueuedPortalJob(PortalJob Job, string Trigger);
@@ -39,6 +39,8 @@ internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerati
             TimeSpan.FromMinutes(Math.Clamp(configuration.GetValue("BackgroundJobs:SlaAlerts:IntervalMinutes", 5), 1, 1440)), true),
         new("CraDeadlines", configuration.GetValue("BackgroundJobs:CraDeadlines:Enabled", true),
             TimeSpan.FromMinutes(Math.Clamp(configuration.GetValue("BackgroundJobs:CraDeadlines:IntervalMinutes", 15), 1, 60)), true),
+        new("UserEmails", configuration.GetValue("BackgroundJobs:UserEmails:Enabled", true),
+            TimeSpan.FromMinutes(Math.Clamp(configuration.GetValue("BackgroundJobs:UserEmails:IntervalMinutes", 5), 1, 60)), true),
         new("ReportGenerator", configuration.GetValue("BackgroundJobs:ReportGenerator:Enabled", true),
             TimeSpan.FromSeconds(Math.Clamp(configuration.GetValue("BackgroundJobs:ReportGenerator:PollSeconds", 15), 1, 3600)), true),
         Hours(configuration, "ReportCleanup", 24, true, false),
@@ -248,6 +250,11 @@ internal sealed class PortalWorker(PortalJobs jobs, IServiceScopeFactory scopes,
                             Count = await sp.GetRequiredService<CraDeadlineAlerts>().EnqueueAsync(DateTimeOffset.UtcNow, token)
                                 + await sp.GetRequiredService<ExploitationAlerts>().EnqueueAsync(token)
                         },
+                        r => r.Count, ct);
+                    break;
+                case "UserEmails":
+                    await runner.RunAsync(job.Name, AdvisoryLockKeys.UserEmails, cadence, async token =>
+                        new { Count = await sp.GetRequiredService<ReviewEmails>().EnqueueAsync(checkLicenses: cadence is null, token) },
                         r => r.Count, ct);
                     break;
                 case "ReportGenerator":

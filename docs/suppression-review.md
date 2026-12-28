@@ -21,7 +21,7 @@ Developers can request the rules of a repository without a scan, and see what wa
 
 ## Review and verify
 
-An Auditor or Admin opens **Pending Approvals Queue** in `/suppressions`. Waiting requests also appear in their [notifications](dashboard.md#follow-notifications). Check the project or global scope, requester, evidence, expiry and any **Would override policy gate** warning. A requester marked **(unverified)** comes from a rule file in a repository: anyone who can edit that file can write any name there. The branch it came from is shown next to it. The suppression register and reports mark it too, and the API returns the branch as `requestedFromBranch` (`null` for a request made in the portal).
+An Auditor or Admin opens **Pending Approvals Queue** in `/suppressions`. Waiting requests also appear in their [notifications](dashboard.md#follow-notifications), and an [e-mail](email.md#tell-reviewers) tells them about new ones. Check the project or global scope, requester, evidence, expiry and any **Would override policy gate** warning. A requester marked **(unverified)** comes from a rule file in a repository: anyone who can edit that file can write any name there. The branch it came from is shown next to it. The suppression register and reports mark it too, and the API returns the branch as `requestedFromBranch` (`null` for a request made in the portal).
 
 | Decision | Required input | Result |
 | --- | --- | --- |

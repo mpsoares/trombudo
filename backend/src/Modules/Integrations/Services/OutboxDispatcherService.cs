@@ -18,7 +18,7 @@ public sealed class OutboxDispatcherService(
     JobRunner jobs,
     AzureDevOpsConnector azure,
     EmailReminders email,
-    IAccountEmailSender accountEmail,
+    IEnumerable<IUserEmailSender> userEmail,
     IOptions<IntegrationsOptions> options,
     ILogger<OutboxDispatcherService> logger)
 {
@@ -122,7 +122,8 @@ public sealed class OutboxDispatcherService(
                     case "Email":
                         // One dead mail server costs one timeout per batch and not one per contact.
                         if (mailServerFailure is not null) throw mailServerFailure;
-                        if (!await (message.EventType == DomainEventTypes.AccountEmail ? accountEmail.SendAsync(message, ct) : email.SendAsync(message, ct))) note = "No longer needed";
+                        var user = userEmail.SingleOrDefault(s => s.EventType == message.EventType);
+                        if (!await (user?.SendAsync(message, ct) ?? email.SendAsync(message, ct))) note = "No longer needed";
                         break;
                     case "Portal":
                         break;

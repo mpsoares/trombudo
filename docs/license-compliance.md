@@ -38,7 +38,7 @@ Every license list, report and SBOM export uses the identified license. The proj
 
 ## Approve or deny packages
 
-**License Policies**, tab **Package approvals**, lists every package active projects use. All packages start as **Waiting**. Everyone can look; an Auditor or Admin can decide:
+**License Policies**, tab **Package approvals**, lists every package active projects use. All packages start as **Waiting**. Everyone can look, and an Auditor or Admin can decide. An [e-mail](email.md#tell-reviewers) tells them about new licenses that no rule approves or denies (permission **Undecided**), but not about every waiting package. They can decide:
 
 - on selected packages, or on everything the filters show;
 - for these versions only, or for all versions, future ones included. Another version with a different license than the ones you chose still waits;

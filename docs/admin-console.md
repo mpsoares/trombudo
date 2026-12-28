@@ -48,8 +48,8 @@ Who the company is: name, contact e-mail and website. The name and at least one 
 See [background jobs and Azure DevOps](background-jobs.md) for schedule defaults, delivery rules and recovery steps.
 
 - **Summary counters:** Enabled background jobs, pending outbox messages, and dead-letter count.
-- **Background jobs:** Lists registered host jobs (`FeedSync`, `ActiveScan`, `ReportsDigest`, `OutboxDispatcher`, `SlaAlerts`, `CraDeadlines`, `ReportGenerator`, `ReportCleanup`, `PackageHealthSync`, `LicenseEvaluation`, `WatchlistSync`) with schedule cadence, last status, last run time, duration, and last error.
-  - **Run now** queues an immediate manual run (`POST /api/v1/admin/jobs/{jobName}/run`) for `FeedSync`, `ActiveScan`, `ReportsDigest`, `CraDeadlines`, `ReportGenerator`, `ReportCleanup`, `PackageHealthSync`, `LicenseEvaluation`, and `WatchlistSync`.
+- **Background jobs:** Lists registered host jobs (`FeedSync`, `ActiveScan`, `ReportsDigest`, `OutboxDispatcher`, `SlaAlerts`, `CraDeadlines`, `UserEmails`, `ReportGenerator`, `ReportCleanup`, `PackageHealthSync`, `LicenseEvaluation`, `WatchlistSync`) with schedule cadence, last status, last run time, duration, and last error.
+  - **Run now** queues an immediate manual run (`POST /api/v1/admin/jobs/{jobName}/run`) for `FeedSync`, `ActiveScan`, `ReportsDigest`, `CraDeadlines`, `UserEmails`, `ReportGenerator`, `ReportCleanup`, `PackageHealthSync`, `LicenseEvaluation`, and `WatchlistSync`.
   - Jobs that do not support manual triggering (`OutboxDispatcher`, `SlaAlerts`) show a disabled button with an explanation.
 - **Job run history:** Filter recent executions by job name and limit, showing trigger (`Scheduled`, `Manual`, `PostFeedSync`), status, duration, items processed, and error summary.
 - **Outbox dead letters:** Paginated view of delivery messages that exhausted retries, showing event type, destination, attempt count, sanitized last error, and idempotency key. **Retry** (`POST /api/v1/admin/outbox/{id}/retry`) resets the attempt count and requeues the message for the next dispatcher cycle.
@@ -66,7 +66,7 @@ See [background jobs and Azure DevOps](background-jobs.md) for schedule defaults
 
 Mutations performed through the Admin Console record entries in `AuditLogs`, including:
 
-- `User.Created`, `User.Updated`, `User.Enabled`, `User.Disabled`, `User.PasswordReset`, `User.LinkSent`
+- `User.Created`, `User.Updated`, `User.Enabled`, `User.Disabled`, `User.PasswordReset`, `User.LinkSent`, `User.EmailSettingsChanged`
 - `ApiKey.Created`, `ApiKey.Revoked`
 - `Integration.AzureDevOps.Updated`
 - `EmailContact.Created`, `EmailContact.Deleted`, `EmailContact.TestSent` (without the address)
