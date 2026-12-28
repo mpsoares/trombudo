@@ -1,6 +1,6 @@
-# E-mail reminders
+# E-mail
 
-The portal e-mails named contacts when a legal deadline of the [EU Cyber Resilience Act](cra.md#get-reminded) is near or has passed. Set up the mail server, add contacts and send a test before you need it.
+The portal sends links to set a password, see [forgot password](local-auth.md#forgot-password). This page is about the mail server and the reminders: the portal e-mails named contacts when a legal deadline of the [EU Cyber Resilience Act](cra.md#get-reminded) is near or has passed. Set up the mail server, add contacts and send a test before you need it.
 
 ## Set up the mail server
 

@@ -63,6 +63,8 @@ Each destination has its own message. The dispatcher claims due rows (`Pending` 
 
 Failures return to `Pending` with increasing delays starting at one minute, capped at one hour. Exhausted attempts, an unsupported destination or an [e-mail](email.md) that the mail server refuses for good lead to `DeadLetter`.
 
+Mails to owners of accounts (`AccountEmail`) go the same way. A [password reset](local-auth.md#forgot-password) lapses after an hour, so a later **Retry** sends nothing.
+
 1. Open **Outbox Dead Letters** or `GET /api/v1/admin/outbox/dead-letter?page=1&pageSize=50`. Check the destination, event type, attempts, idempotency key and last error.
 2. Check the project's effective configuration, PAT access and Azure DevOps availability. For incident tickets, check the approved scope and destination before retrying. A changed destination can invalidate the original approval.
 3. After correcting the cause, choose **Retry** or `POST /api/v1/admin/outbox/{id}/retry`. A `202` clears the error, resets attempts to zero and makes the row due immediately. A `404` means the ID is absent or no longer a dead letter.

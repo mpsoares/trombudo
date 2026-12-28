@@ -34,6 +34,7 @@ public sealed class TrombaDbContext(DbContextOptions<TrombaDbContext> options) :
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
     public DbSet<User> Users => Set<User>();
+    public DbSet<PasswordLink> PasswordLinks => Set<PasswordLink>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();
     public DbSet<ProjectTeamsIntegration> ProjectTeamsIntegrations => Set<ProjectTeamsIntegration>();
     public DbSet<ProjectAzureDevOpsIntegration> ProjectAzureDevOpsIntegrations => Set<ProjectAzureDevOpsIntegration>();

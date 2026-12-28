@@ -42,7 +42,7 @@ internal static class EmailEndpoints
                    count(*) FILTER (WHERE "Status" = 'DeadLetter')::int AS "Failed",
                    (array_agg("LastError" ORDER BY "CreatedAt" DESC, "Id"))[1] AS "LastError"
             FROM outbox_messages
-            WHERE "Destination" = 'Email' AND "Status" <> 'Sent' AND "LastError" IS NOT NULL AND "CreatedAt" >= {since}
+            WHERE "EventType" = 'EmailReminder' AND "Status" <> 'Sent' AND "LastError" IS NOT NULL AND "CreatedAt" >= {since}
             """).SingleAsync(ct);
         return Results.Ok(new EmailStatusResponse(settings.State, await db.EmailContacts.CountAsync(ct), counts.Retrying, counts.Failed, counts.LastError));
     }

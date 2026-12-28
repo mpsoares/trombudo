@@ -61,6 +61,7 @@ Each task is useful without the next one.
 | `CRA-04` | Releases with a frozen SBOM, support period and monitoring | `CRA-03` |
 | `CRA-05` | Evidence report per product | `CRA-04` |
 | `CRA-06` | Vulnerabilities of dev and test packages in releases, told apart | `CRA-04`, `CRA-05` |
+| `CRA-07` | E-mail about new exploited vulnerabilities (`email-accounts-alerts.md`) | `CRA-02`, `NTF-02` |
 
 ## 3. Rules
 

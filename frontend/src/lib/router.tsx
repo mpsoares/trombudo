@@ -5,6 +5,8 @@ export type AdminSection = 'company' | 'access' | 'projects' | 'feeds' | 'operat
 export type AppRoute =
   | { page: 'login' }
   | { page: 'change-password' }
+  | { page: 'forgot-password' }
+  | { page: 'set-password' }
   | { page: 'admin'; section: AdminSection }
   | { page: 'dashboard' }
   | { page: 'sla' }
@@ -29,6 +31,8 @@ export function parseRoute(pathname: string): AppRoute {
   const clean = pathname.replace(/\/+$/, '') || '/'
   if (clean === '/login') return { page: 'login' }
   if (clean === '/change-password') return { page: 'change-password' }
+  if (clean === '/forgot-password') return { page: 'forgot-password' }
+  if (clean === '/set-password') return { page: 'set-password' }
   if (clean === '/admin' || clean === '/admin/access' || clean === '/admin/users') {
     return { page: 'admin', section: 'access' }
   }

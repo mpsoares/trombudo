@@ -161,6 +161,8 @@ const ADMIN_NAV: NavItem[] = [
 const PAGE_TITLES: Record<AppRoute['page'], string> = {
   login: 'Sign in',
   'change-password': 'Change password',
+  'forgot-password': 'Forgot password',
+  'set-password': 'Choose a password',
   admin: 'Admin Console',
   dashboard: 'Executive Security Posture',
   sla: 'SLA Analytics',

@@ -54,6 +54,9 @@ builder.Services.AddIngestionModule(builder.Configuration);
 builder.Services.AddGovernanceModule();
 builder.Services.AddScanningModule(builder.Configuration);
 builder.Services.AddIntegrationsModule(builder.Configuration);
+// Needs both sign-in and e-mail, so neither of them registers it.
+builder.Services.AddScoped<PasswordLinkService>();
+builder.Services.AddScoped<IAccountEmailSender>(p => p.GetRequiredService<PasswordLinkService>());
 
 builder.Services.AddSingleton<PortalJobs>();
 builder.Services.AddSingleton<IReportGenerationNotifier>(sp => sp.GetRequiredService<PortalJobs>());

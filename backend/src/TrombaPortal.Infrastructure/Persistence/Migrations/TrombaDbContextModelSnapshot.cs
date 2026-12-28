@@ -955,6 +955,31 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.PasswordLink", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Purpose")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("UserId", "Purpose");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.ToTable("password_links", (string)null);
+                });
+
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.Product", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2568,6 +2593,17 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Package");
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.PasswordLink", b =>
+                {
+                    b.HasOne("TrombaPortal.Infrastructure.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ProductProject", b =>

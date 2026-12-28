@@ -13,14 +13,22 @@ public sealed record AuthConfigResponse(
     bool EntraIdEnabled,
     bool DevAuthEnabled,
     int MinPasswordLength,
-    int SessionHours);
+    int SessionHours,
+    bool PasswordResetEnabled);
 
 public sealed record LoginRequest(string? Email, string? Password);
 
 public sealed record ChangePasswordRequest(string? CurrentPassword, string? NewPassword);
 
+public sealed record ForgotPasswordRequest(string? Email);
+
+public sealed record SetPasswordRequest(string? Token, string? NewPassword);
+
 public static class AuthEndpoints
 {
+    /// <summary>Every answer takes this long, because an existing account takes more work than an unknown address.</summary>
+    private static readonly TimeSpan ForgotPasswordTime = TimeSpan.FromSeconds(1);
+
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGet("/api/v1/auth/config", GetConfig)
@@ -63,10 +71,28 @@ public static class AuthEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
+        endpoints.MapPost("/api/v1/auth/forgot-password", ForgotPasswordAsync)
+            .AllowAnonymous()
+            .WithName("ForgotPassword")
+            .WithTags("Auth")
+            .Produces(StatusCodes.Status202Accepted)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        endpoints.MapPost("/api/v1/auth/set-password", SetPasswordAsync)
+            .AllowAnonymous()
+            .WithName("SetPassword")
+            .WithTags("Auth")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         return endpoints;
     }
 
-    private static IResult GetConfig(IOptions<AuthOptions> options, IHostEnvironment env)
+    private static IResult GetConfig(IOptions<AuthOptions> options, IHostEnvironment env, PasswordLinkService links)
     {
         var auth = options.Value;
         return Results.Ok(new AuthConfigResponse(
@@ -75,7 +101,8 @@ public static class AuthEndpoints
             EntraIdEnabled: auth.IsEntraIdEnabled(env),
             DevAuthEnabled: auth.IsDevAuthActive(env),
             MinPasswordLength: AuthOptions.MinPasswordLength,
-            SessionHours: auth.SessionHours));
+            SessionHours: auth.SessionHours,
+            PasswordResetEnabled: links.IsAvailable));
     }
 
     private static async Task<IResult> LoginAsync(
@@ -89,20 +116,12 @@ public static class AuthEndpoints
     {
         if (!options.Value.IsLocalLoginEnabled(env))
         {
-            return Results.Problem(
-                title: "Local sign-in is not enabled",
-                detail: "This portal is not configured for local accounts (AUTH_MODE).",
-                statusCode: StatusCodes.Status404NotFound);
+            return LocalLoginOff();
         }
 
-        // A browser always sends Origin on a cross-site POST, so a mismatch is a forged login (login CSRF).
-        var origin = OriginPolicy.GetRequestOrigin(http.Request);
-        if (origin is not null && !OriginPolicy.IsAllowed(http.Request, origin, OriginPolicy.ConfiguredOrigins(configuration)))
+        if (IsForged(http.Request, configuration))
         {
-            return Results.Problem(
-                title: "Cross-origin request rejected",
-                detail: "Sign in from the portal's own origin.",
-                statusCode: StatusCodes.Status403Forbidden);
+            return CrossOrigin();
         }
 
         if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrEmpty(request.Password))
@@ -127,6 +146,79 @@ public static class AuthEndpoints
 
         await SessionCookie.SignInAsync(http, result.User, options.Value);
         return Results.Ok(CurrentUserResponse.From(SessionCookie.CreatePrincipal(result.User), options.Value, env));
+    }
+
+    private static async Task<IResult> ForgotPasswordAsync(
+        ForgotPasswordRequest request,
+        HttpContext http,
+        PasswordLinkService links,
+        TimeProvider clock,
+        IConfiguration configuration,
+        CancellationToken ct)
+    {
+        if (!links.IsAvailable)
+        {
+            return Results.Problem(
+                title: "Password reset by e-mail is not available",
+                detail: "Ask an Admin of this portal for a new password.",
+                statusCode: StatusCodes.Status404NotFound);
+        }
+
+        if (IsForged(http.Request, configuration))
+        {
+            return CrossOrigin();
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Email))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["email"] = ["Enter your email."] });
+        }
+
+        var time = Task.Delay(ForgotPasswordTime, clock, ct);
+        if (request.Email.Length <= 320)
+        {
+            await links.RequestResetAsync(request.Email, RemoteIp(http), ct);
+        }
+
+        await time;
+        return Results.StatusCode(StatusCodes.Status202Accepted);
+    }
+
+    private static async Task<IResult> SetPasswordAsync(
+        SetPasswordRequest request,
+        HttpContext http,
+        PasswordLinkService links,
+        IOptions<AuthOptions> options,
+        IHostEnvironment env,
+        IConfiguration configuration,
+        CancellationToken ct)
+    {
+        if (!options.Value.IsLocalLoginEnabled(env))
+        {
+            return LocalLoginOff();
+        }
+
+        if (IsForged(http.Request, configuration))
+        {
+            return CrossOrigin();
+        }
+
+        // First, so that a password that breaks the rules does not use up the link.
+        if (!LocalPasswordPolicy.TryValidate(request.NewPassword, out var passwordError))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["newPassword"] = [passwordError] });
+        }
+
+        if (request.Token is not { Length: > 0 and <= 100 } token
+            || !await links.SetPasswordAsync(token, request.NewPassword!, RemoteIp(http), ct))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["token"] = ["This link does not work any more. Ask for a new one."]
+            });
+        }
+
+        return Results.NoContent();
     }
 
     private static async Task<IResult> LogoutAsync(
@@ -155,8 +247,10 @@ public static class AuthEndpoints
         ChangePasswordRequest request,
         HttpContext http,
         LocalAccountService accounts,
+        PasswordLinkService links,
         TrombaDbContext db,
         IOptions<AuthOptions> options,
+        TimeProvider clock,
         CancellationToken ct)
     {
         // Only a cookie session belongs to a local account. API keys, bearer tokens and the dev header have no password.
@@ -188,7 +282,17 @@ public static class AuthEndpoints
             return Results.ValidationProblem(errors);
         }
 
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var outcome = await accounts.ChangePasswordAsync(userId, request.CurrentPassword!, request.NewPassword!, RemoteIp(http), ct);
+        if (outcome == ChangePasswordOutcome.Succeeded)
+        {
+            links.QueueChanged(userId, clock.GetUtcNow());
+            await db.SaveChangesAsync(ct);
+            await links.EndLinksAsync(userId, ct);
+        }
+
+        // Also after a failure, which counts towards the lock and is in the audit log.
+        await transaction.CommitAsync(ct);
         if (outcome == ChangePasswordOutcome.LockedOut)
         {
             return Results.Problem(
@@ -210,6 +314,23 @@ public static class AuthEndpoints
         await SessionCookie.SignInAsync(http, user, options.Value);
         return Results.NoContent();
     }
+
+    /// <summary>A browser always sends Origin on a cross-site POST, so a mismatch is a request that another page made.</summary>
+    private static bool IsForged(HttpRequest request, IConfiguration configuration) =>
+        OriginPolicy.GetRequestOrigin(request) is { } origin
+        && !OriginPolicy.IsAllowed(request, origin, OriginPolicy.ConfiguredOrigins(configuration));
+
+    private static IResult CrossOrigin() =>
+        Results.Problem(
+            title: "Cross-origin request rejected",
+            detail: "Sign in from the portal's own origin.",
+            statusCode: StatusCodes.Status403Forbidden);
+
+    private static IResult LocalLoginOff() =>
+        Results.Problem(
+            title: "Local sign-in is not enabled",
+            detail: "This portal is not configured for local accounts (AUTH_MODE).",
+            statusCode: StatusCodes.Status404NotFound);
 
     private static IResult InvalidCredentials() =>
         Results.Problem(

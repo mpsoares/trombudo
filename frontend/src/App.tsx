@@ -1,7 +1,9 @@
 import { useEffect } from 'react'
 import { AdminConsolePage } from '@/features/admin/AdminConsolePage'
 import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage'
+import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
 import { LoginPage } from '@/features/auth/LoginPage'
+import { SetPasswordPage } from '@/features/auth/SetPasswordPage'
 import { SlaPage } from '@/features/sla/SlaPage'
 import { SlaSettingsPage } from '@/features/sla/SlaSettingsPage'
 import { WarRoomPage } from '@/features/findings/WarRoomPage'
@@ -92,8 +94,12 @@ function AuthGate() {
   const auth = useAuth()
   const { route, pathname, search, navigate } = useRouter()
 
-  const target =
-    auth.status === 'unauthenticated'
+  // These work with and without a session, for example when somebody else is signed in on this computer.
+  const isPublic = route.page === 'forgot-password' || route.page === 'set-password'
+
+  const target = isPublic
+    ? null
+    : auth.status === 'unauthenticated'
       ? route.page === 'login'
         ? null
         : `/login${pathname === '/' || pathname === '/dashboard' ? '' : `?next=${encodeURIComponent(pathname + search)}`}`
@@ -112,6 +118,9 @@ function AuthGate() {
       navigate(target, { replace: true })
     }
   }, [target, navigate])
+
+  if (route.page === 'forgot-password') return <ForgotPasswordPage />
+  if (route.page === 'set-password') return <SetPasswordPage />
 
   if (auth.status === 'loading' || target) {
     return <p className="p-8 text-sm text-muted-foreground">Loading…</p>

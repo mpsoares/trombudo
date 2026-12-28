@@ -1,3 +1,5 @@
+using TrombaPortal.Infrastructure.Entities;
+
 namespace TrombaPortal.Modules.Integrations.Contracts;
 
 /// <summary>What an e-mail reminder may say. It has no place for details on purpose, because mail travels through other systems.</summary>
@@ -13,6 +15,13 @@ public interface IEmailReminderSource
 
     /// <summary>Null when the reminder is no longer needed, for example because the step is done.</summary>
     Task<EmailReminder?> FindAsync(string sourceId, CancellationToken ct);
+}
+
+/// <summary>Sends the e-mails to owners of accounts (<c>AccountEmail</c>). The API project has it, because accounts are its part.</summary>
+public interface IAccountEmailSender
+{
+    /// <summary>Returns false when the e-mail is no longer needed.</summary>
+    Task<bool> SendAsync(OutboxMessage message, CancellationToken ct);
 }
 
 public enum EmailState { Off, Invalid, Ready }

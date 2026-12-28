@@ -16,7 +16,7 @@ A legal deadline of 24 hours can start on a Friday evening, when nobody looks at
 
 * **Allowed:** `backend/src/Modules/Integrations/**`, `BackgroundJobs.sql`, the Admin Console, `/compliance`, the chart `deploy/helm/tromba-portal`, `docker-compose.yml`.
 * **Forbidden:** what creates events today, and the delivery to Azure DevOps.
-* **Non-goals:** e-mail about findings, SLAs, suppressions or digests; password reset by e-mail; HTML mail and attachments; own subscriptions of users; Teams (`A6`); OAuth sign-in to the mail server.
+* **Non-goals:** e-mail about findings, SLAs, suppressions or digests; password reset by e-mail (since then built, see `email-accounts-alerts.md`); HTML mail and attachments; own subscriptions of users; Teams (`A6`); OAuth sign-in to the mail server.
 
 ## 3. Rules
 
@@ -138,7 +138,7 @@ Tests use a small SMTP server in the test process, class `EmailTests` unless nam
 
 * The tenant admin tool sets up e-mail for a company by itself (`[operator]`).
 * OAuth sign-in, needed for Microsoft 365 without a relay.
-* E-mail for other events.
+* E-mail for other events: `email-accounts-alerts.md`.
 * A check from outside that an installation still sends. If the whole portal is down, no reminder goes out. The monitoring of the installation has to notice that (`docs/monitoring.md`).
 
 ## 13. Decisions and open points
