@@ -31,6 +31,8 @@ const withBanner = (tour: Tour): Tour => ({ ...tour, steps: [dataBannerStep, ...
 const PAGE_TOURS: Record<Exclude<AppRoute['page'], 'admin'>, Tour | null> = {
   login: null,
   'change-password': null,
+  'forgot-password': null,
+  'set-password': null,
   'not-found': null,
   dashboard: withBanner(dashboardTour),
   sla: withBanner(slaTour),

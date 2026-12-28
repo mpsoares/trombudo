@@ -8,6 +8,8 @@ public static class DomainEventTypes
     public const string EpssSpike = "EpssSpike";
     public const string KnownExploited = "KnownExploited";
     public const string EmailReminder = "EmailReminder";
+    /// <summary>An e-mail to the owner of an account, about its password.</summary>
+    public const string AccountEmail = "AccountEmail";
     public const string CraDeadline = "CraDeadline";
     public const string SuppressionRequested = "SuppressionRequested";
     public const string SuppressionExpiringSoon = "SuppressionExpiringSoon";

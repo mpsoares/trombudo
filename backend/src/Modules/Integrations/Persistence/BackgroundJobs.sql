@@ -24,7 +24,7 @@ DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_attribute a JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
                WHERE a.attrelid = 'outbox_messages'::regclass AND a.attname = 'Destination'
-                   AND (pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%CraDeadline%'
+                   AND (pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%AccountEmail%'
                         OR pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%SystemAdvisoryMatched%AzureDevOps%')) THEN
         ALTER TABLE outbox_messages DROP COLUMN "Destination";
     END IF;
@@ -36,7 +36,7 @@ ALTER TABLE outbox_messages
              WHEN "EventType" IN ('IncidentTicket', 'NewCriticalFinding', 'EpssSpike', 'KnownExploited') THEN 'AzureDevOps'
              WHEN "EventType" IN ('SlaAtRisk', 'SlaBreached', 'SuppressionRequested', 'SuppressionExpiringSoon',
                                    'WeeklyExecutiveDigest', 'SystemAdvisoryMatched', 'CraDeadline') THEN 'Portal'
-             WHEN "EventType" = 'EmailReminder' THEN 'Email'
+             WHEN "EventType" IN ('EmailReminder', 'AccountEmail') THEN 'Email'
              ELSE 'Unsupported' END
     ) STORED,
     ADD COLUMN IF NOT EXISTS "IdempotencyKey" text GENERATED ALWAYS AS (

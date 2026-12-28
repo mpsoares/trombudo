@@ -24,20 +24,28 @@ public sealed record CreateAdminUserRequest(
     string? Email,
     string? DisplayName,
     UserRole? Role,
-    string? TemporaryPassword = null);
+    string? TemporaryPassword = null,
+    bool SendLink = false);
 
-/// <summary><c>TemporaryPassword</c> is only set when the server generated it. It is shown once and not stored.</summary>
-public sealed record CreateAdminUserResponse(AdminUserResponse User, string? TemporaryPassword);
+/// <summary>
+/// <c>TemporaryPassword</c> is only set when the server generated it. It is shown once and not stored. <c>EmailError</c> says why the
+/// mail server did not take the mail with the link.
+/// </summary>
+public sealed record CreateAdminUserResponse(AdminUserResponse User, string? TemporaryPassword, string? EmailError);
 
 /// <summary>Every field is optional; only what is sent changes.</summary>
 public sealed record UpdateAdminUserRequest(string? DisplayName = null, UserRole? Role = null, bool? IsActive = null);
 
-public sealed record ResetPasswordRequest(string? TemporaryPassword = null);
+/// <summary>With <c>SendLink</c> the user gets a link by e-mail to choose a password, and no temporary password is returned.</summary>
+public sealed record ResetPasswordRequest(string? TemporaryPassword = null, bool SendLink = false);
 
-public sealed record ResetPasswordResponse(AdminUserResponse User, string? TemporaryPassword);
+public sealed record ResetPasswordResponse(AdminUserResponse User, string? TemporaryPassword, string? EmailError);
 
 public static class AdminUserEndpoints
 {
+    private const string LinkOrPassword = "Send a link or set a temporary password, not both.";
+    private const string NoLinks = "Links by e-mail are not available. They need a mail server, and Portal:PublicUrl with https.";
+
     public static IEndpointRouteBuilder MapAdminUserEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup("/api/v1/admin/users")
@@ -83,6 +91,7 @@ public static class AdminUserEndpoints
         ClaimsPrincipal caller,
         TrombaDbContext db,
         LocalAccountService accounts,
+        PasswordLinkService links,
         TimeProvider clock,
         CancellationToken ct)
     {
@@ -111,9 +120,19 @@ public static class AdminUserEndpoints
             errors["temporaryPassword"] = [passwordError];
         }
 
+        if (request.SendLink && !generated)
+        {
+            errors["temporaryPassword"] = [LinkOrPassword];
+        }
+
         if (errors.Count > 0)
         {
             return Results.ValidationProblem(errors);
+        }
+
+        if (request.SendLink && !links.IsAvailable)
+        {
+            return Conflict(NoLinks);
         }
 
         if (await db.Users.AnyAsync(u => u.Email == email, ct))
@@ -136,7 +155,7 @@ public static class AdminUserEndpoints
 
         db.Users.Add(user);
         AuthAudit.Add(db, Actor(caller), "User.Created", "User", user.Id.ToString(), now,
-            new { user.Email, user.DisplayName, role = user.Role.ToString(), authProvider = user.AuthProvider.ToString(), passwordGenerated = generated });
+            new { user.Email, user.DisplayName, role = user.Role.ToString(), authProvider = user.AuthProvider.ToString(), passwordGenerated = generated, linkRequested = request.SendLink });
 
         try
         {
@@ -154,9 +173,10 @@ public static class AdminUserEndpoints
             throw;
         }
 
+        var emailError = request.SendLink ? await links.SendForAdminAsync(user, isNew: true, Actor(caller), ct) : null;
         return Results.Created(
             $"/api/v1/admin/users/{user.Id}",
-            new CreateAdminUserResponse(ToResponse(user, now), generated ? password : null));
+            new CreateAdminUserResponse(ToResponse(user, now), generated && !request.SendLink ? password : null, emailError));
     }
 
     private static async Task<IResult> UpdateUserAsync(
@@ -164,6 +184,7 @@ public static class AdminUserEndpoints
         UpdateAdminUserRequest request,
         ClaimsPrincipal caller,
         TrombaDbContext db,
+        PasswordLinkService links,
         TimeProvider clock,
         CancellationToken ct)
     {
@@ -246,7 +267,14 @@ public static class AdminUserEndpoints
             user.UpdatedAtUtc = now;
             var action = activeChanged ? (nextActive ? "User.Enabled" : "User.Disabled") : "User.Updated";
             AuthAudit.Add(db, Actor(caller), action, "User", user.Id.ToString(), now, new { user.Email, changes });
+            await using var transaction = await db.Database.BeginTransactionAsync(ct);
             await db.SaveChangesAsync(ct);
+            if (!user.IsActive)
+            {
+                await links.EndLinksAsync(user.Id, ct);
+            }
+
+            await transaction.CommitAsync(ct);
         }
 
         return Results.Ok(ToResponse(user, now));
@@ -258,6 +286,7 @@ public static class AdminUserEndpoints
         ClaimsPrincipal caller,
         TrombaDbContext db,
         LocalAccountService accounts,
+        PasswordLinkService links,
         TimeProvider clock,
         CancellationToken ct)
     {
@@ -284,13 +313,34 @@ public static class AdminUserEndpoints
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["temporaryPassword"] = [passwordError] });
         }
 
+        if (request.SendLink && !generated)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["temporaryPassword"] = [LinkOrPassword] });
+        }
+
+        if (request.SendLink && !links.IsAvailable)
+        {
+            return Conflict(NoLinks);
+        }
+
+        if (request.SendLink && !user.IsActive)
+        {
+            return Conflict("A disabled account cannot use a link. Enable the account first.");
+        }
+
         var now = clock.GetUtcNow();
         accounts.SetPassword(user, password, mustChange: true, now);
         AuthAudit.Add(db, Actor(caller), "User.PasswordReset", "User", user.Id.ToString(), now,
-            new { user.Email, passwordGenerated = generated });
-        await db.SaveChangesAsync(ct);
+            new { user.Email, passwordGenerated = generated, linkRequested = request.SendLink });
+        await using (var transaction = await db.Database.BeginTransactionAsync(ct))
+        {
+            await db.SaveChangesAsync(ct);
+            await links.EndLinksAsync(user.Id, ct);
+            await transaction.CommitAsync(ct);
+        }
 
-        return Results.Ok(new ResetPasswordResponse(ToResponse(user, now), generated ? password : null));
+        var emailError = request.SendLink ? await links.SendForAdminAsync(user, isNew: false, Actor(caller), ct) : null;
+        return Results.Ok(new ResetPasswordResponse(ToResponse(user, now), generated && !request.SendLink ? password : null, emailError));
     }
 
     private static AdminUserResponse ToResponse(User u, DateTimeOffset now) => new(

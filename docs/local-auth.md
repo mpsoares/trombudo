@@ -73,6 +73,26 @@ A signed-in user sees **Password** and **Sign out** in the header. An account th
 - **Change password** also counts wrong current passwords and answers 429 while the account is locked, so a stolen session cannot be used to guess the password.
 - A lock ends by waiting, by an Admin resetting the password, or by an Admin disabling and re-enabling the account.
 
+## Forgot password
+
+**Forgot password?** on the sign-in page sends a link that sets a new password. It is offered when all of this holds:
+
+- Local sign-in is on.
+- The [mail server](email.md#set-up-the-mail-server) is set up.
+- `PORTAL_PUBLIC_URL` is the address people open, with `https`. In the environments `Development` and `Testing`, `http` works too. The link starts with this address and never with one from the request, so nobody can make the portal send a link to another server.
+
+Otherwise the page says to ask an Admin.
+
+- The answer is the same for every address, so the page does not reveal which accounts exist. Only an active local account gets a mail.
+- The link works once, for one hour. A newer one replaces it. A password change or disabling the account ends it.
+- The old password works until a new one is set. Setting it ends all sessions and clears a lock. Afterwards the person signs in with it.
+- An account gets one mail in 5 minutes and 5 in 24 hours. More requests get the same answer and send nothing. A stranger can use these up; an Admin can then still reset the password.
+- If the mail server is away for more than an hour, the request lapses.
+
+After a password was set by link or changed by its owner, the owner gets a mail that says so.
+
+**Whoever can read a person's mail can take over the account, also that of an Admin.** This is so with every reset by e-mail. Protect the mailboxes of Admins well. With Docker Compose you can do without it by leaving `PORTAL_PUBLIC_URL` empty. The Kubernetes chart always sets the address, so there it is on whenever e-mail is set up.
+
 ## Manage users
 
 Admins open **User Accounts** (`/admin/users`). The page is shown only when local sign-in is on.
@@ -83,10 +103,12 @@ Admins open **User Accounts** (`/admin/users`). The page is shown only when loca
 | `Auditor` | Everything `Dev` can, plus license policies, suppression decisions and the audit log. |
 | `Admin` | Everything `Auditor` can, plus projects, API keys, integrations and user accounts. |
 
-- **New user:** email, display name and role. Leave the password empty and the portal generates a 20-character temporary password. It is shown once, in a dialog, and is not stored in readable form, so copy it before closing the dialog. You may type a temporary password of your own (12 to 128 characters). Either way the user must change it at first sign-in.
+- **New user:** email, display name and role, and how the user gets a password:
+  - **Send a link by e-mail**, when [links are available](#forgot-password). The user chooses a password with it. The link works once, for 7 days. The portal says at once if the mail server refused the mail. The account exists then, so choose **Reset password** to send again.
+  - **Temporary password.** Leave the field empty and the portal generates a 20-character temporary password. It is shown once, in a dialog, and is not stored in readable form, so copy it before closing the dialog. You may type a temporary password of your own (12 to 128 characters). Either way the user must change it at first sign-in.
 - **Role:** changing a role ends that user's sessions.
 - **Disable / Enable:** a disabled account cannot sign in and its sessions end at once. Enabling an account also clears any lock.
-- **Reset password:** sets a new temporary password, shown once, ends the user's sessions and requires a change at next sign-in. It also clears any lock. You cannot reset your own password here. Use **Password** in the header.
+- **Reset password:** ends the old password and the user's sessions at once. The user gets a link by e-mail, valid for one hour, or you get a new temporary password, shown once, which has to be changed at next sign-in. Somebody who never signed in gets a new invitation, valid for 7 days. A disabled account gets no link (409), so enable it first. It also clears any lock. You cannot reset your own password here. Use **Password** in the header.
 - The list shows each account's role and last sign-in time, with **Disabled**, **Locked** and **Must change password** badges.
 - The portal refuses to disable or demote the last active Admin (409). Because the bootstrap account is only created while no Admin exists, losing the last one would leave no way back in.
 - Emails are stored in lowercase and must be unique.
@@ -116,15 +138,17 @@ The OpenAPI document at `/openapi/v1.json` is the authoritative description. Thi
 
 | Endpoint | Access | Result |
 | --- | --- | --- |
-| `GET /api/v1/auth/config` | Anyone | The mode and what the sign-in page should offer: `mode`, `localLoginEnabled`, `entraIdEnabled`, `devAuthEnabled`, `minPasswordLength`, `sessionHours`. |
+| `GET /api/v1/auth/config` | Anyone | The mode and what the sign-in page should offer: `mode`, `localLoginEnabled`, `entraIdEnabled`, `devAuthEnabled`, `minPasswordLength`, `sessionHours`, `passwordResetEnabled`. |
 | `POST /api/v1/auth/login` | Anyone | Body `{ "email", "password" }`. 200 with the user and a session cookie. 400 when a field is missing. 401 `Invalid credentials`. 403 for a foreign `Origin`. 404 when local sign-in is off. |
 | `POST /api/v1/auth/logout` | Anyone | 204. Safe to call twice. |
 | `GET /api/v1/auth/me` | Any signed-in user, including one that must change its password | The caller: `user`, `roles`, `authScheme`, `email`, `displayName`, `mustChangePassword`, `authMode`. |
 | `POST /api/v1/auth/change-password` | A signed-in local account | Body `{ "currentPassword", "newPassword" }`. 204 and a fresh cookie. 400 for a wrong current password or a weak or unchanged new one. 429 while locked. |
+| `POST /api/v1/auth/forgot-password` | Anyone | Body `{ "email" }`. Always 202 after one second, also for an unknown address. 400 without an address. 403 for a foreign `Origin`. 404 when links are not available. |
+| `POST /api/v1/auth/set-password` | Anyone with a link | Body `{ "token", "newPassword" }`. 204. 400 for a weak password, or a link that is unknown, used or expired. 403 for a foreign `Origin`. 404 when local sign-in is off. |
 | `GET /api/v1/admin/users` | Admin | All accounts, without hashes or security stamps. |
-| `POST /api/v1/admin/users` | Admin | Body `{ "email", "displayName", "role", "temporaryPassword"? }`. 201 with the user and the generated `temporaryPassword`, if any. 409 for a duplicate email. |
+| `POST /api/v1/admin/users` | Admin | Body `{ "email", "displayName", "role", "temporaryPassword"?, "sendLink"? }`. 201 with the user and the generated `temporaryPassword`, if any. With `sendLink`, `emailError` is null when the mail server took the mail. 409 for a duplicate email, or when links are not available. |
 | `PATCH /api/v1/admin/users/{id}` | Admin | Any of `displayName`, `role`, `isActive`. 200 with the user. 409 for the last active Admin. |
-| `POST /api/v1/admin/users/{id}/reset-password` | Admin | Optional `{ "temporaryPassword" }`. 200 with the user and the generated password, if any. 409 for your own account or a non-local account. |
+| `POST /api/v1/admin/users/{id}/reset-password` | Admin | Optional `{ "temporaryPassword" }` or `{ "sendLink": true }`. 200 with the user, and the generated password or `emailError`. 409 for your own account, a non-local account, or when links are not available. |
 
 Errors are RFC 7807 problem documents. Anything that needs a role answers 401 without a session and 403 with the wrong role or while a password change is pending.
 
@@ -142,7 +166,7 @@ For automation, prefer an API key over a user account.
 
 ## Audit trail
 
-Every action below is written to the audit log in the same transaction as the change. Passwords, hashes, cookies and anything typed into the email field of a failed sign-in are never recorded.
+Every action below is written to the audit log in the same transaction as the change. Passwords, links, hashes, cookies and anything typed into the email field of a failed sign-in are never recorded.
 
 | Action | When |
 | --- | --- |
@@ -151,11 +175,14 @@ Every action below is written to the audit log in the same transaction as the ch
 | `Auth.Logout` | A signed-in user signs out. |
 | `Auth.PasswordChanged` | A user changes their own password. |
 | `Auth.PasswordChangeFailed` | The current password was wrong, or the account is locked. |
+| `Auth.PasswordResetRequested` | A link was requested for an existing account. Requests for unknown addresses and those over the limit are not recorded. |
+| `Auth.PasswordSetByLink` | A password was set with a link. |
 | `User.BootstrapAdminCreated` | The first Admin is created at startup. The actor is `system:bootstrap`. |
 | `User.Created`, `User.Updated`, `User.Enabled`, `User.Disabled` | An Admin changes an account. `User.Updated` lists the old and new display name or role. |
-| `User.PasswordReset` | An Admin resets a password. Details say whether the portal generated it. |
+| `User.PasswordReset` | An Admin resets a password. Details say whether the portal generated it and whether a link was requested. |
+| `User.LinkSent` | A link was sent for an Admin. Details hold the error if the mail server did not take it. |
 
-A repeated `Auth.LoginFailed` with reason `UnknownUser` from one address is the pattern of a password-guessing run against the sign-in page. The portal limits guesses per account, not per address. Put a rate limit on the sign-in route at your proxy if the portal is exposed beyond a trusted network.
+A repeated `Auth.LoginFailed` with reason `UnknownUser` from one address is the pattern of a password-guessing run against the sign-in page. The portal limits guesses per account, not per address. Put a rate limit on `/api/v1/auth/login`, `/api/v1/auth/forgot-password` and `/api/v1/auth/set-password` at your proxy if the portal is exposed beyond a trusted network.
 
 ## Troubleshooting
 
@@ -167,12 +194,13 @@ A repeated `Auth.LoginFailed` with reason `UnknownUser` from one address is the 
 | Sign-in succeeds, then the page returns to `/login` | The cookie is `Secure` but the site is on HTTP, or the browser blocks it. Use HTTPS or, on a local machine only, `AUTH_COOKIE_SECURE=false`. |
 | 403 **Cross-origin request rejected** | The browser's origin is not the one the backend sees and is not in `Cors:AllowedOrigins`. Add it. |
 | A user is locked and cannot wait | Reset their password, or disable then enable the account. |
+| **Forgot password?** is missing, or **Send a link by e-mail** cannot be chosen | See [Forgot password](#forgot-password) for what it needs. |
+| A reset mail does not arrive | Spam folder, five minutes since the last request, five requests a day, a disabled account. Admins see mails that failed for good under **Operations → Outbox Dead Letters**. |
 | The last Admin cannot be disabled | By design. Promote or create another Admin first. |
 
 ## Limits of this release
 
 - Browser sign-in with Entra ID is not available yet. The button is disabled.
-- A user can change a password but there is no self-service reset by email. An Admin resets it.
 - There is no multi-factor authentication.
 - Accounts cannot be deleted, only disabled.
 - Sign-in attempts are limited per account, not per address or per email that does not exist.

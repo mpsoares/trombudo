@@ -1,6 +1,6 @@
 # E-mail for Accounts and Exploited Vulnerabilities (`AUTH-02`, `CRA-07`)
 
-Status: planned
+Status: partial
 Scope: `[backend]` `[frontend]`
 Depends on: decision `EMAIL-USES`; `NTF-02`, `AUTH-01`, `CRA-03`, `CRA-04` (all built)
 Locks: `migrations`, `openapi-client`, `route:/admin` (each task claims them when it starts)
@@ -59,7 +59,7 @@ Each is a pull request of its own.
 1. In **New user** and **Reset password**, the Admin chooses between *Send a link by e-mail*, the default when it is available, and *Temporary password*, as today.
 2. With a link, the account gets a random password that nobody knows. For a reset, the old password and all sessions end at once, as today.
 3. The mail is sent directly and not through the outbox, like the test mail to a contact. So the Admin sees at once whether the mail server took it. If it did not, the account stays, and the answer has the reason. The Admin can send again or set a temporary password.
-4. *Reset password* with a link also replaces an invitation that expired.
+4. *Reset password* with a link sends somebody who never signed in a new invitation, valid for 7 days. A disabled account gets no link, because it could not use it (`409`).
 
 ### 3.4 Exploited vulnerabilities
 
@@ -125,7 +125,7 @@ No new job. `OutboxDispatcher` (every 30 seconds) sends `AccountEmail`, and `Cra
 * **`/login`:** link **Forgot password?** when available. Otherwise the page says to ask an Admin.
 * **`/forgot-password`:** address and **Send link**. Afterwards the neutral answer of 3.2.
 * **`/set-password`:** new password twice. If the link does not work, one message and a way to a new one.
-* **`/admin/users`:** the choice of 3.3 in both dialogs. If a link is not available, the reason: e-mail is not set up, or `PORTAL_PUBLIC_URL` is missing or not `https`.
+* **`/admin/users`:** the choice of 3.3 in both dialogs. If a link is not available, the dialog says what it needs: a mail server, and `PORTAL_PUBLIC_URL` with `https`.
 * **Admin Console, E-mail contacts:** the text says that contacts also get mails about exploited vulnerabilities.
 
 ## 8. Audit, Security & Observability
@@ -175,4 +175,4 @@ Not planned: attachments.
 
 ## 12. As Built
 
-Not built yet.
+`AUTH-02` is built as specified (`PasswordLinkService`, `PasswordLinkTests`). `CRA-07` is not built yet, and changes `docs/cra.md`, `docs/dashboard.md` and the text about contacts.

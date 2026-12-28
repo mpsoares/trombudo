@@ -85,5 +85,5 @@ Table: `Users`
 Delivered by `AUTH-01` (PRs #7, #8). All five acceptance criteria hold; `Users` matches section 3 exactly (`AddLocalUsers` migration, table `users`). Additions and limits beyond this spec:
 
 - **Added:** a role change, disable or password reset ends that user's sessions; the last active `Admin` cannot be disabled or demoted (`409`); `change-password` also counts failed attempts and answers `429` while locked; while a password change is pending every role-protected endpoint outside `/api/v1/auth/*` answers `403`; the CSRF check uses `Origin`/`Referer` with `Cors:AllowedOrigins` (`SameSite=Lax` alone is not relied on).
-- **Not built:** browser sign-in with Entra ID (button disabled, `B6` stays deferred), self-service password reset, MFA, account deletion, per-address rate limiting.
+- **Not built:** browser sign-in with Entra ID (button disabled, `B6` stays deferred), self-service password reset (built later as `AUTH-02`, `email-accounts-alerts.md`), MFA, account deletion, per-address rate limiting.
 - **UI:** `/login`, `/change-password` and `/admin/users` (User Accounts, shown only when local sign-in is on). `ADM-01` will absorb the users page into the unified `/admin` area.

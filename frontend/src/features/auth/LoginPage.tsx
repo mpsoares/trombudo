@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
-import { useRouter } from '@/lib/router'
+import { Link, useRouter } from '@/lib/router'
 
 /** Where to go after signing in: the page that sent us here, if it is a path inside the portal. */
 function nextPath(search: string): string {
@@ -114,6 +114,13 @@ export function LoginPage() {
             <LogIn className="h-4 w-4" />
             {submitting ? 'Signing in…' : 'Sign in'}
           </Button>
+          {config.passwordResetEnabled ? (
+            <Link to="/forgot-password" className="block text-center text-sm text-muted-foreground underline-offset-4 hover:underline">
+              Forgot password?
+            </Link>
+          ) : (
+            <p className="text-center text-xs text-muted-foreground">Forgot your password? Ask an Admin for a new one.</p>
+          )}
         </form>
       )}
 

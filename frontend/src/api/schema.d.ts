@@ -149,6 +149,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/forgot-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ForgotPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/set-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/api-keys": {
         parameters: {
             query?: never;
@@ -2464,6 +2496,7 @@ export interface components {
             minPasswordLength: number | string;
             /** Format: int32 */
             sessionHours: number | string;
+            passwordResetEnabled: boolean;
         };
         AzureDevOpsIntegrationResponse: {
             /** Format: uuid */
@@ -2729,10 +2762,13 @@ export interface components {
             displayName: null | string;
             role: null | components["schemas"]["UserRole"];
             temporaryPassword?: null | string;
+            /** @default false */
+            sendLink: boolean;
         };
         CreateAdminUserResponse: {
             user: components["schemas"]["AdminUserResponse"];
             temporaryPassword: null | string;
+            emailError: null | string;
         };
         CreateAdvisoryWorkItemResponse: {
             /** Format: uuid */
@@ -3259,6 +3295,9 @@ export interface components {
         };
         /** @enum {unknown} */
         FindingType: "Vulnerability" | "License";
+        ForgotPasswordRequest: {
+            email: null | string;
+        };
         FragmentationResponse: {
             /** Format: int32 */
             total: number | string;
@@ -4510,10 +4549,13 @@ export interface components {
         };
         ResetPasswordRequest: {
             temporaryPassword?: null | string;
+            /** @default false */
+            sendLink: boolean;
         };
         ResetPasswordResponse: {
             user: components["schemas"]["AdminUserResponse"];
             temporaryPassword: null | string;
+            emailError: null | string;
         };
         ReviewedPackage: {
             /** Format: uuid */
@@ -4814,6 +4856,10 @@ export interface components {
             componentIds: string[];
             classification: null | components["schemas"]["ComponentClassification"];
             reason: null | string;
+        };
+        SetPasswordRequest: {
+            token: null | string;
+            newPassword: null | string;
         };
         SignalProduct: {
             /** Format: uuid */
@@ -5668,6 +5714,104 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ForgotPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForgotPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SetPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

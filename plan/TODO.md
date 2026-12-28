@@ -65,7 +65,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **GOV-10** | `[x]` | `[backend]` `[frontend]` | `feat/gov-10-decision-register` | `gemini` | `decision-register.md` | License policies need a reason, and an Auditor exports the complete register of package decisions, license policies and identification rules |
 | **ADO-03** | `[x]` | `[backend]` | `feat/ado-03-war-room-sla` | `gemini` | `docs/background-jobs.md` | War room tickets state the earliest SLA deadline of the findings they cover, as tickets for findings already do (`ADO-01`) |
 | **CRA-06** | `[x]` | `[backend]` `[frontend]` | `feat/cra-06-release-scope` | `claude` | `cra.md` §3.3 rule 10 | Releases count and list vulnerabilities of production packages by default, and show those of dev and test packages on request |
-| **AUTH-02** | `[ ]` | `[backend]` `[frontend]` | — | — | `email-accounts-alerts.md` §3.1–3.3 | A user resets a forgotten password by e-mail, and a new user is invited by e-mail |
+| **AUTH-02** | `[x]` | `[backend]` `[frontend]` | `feat/email-accounts-alerts` | `claude` | `email-accounts-alerts.md` §3.1–3.3 | A user resets a forgotten password by e-mail, and a new user is invited by e-mail |
 | **CRA-07** | `[ ]` | `[backend]` `[frontend]` | — | — | `email-accounts-alerts.md` §3.4 | Contacts get an e-mail about new exploited vulnerabilities |
 
 ## Completed Milestones (Summary)

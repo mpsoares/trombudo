@@ -105,7 +105,7 @@ The rules live in `TrombaPortal.Infrastructure/Governance`, so every module give
 Integrations reads current project inventory, owner, criticality and vulnerability findings to preview exposure. Only Admins may queue incident tickets (Azure DevOps; Teams cards are legacy and not extended, `A6`). Use the existing per-project integration configurations (global fallback), audit log and outbox. Only matching open vulnerability findings can receive a new work item ID. An inventory match alone must never create a finding.
 
 ## 4. Security & Roles
-- **User Auth** is selected by `AUTH_MODE` (`Local`, `EntraId`, `Hybrid`, `Dev`; details in `docs/local-auth.md` and `plan/specs/local-auth.md`). `Local` uses portal-owned accounts in `users` with a cookie session and an Origin check; `EntraId` is OIDC/JWT (browser login deferred, `B6`).
+- **User Auth** is selected by `AUTH_MODE` (`Local`, `EntraId`, `Hybrid`, `Dev`; details in `docs/local-auth.md` and `plan/specs/local-auth.md`). `Local` uses portal-owned accounts in `users` with a cookie session and an Origin check, and `password_links` holds hashes of links sent by e-mail that set a password once; `EntraId` is OIDC/JWT (browser login deferred, `B6`).
   - `Dev`: Read projects/scans/findings, search packages, request suppressions.
   - `Auditor`: All `Dev` permissions + manage license policies, approve/reject/create suppressions, view audit logs.
   - `Admin`: All permissions + manage projects, API keys, integrations, jobs and user accounts.
