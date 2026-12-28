@@ -1,6 +1,6 @@
 # Spec: Embedded Tromba CLI (`MONO-01`)
 
-Status: partial
+Status: built
 
 ## 1. Objective
 
@@ -11,7 +11,7 @@ Develop the Tromba CLI and the Portal in one repository so a change to the Porta
 * The CLI lives in `cli/`. The Portal (`backend/`, `frontend/`, `deploy/`) never references it, and the reverse. They meet over HTTP and the JSON schemas in `cli/schemas/`.
 * `cli/` is a **one-way pull** of `https://github.com/mpsoares/tromba`. Backporting is not our job; contract changes are recorded in `contracts/` instead.
 * The whole upstream tree is kept, including `site/`, `ci/`, `Formula/`, `bucket/`, `Dockerfile` and `.github/`. Upstream changes `Formula/` and `bucket/` on every release, so deleting them would make every later pull conflict. `cli/.github/` is inert because GitHub only runs root workflows.
-* The CLI is released from this repository (`CLI-REL-HERE`, section 7; not built yet). The website stays upstream.
+* The CLI is released from this repository (`CLI-REL-HERE`, section 7). The website stays upstream.
 
 ## 3. Import Record
 
@@ -47,17 +47,15 @@ Once `cli/` has local edits, expect conflicts in those files; resolve them delib
 
 ## 7. Releases
 
-Status of this section: planned (`CLI-11`). Until it is built, nothing here publishes the CLI and users get it from upstream.
+Status of this section: built (`CLI-11`).
 
-**Decision (`CLI-REL-HERE`, 2026-12-28): the CLI is released from this repository.** It replaces the decision of 2026-12-19 (`CLI-REL`) to release only from upstream `mpsoares/tromba`.
+**Decision (`CLI-REL-HERE`, 2026-12-28): the CLI is released from this repository.** It replaces the decision of 2026-12-19 (`CLI-REL`) to release only from upstream `mpsoares/tromba`. Per owner decision (`CLI-REL-CHANNELS`, 2026-12-28), releases publish **GitHub Releases only** (NativeAOT archives, `.nupkg`, CycloneDX SBOM, `SHA256SUMS`, and build/SBOM attestations) and leave upstream `mpsoares/tromba` untouched for now.
 
-What `CLI-11` has to respect:
+What `CLI-11` implements:
 
-1. **Own tags:** `release-images.yml` publishes the portal images on every `v*` tag. CLI tags are `cli-v<version>`, which that filter does not match.
-2. **Version:** upstream's last release is `0.39.0` (2026-12-25). The first release from here is higher, so `tromba update` and package managers see it as newer.
-3. **Release job:** a root workflow for `cli/`, based on `cli/.github/workflows/release.yml`, which stays inert. It releases on a tag or by hand, not on every push to `main`, because most pushes here change only the portal. It builds, tests, and publishes the same archives with `SHA256SUMS` and attestation.
-4. **Update check:** `UpdateCommand` asks for `releases/latest` of `mpsoares/tromba`. It must look here, and pick the highest `cli-v` release instead of `latest`, which may be a portal release.
-5. **Links:** the install guides, `cli/ci/package-manifests.sh`, the Azure Pipelines templates, `RepositoryUrl` and the image label point to upstream and change to this repository. A pipeline that uses the template from `mpsoares/tromba` keeps working with the old version until its owner changes it.
+1. **Own tags:** `release-images.yml` publishes portal images and Helm charts on `v*` tags only. `.github/workflows/cli-release.yml` listens on `cli-v[0-9]+.[0-9]+.[0-9]+*` tags (and manual `workflow_dispatch`), so a CLI tag never builds or publishes portal images.
+2. **Version:** upstream's last release is `0.39.0` (2026-12-25). The first release from here should be higher (for example `cli-v0.40.0`), so `tromba update` sees it as newer.
+3. **Release job:** `.github/workflows/cli-release.yml` (adapted from the inert `cli/.github/workflows/release.yml`, with `working-directory: cli`) triggers only on `cli-v*` tags or manual `workflow_dispatch` (dry-run by default; `publish=true` + `version` to publish). It builds and tests in Release, builds Windows (`win-x64`, `win-arm64`) and Linux (`linux-x64`, `linux-arm64`, glibc 2.27 sysroot) NativeAOT archives, packs `.nupkg`, self-scans `cli/src` with OSV+KEV to emit `SHA256SUMS` and CycloneDX SBOM, signs GitHub build-provenance and SBOM attestations, and publishes GitHub Release `cli-v<version>` (`--latest=false` on stable CLI releases so portal releases keep the repository `latest` badge).
+4. **Update check:** `UpdateCommand` queries `https://api.github.com/repos/mpsoares/trombudo/releases?per_page=100` (following `Link: rel="next"` up to 5 pages if needed), ignores portal `v*` releases, drafts and prereleases, picks the highest stable `cli-v*` SemVer, and prints `mpsoares/trombudo` / `cli-v<version>` upgrade commands.
+5. **Links:** `cli/README.md`, `cli/docs/azure-devops.md`, `cli/docs/releasing.md`, `cli/docs/configuration.md`, `docs/ai-pr-review.md`, `cli/ci/package-manifests.sh`, `cli/ci/azure-pipelines/tromba-scan.yml`, `cli/ci/azure-pipelines/azure-pipelines.example.yml`, `cli/Directory.Build.props` (`RepositoryUrl`), `cli/Dockerfile` (`org.opencontainers.image.source`), `DoctorCommand`, and `AdvisoryHttp` (`UserAgent`) point to `mpsoares/trombudo` and `cli-v<version>`.
 6. **Later pulls:** the changed files will conflict in a subtree pull (section 4). Keep this repository's version.
-
-Open for the owner in `CLI-11`: which channels are published besides the GitHub release (Scoop, Homebrew, NuGet, winget, container image), and whether upstream gets a last release that points here.

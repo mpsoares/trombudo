@@ -2,7 +2,7 @@
 
 Both the installation and the project start with reviews off. An Admin can enable the API for selected projects. The provider receives changed lines, nearby context, paths, organization guidance and up to 20 relevant package and advisory entries. Check the provider's data policy before enabling it. Redaction catches common credential patterns and can miss secrets. Review results are advisory and have no effect on scan findings or build gates.
 
-Until CLI-11 publishes a release from this repository, use a CLI built from this checkout.
+Install a `cli-v<version>` CLI release (starting from `cli-v0.40.0`) from `https://github.com/mpsoares/trombudo/releases`, or run directly from `cli/` in this checkout.
 
 ## Set up reviews in the portal
 
