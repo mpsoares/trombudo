@@ -8,6 +8,7 @@ import { Select } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { ReasonSelect } from '@/features/suppressions/SuppressionTaxonomy'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
+import { reviewersOf } from '@/lib/roles'
 import { defaultFutureExpiryInputValue, toLocalDateTimeInputValue } from '@/lib/format'
 
 type SuppressionResponse = components['schemas']['SuppressionResponse']
@@ -18,11 +19,14 @@ type SuppressionStatus = components['schemas']['SuppressionStatus']
 interface SuppressionModalProps {
   open: boolean
   editing: SuppressionResponse | null
+  /** Only an Admin creates an approved rule. Everyone else requests one. */
+  mode: 'create' | 'request'
   onClose: () => void
 }
 
-export function SuppressionModal({ open, editing, onClose }: SuppressionModalProps) {
+export function SuppressionModal({ open, editing, mode, onClose }: SuppressionModalProps) {
   const queryClient = useQueryClient()
+  const requesting = !editing && mode === 'request'
 
   const [projectId, setProjectId] = useState('')
   const [targetType, setTargetType] = useState<SuppressionTargetType>('Cve')
@@ -92,18 +96,19 @@ export function SuppressionModal({ open, editing, onClose }: SuppressionModalPro
         return data
       }
 
-      const { data, error } = await apiClient.POST('/api/v1/suppressions', {
-        body: {
-          projectId: projectId || null,
-          targetType,
-          targetValue: targetValue.trim(),
-          reasonType,
-          justification: justification.trim(),
-          expiresAt: expiryIso,
-        },
-      })
+      const body = {
+        projectId: projectId || null,
+        targetType,
+        targetValue: targetValue.trim(),
+        reasonType,
+        justification: justification.trim(),
+        expiresAt: expiryIso,
+      }
+      const { data, error } = requesting
+        ? await apiClient.POST('/api/v1/suppressions/request', { body })
+        : await apiClient.POST('/api/v1/suppressions', { body })
       if (error || !data) {
-        throw new Error(extractErrorMessage(error, 'Failed to create suppression'))
+        throw new Error(extractErrorMessage(error, requesting ? 'Failed to request the suppression' : 'Failed to create suppression'))
       }
       return data
     },
@@ -157,7 +162,7 @@ export function SuppressionModal({ open, editing, onClose }: SuppressionModalPro
     <Dialog
       open={open}
       onClose={onClose}
-      title={editing ? 'Edit Suppression' : 'Create Suppression'}
+      title={editing ? 'Edit Suppression' : requesting ? 'Request suppression' : 'Create Suppression'}
       description="All suppressions require an explicit expiration date and are logged in the audit trail."
     >
       <form className="space-y-4" onSubmit={handleSubmit}>
@@ -210,6 +215,11 @@ export function SuppressionModal({ open, editing, onClose }: SuppressionModalPro
                 />
               </div>
             </div>
+            {requesting && (
+              <p className="text-xs text-muted-foreground" aria-live="polite">
+                {reviewersOf(targetType).replace(/^a/, 'A')} other than you has to approve it.
+              </p>
+            )}
           </>
         ) : (
           <div className="rounded-md border bg-muted/40 p-3 text-xs">
@@ -280,7 +290,7 @@ export function SuppressionModal({ open, editing, onClose }: SuppressionModalPro
                 id="sup-review-comment"
                 value={reviewComment}
                 onChange={(e) => setReviewComment(e.target.value)}
-                placeholder="Optional auditor note"
+                placeholder="Optional reviewer note"
               />
             </div>
           </div>
@@ -297,7 +307,7 @@ export function SuppressionModal({ open, editing, onClose }: SuppressionModalPro
             Cancel
           </Button>
           <Button type="submit" disabled={saveMutation.isPending}>
-            {saveMutation.isPending ? 'Saving…' : editing ? 'Save Changes' : 'Create Suppression'}
+            {saveMutation.isPending ? 'Saving…' : editing ? 'Save Changes' : requesting ? 'Request suppression' : 'Create Suppression'}
           </Button>
         </div>
       </form>

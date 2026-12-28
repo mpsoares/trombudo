@@ -34,7 +34,7 @@ import { VulnerabilityDataBadge, VulnerabilityDataBanner } from '@/features/scan
 import { apiClient } from '@/lib/api-client'
 import type { DevRole } from '@/lib/auth'
 import { useAuth } from '@/lib/auth-context'
-import { ROLE_LABELS, USER_ROLES } from '@/lib/roles'
+import { ROLE_LABELS, roleLabel, USER_ROLES } from '@/lib/roles'
 import { Link, useRouter, type AppRoute } from '@/lib/router'
 import { cn } from '@/lib/utils'
 
@@ -456,7 +456,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </span>
                   {auth.roles.map((role) => (
                     <Badge key={role} variant="secondary">
-                      {role}
+                      {roleLabel(role)}
                     </Badge>
                   ))}
                 </>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { areasOf, canDecide, isOwnRequest, parseRole, queueTargetType, USER_ROLES } from './roles.ts'
+import { areasOf, canDecide, isOwnRequest, parseRole, queueTargetType, reviewersOf, USER_ROLES } from './roles.ts'
 
 test('a role decides only in its area', () => {
   const decides = (...roles: string[]) => (['Cve', 'License', 'Package'] as const).filter((t) => canDecide(areasOf(roles), t))
@@ -27,4 +27,11 @@ test('a request from a rule file is not an own request', () => {
 test('every stored role is read back', () => {
   for (const role of USER_ROLES) assert.equal(parseRole(role), role)
   assert.equal(parseRole('Root'), null)
+})
+
+test('each type names who reviews it', () => {
+  // The same words as the server uses when it refuses (`SuppressionEndpoints.Reviewers`).
+  assert.equal(reviewersOf('Cve'), 'an AppSec Auditor, Auditor or Admin')
+  assert.equal(reviewersOf('License'), 'a License Auditor, Auditor or Admin')
+  assert.equal(reviewersOf('Package'), 'an Auditor or Admin')
 })

@@ -10,6 +10,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { useProject } from '@/features/projects/useProject'
 import { ReasonSelect } from '@/features/suppressions/SuppressionTaxonomy'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
+import { useAuth } from '@/lib/auth-context'
+import { reviewersOf } from '@/lib/roles'
 import { defaultFutureExpiryInputValue, tierLabel, toNumber } from '@/lib/format'
 
 type FindingListItem = components['schemas']['FindingListItem']
@@ -78,6 +80,7 @@ export function RequestSuppressionModal({
   onClose,
   onSubmitted,
 }: RequestSuppressionModalProps) {
+  const auth = useAuth()
   const queryClient = useQueryClient()
 
   const [targetType, setTargetType] = useState<SuppressionTargetType>('Cve')
@@ -120,7 +123,7 @@ export function RequestSuppressionModal({
     onSuccess: (created) => {
       void queryClient.invalidateQueries({ queryKey: ['suppressions'] })
       void queryClient.invalidateQueries({ queryKey: ['audit-logs'] })
-      onSubmitted?.(`Suppression request submitted for ${created.targetValue} (Pending Auditor review).`)
+      onSubmitted?.(`Suppression request submitted for ${created.targetValue} (waiting for ${reviewersOf(created.targetType)}).`)
       onClose()
     },
     onError: (err) => {
@@ -170,7 +173,7 @@ export function RequestSuppressionModal({
       open={Boolean(finding)}
       onClose={onClose}
       title="Request Suppression"
-      description="Submit a time-bounded suppression request for Auditor approval."
+      description={`Ask for a suppression until a date you choose. ${reviewersOf(targetType).replace(/^a/, 'A')} ${auth.isAdmin ? '' : 'other than you '}has to approve it.`}
     >
       {finding && (
         <form className="space-y-4" onSubmit={handleSubmit}>

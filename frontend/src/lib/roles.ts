@@ -43,6 +43,13 @@ export function canDecide(areas: Areas, type: TargetType): boolean {
   return areas.canDecideAppSec && areas.canDecideLicenses
 }
 
+/** Who decides on a type, in the words the server uses when it refuses. */
+export function reviewersOf(type: TargetType): string {
+  if (type === 'Cve') return 'an AppSec Auditor, Auditor or Admin'
+  if (type === 'License') return 'a License Auditor, Auditor or Admin'
+  return 'an Auditor or Admin'
+}
+
 /** The one type that a specialist decides on. Undefined for someone who decides on all of them. */
 export function queueTargetType(areas: Areas): 'Cve' | 'License' | undefined {
   if (areas.canDecideAppSec === areas.canDecideLicenses) return undefined
@@ -56,4 +63,10 @@ export function isOwnRequest(rule: { requestedBy: string; requestedFromBranch?: 
 
 export function parseRole(value: string | null | undefined): UserRole | null {
   return USER_ROLES.find((role) => role === value) ?? null
+}
+
+/** A role that is no user role, such as that of an API key, keeps its own name. */
+export function roleLabel(role: string): string {
+  const known = parseRole(role)
+  return known ? ROLE_LABELS[known] : role
 }
