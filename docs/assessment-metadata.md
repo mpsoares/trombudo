@@ -7,7 +7,7 @@ The Tromba CLI can tell the portal two things beyond the findings themselves:
 
 The portal stores both, shows them, and uses the first to stop a bad assessment from making a project look clean.
 
-**The production versus dev/test split is information only.** It never changes a finding's severity, the SLA, the health score, an alert, a ticket rule or a policy. A KEV finding in a dev-only package still alerts. The assessment status is different on purpose: it does change one thing, whether a missing finding may be closed (see [Partial and failed assessments](#partial-and-failed-assessments-hold-findings-open)).
+**The production versus dev/test split is information only.** It never changes a finding's severity, the SLA, the health score, an alert, a ticket rule or a policy. A KEV finding in a dev-only package still alerts. [Releases](cra.md#vulnerabilities-in-a-release) count such vulnerabilities apart. The assessment status is different on purpose: it does change one thing, whether a missing finding may be closed (see [Partial and failed assessments](#partial-and-failed-assessments-hold-findings-open)).
 
 Everything below is optional on upload. A scan that sends none of it behaves exactly as it did before, and is never treated as incomplete.
 

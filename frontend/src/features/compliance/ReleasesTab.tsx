@@ -14,7 +14,7 @@ import { apiClient, downloadAuthenticatedReport } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { dateInputValue, formatDateOnly, formatDateTime, toNumber } from '@/lib/format'
 import { Link, useUrlParam } from '@/lib/router'
-import { addYears, checkText, isPartialRefusal, problemMessage, type CreatedRelease, type Product, type ProjectDetail, type Release } from './cra'
+import { addYears, checkText, isHiddenByDefault, isPartialRefusal, problemMessage, type CreatedRelease, type Product, type ProjectDetail, type Release } from './cra'
 import { ErrorText, FormButtons, Loading, unwrap, useProducts, useRefreshCompliance } from './compliance-ui'
 
 const packageCount = (count: number | string) => `${toNumber(count)} ${toNumber(count) === 1 ? 'package' : 'packages'}`
@@ -278,15 +278,26 @@ function CreateReleaseDialog({ product, onCreated, onClose }: { product: Product
 }
 
 function FindingsDialog({ release, onClose }: { release: Release; onClose: () => void }) {
+  const [showAll, setShowAll] = useState(false)
   const query = useQuery({
     queryKey: ['release-findings', release.id],
     queryFn: () => unwrap(apiClient.GET('/api/v1/releases/{id}/findings', { params: { path: { id: release.id } } })),
   })
+  const hidden = query.data?.filter(isHiddenByDefault).length ?? 0
+  const shown = query.data?.filter((f) => showAll || !isHiddenByDefault(f)) ?? []
   return (
     <Dialog open onClose={onClose} title={`Vulnerabilities in release ${release.version}`} className="max-w-3xl"
       description={`As of ${formatDateTime(release.checkedAt)}. A release cannot be fixed. Fix the vulnerability in a new version, and tell your customers to update.`}>
-      {query.isPending ? <Loading /> : query.isError ? <ErrorText error={query.error} /> : query.data.length === 0 ? (
-        <p className="py-6 text-center text-sm text-muted-foreground">The portal knows of no vulnerability in it.</p>
+      {hidden > 0 && (
+        <label className="mb-3 flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
+          Show dev and test packages too ({hidden} {hidden === 1 ? 'entry' : 'entries'})
+        </label>
+      )}
+      {query.isPending ? <Loading /> : query.isError ? <ErrorText error={query.error} /> : shown.length === 0 ? (
+        <p className="py-6 text-center text-sm text-muted-foreground">
+          {hidden > 0 ? 'The portal knows of no vulnerability in the packages that the product runs with.' : 'The portal knows of no vulnerability in it.'}
+        </p>
       ) : (
         <Table>
           <TableHeader>
@@ -299,7 +310,7 @@ function FindingsDialog({ release, onClose }: { release: Release; onClose: () =>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {query.data.map((f) => (
+            {shown.map((f) => (
               <TableRow key={`${f.ecosystem}:${f.packageName}:${f.packageVersion}:${f.advisoryId}`} className="align-top">
                 <TableCell className="space-y-1">
                   <p className="font-mono text-xs font-semibold">{f.advisoryId}</p>
@@ -309,6 +320,7 @@ function FindingsDialog({ release, onClose }: { release: Release; onClose: () =>
                 <TableCell className="text-sm [overflow-wrap:anywhere]">
                   {f.packageName} {f.packageVersion}
                   <p className="text-xs text-muted-foreground">{f.projects.join(', ')}</p>
+                  {f.isDevOnly && <Badge variant="outline">Dev or test</Badge>}
                 </TableCell>
                 <TableCell className="text-sm">{f.severity}</TableCell>
                 <TableCell className="text-sm [overflow-wrap:anywhere]">{f.fixedVersion ?? 'Not known'}</TableCell>

@@ -58,14 +58,18 @@ internal static class ReleaseEndpoints
         var rows = await releases.AsNoTracking().OrderByDescending(r => r.ReleasedOn).ThenByDescending(r => r.CreatedAt).Select(r => new
         {
             Release = r,
-            Vulnerabilities = db.ReleaseFindings.Where(f => f.ReleaseId == r.Id && f.LastSeenAt >= r.CheckedAt).Select(f => f.AdvisoryId).Distinct().Count(),
+            All = db.ReleaseFindings.Where(f => f.ReleaseId == r.Id && f.LastSeenAt >= r.CheckedAt).Select(f => f.AdvisoryId).Distinct().Count(),
+            // A package is for development only when every project says so. Unknown counts as production.
+            Production = db.ReleaseFindings.Where(f => f.ReleaseId == r.Id && f.LastSeenAt >= r.CheckedAt
+                && db.ReleasePackages.Any(x => x.ReleaseId == f.ReleaseId && x.PackageId == f.PackageId && x.IsDev != true))
+                .Select(f => f.AdvisoryId).Distinct().Count(),
             Exploited = db.ReleaseFindings.Where(f => f.ReleaseId == r.Id && f.LastSeenAt >= r.CheckedAt && f.IsKev).Select(f => f.AdvisoryId).Distinct().Count(),
             Projects = r.Projects.OrderBy(p => p.Project.Name).Select(p => new ReleaseProjectResponse(p.ProjectId, p.Project.Name, p.ScanId, p.CommitSha, p.UploadFileName,
                 p.UploadSha256, p.IsPartial, db.ReleasePackages.Count(x => x.ReleaseId == p.ReleaseId && x.ProjectId == p.ProjectId), p.SbomSha256)).ToArray()
         }).ToListAsync(ct);
         return [.. rows.Select(x => new ReleaseResponse(x.Release.Id, x.Release.ProductId, x.Release.Version, x.Release.ReleasedOn, x.Release.SupportEndsOn,
             x.Release.SupportReason, x.Release.IsSubstantialModification, Release.KeptUntil(x.Release.ReleasedOn, x.Release.SupportEndsOn), x.Release.WithdrawnAt,
-            x.Release.WithdrawnReason, x.Release.CreatedBy, x.Release.CreatedAt, x.Release.CheckedAt, x.Vulnerabilities, x.Exploited, x.Projects))];
+            x.Release.WithdrawnReason, x.Release.CreatedBy, x.Release.CreatedAt, x.Release.CheckedAt, x.Production, x.All - x.Production, x.Exploited, x.Projects))];
     }
 
     private static async Task<IResult> FindingsAsync(Guid id, TrombaDbContext db, CancellationToken ct)
@@ -73,6 +77,7 @@ internal static class ReleaseEndpoints
         if (!await db.Releases.AnyAsync(r => r.Id == id, ct)) return Results.Problem(statusCode: 404, title: "Release not found");
         var rows = await db.ReleaseFindings.AsNoTracking().Where(f => f.ReleaseId == id).Select(f => new ReleaseFindingResponse(f.AdvisoryId, f.Package.Ecosystem,
             f.Package.Name, f.Package.Version, f.Severity, f.IsKev, f.FixedVersion, f.FirstSeenAt, f.LastSeenAt >= f.Release.CheckedAt,
+            !db.ReleasePackages.Any(x => x.ReleaseId == f.ReleaseId && x.PackageId == f.PackageId && x.IsDev != true),
             db.ReleasePackages.Where(x => x.ReleaseId == id && x.PackageId == f.PackageId).Join(db.Projects, x => x.ProjectId, p => p.Id, (_, p) => p.Name).OrderBy(n => n).ToArray()))
             .ToListAsync(ct);
         return Results.Ok(rows.OrderByDescending(f => f.IsCurrent).ThenByDescending(f => f.IsKev).ThenByDescending(f => f.Severity)

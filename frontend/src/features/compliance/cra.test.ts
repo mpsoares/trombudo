@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { addYears, changeText, checkText, fromInput, problemMessage, stepStateText, timeLeft } from './cra.ts'
+import { addYears, changeText, checkText, fromInput, isHiddenByDefault, problemMessage, stepStateText, timeLeft } from './cra.ts'
 
 const at = (text: string) => Date.parse(text)
 
@@ -55,9 +55,18 @@ test('the history uses words, not names from the code', () => {
 })
 
 test('a release that was not checked yet does not look clean', () => {
-  const release = { checkedAt: null, vulnerabilities: 0, withdrawnAt: null }
+  const release = { checkedAt: null, vulnerabilities: 0, devOnlyVulnerabilities: 0, withdrawnAt: null }
   assert.equal(checkText(release), 'Not checked yet')
   assert.equal(checkText({ ...release, checkedAt: '2026-12-27T10:00:00Z' }), 'No known vulnerability')
   assert.equal(checkText({ ...release, checkedAt: '2026-12-27T10:00:00Z', vulnerabilities: '1' }), '1 known vulnerability')
-  assert.equal(checkText({ checkedAt: '2026-12-27T10:00:00Z', vulnerabilities: 3, withdrawnAt: '2026-12-28T10:00:00Z' }), 'No longer checked')
+  assert.equal(checkText({ checkedAt: '2026-12-27T10:00:00Z', vulnerabilities: 3, devOnlyVulnerabilities: 2, withdrawnAt: '2026-12-28T10:00:00Z' }), 'No longer checked')
+})
+
+test('vulnerabilities of dev and test packages are told apart, and exploited ones are never hidden', () => {
+  const release = { checkedAt: '2026-12-27T10:00:00Z', vulnerabilities: 0, devOnlyVulnerabilities: 2, withdrawnAt: null }
+  assert.equal(checkText(release), 'No known vulnerability in production packages, 2 in dev or test packages')
+  assert.equal(checkText({ ...release, vulnerabilities: 3 }), '3 known vulnerabilities in production packages, 2 in dev or test packages')
+  assert.equal(isHiddenByDefault({ isDevOnly: true, isKev: false }), true)
+  assert.equal(isHiddenByDefault({ isDevOnly: true, isKev: true }), false)
+  assert.equal(isHiddenByDefault({ isDevOnly: false, isKev: false }), false)
 })

@@ -64,6 +64,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **GOV-10** | `[x]` | `[backend]` `[frontend]` | `feat/gov-10-decision-register` | `gemini` | `decision-register.md` | License policies need a reason, and an Auditor exports the complete register of package decisions, license policies and identification rules |
 | **ADO-03** | `[ ]` | `[backend]` | — | — | `docs/background-jobs.md` | War room tickets state the earliest SLA deadline of the findings they cover, as tickets for findings already do (`ADO-01`) |
 | **CRA-05** | `[x]` | `[backend]` `[frontend]` | `feat/cra-05-evidence-report` | `claude` | `cra.md` §3.4, §14 | An evidence report per product and period |
+| **CRA-06** | `[x]` | `[backend]` `[frontend]` | `feat/cra-06-release-scope` | `claude` | `cra.md` §3.3 rule 10 | Releases count and list vulnerabilities of production packages by default, and show those of dev and test packages on request |
 
 ## Completed Milestones (Summary)
 

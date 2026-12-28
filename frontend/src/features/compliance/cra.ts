@@ -112,13 +112,18 @@ export function problemMessage(error: unknown): string {
 /** The packages have gaps, and nobody accepted that yet. */
 export const isPartialRefusal = (error: unknown): boolean => (error as { code?: string } | null | undefined)?.code === 'release_partial'
 
-/** What the last check of a release found, in one line. */
-export function checkText({ checkedAt, vulnerabilities, withdrawnAt }: Pick<Release, 'checkedAt' | 'vulnerabilities' | 'withdrawnAt'>): string {
+/** What the last check of a release found, in one line. Only packages that the product runs with count as its vulnerabilities. */
+export function checkText({ checkedAt, vulnerabilities, devOnlyVulnerabilities, withdrawnAt }: Pick<Release, 'checkedAt' | 'vulnerabilities' | 'devOnlyVulnerabilities' | 'withdrawnAt'>): string {
   if (withdrawnAt) return 'No longer checked'
   if (!checkedAt) return 'Not checked yet'
   const count = Number(vulnerabilities)
-  return count === 0 ? 'No known vulnerability' : `${count} known ${count === 1 ? 'vulnerability' : 'vulnerabilities'}`
+  const devOnly = Number(devOnlyVulnerabilities)
+  const known = count === 0 ? 'No known vulnerability' : `${count} known ${count === 1 ? 'vulnerability' : 'vulnerabilities'}`
+  return devOnly === 0 ? known : `${known} in production packages, ${devOnly} in dev or test packages`
 }
+
+/** Vulnerabilities of dev and test packages are left out unless asked for. One that is known to be exploited always shows. */
+export const isHiddenByDefault = (finding: Pick<ReleaseFinding, 'isDevOnly' | 'isKev'>): boolean => finding.isDevOnly && !finding.isKev
 
 /** For dates such as 2026-12-31. The last day of February stays in February, as the portal counts it. */
 export function addYears(date: string, years: number): string {

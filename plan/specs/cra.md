@@ -60,6 +60,7 @@ Each task is useful without the next one.
 | `CRA-03` | Products and cases with deadlines | `CRA-02` |
 | `CRA-04` | Releases with a frozen SBOM, support period and monitoring | `CRA-03` |
 | `CRA-05` | Evidence report per product | `CRA-04` |
+| `CRA-06` | Vulnerabilities of dev and test packages in releases, told apart | `CRA-04`, `CRA-05` |
 
 ## 3. Rules
 
@@ -105,6 +106,7 @@ Each task is useful without the next one.
 7. A release is kept until the later of 10 years after its release date and its support end date. Until then neither the release, nor its product, nor a project in it can be deleted (`409`). Archiving stays possible. A case is kept as long as its product, and at least 10 years after it was closed.
 8. A release created by mistake can be withdrawn with a reason. It stays visible, marked as withdrawn, and is still kept.
 9. A support end date less than five years after the release needs a reason (Art. 13(8)). Nothing is refused, because a shorter expected use is allowed.
+10. **Dev and test packages (`CRA-06`, decision `CRA-SCOPE`):** the vulnerabilities of a release are those of its production packages. Those only in dev and test packages are counted apart and listed on request. A package is production if any project of the release has it with `IsDev` false or unknown. An exploited one is always listed and raises a signal in either case. The SBOM, the check and the evidence report leave nothing out.
 
 ### 3.4 Evidence report (`CRA-05`)
 
@@ -200,6 +202,7 @@ Errors are `ProblemDetails`. Dates without a time zone are refused.
 12. After a later scan with other packages, the SBOM of the release is the same byte for byte, and its hash matches.
 13. A new advisory for a package that only an old release contains raises a signal that names that release. No project finding is created.
 14. The same holds for an archived project and after the end of support.
+14a. A vulnerability only in dev and test packages is not in the count of the release, but in one of its own. If it is exploited, it raises a signal (`CRA-06`, in `ExploitationSignalTests`).
 15. Deleting a project, product or release that has to be kept gets `409`, and nothing is deleted.
 16. A baseline that moved gets `409`, a failed one `422`, a partial one works only with `acceptPartial`.
 17. A release from an uploaded SBOM changes neither the baseline nor the findings, and its stored SBOM contains no vulnerabilities even if the file did.
@@ -300,3 +303,9 @@ A lawyer has to answer whether Tromba itself is a product under the CRA. The por
 * No format shortens a list or a text, however long the PDF gets. Each vulnerability keeps what was found in each release: package version, project, severity, exploited or not, fixed version, first seen, and whether the last check still found it. Withdrawn releases are included, as of their last check.
 * The PDF says on its first page if letters were replaced.
 * **Measured** with 50 releases that have 400 vulnerabilities each (20,000 rows): under 0.5 seconds for each format.
+
+**`CRA-06`** (2026-12-28): rule 10 of section 3.3, with these choices:
+
+* No migration: `release_packages.IsDev` had it already. It does not tell dev from test, so the page says "Dev or test".
+* The endpoint for the vulnerabilities of a release returns all of them with `isDevOnly`, and the page filters. `vulnerabilities` of a release counts production only, `devOnlyVulnerabilities` the rest, and `exploited` both.
+* The evidence report marks each project on its own, because its lines name the project.

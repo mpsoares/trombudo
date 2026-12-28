@@ -45,6 +45,7 @@ export function ReleaseLine({ release, showProduct = false }: { release: Schemas
       </Link>
       <p className="text-xs text-muted-foreground">
         {release.packages.join(', ')} · supported until {formatDateOnly(release.supportEndsOn)}
+        {release.isDevOnly && ' · only used for development or tests'}
         {!release.isCurrent && ' · not found any more by the last check'}
       </p>
     </li>
