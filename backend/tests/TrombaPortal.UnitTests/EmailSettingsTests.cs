@@ -26,12 +26,19 @@ public sealed class EmailSettingsTests
     [InlineData(EmailState.Ready, "Host=127.0.0.1;From=portal@example.com;Security=None")]
     [InlineData(EmailState.Ready, "Host=localhost;From=portal@example.com;Security=None")]
     [InlineData(EmailState.Invalid, "Host=127.0.0.1;From=portal@example.com;Security=None;UserName=u;Password=p")]
+    // The test mail server of Docker Compose, and only that name.
+    [InlineData(EmailState.Ready, "Host=mailpit;Port=1025;From=portal@example.com;Security=None")]
+    [InlineData(EmailState.Invalid, "Host=mailpit;From=portal@example.com;Security=None;UserName=u;Password=p")]
+    [InlineData(EmailState.Invalid, "Host=mailpit.example.com;From=portal@example.com;Security=None")]
+    [InlineData(EmailState.Invalid, "Host=smtp;From=portal@example.com;Security=None")]
     public void Settings_AreOffReadyOrInvalid(EmailState expected, string settings) =>
         Assert.Equal(expected, Read(settings, "Development").State);
 
-    [Fact]
-    public void InProduction_AConnectionWithoutEncryptionIsInvalid_AlsoToTheSameMachine() =>
-        Assert.Equal(EmailState.Invalid, Read("Host=127.0.0.1;From=portal@example.com;Security=None", "Production").State);
+    [Theory]
+    [InlineData("127.0.0.1")]
+    [InlineData("mailpit")]
+    public void InProduction_AConnectionWithoutEncryptionIsAlwaysInvalid(string host) =>
+        Assert.Equal(EmailState.Invalid, Read($"Host={host};From=portal@example.com;Security=None", "Production").State);
 
     [Theory]
     [InlineData(" Security@Example.com ", "security@example.com")]

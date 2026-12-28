@@ -50,7 +50,7 @@ A legal deadline of 24 hours can start on a Friday evening, when nobody looks at
 ### 3.4 Connection
 
 1. The connection is always encrypted: STARTTLS, or TLS from the start. The certificate is checked. If the server offers no encryption, nothing is sent. There is no setting to switch this off.
-2. Exception for development: `None` is allowed in the `Development` and `Testing` environments, for a server on the loopback address and without a user name. Anywhere else it makes the settings invalid.
+2. Exception for development: `None` is allowed in the `Development` and `Testing` environments, without a user name, for a server on the loopback address or with the exact name `mailpit`, the test server of Docker Compose. Anywhere else it makes the settings invalid.
 3. User name and password are optional together, for a relay that knows the sender by its network.
 
 ## 4. Settings
@@ -154,3 +154,4 @@ Built on 2026-12-26 as described, with these notes:
 * `Email:TimeoutSeconds` (default 15, at most 60) exists for the tests. The chart does not offer it.
 * Whether a certificate was revoked is not checked, as in the other connections of the portal.
 * The tests sign in and send over STARTTLS with a certificate of their own. `Tls` from the start and a real mail service were not tried.
+* Docker Compose has the test server Mailpit since 2026-12-28 and uses it by default. The owner agreed to the exception for its name in rule 2.
