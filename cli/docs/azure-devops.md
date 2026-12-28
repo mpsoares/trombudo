@@ -7,9 +7,9 @@ Tromba runs in Azure Pipelines through a **YAML steps template** ([`ci/azure-pip
 
 ## Quick start
 
-Every merge to Tromba's `main` is released ([latest release](https://github.com/mpsoares/tromba/releases/latest)), so pin one version: the template `ref` and the tool you install should name the same release. Replace `X.Y.Z` below with it.
+CLI releases are published from `mpsoares/trombudo` under `cli-vX.Y.Z` tags ([releases](https://github.com/mpsoares/trombudo/releases)). Pin one version: the template `ref` and the tool you install should name the same `cli-vX.Y.Z` release. Replace `X.Y.Z` below with it.
 
-The Tromba package is not on NuGet.org yet, so the simplest install is the release's native binary (no .NET runtime, checksum-verified), downloaded in a step **before** the template (the template's install step runs `tromba --version` before `preScanSteps`) and passed as `toolPath`:
+The simplest install is the release's native binary (no .NET runtime, checksum-verified), downloaded in a step **before** the template (the template's install step runs `tromba --version` before `preScanSteps`) and passed as `toolPath`:
 
 ```yaml
 resources:
@@ -17,8 +17,8 @@ resources:
     - repository: tromba
       type: github
       endpoint: <GitHub service connection>
-      name: mpsoares/tromba
-      ref: refs/tags/vX.Y.Z
+      name: mpsoares/trombudo
+      ref: refs/tags/cli-vX.Y.Z
 variables:
   trombaVersion: X.Y.Z
 steps:
@@ -27,12 +27,12 @@ steps:
       set -euo pipefail
       cd "$(Agent.TempDirectory)"
       v="$(trombaVersion)"; asset="tromba-$v-linux-x64.tar.gz"
-      curl -sSfLO "https://github.com/mpsoares/tromba/releases/download/v$v/$asset"
-      curl -sSfLO "https://github.com/mpsoares/tromba/releases/download/v$v/SHA256SUMS"
+      curl -sSfLO "https://github.com/mpsoares/trombudo/releases/download/cli-v$v/$asset"
+      curl -sSfLO "https://github.com/mpsoares/trombudo/releases/download/cli-v$v/SHA256SUMS"
       awk -v f="$asset" '$2 == f || $2 == "bin/" f { print $1 "  " f }' SHA256SUMS | sha256sum -c -
       mkdir -p tromba-bin && tar -xzf "$asset" -C tromba-bin
     displayName: Download Tromba $(trombaVersion)
-  - template: ci/azure-pipelines/tromba-scan.yml@tromba
+  - template: cli/ci/azure-pipelines/tromba-scan.yml@tromba
     parameters:
       toolPath: $(Agent.TempDirectory)/tromba-bin/tromba
       installDotnet: false               # the native binary needs no .NET runtime; keep true if restoreProjects is set
@@ -42,7 +42,7 @@ steps:
 Alternatively install the .NET tool package from your own feed: push the release's `Tromba.X.Y.Z.nupkg` (or let [`publish-to-azure-artifacts.yml`](../ci/azure-pipelines/publish-to-azure-artifacts.yml) build it) to Azure Artifacts and pass `toolVersion` + `toolFeed` instead of `toolPath`:
 
 ```yaml
-  - template: ci/azure-pipelines/tromba-scan.yml@tromba
+  - template: cli/ci/azure-pipelines/tromba-scan.yml@tromba
     parameters:
       toolVersion: X.Y.Z
       toolFeed: https://pkgs.dev.azure.com/<org>/_packaging/<feed>/nuget/v3/index.json

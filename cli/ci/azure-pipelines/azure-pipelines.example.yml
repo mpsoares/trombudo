@@ -5,7 +5,7 @@
 #     Contribute to pull requests = Allow (PR comment + PR status only; the scan needs no permissions).
 #   - Repos > Branches > main > Branch policies > Build validation: this pipeline (blocks merge when the gate fails).
 #   - Optional: Branch policies > Status checks > tromba/scan (with prStatus: true) to require the named status.
-#   - Project Settings > Service connections > GitHub connection that can read mpsoares/tromba (template resource).
+#   - Project Settings > Service connections > GitHub connection that can read mpsoares/trombudo (template resource).
 
 trigger:
   branches:
@@ -16,11 +16,11 @@ resources:
     - repository: tromba
       type: github
       endpoint: github-tromba          # GitHub service connection name (adjust)
-      name: mpsoares/tromba
-      ref: refs/tags/vX.Y.Z            # pin a release tag (same version as trombaVersion); bump deliberately
+      name: mpsoares/trombudo
+      ref: refs/tags/cli-vX.Y.Z        # pin a CLI release tag (same version as trombaVersion); bump deliberately
 
 variables:
-  trombaVersion: X.Y.Z               # https://github.com/mpsoares/tromba/releases
+  trombaVersion: X.Y.Z               # https://github.com/mpsoares/trombudo/releases
 
 pool:
   vmImage: ubuntu-latest
@@ -35,13 +35,13 @@ steps:
       set -euo pipefail
       cd "$(Agent.TempDirectory)"
       v="$(trombaVersion)"; asset="tromba-$v-linux-x64.tar.gz"
-      curl -sSfLO "https://github.com/mpsoares/tromba/releases/download/v$v/$asset"
-      curl -sSfLO "https://github.com/mpsoares/tromba/releases/download/v$v/SHA256SUMS"
+      curl -sSfLO "https://github.com/mpsoares/trombudo/releases/download/cli-v$v/$asset"
+      curl -sSfLO "https://github.com/mpsoares/trombudo/releases/download/cli-v$v/SHA256SUMS"
       awk -v f="$asset" '$2 == f || $2 == "bin/" f { print $1 "  " f }' SHA256SUMS | sha256sum -c -
       mkdir -p tromba-bin && tar -xzf "$asset" -C tromba-bin
     displayName: Download Tromba $(trombaVersion)
 
-  - template: ci/azure-pipelines/tromba-scan.yml@tromba
+  - template: cli/ci/azure-pipelines/tromba-scan.yml@tromba
     parameters:
       toolPath: $(Agent.TempDirectory)/tromba-bin/tromba
       restoreProjects:

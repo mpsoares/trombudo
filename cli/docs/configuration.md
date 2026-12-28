@@ -377,15 +377,15 @@ The header shows `Mode: portal` when a scan with these settings would use the [T
 
 ## Checking for updates
 
-`tromba update` asks the GitHub API for the latest release, compares it with the running version and prints the command that upgrades this installation. It never downloads or replaces anything. Only this command and `tromba doctor` check for updates; scans never do.
+`tromba update` asks the GitHub API (`mpsoares/trombudo`) for the highest stable `cli-v<version>` release, compares it with the running version and prints the command that upgrades this installation. It never downloads or replaces anything. Only this command and `tromba doctor` check for updates; scans never do.
 
 | Installed with | Detected from | Printed command |
 | --- | --- | --- |
 | Scoop | executable under `scoop\apps\tromba` | `scoop update tromba` |
 | winget | executable under `WinGet\Packages\mpsoares.Tromba*` or `WinGet\Links` | `winget upgrade mpsoares.Tromba` |
 | Homebrew | executable under `Cellar/tromba` | `brew upgrade tromba` |
-| .NET tool (global, `--tool-path` or local) | assembly under `.store/tromba` or the NuGet package folder | `gh release download` of the `.nupkg`, then `dotnet tool update` with the matching scope |
+| .NET tool (global, `--tool-path` or local) | assembly under `.store/tromba` or the NuGet package folder | `gh release download cli-v<version> -R mpsoares/trombudo` of the `.nupkg`, then `dotnet tool update` with the matching scope |
 | container image | `TROMBA_CONTAINER=1`, set by the image | `docker pull ghcr.io/mpsoares/tromba:<version>` |
-| single-file binary | anything else | `gh release download v<version>` of the archive for this OS and architecture, extracted into the current executable's folder |
+| single-file binary | anything else | `gh release download cli-v<version> -R mpsoares/trombudo` of the archive for this OS and architecture, extracted into the current executable's folder |
 
 Exit codes: `0` up to date, `1` update available, `2` the check failed (offline, rate limited). `GITHUB_TOKEN`, when set, is sent to `api.github.com` only and raises the rate limit. `--timeout <seconds>` (default `30`) bounds the request.

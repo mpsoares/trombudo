@@ -51,7 +51,7 @@ public sealed class HttpPolicy
 /// </summary>
 public sealed class AdvisoryHttp(HttpClient client, HttpPolicy policy)
 {
-    public static readonly string UserAgent = $"{ToolInfo.Name}/{ToolInfo.Version} (+https://github.com/mpsoares/tromba)";
+    public static readonly string UserAgent = $"{ToolInfo.Name}/{ToolInfo.Version} (+https://github.com/mpsoares/trombudo)";
 
     public HttpPolicy Policy { get; } = policy;
 

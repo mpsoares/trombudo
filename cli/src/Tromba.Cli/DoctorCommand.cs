@@ -1045,7 +1045,7 @@ internal static class DoctorCommand
             || (ex is OperationCanceledException && !ct.IsCancellationRequested))
         {
             return new DoctorCheck("update", "update", "warn", "latest release could not be checked",
-                Detail: ex is OperationCanceledException ? "timed out" : ex.Message, NextStep: "Check access to api.github.com, or see https://github.com/mpsoares/tromba/releases.");
+                Detail: ex is OperationCanceledException ? "timed out" : ex.Message, NextStep: $"Check access to api.github.com, or see {UpdateCommand.ReleasesPage}.");
         }
     }
 

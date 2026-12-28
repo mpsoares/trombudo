@@ -13,6 +13,6 @@
     <Authors>Pedro Soares</Authors>
     <Copyright>Copyright (c) 2026 Pedro Soares</Copyright>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <RepositoryUrl>https://github.com/mpsoares/tromba</RepositoryUrl>
+    <RepositoryUrl>https://github.com/mpsoares/trombudo</RepositoryUrl>
   </PropertyGroup>
 </Project>
