@@ -13,6 +13,39 @@ namespace TrombaPortal.IntegrationTests;
 public sealed class AiReviewEndpointTests(WebApplicationFactory<Program> root) : AiReviewFixture(root)
 {
     [Fact]
+    public async Task AdminUsageSeparatesMonthFromTrendAndProbesFromReviews()
+    {
+        var url = AdminUrl + "/usage";
+        Assert.Equal(HttpStatusCode.Forbidden, (await Client(AuthRoles.Dev).GetAsync(url)).StatusCode);
+        var empty = await Admin.GetFromJsonAsync<ReviewUsage>(url);
+        Assert.Equal(30, empty!.Days.Length);
+        Assert.Null(empty.EstimatedCostUsd);
+        Assert.Null(empty.CacheHitRate);
+        Assert.Equal(2_000_000, empty.MonthlyTokenLimit);
+        await Enable();
+        var now = DateTimeOffset.UtcNow;
+        var month = new DateTimeOffset(now.Year, now.Month, 1, 0, 0, 0, TimeSpan.Zero);
+        Db.AddRange(
+            new AiUsageLog { ProjectId = ProjectId, OccurredAt = month.AddSeconds(-1), InputTokens = 55, EstimatedCostUsd = 5 },
+            new AiUsageLog { ProjectId = ProjectId, OccurredAt = now, ReviewId = Guid.NewGuid(), Outcome = "Succeeded",
+                InputTokens = 20, OutputTokens = 10, EstimatedCostUsd = 0.1m },
+            new AiUsageLog { ProjectId = ProjectId, OccurredAt = now, ReviewId = Guid.NewGuid(), Outcome = "CachedHit", WasCacheHit = true },
+            new AiUsageLog { ProjectId = ProjectId, OccurredAt = now, ReviewId = Guid.NewGuid(), Outcome = "QuotaExceeded" },
+            new AiUsageLog { OccurredAt = now, Outcome = "Succeeded", InputTokens = 3, EstimatedCostUsd = 0.02m });
+        await Db.SaveChangesAsync();
+
+        var usage = await Admin.GetFromJsonAsync<ReviewUsage>(url + "?days=120");
+        Assert.Equal(90, usage!.Days.Length);
+        Assert.Equal(33, usage.Days[^1].Tokens);
+        Assert.Equal(88, usage.Days.Sum(d => d.Tokens));
+        Assert.Equal(33, usage.Tokens);
+        Assert.Equal(0.12m, usage.EstimatedCostUsd);
+        Assert.Equal(0.5, usage.CacheHitRate);
+        Assert.Equal(30, usage.Projects.Single(p => p.ProjectId == ProjectId).Tokens);
+        Assert.Equal(3, usage.Projects.Single(p => p.ProjectId == null).Tokens);
+    }
+
+    [Fact]
     public async Task DisabledAndScopedKeys()
     {
         Assert.False((await Admin.GetFromJsonAsync<AiReviewSettingsResponse>(AdminUrl + "/settings"))!.Enabled);

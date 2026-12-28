@@ -2161,6 +2161,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/ai-review/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAiReviewUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/ai-review/settings": {
         parameters: {
             query?: never;
@@ -4921,6 +4937,21 @@ export interface components {
             total: number | string;
             items: components["schemas"]["AiReview"][];
         };
+        ReviewProjectUsage: {
+            /** Format: uuid */
+            projectId: null | string;
+            name: null | string;
+            /** Format: int64 */
+            tokens: number | string;
+            /** Format: int64 */
+            monthlyTokenLimit: null | number | string;
+            /** Format: int32 */
+            reviews: number | string;
+            /** Format: int32 */
+            cacheHits: number | string;
+            /** Format: double */
+            estimatedCostUsd: null | number | string;
+        };
         ReviewSuppressionRequest: {
             decision: null | components["schemas"]["SuppressionReviewDecision"];
             comment?: null | string;
@@ -4931,6 +4962,24 @@ export interface components {
             ids: string[];
             decision: null | components["schemas"]["SuppressionReviewDecision"];
             comment?: null | string;
+        };
+        ReviewUsage: {
+            /** Format: int64 */
+            tokens: number | string;
+            /** Format: int64 */
+            monthlyTokenLimit: number | string;
+            /** Format: double */
+            cacheHitRate: null | number | string;
+            /** Format: double */
+            estimatedCostUsd: null | number | string;
+            projects: components["schemas"]["ReviewProjectUsage"][];
+            days: components["schemas"]["ReviewUsageDay"][];
+        };
+        ReviewUsageDay: {
+            /** Format: date */
+            date: string;
+            /** Format: int64 */
+            tokens: number | string;
         };
         SaveCompanyProfileRequest: {
             name: null | string;
@@ -13232,6 +13281,28 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetAiReviewUsage: {
+        parameters: {
+            query?: {
+                days?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewUsage"];
                 };
             };
         };
