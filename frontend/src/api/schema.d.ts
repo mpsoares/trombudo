@@ -1100,6 +1100,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai-reviews/{reviewId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAiReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/teams": {
         parameters: {
             query?: never;
@@ -2113,6 +2129,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{slug}/pr-reviews/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetPrReviewConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{slug}/pr-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SubmitPrReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai-review/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAiReviewSettings"];
+        put: operations["UpdateAiReviewSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai-review/test-connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TestAiReviewConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai-review/purge-snippets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PurgeAiReviewSnippets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/ai-review/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetProjectAiReviewSettings"];
+        put: operations["UpdateProjectAiReviewSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/ai-reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListProjectAiReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/outbox/dead-letter": {
         parameters: {
             query?: never;
@@ -2413,6 +2541,112 @@ export interface components {
             isCurrent: boolean;
             isDevOnly: boolean;
         };
+        AiReview: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            projectId?: string;
+            provider?: string;
+            pullRequestId?: null | string;
+            repositoryId?: null | string;
+            repositoryName?: null | string;
+            pullRequestKey?: string;
+            sourceBranch?: string;
+            targetBranch?: string;
+            commitSha?: string;
+            diffSha256?: string;
+            cacheKey?: string;
+            model?: string;
+            promptVersion?: string;
+            status?: string;
+            skipOrErrorReason?: null | string;
+            /** Format: int32 */
+            filesSubmitted?: number | string;
+            /** Format: int32 */
+            filesSkippedByBudget?: number | string;
+            /** Format: int32 */
+            diffBytes?: number | string;
+            /** Format: int32 */
+            inputTokens?: number | string;
+            /** Format: int32 */
+            outputTokens?: number | string;
+            /** Format: double */
+            estimatedCostUsd?: null | number | string;
+            /** Format: int64 */
+            durationMs?: null | number | string;
+            /** Format: int32 */
+            findingsCount?: number | string;
+            /** Format: int32 */
+            highOrCriticalCount?: number | string;
+            /** Format: date-time */
+            requestedAt?: string;
+            /** Format: date-time */
+            completedAt?: null | string;
+        };
+        AiReviewFinding: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            firstReviewId?: string;
+            /** Format: uuid */
+            lastReviewId?: string;
+            pullRequestKey?: string;
+            /** Format: uuid */
+            projectId?: string;
+            category?: string;
+            severity?: string;
+            confidence?: string;
+            cweId?: null | string;
+            relatedAdvisoryId?: null | string;
+            relatedPackage?: null | string;
+            filePath?: string;
+            /** Format: int32 */
+            startLine?: number | string;
+            /** Format: int32 */
+            endLine?: number | string;
+            title?: string;
+            explanation?: null | string;
+            suggestedFix?: null | string;
+            flaggedSnippet?: null | string;
+            /** Format: date-time */
+            contentExpiresAt?: null | string;
+            triageStatus?: string;
+            triageNote?: null | string;
+            triagedBy?: null | string;
+            /** Format: date-time */
+            triagedAt?: null | string;
+            workItemId?: null | string;
+            workItemUrl?: null | string;
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        AiReviewSettingsResponse: {
+            enabled: boolean;
+            baseUrl: null | string;
+            authHeaderName: string;
+            apiVersionQuery: null | string;
+            model: null | string;
+            snippetRetentionMode: string;
+            /** Format: int32 */
+            snippetRetentionDays: number | string;
+            /** Format: int64 */
+            monthlyTokenLimit: number | string;
+            /** Format: double */
+            inputCostPerMillionUsd: null | number | string;
+            /** Format: double */
+            outputCostPerMillionUsd: null | number | string;
+            /** Format: int32 */
+            maxDiffBytes: number | string;
+            /** Format: int32 */
+            maxFilesPerReview: number | string;
+            /** Format: int32 */
+            maxOutputTokens: number | string;
+            outputTokenParameter: string;
+            /** Format: double */
+            temperature: null | number | string;
+            customOrgGuidance: null | string;
+            hasApiKey: boolean;
+        };
         ApiKeyListItem: {
             /** Format: uuid */
             id: string;
@@ -2653,6 +2887,23 @@ export interface components {
         };
         /** @enum {unknown} */
         ComponentStatus: "Active" | "Removed";
+        ConnectionRequest: {
+            baseUrl?: null | string;
+            model?: null | string;
+            apiKey?: null | string;
+            authHeaderName?: null | string;
+            apiVersionQuery?: null | string;
+            outputTokenParameter?: null | string;
+            /** Format: double */
+            temperature?: null | number | string;
+        };
+        ConnectionResult: {
+            ok: boolean;
+            /** Format: int64 */
+            latencyMs: number | string;
+            model: null | string;
+            error: null | string;
+        };
         CraCaseItem: {
             /** Format: uuid */
             id: string;
@@ -4131,6 +4382,23 @@ export interface components {
         };
         /** @enum {unknown} */
         ProductScope: "Undecided" | "InScope" | "OutOfScope";
+        ProjectAiReviewSettingsResponse: {
+            enabled: boolean;
+            scopeMode: string;
+            storeFlaggedSnippets: boolean;
+            /** Format: int32 */
+            dailyReviewLimit: number | string;
+            /** Format: int64 */
+            monthlyTokenLimit: null | number | string;
+            postPrComments: boolean;
+            azureRepositoryProject: null | string;
+            azureRepositoryId: null | string;
+            minInlineCommentSeverity: string;
+            /** Format: int32 */
+            maxInlineComments: number | string;
+            globalEnabled: boolean;
+            snippetRetentionMode: string;
+        };
         ProjectAssessment: {
             status: null | components["schemas"]["AssessmentStatus"];
             reportView: null | string;
@@ -4338,6 +4606,10 @@ export interface components {
             commitSha?: null | string;
             /** Format: date-time */
             scannedAt?: null | string;
+        };
+        PurgeResponse: {
+            /** Format: int32 */
+            purged: number | string;
         };
         QuickWinRemediationItem: {
             ecosystem: string;
@@ -4584,10 +4856,44 @@ export interface components {
             temporaryPassword: null | string;
             emailError: null | string;
         };
+        ReviewConfig: {
+            enabled: boolean;
+            scopeMode: string;
+            /** Format: int32 */
+            maxDiffBytes: number | string;
+            /** Format: int32 */
+            maxFilesPerReview: number | string;
+            componentOverrides: components["schemas"]["ReviewOverride"][];
+            vulnerablePackages: components["schemas"]["VulnerablePackage"][];
+        };
+        ReviewDetail: {
+            review: components["schemas"]["AiReview"];
+            findings: components["schemas"]["ReviewFindingResponse"][];
+        };
         ReviewedPackage: {
             /** Format: uuid */
             packageId: string;
             reviewToken: null | string;
+        };
+        ReviewFile: {
+            path: string;
+            priorityBucket: string;
+            diffHunks: string;
+            componentKind?: null | string;
+        };
+        ReviewFindingResponse: {
+            finding: components["schemas"]["AiReviewFinding"];
+            hasContent: boolean;
+            inLatestReview: boolean;
+        };
+        ReviewOverride: {
+            path: string;
+            classification: string;
+        };
+        ReviewPackage: {
+            ecosystem: string;
+            name: string;
+            version: string;
         };
         ReviewPackagesRequest: {
             decision: null | components["schemas"]["PackageDecisionKind"];
@@ -4605,6 +4911,15 @@ export interface components {
             packages: number | string;
             /** Format: int32 */
             decisions: number | string;
+        };
+        ReviewPage: {
+            /** Format: int32 */
+            page: number | string;
+            /** Format: int32 */
+            pageSize: number | string;
+            /** Format: int32 */
+            total: number | string;
+            items: components["schemas"]["AiReview"][];
         };
         ReviewSuppressionRequest: {
             decision: null | components["schemas"]["SuppressionReviewDecision"];
@@ -5057,6 +5372,31 @@ export interface components {
             /** Format: int32 */
             daysSinceLastScan: null | number | string;
         };
+        SubmitPrReviewRequest: {
+            provider: string;
+            sourceBranch: string;
+            targetBranch: string;
+            commitSha: string;
+            files: components["schemas"]["ReviewFile"][];
+            pullRequestId?: null | string;
+            repositoryId?: null | string;
+            repositoryName?: null | string;
+            /**
+             * Format: int32
+             * @default 0
+             */
+            filesSkippedByBudget: number | string;
+            addedPackages?: null | components["schemas"]["ReviewPackage"][];
+        };
+        SubmitPrReviewResponse: {
+            /** Format: uuid */
+            reviewId: string;
+            status: string;
+            reviewUrl: string;
+            warnings: string[];
+            /** Format: int32 */
+            findingsCount?: null | number | string;
+        };
         SuppressionEvaluation: {
             isExpired: boolean;
             match: components["schemas"]["SuppressionMatchState"];
@@ -5197,6 +5537,57 @@ export interface components {
             /** @default false */
             clearSavedToken: boolean;
         };
+        UpdateAiReviewSettings: {
+            /** @default false */
+            enabled: boolean;
+            baseUrl?: null | string;
+            /** @default Authorization */
+            authHeaderName: string;
+            apiVersionQuery?: null | string;
+            model?: null | string;
+            /** @default MetadataOnly */
+            snippetRetentionMode: string;
+            /**
+             * Format: int32
+             * @default 30
+             */
+            snippetRetentionDays: number | string;
+            /**
+             * Format: int64
+             * @default 2000000
+             */
+            monthlyTokenLimit: number | string;
+            /** Format: double */
+            inputCostPerMillionUsd?: null | number | string;
+            /** Format: double */
+            outputCostPerMillionUsd?: null | number | string;
+            /**
+             * Format: int32
+             * @default 40960
+             */
+            maxDiffBytes: number | string;
+            /**
+             * Format: int32
+             * @default 15
+             */
+            maxFilesPerReview: number | string;
+            /**
+             * Format: int32
+             * @default 4000
+             */
+            maxOutputTokens: number | string;
+            /** @default max_tokens */
+            outputTokenParameter: string;
+            /**
+             * Format: double
+             * @default 0
+             */
+            temperature: null | number | string;
+            customOrgGuidance?: null | string;
+            apiKey?: null | string;
+            /** @default false */
+            clearApiKey: boolean;
+        };
         UpdateCraCaseDetailsRequest: {
             /** Format: int32 */
             version: number | string;
@@ -5232,6 +5623,32 @@ export interface components {
             enabled: boolean;
             /** Format: int32 */
             abandonedAfterDays: number | string;
+        };
+        UpdateProjectAiReviewSettings: {
+            /** @default false */
+            enabled: boolean;
+            /** @default AllProdChanges */
+            scopeMode: string;
+            /** @default false */
+            storeFlaggedSnippets: boolean;
+            /**
+             * Format: int32
+             * @default 20
+             */
+            dailyReviewLimit: number | string;
+            /** Format: int64 */
+            monthlyTokenLimit?: null | number | string;
+            /** @default false */
+            postPrComments: boolean;
+            azureRepositoryProject?: null | string;
+            azureRepositoryId?: null | string;
+            /** @default High */
+            minInlineCommentSeverity: string;
+            /**
+             * Format: int32
+             * @default 5
+             */
+            maxInlineComments: number | string;
         };
         UpdateProjectGroupRequest: {
             name: string;
@@ -5376,6 +5793,10 @@ export interface components {
             lastFailedAt: null | string;
             /** Format: double */
             staleAfterHours: number | string;
+        };
+        VulnerablePackage: {
+            ecosystem: string;
+            name: string;
         };
         WatchlistRuleResponse: {
             /** Format: uuid */
@@ -9486,6 +9907,37 @@ export interface operations {
             };
         };
     };
+    GetAiReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     GetTeamsIntegrations: {
         parameters: {
             query?: {
@@ -12664,6 +13116,332 @@ export interface operations {
             };
             /** @description Bad Gateway */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetPrReviewConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewConfig"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SubmitPrReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitPrReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmitPrReviewResponse"];
+                };
+            };
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmitPrReviewResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetAiReviewSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiReviewSettingsResponse"];
+                };
+            };
+        };
+    };
+    UpdateAiReviewSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAiReviewSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiReviewSettingsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    TestAiReviewConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["ConnectionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionResult"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    PurgeAiReviewSnippets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurgeResponse"];
+                };
+            };
+        };
+    };
+    GetProjectAiReviewSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectAiReviewSettingsResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdateProjectAiReviewSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProjectAiReviewSettings"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectAiReviewSettingsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ListProjectAiReviews: {
+        parameters: {
+            query?: {
+                page?: number | string;
+                pageSize?: number | string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewPage"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

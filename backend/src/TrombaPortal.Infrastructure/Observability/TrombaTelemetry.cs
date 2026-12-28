@@ -157,7 +157,7 @@ public static class TrombaTelemetry
         {
             "FeedSync" or "ActiveScan" or "ReportsDigest" or "OutboxDispatcher" or "SlaAlerts"
                 or "ReportGenerator" or "ReportCleanup" or "PackageHealthSync" or "LicenseEvaluation"
-                or "CraDeadlines" or "WatchlistSync" or "UserEmails" => jobName,
+                or "CraDeadlines" or "WatchlistSync" or "UserEmails" or "AiReviewCleanup" => jobName,
             _ => "Other"
         };
         var boundedStatus = status is "Succeeded" or "Failed" or "Skipped" ? status : "Failed";

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using TrombaPortal.Modules.Scanning.Endpoints;
+using TrombaPortal.Modules.Scanning.Reviews;
 using TrombaPortal.Modules.Scanning.Services;
 using TrombaPortal.Modules.Scanning.Services.LicenseEvaluation;
 using TrombaPortal.Modules.Scanning.Services.PackageHealth;
@@ -77,6 +78,19 @@ public static class ScanningModule
             o.PackageHealthNpmMaxBytes = configuration?.GetValue<long?>("BackgroundJobs:PackageHealthSync:NpmMaxBytes") ?? 67_108_864L;
             o.LicenseEvaluationProjectBatchSize = configuration?.GetValue<int?>("BackgroundJobs:LicenseEvaluation:ProjectBatchSize") ?? 50;
         });
+        var reviews = configuration?.GetSection("AiReview").Get<AiReviewOptions>() ?? new();
+        services.AddSingleton(reviews);
+        services.AddSingleton<ProviderCredentials>();
+        services.AddSingleton<ReviewQueue>();
+        services.AddSingleton<ReviewProvider>();
+        services.AddScoped<ReviewFindings>();
+        services.AddScoped<ReviewAdmission>();
+        services.AddHttpClient("AiReview", client =>
+        {
+            client.Timeout = Timeout.InfiniteTimeSpan;
+            client.MaxResponseContentBufferSize = 2 * 1024 * 1024;
+        }).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(reviews.Handler);
+        services.AddHostedService<AiReviewWorker>();
         services.AddScoped<FeedSyncService>();
         services.AddScoped<ActiveScanCoordinator>();
         services.AddScoped<PackageHealthSyncService>();
@@ -93,6 +107,7 @@ public static class ScanningModule
         endpoints.MapExploitationSignals();
         endpoints.MapNvdEndpoints();
         endpoints.MapWatchlistEndpoints();
+        endpoints.MapAiReviews();
         return endpoints;
     }
 }
