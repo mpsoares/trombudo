@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -818,6 +819,374 @@ public sealed class DecisionRegisterTests(WebApplicationFactory<Program> root)
         Assert.Contains("GPL-3.0-only", raw, StringComparison.Ordinal);
         Assert.DoesNotContain(sentinelReason, raw, StringComparison.Ordinal);
         Assert.DoesNotContain("\"reason\"", raw, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Review fix 1: Accented user name (joão@x.test) exports CSV with 200 OK on real Kestrel.</summary>
+    [Fact]
+    public async Task Review01_AccentedUserName_CsvExportReturns200OnKestrel_WithAsciiHeader()
+    {
+        const string accentedEmail = "joão@x.test";
+        const string password = "correct-horse-battery-1";
+        var now = DateTimeOffset.UtcNow;
+
+        await DbAsync(async db =>
+        {
+            var user = new User
+            {
+                Id = Guid.NewGuid(),
+                Email = User.NormalizeEmail(accentedEmail),
+                DisplayName = "João Auditor",
+                AuthProvider = UserAuthProvider.Local,
+                Role = UserRole.Auditor,
+                IsActive = true,
+                MustChangePassword = false,
+                SecurityStamp = User.NewSecurityStamp(),
+                CreatedAtUtc = now,
+                UpdatedAtUtc = now
+            };
+            user.PasswordHash = new PasswordHasher<User>().HashPassword(user, password);
+            db.Users.Add(user);
+            return await db.SaveChangesAsync();
+        });
+
+        await using var kestrelApp = root.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("ConnectionStrings:DefaultConnection", _connection);
+            builder.UseSetting("Database:AutoMigrate", "false");
+            builder.UseSetting("DataProtection:KeyDirectory", _keys.FullName);
+            builder.UseSetting("AUTH_MODE", "Local");
+            builder.UseSetting("AUTH_COOKIE_SECURE", "false");
+            builder.UseSetting("Integrations:EnableOutboxWorker", "false");
+            foreach (var job in new[]
+                     {
+                         "FeedSync", "ActiveScan", "OutboxDispatcher", "SlaAlerts",
+                         "ReportGenerator", "ReportCleanup", "PackageHealthSync",
+                         "LicenseEvaluation", "WatchlistSync"
+                     })
+            {
+                builder.UseSetting($"BackgroundJobs:{job}:Enabled", "false");
+            }
+        });
+        kestrelApp.UseKestrel(0);
+        kestrelApp.StartServer();
+
+        var baseAddress = kestrelApp.ClientOptions.BaseAddress;
+        var cookies = new CookieContainer();
+        using var handler = new HttpClientHandler { CookieContainer = cookies, UseCookies = true };
+        using var http = new HttpClient(handler) { BaseAddress = baseAddress };
+
+        var loginReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/login")
+        {
+            Content = JsonContent.Create(new { email = accentedEmail, password })
+        };
+        loginReq.Headers.Add("Origin", baseAddress.GetLeftPart(UriPartial.Authority));
+        var loginResp = await http.SendAsync(loginReq);
+        Assert.True(loginResp.StatusCode == HttpStatusCode.OK, $"Login failed: {(int)loginResp.StatusCode} {await loginResp.Content.ReadAsStringAsync()}");
+
+        var csvResp = await http.GetAsync("/api/v1/reports/decisions/register?format=csv");
+        Assert.Equal(HttpStatusCode.OK, csvResp.StatusCode);
+
+        var generatedByHeader = csvResp.Headers.GetValues("X-Report-Generated-By").Single();
+        Assert.All(generatedByHeader, c => Assert.InRange((int)c, 0x20, 0x7E));
+        Assert.Equal(accentedEmail, Uri.UnescapeDataString(generatedByHeader));
+
+        var audit = await DbAsync(db => db.AuditLogs.AsNoTracking()
+            .SingleAsync(a => a.Action == "Report.Exported" && a.Actor == accentedEmail));
+        Assert.Contains("decision-register", audit.DetailsJson);
+    }
+
+    /// <summary>Review fix 2: Policy still in force with readable Created then unreadable Updated keeps the first decision ended at the unreadable entry.</summary>
+    [Fact]
+    public async Task Review02_UnreadablePolicyUpdate_PolicyStillInForce_KeepsFirstDecisionEndedAtUpdateTime()
+    {
+        var policyId = Guid.NewGuid();
+        var t1 = new DateTimeOffset(2026, 5, 1, 10, 0, 0, TimeSpan.Zero);
+        var t2 = new DateTimeOffset(2026, 5, 1, 10, 2, 0, TimeSpan.Zero);
+
+        await DbAsync(async db =>
+        {
+            db.LicensePolicies.Add(new LicensePolicy
+            {
+                Id = policyId,
+                SpdxId = "MIT",
+                Decision = LicenseDecision.Denied,
+                Reason = "Changed by Bob",
+                UpdatedBy = "bob@audit.test",
+                UpdatedAt = t2
+            });
+            db.AuditLogs.AddRange(
+                new AuditLog
+                {
+                    Id = Guid.NewGuid(),
+                    Action = "LicensePolicy.Created",
+                    EntityType = "LicensePolicy",
+                    EntityId = policyId.ToString(),
+                    Actor = "alice@audit.test",
+                    Timestamp = t1,
+                    DetailsJson = JsonSerializer.Serialize(new { spdxId = "MIT", projectId = (Guid?)null, decision = "Approved", reason = "Alice approved" })
+                },
+                new AuditLog
+                {
+                    Id = Guid.NewGuid(),
+                    Action = "LicensePolicy.Updated",
+                    EntityType = "LicensePolicy",
+                    EntityId = policyId.ToString(),
+                    Actor = "bob@audit.test",
+                    Timestamp = t2,
+                    DetailsJson = "{}"
+                });
+            return await db.SaveChangesAsync();
+        });
+
+        var reg = await GetRegisterJsonAsync("type=LicensePolicy");
+
+        var aliceRow = reg.Rows.Single(r => r.DecidedBy == "alice@audit.test" && r.Decision == "Approved");
+        Assert.Equal("Ended", aliceRow.State);
+        Assert.Equal(t1, aliceRow.DecidedAt);
+        Assert.Equal(t2, aliceRow.EndedAt);
+        Assert.Equal("bob@audit.test", aliceRow.EndedBy);
+        Assert.Equal("Changed", aliceRow.EndedHow);
+        Assert.Equal("Not recorded", aliceRow.EndReason);
+
+        var unreadableRow = reg.Rows.Single(r => r.Decision == "Details could not be read");
+        Assert.Equal(policyId.ToString(), unreadableRow.Id);
+        Assert.Equal(t2, unreadableRow.DecidedAt);
+        Assert.Equal("bob@audit.test", unreadableRow.DecidedBy);
+
+        var liveRow = reg.Rows.Single(r => r.State == "InForce");
+        Assert.Equal("Denied", liveRow.Decision);
+        Assert.Equal("bob@audit.test", liveRow.DecidedBy);
+    }
+
+    /// <summary>Review fix 3: Policy deleted later with readable Created, unreadable Updated, readable Deleted ends the first decision at the update, not the deletion.</summary>
+    [Fact]
+    public async Task Review03_UnreadablePolicyUpdate_PolicyDeletedLater_EndsFirstDecisionAtUpdateNotDeletion()
+    {
+        var policyId = Guid.NewGuid();
+        var t1 = new DateTimeOffset(2026, 5, 1, 10, 0, 0, TimeSpan.Zero);
+        var t2 = new DateTimeOffset(2026, 5, 1, 10, 2, 0, TimeSpan.Zero);
+        var t3 = new DateTimeOffset(2026, 5, 1, 10, 9, 0, TimeSpan.Zero);
+
+        await DbAsync(async db =>
+        {
+            db.AuditLogs.AddRange(
+                new AuditLog
+                {
+                    Id = Guid.NewGuid(),
+                    Action = "LicensePolicy.Created",
+                    EntityType = "LicensePolicy",
+                    EntityId = policyId.ToString(),
+                    Actor = "alice@audit.test",
+                    Timestamp = t1,
+                    DetailsJson = JsonSerializer.Serialize(new { spdxId = "MIT", projectId = (Guid?)null, decision = "Approved", reason = "Alice approved" })
+                },
+                new AuditLog
+                {
+                    Id = Guid.NewGuid(),
+                    Action = "LicensePolicy.Updated",
+                    EntityType = "LicensePolicy",
+                    EntityId = policyId.ToString(),
+                    Actor = "bob@audit.test",
+                    Timestamp = t2,
+                    DetailsJson = "{}"
+                },
+                new AuditLog
+                {
+                    Id = Guid.NewGuid(),
+                    Action = "LicensePolicy.Deleted",
+                    EntityType = "LicensePolicy",
+                    EntityId = policyId.ToString(),
+                    Actor = "carol@audit.test",
+                    Timestamp = t3,
+                    DetailsJson = JsonSerializer.Serialize(new { spdxId = "MIT", projectId = (Guid?)null, decision = "Denied", reason = "Cleanup" })
+                });
+            return await db.SaveChangesAsync();
+        });
+
+        var reg = await GetRegisterJsonAsync("type=LicensePolicy");
+
+        var aliceRow = reg.Rows.Single(r => r.DecidedBy == "alice@audit.test" && r.Decision == "Approved");
+        Assert.Equal("Ended", aliceRow.State);
+        Assert.Equal(t2, aliceRow.EndedAt);
+        Assert.Equal("bob@audit.test", aliceRow.EndedBy);
+        Assert.Equal("Changed", aliceRow.EndedHow);
+
+        var deletedRow = reg.Rows.Single(r => r.EndedHow == "Deleted");
+        Assert.Equal("Denied", deletedRow.Decision);
+        Assert.Null(deletedRow.DecidedAt);
+        Assert.Equal("Not recorded", deletedRow.DecidedBy);
+        Assert.Equal(t3, deletedRow.EndedAt);
+        Assert.Equal("carol@audit.test", deletedRow.EndedBy);
+        Assert.Equal("Cleanup", deletedRow.EndReason);
+    }
+
+    /// <summary>Review fix 4: With no audit entry for the ending, ended decisions read "Not recorded" for EndedHow rather than guessing Revoked or Deleted.</summary>
+    [Fact]
+    public async Task Review04_NoAuditEntryForEnding_ReadsNotRecorded_NeverGuessesRevokedOrDeleted()
+    {
+        var endedPkgId = Guid.NewGuid();
+        var missingPolicyId = Guid.NewGuid();
+        var missingPkgAuditId = Guid.NewGuid();
+        var missingRuleId = Guid.NewGuid();
+        var t1 = new DateTimeOffset(2026, 5, 1, 9, 0, 0, TimeSpan.Zero);
+        var t2 = new DateTimeOffset(2026, 5, 2, 9, 0, 0, TimeSpan.Zero);
+
+        await DbAsync(async db =>
+        {
+            // 1. Ended package decision in package_decisions with no audit entry.
+            db.PackageDecisions.Add(new PackageDecision
+            {
+                Id = endedPkgId,
+                Ecosystem = "npm",
+                NamePattern = "mystery-pkg",
+                VersionPattern = "1.0.0",
+                Decision = PackageDecisionKind.Approved,
+                LicensesAtReview = ["MIT"],
+                Notes = "Approved directly",
+                ReviewedBy = "alice@audit.test",
+                ReviewedAt = t1,
+                RevokedBy = "bob@audit.test",
+                RevokedAt = t2
+            });
+
+            // 2. LicensePolicy.Created audit with no live row and no Deleted/Project.Deleted audit.
+            db.AuditLogs.Add(new AuditLog
+            {
+                Id = Guid.NewGuid(),
+                Action = "LicensePolicy.Created",
+                EntityType = "LicensePolicy",
+                EntityId = missingPolicyId.ToString(),
+                Actor = "alice@audit.test",
+                Timestamp = t1,
+                DetailsJson = JsonSerializer.Serialize(new { spdxId = "ISC", projectId = (Guid?)null, decision = "Approved", reason = "Initial" })
+            });
+
+            // 3. PackageDecision.Approved audit with no table row and no Revoked/replaces/Project.Deleted audit.
+            db.AuditLogs.Add(new AuditLog
+            {
+                Id = Guid.NewGuid(),
+                Action = "PackageDecision.Approved",
+                EntityType = "PackageDecision",
+                EntityId = missingPkgAuditId.ToString(),
+                Actor = "alice@audit.test",
+                Timestamp = t1,
+                DetailsJson = JsonSerializer.Serialize(new { ecosystem = "npm", namePattern = "gone-pkg", versionPattern = "2.0.0", decision = "Approved", notes = "Gone" })
+            });
+
+            // 4. LicenseIdentificationRule.Created audit with no live row and no Deleted audit.
+            db.AuditLogs.Add(new AuditLog
+            {
+                Id = Guid.NewGuid(),
+                Action = "LicenseIdentificationRule.Created",
+                EntityType = "LicenseIdentificationRule",
+                EntityId = missingRuleId.ToString(),
+                Actor = "alice@audit.test",
+                Timestamp = t1,
+                DetailsJson = JsonSerializer.Serialize(new { ecosystem = "nuget", namePattern = "Gone.*", licenseId = "LicenseRef-Gone", reason = "Gone rule" })
+            });
+
+            return await db.SaveChangesAsync();
+        });
+
+        var reg = await GetRegisterJsonAsync();
+
+        var endedPkg = reg.Rows.Single(r => r.Id == endedPkgId.ToString());
+        Assert.Equal("Ended", endedPkg.State);
+        Assert.Equal("Not recorded", endedPkg.EndedHow);
+
+        var missingPol = reg.Rows.Single(r => r.Id == missingPolicyId.ToString());
+        Assert.Equal("Ended", missingPol.State);
+        Assert.Equal("Not recorded", missingPol.EndedHow);
+        Assert.Null(missingPol.EndedAt);
+
+        var missingPkg = reg.Rows.Single(r => r.Id == missingPkgAuditId.ToString());
+        Assert.Equal("Ended", missingPkg.State);
+        Assert.Equal("Not recorded", missingPkg.EndedHow);
+        Assert.Null(missingPkg.EndedAt);
+
+        var missingRule = reg.Rows.Single(r => r.Id == missingRuleId.ToString());
+        Assert.Equal("Ended", missingRule.State);
+        Assert.Equal("Not recorded", missingRule.EndedHow);
+        Assert.Null(missingRule.EndedAt);
+    }
+
+    /// <summary>Review fix 5: Unknown timestamps show "Not recorded" in CSV and HTML, while decisions in force keep an empty end time.</summary>
+    [Fact]
+    public async Task Review05_UnknownTimes_ShowNotRecordedInCsvAndHtml_WhileInForceKeepsEmptyEndTime()
+    {
+        var inForceId = Guid.NewGuid();
+        var unknownDecidedAtId = Guid.NewGuid();
+        var unknownEndedAtId = Guid.NewGuid();
+        var t1 = new DateTimeOffset(2026, 5, 1, 9, 0, 0, TimeSpan.Zero);
+
+        await DbAsync(async db =>
+        {
+            // 1. Live InForce policy -> EndedAt must be blank.
+            db.LicensePolicies.Add(new LicensePolicy
+            {
+                Id = inForceId,
+                SpdxId = "MIT",
+                Decision = LicenseDecision.Approved,
+                Reason = "Standard",
+                UpdatedBy = "alice@audit.test",
+                UpdatedAt = t1
+            });
+
+            // 2. Deleted-only audit -> DecidedAt is unknown -> "Not recorded".
+            db.AuditLogs.Add(new AuditLog
+            {
+                Id = Guid.NewGuid(),
+                Action = "LicensePolicy.Deleted",
+                EntityType = "LicensePolicy",
+                EntityId = unknownDecidedAtId.ToString(),
+                Actor = "bob@audit.test",
+                Timestamp = t1,
+                DetailsJson = JsonSerializer.Serialize(new { spdxId = "BSL-1.0", projectId = (Guid?)null, decision = "Denied", reason = "Removed legacy" })
+            });
+
+            // 3. Created-only audit missing from live table -> EndedAt is unknown -> "Not recorded".
+            db.AuditLogs.Add(new AuditLog
+            {
+                Id = Guid.NewGuid(),
+                Action = "LicensePolicy.Created",
+                EntityType = "LicensePolicy",
+                EntityId = unknownEndedAtId.ToString(),
+                Actor = "carol@audit.test",
+                Timestamp = t1,
+                DetailsJson = JsonSerializer.Serialize(new { spdxId = "Zlib", projectId = (Guid?)null, decision = "Approved", reason = "Created legacy" })
+            });
+
+            return await db.SaveChangesAsync();
+        });
+
+        var csv = await (await SendAsync(HttpMethod.Get, "/api/v1/reports/decisions/register?format=csv")).Content.ReadAsStringAsync();
+        var rows = ParseCsv(csv).Skip(1).ToList();
+
+        var inForceCsv = rows.Single(r => r[1] == inForceId.ToString());
+        Assert.Equal("InForce", inForceCsv[10]);
+        Assert.Equal("", inForceCsv[11]); // EndedAt stays blank for InForce
+
+        var unknownDecidedCsv = rows.Single(r => r[1] == unknownDecidedAtId.ToString());
+        Assert.Equal("Not recorded", unknownDecidedCsv[6]); // DecidedAt
+        Assert.Equal("Ended", unknownDecidedCsv[10]);
+
+        var unknownEndedCsv = rows.Single(r => r[1] == unknownEndedAtId.ToString());
+        Assert.Equal("Ended", unknownEndedCsv[10]);
+        Assert.Equal("Not recorded", unknownEndedCsv[11]); // EndedAt
+
+        var html = await (await SendAsync(HttpMethod.Get, "/api/v1/reports/decisions/register?format=html")).Content.ReadAsStringAsync();
+        var trMatches = Regex.Matches(html, "<tr>(.*?)</tr>", RegexOptions.Singleline).Select(m => m.Groups[1].Value).ToList();
+
+        var inForceHtmlCells = Regex.Matches(trMatches.Single(tr => tr.Contains(inForceId.ToString())), "<td>(.*?)</td>", RegexOptions.Singleline).Select(m => m.Groups[1].Value).ToList();
+        Assert.Equal("InForce", inForceHtmlCells[10]);
+        Assert.Equal("", inForceHtmlCells[11]);
+
+        var unknownDecidedHtmlCells = Regex.Matches(trMatches.Single(tr => tr.Contains(unknownDecidedAtId.ToString())), "<td>(.*?)</td>", RegexOptions.Singleline).Select(m => m.Groups[1].Value).ToList();
+        Assert.Equal("Not recorded", unknownDecidedHtmlCells[6]);
+
+        var unknownEndedHtmlCells = Regex.Matches(trMatches.Single(tr => tr.Contains(unknownEndedAtId.ToString())), "<td>(.*?)</td>", RegexOptions.Singleline).Select(m => m.Groups[1].Value).ToList();
+        Assert.Equal("Ended", unknownEndedHtmlCells[10]);
+        Assert.Equal("Not recorded", unknownEndedHtmlCells[11]);
     }
 
     private static List<string[]> ParseCsv(string csv)

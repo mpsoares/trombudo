@@ -544,6 +544,34 @@ public static class ComplianceReportEndpoints
                 statusCode: StatusCodes.Status404NotFound);
         }
 
+        // Render payload and ASCII-safe headers before recording the export audit entry.
+        byte[]? fileBytes = null;
+        string? htmlContent = null;
+        string? fileName = null;
+        string? generatedAtHeader = null;
+        string? generatedByHeader = null;
+        string? rowCountHeader = null;
+        string? filtersHeader = null;
+
+        if (fmt == "csv")
+        {
+            generatedAtHeader = report!.GeneratedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+            generatedByHeader = DecisionRegisterBuilder.SanitizeHeaderValue(report.GeneratedBy);
+            rowCountHeader = report.RowCount.ToString(CultureInfo.InvariantCulture);
+            filtersHeader = DecisionRegisterBuilder.SanitizeHeaderValue(DecisionRegisterBuilder.DescribeFilters(report.Filters));
+            fileBytes = Encoding.UTF8.GetBytes(DecisionRegisterBuilder.BuildCsv(report));
+            fileName = DecisionRegisterBuilder.BuildFileName(report.Filters, now, "csv");
+        }
+        else if (fmt == "json")
+        {
+            fileBytes = Encoding.UTF8.GetBytes(DecisionRegisterBuilder.BuildJson(report!));
+            fileName = DecisionRegisterBuilder.BuildFileName(report!.Filters, now, "json");
+        }
+        else
+        {
+            htmlContent = DecisionRegisterBuilder.BuildHtml(report!);
+        }
+
         db.AuditLogs.Add(new AuditLog
         {
             Id = Guid.NewGuid(),
@@ -571,27 +599,27 @@ public static class ComplianceReportEndpoints
 
         if (fmt == "csv")
         {
-            httpResponse.Headers["X-Report-Generated-At"] = report.GeneratedAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
-            httpResponse.Headers["X-Report-Generated-By"] = DecisionRegisterBuilder.SanitizeHeaderValue(report.GeneratedBy);
-            httpResponse.Headers["X-Report-Row-Count"] = report.RowCount.ToString(CultureInfo.InvariantCulture);
-            httpResponse.Headers["X-Report-Filters"] = DecisionRegisterBuilder.SanitizeHeaderValue(DecisionRegisterBuilder.DescribeFilters(report.Filters));
+            httpResponse.Headers["X-Report-Generated-At"] = generatedAtHeader!;
+            httpResponse.Headers["X-Report-Generated-By"] = generatedByHeader!;
+            httpResponse.Headers["X-Report-Row-Count"] = rowCountHeader!;
+            httpResponse.Headers["X-Report-Filters"] = filtersHeader!;
 
             return Results.File(
-                Encoding.UTF8.GetBytes(DecisionRegisterBuilder.BuildCsv(report)),
+                fileBytes!,
                 contentType: "text/csv; charset=utf-8",
-                fileDownloadName: DecisionRegisterBuilder.BuildFileName(report.Filters, now, "csv"));
+                fileDownloadName: fileName!);
         }
 
         if (fmt == "json")
         {
             return Results.File(
-                Encoding.UTF8.GetBytes(DecisionRegisterBuilder.BuildJson(report)),
+                fileBytes!,
                 contentType: "application/json; charset=utf-8",
-                fileDownloadName: DecisionRegisterBuilder.BuildFileName(report.Filters, now, "json"));
+                fileDownloadName: fileName!);
         }
 
         return Results.Content(
-            DecisionRegisterBuilder.BuildHtml(report),
+            htmlContent!,
             contentType: "text/html; charset=utf-8");
     }
 }

@@ -246,11 +246,29 @@ internal static class DecisionRegisterBuilder
             var hasGuid = Guid.TryParse(group.Key, out var policyId);
             var versions = new List<PolicyVersion>();
 
+            void HandleUnreadableAudit(AuditLog badAudit)
+            {
+                var badActor = NonEmptyOrNotRecorded(badAudit.Actor);
+                if (versions.Count > 0 && versions[^1].EndedHow is null)
+                {
+                    if (badAudit.Action == "LicensePolicy.Updated")
+                    {
+                        versions[^1].End(badAudit.Timestamp, badActor, "Changed", NotRecorded);
+                    }
+                    else if (badAudit.Action == "LicensePolicy.Deleted")
+                    {
+                        versions[^1].End(badAudit.Timestamp, badActor, "Deleted", NotRecorded);
+                    }
+                }
+
+                output.Add(UnreadableRow(TypeLicensePolicy, badAudit));
+            }
+
             foreach (var audit in group)
             {
                 if (!TryParseObject(audit.DetailsJson, out var root))
                 {
-                    output.Add(UnreadableRow(TypeLicensePolicy, audit));
+                    HandleUnreadableAudit(audit);
                     continue;
                 }
 
@@ -265,7 +283,7 @@ internal static class DecisionRegisterBuilder
                     var decision = ReadString(root, "decision");
                     if (string.IsNullOrWhiteSpace(spdxId) || string.IsNullOrWhiteSpace(decision))
                     {
-                        output.Add(UnreadableRow(TypeLicensePolicy, audit));
+                        HandleUnreadableAudit(audit);
                         continue;
                     }
 
@@ -287,7 +305,7 @@ internal static class DecisionRegisterBuilder
                     var prevDecision = ReadString(root, "previousDecision");
                     if (string.IsNullOrWhiteSpace(spdxId) || string.IsNullOrWhiteSpace(newDecision))
                     {
-                        output.Add(UnreadableRow(TypeLicensePolicy, audit));
+                        HandleUnreadableAudit(audit);
                         continue;
                     }
 
@@ -336,7 +354,7 @@ internal static class DecisionRegisterBuilder
                     {
                         if (string.IsNullOrWhiteSpace(spdxId) || string.IsNullOrWhiteSpace(decision))
                         {
-                            output.Add(UnreadableRow(TypeLicensePolicy, audit));
+                            HandleUnreadableAudit(audit);
                             continue;
                         }
 
@@ -384,7 +402,7 @@ internal static class DecisionRegisterBuilder
                     }
                     else
                     {
-                        open.End(null, NotRecorded, "Deleted", NotRecorded);
+                        open.End(null, NotRecorded, NotRecorded, NotRecorded);
                     }
                 }
 
@@ -479,7 +497,7 @@ internal static class DecisionRegisterBuilder
                 }
                 else
                 {
-                    endedHow = "Revoked";
+                    endedHow = NotRecorded;
                     endedBy = NonEmptyOrNotRecorded(d.RevokedBy);
                 }
 
@@ -569,7 +587,7 @@ internal static class DecisionRegisterBuilder
             {
                 endedAt = null;
                 endedBy = NotRecorded;
-                endedHow = "Deleted";
+                endedHow = NotRecorded;
             }
 
             output.Add(new InternalRow(projId, new DecisionRegisterRow(
@@ -718,7 +736,7 @@ internal static class DecisionRegisterBuilder
                 State: StateEnded,
                 EndedAt: deleted?.Timestamp,
                 EndedBy: deleted is not null ? NonEmptyOrNotRecorded(deleted.Actor) : NotRecorded,
-                EndedHow: "Deleted",
+                EndedHow: deleted is not null ? "Deleted" : NotRecorded,
                 EndReason: NotRecorded)));
         }
     }
@@ -739,12 +757,12 @@ internal static class DecisionRegisterBuilder
                 CsvText.Cell(r.Subject),
                 CsvText.Cell(r.Decision),
                 CsvText.Cell(r.DecidedBy),
-                CsvText.Cell(FormatTimestamp(r.DecidedAt)),
+                CsvText.Cell(FormatDecidedTimestamp(r.DecidedAt)),
                 CsvText.Cell(r.Reason),
                 CsvText.Cell(r.Evidence ?? ""),
                 CsvText.Cell(r.LicensesAtReview ?? ""),
                 CsvText.Cell(r.State),
-                CsvText.Cell(FormatTimestamp(r.EndedAt)),
+                CsvText.Cell(FormatEndedTimestamp(r.State, r.EndedAt)),
                 CsvText.Cell(r.EndedBy ?? ""),
                 CsvText.Cell(r.EndedHow ?? ""),
                 CsvText.Cell(r.EndReason ?? "")));
@@ -756,7 +774,7 @@ internal static class DecisionRegisterBuilder
     {
         var body = new StringBuilder();
         body.AppendLine("<h1>Register of License and Package Decisions</h1>");
-        body.AppendLine($"<p class=\"meta\">Rows: <strong>{report.RowCount}</strong> &middot; Generated: {H(FormatTimestamp(report.GeneratedAt))} &middot; Generated By: <strong>{H(report.GeneratedBy)}</strong><br/>Filters: {H(DescribeFilters(report.Filters))}</p>");
+        body.AppendLine($"<p class=\"meta\">Rows: <strong>{report.RowCount}</strong> &middot; Generated: {H(FormatDecidedTimestamp(report.GeneratedAt))} &middot; Generated By: <strong>{H(report.GeneratedBy)}</strong><br/>Filters: {H(DescribeFilters(report.Filters))}</p>");
         body.AppendLine("<p class=\"small\">Includes package decisions, license policies, and license identification rules (in force and ended). Suppressions are exported in the separate Risk-Acceptance &amp; Suppression Register.</p>");
 
         body.AppendLine("<table><thead><tr>");
@@ -779,12 +797,12 @@ internal static class DecisionRegisterBuilder
             body.Append($"<td><code>{H(r.Subject)}</code></td>");
             body.Append($"<td>{H(r.Decision)}</td>");
             body.Append($"<td>{H(r.DecidedBy)}</td>");
-            body.Append($"<td>{H(FormatTimestamp(r.DecidedAt))}</td>");
+            body.Append($"<td>{H(FormatDecidedTimestamp(r.DecidedAt))}</td>");
             body.Append($"<td>{H(r.Reason)}</td>");
             body.Append($"<td>{H(r.Evidence ?? "")}</td>");
             body.Append($"<td>{H(r.LicensesAtReview ?? "")}</td>");
             body.Append($"<td>{H(r.State)}</td>");
-            body.Append($"<td>{H(FormatTimestamp(r.EndedAt))}</td>");
+            body.Append($"<td>{H(FormatEndedTimestamp(r.State, r.EndedAt))}</td>");
             body.Append($"<td>{H(r.EndedBy ?? "")}</td>");
             body.Append($"<td>{H(r.EndedHow ?? "")}</td>");
             body.Append($"<td>{H(r.EndReason ?? "")}</td>");
@@ -827,8 +845,24 @@ internal static class DecisionRegisterBuilder
         return $"{string.Join('-', parts)}.{ext}";
     }
 
-    public static string SanitizeHeaderValue(string value) =>
-        Regex.Replace(value, @"[\r\n]+", " ").Trim();
+    public static string SanitizeHeaderValue(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return string.Empty;
+        var collapsed = Regex.Replace(value, @"[\x00-\x1F\x7F]+", " ").Trim();
+        var sb = new StringBuilder(collapsed.Length);
+        foreach (var rune in collapsed.EnumerateRunes())
+        {
+            if (rune.Value is >= 0x20 and <= 0x7E)
+            {
+                sb.Append((char)rune.Value);
+            }
+            else
+            {
+                sb.Append(Uri.EscapeDataString(rune.ToString()));
+            }
+        }
+        return sb.ToString();
+    }
 
     private static string SanitizeFilePart(string raw)
     {
@@ -836,8 +870,15 @@ internal static class DecisionRegisterBuilder
         return clean.Length == 0 ? "project" : clean[..Math.Min(clean.Length, 40)];
     }
 
-    private static string FormatTimestamp(DateTimeOffset? dt) =>
-        dt.HasValue ? dt.Value.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture) : "";
+    private static string FormatDecidedTimestamp(DateTimeOffset? dt) =>
+        dt.HasValue ? dt.Value.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture) : NotRecorded;
+
+    private static string FormatEndedTimestamp(string state, DateTimeOffset? dt) =>
+        state == StateInForce
+            ? ""
+            : dt.HasValue
+                ? dt.Value.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)
+                : NotRecorded;
 
     private static string FormatPackageSubject(string ecosystem, string namePattern, string? versionPattern) =>
         $"{ecosystem}:{namePattern}@{(string.IsNullOrWhiteSpace(versionPattern) ? "*" : versionPattern)}";

@@ -119,7 +119,6 @@ Existing synchronous endpoints in `ComplianceReportEndpoints` keep their address
 | Endpoint | Role | Description |
 | --- | --- | --- |
 | `GET /api/v1/reports/decisions/register` | `Auditor`+ | Complete register of package decisions, license policies, and license identification rules (in force and ended) in `html` (default), `csv`, or `json`, read in one `REPEATABLE READ` transaction. Supports repeatable `type` (`PackageDecision`, `LicensePolicy`, `IdentificationRule`), `state` (`InForce`, `Ended`, `All`), `projectId` (includes Global), and inclusive UTC `from`/`to` dates (`YYYY-MM-DD`). Suppressions stay in `.../suppressions/register`. |
-| --- | --- | --- |
 | `POST /api/v1/reports/export` | `Dev`+ (single-project `technical`/`sbom`), `Auditor`+ (single-project any non-PDF) | Synchronous single-project export from `ReportModel`. |
 | `POST /api/v1/reports/artifacts` | `Dev`+ (single-project `technical`/`sbom`), `Auditor`+ (all) | Queue async generation (`202 Accepted`). |
 | `GET /api/v1/reports/artifacts` | `Dev`+ (filtered by role) | Paginated history of report artifacts. |
