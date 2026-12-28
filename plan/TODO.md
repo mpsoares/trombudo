@@ -76,8 +76,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **NTF-03** | `[x]` | `[backend]` `[frontend]` | `feat/ntf-03-review-mails` | `claude` | `email-users.md` §3.1–3.3 | Auditors and Admins get an e-mail about new suppression requests and undecided licenses |
 | **NTF-04** | `[ ]` | `[backend]` `[frontend]` | — | — | `email-users.md` §3.4 | A user gets an e-mail when a request is decided or a report is ready or failed |
 | **CLI-11** | `[ ]` | `[cli]` `[infra]` `[docs]` | — | — | `cli-embedding.md` §7 | A tag in this repository publishes the CLI, `tromba update` and the install guides point here, and no portal image is built by a CLI tag |
-| **AI-01** | `[x]` | `[backend]` `[frontend]` | `feat/ai-01-pr-review-engine` | `codex` | `ai-pr-security-review.md` | Settings API, quotas, retention modes, `POST /pr-reviews` and its `config`, in-memory worker, result cache, finding identity across pushes and `AiReviewCleanup` |
-| **AI-02** | `[ ]` | `[cli]` | — | — | `ai-pr-security-review.md` | `tromba ai-review` collects filtered, secret-scrubbed PR diffs, auto-detects Azure DevOps PR metadata, uploads to portal and fails open. After `AI-01`; reaches users with `CLI-11` |
+| **AI-02** | `[x]` | `[cli]` | `feat/ai-02-cli-review` | `codex` | `ai-pr-security-review.md` | `tromba ai-review` collects filtered, secret-scrubbed PR diffs, auto-detects Azure DevOps PR metadata, uploads to portal and fails open. After `AI-01`; reaches users with `CLI-11` |
 | **AI-03** | `[ ]` | `[backend]` `[frontend]` | — | — | `ai-pr-security-review.md` | Portal posts updatable Azure DevOps PR summary and capped inline threads via Outbox behind `IPullRequestCommentPoster`, only in the bound repository. After `AI-05` |
 | **AI-04** | `[ ]` | `[backend]` `[frontend]` | — | — | `ai-pr-security-review.md` | Cross-project `/ai-reviews` AppSec triage queue, precision metrics and Azure DevOps work item creation from confirmed findings. After `AI-05` |
 | **AI-05** | `[ ]` | `[backend]` `[frontend]` | — | — | `ai-pr-security-review.md` | Admin AI Review page with usage, and the project AI Reviews tab and settings. After `AI-01` |
@@ -110,6 +109,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `[x]` **Separate companies (`MT-01`, `MT-02`, `MT-03`, `MT-04`, `MT-05`, `MT-06`, `MT-07`, `MT-08`, `MT-09`, `MT-10`, `MT-11`, `MT-12`, `MT-13`):** Helm chart with one installation for each company, isolation test in CI, tenant admin tool and UAT in minikube (`deploy/helm/README.md`).
 * `[x]` **Cyber Resilience Act (`CRA-01`..`CRA-05`):** spec, signals for exploited vulnerabilities, products and cases with deadlines, releases with a kept SBOM and checks for new vulnerabilities, evidence report per product (`docs/cra.md`).
 * `[x]` **CLI-10** — Closed without a build: gate settings and exclusions stay with the repository (`GATE-LOCAL`).
+* `[x]` **AI-01** — Opt-in PR review API, quotas, in-memory worker, cache, finding identity and content cleanup (PR #133).
 
 ## Frozen / Deferred
 

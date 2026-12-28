@@ -33,4 +33,4 @@ Provider values are `AzureDevOps`, `GitHub` and `Unknown`. PR ID and repository 
 
 ## Compatibility
 
-Existing CLI versions never call these routes. The planned AI-02 command must treat an older portal's 404, any other failed preflight or upload, and network failures as advisory warnings. Existing scans, policy sync, offline behavior and CI gates are unchanged.
+AI-02 implements the CLI consumer in `cli/src/Tromba.Core/Portal/PortalReview.cs`. Only the explicit `ai-review` command calls these routes. It ignores extra response fields, requires a valid enabled configuration before collecting code, and reports failed requests and network failures as warnings with exit 0. An older portal's 404 stops preflight without an upload. Existing CLI versions never call these routes. Scans, policy sync, offline behavior and CI gates are unchanged.

@@ -544,6 +544,9 @@ public sealed record PortalScanUploadResult(
 [JsonSerializable(typeof(PortalPackageQuestions))]
 [JsonSerializable(typeof(PortalSyncRequest))]
 [JsonSerializable(typeof(PortalSyncAnswer))]
+[JsonSerializable(typeof(PrReviewConfig))]
+[JsonSerializable(typeof(PrReviewUpload))]
+[JsonSerializable(typeof(PrReviewAnswer))]
 [JsonSerializable(typeof(PortalPackageAnswers))]
 internal partial class PortalJsonContext : JsonSerializerContext;
 
