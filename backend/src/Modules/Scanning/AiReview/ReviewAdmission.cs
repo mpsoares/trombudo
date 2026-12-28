@@ -62,7 +62,10 @@ internal sealed class ReviewAdmission(TrombaDbContext db, ReviewQueue queue, Rev
         };
         db.Add(review);
         var url = $"{config["Portal:PublicUrl"]?.TrimEnd('/')}/projects/{id}/ai-reviews/{review.Id}";
-        string[] warnings = project.PostPrComments && request.RepositoryId != project.AzureRepositoryId
+        string[] warnings = project.PostPrComments
+            && request.Provider == "AzureDevOps"
+            && request.PullRequestId != null
+            && !string.Equals(request.RepositoryId?.Trim(), project.AzureRepositoryId?.Trim(), StringComparison.OrdinalIgnoreCase)
             ? ["repository_mismatch"] : [];
         SubmitPrReviewResponse Response(int? count = null) => new(review.Id, review.Status, url, warnings, count);
 
@@ -91,6 +94,7 @@ internal sealed class ReviewAdmission(TrombaDbContext db, ReviewQueue queue, Rev
                 ReviewId = review.Id, ProjectId = id, OccurredAt = now, Model = review.Model,
                 Outcome = "CachedHit", WasCacheHit = true
             });
+            ReviewPrComments.EnqueueIfEligible(db, review, project, Activity.Current?.Id);
             await db.SaveChangesAsync(ct);
             ReviewMetrics.Request("cached");
             return Results.Ok(Response(review.FindingsCount));

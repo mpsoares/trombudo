@@ -19,6 +19,7 @@ public static class DomainEventTypes
     public const string SlaAtRisk = "SlaAtRisk";
     public const string SlaBreached = "SlaBreached";
     public const string SystemAdvisoryMatched = "SystemAdvisoryMatched";
+    public const string AiPrReviewCompleted = "AiPrReviewCompleted";
 }
 
 public sealed class OutboxMessage
@@ -66,6 +67,7 @@ public sealed class ProjectAzureDevOpsIntegration
     public string? AreaPath { get; set; }
     public string? IterationPath { get; set; }
     public string? PersonalAccessToken { get; set; }
+    public string? PrCommentPersonalAccessToken { get; set; }
     public bool AutoCreateEnabled { get; set; }
     public FindingSeverity AutoCreateMinSeverity { get; set; } = FindingSeverity.Critical;
     public bool AutoCreateOnKev { get; set; } = true;

@@ -447,7 +447,8 @@ internal static class IntegrationsEndpoints
                 c.AutoCreateOnKev,
                 c.AutoCreateEpssThreshold,
                 c.UpdatedBy,
-                c.UpdatedAt))
+                c.UpdatedAt,
+                !string.IsNullOrEmpty(c.PrCommentPersonalAccessToken)))
             .ToListAsync(ct);
 
         return Results.Ok(items);
@@ -518,14 +519,28 @@ internal static class IntegrationsEndpoints
         }
 
         var organization = request.OrganizationUrl.Trim().TrimEnd('/');
-        if (string.IsNullOrWhiteSpace(request.PersonalAccessToken)
+        var orgChanged = !string.IsNullOrEmpty(entity.OrganizationUrl) && entity.OrganizationUrl.TrimEnd('/') != organization;
+        var tokenErrors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        if (orgChanged
             && !string.IsNullOrEmpty(entity.PersonalAccessToken)
-            && entity.OrganizationUrl.TrimEnd('/') != organization)
+            && string.IsNullOrWhiteSpace(request.PersonalAccessToken))
         {
-            return Results.ValidationProblem(new Dictionary<string, string[]>
-            {
-                [nameof(request.PersonalAccessToken)] = ["Supply a new token when changing the organization URL."]
-            });
+            tokenErrors[nameof(request.PersonalAccessToken)] = ["Supply a new token when changing the organization URL."];
+        }
+        if (orgChanged
+            && !string.IsNullOrEmpty(entity.PrCommentPersonalAccessToken)
+            && string.IsNullOrWhiteSpace(request.PrCommentPersonalAccessToken)
+            && !request.ClearPrCommentPersonalAccessToken)
+        {
+            tokenErrors[nameof(request.PrCommentPersonalAccessToken)] = ["Supply a new PR comment token or clear it when changing the organization URL."];
+        }
+        if (request.ClearPrCommentPersonalAccessToken && !string.IsNullOrWhiteSpace(request.PrCommentPersonalAccessToken))
+        {
+            tokenErrors[nameof(request.PrCommentPersonalAccessToken)] = ["Cannot supply and clear the PR comment token at the same time."];
+        }
+        if (tokenErrors.Count > 0)
+        {
+            return Results.ValidationProblem(tokenErrors);
         }
         entity.Enabled = request.Enabled;
         entity.OrganizationUrl = organization;
@@ -541,6 +556,20 @@ internal static class IntegrationsEndpoints
                 {
                     [nameof(request.PersonalAccessToken)] = ["Token is too long."]
                 });
+        }
+        if (request.ClearPrCommentPersonalAccessToken)
+        {
+            entity.PrCommentPersonalAccessToken = null;
+        }
+        else if (!string.IsNullOrWhiteSpace(request.PrCommentPersonalAccessToken))
+        {
+            var rawPrPat = request.PrCommentPersonalAccessToken.Trim();
+            if (rawPrPat.Length > 4096)
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    [nameof(request.PrCommentPersonalAccessToken)] = ["Token is too long."]
+                });
+            entity.PrCommentPersonalAccessToken = credentials.ProtectPrComment(entity, rawPrPat);
         }
         entity.AutoCreateEnabled = request.AutoCreateEnabled;
         entity.AutoCreateMinSeverity = request.AutoCreateMinSeverity;
@@ -564,7 +593,9 @@ internal static class IntegrationsEndpoints
                 entity.OrganizationUrl,
                 entity.AzureProject,
                 entity.WorkItemType,
-                entity.AutoCreateEnabled
+                entity.AutoCreateEnabled,
+                HasPrCommentPat = !string.IsNullOrEmpty(entity.PrCommentPersonalAccessToken),
+                PrCommentPatChanged = request.ClearPrCommentPersonalAccessToken || !string.IsNullOrWhiteSpace(request.PrCommentPersonalAccessToken)
             }),
             Timestamp = now
         });
@@ -587,7 +618,8 @@ internal static class IntegrationsEndpoints
             entity.AutoCreateOnKev,
             entity.AutoCreateEpssThreshold,
             entity.UpdatedBy,
-            entity.UpdatedAt));
+            entity.UpdatedAt,
+            !string.IsNullOrEmpty(entity.PrCommentPersonalAccessToken)));
     }
 
     private static async Task<IResult> DeleteAzureDevOpsConfigAsync(

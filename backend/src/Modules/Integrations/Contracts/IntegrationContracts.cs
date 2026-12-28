@@ -48,7 +48,8 @@ public sealed record AzureDevOpsIntegrationResponse(
     bool AutoCreateOnKev,
     decimal AutoCreateEpssThreshold,
     string UpdatedBy,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    bool HasPrCommentPat = false);
 
 public sealed record UpsertAzureDevOpsIntegrationRequest(
     Guid? ProjectId,
@@ -62,7 +63,9 @@ public sealed record UpsertAzureDevOpsIntegrationRequest(
     bool AutoCreateEnabled = false,
     FindingSeverity AutoCreateMinSeverity = FindingSeverity.Critical,
     bool AutoCreateOnKev = true,
-    decimal AutoCreateEpssThreshold = 0.7m);
+    decimal AutoCreateEpssThreshold = 0.7m,
+    string? PrCommentPersonalAccessToken = null,
+    bool ClearPrCommentPersonalAccessToken = false);
 
 public sealed record CreateWorkItemResponse(
     Guid FindingId,

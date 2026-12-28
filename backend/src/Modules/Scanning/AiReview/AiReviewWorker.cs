@@ -21,18 +21,26 @@ internal sealed class AiReviewWorker(IServiceScopeFactory scopes, ReviewQueue qu
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
         var lost = await db.Set<AiReview>().Where(x => x.Status == "Queued" || x.Status == "Running").ToListAsync(ct);
-        foreach (var review in lost)
+        if (lost.Count != 0)
         {
-            review.Status = "Failed";
-            review.SkipOrErrorReason = "worker_restarted";
-            review.CompletedAt = DateTimeOffset.UtcNow;
-            db.Add(new AiUsageLog
+            var projectIds = lost.Select(r => r.ProjectId).Distinct().ToArray();
+            var settingsByProject = await db.Set<ProjectAiReviewSettings>().AsNoTracking()
+                .Where(s => projectIds.Contains(s.ProjectId))
+                .ToDictionaryAsync(s => s.ProjectId, ct);
+            foreach (var review in lost)
             {
-                ReviewId = review.Id, ProjectId = review.ProjectId, Model = review.Model,
-                OccurredAt = review.CompletedAt.Value, Outcome = "Failed"
-            });
+                review.Status = "Failed";
+                review.SkipOrErrorReason = "worker_restarted";
+                review.CompletedAt = DateTimeOffset.UtcNow;
+                db.Add(new AiUsageLog
+                {
+                    ReviewId = review.Id, ProjectId = review.ProjectId, Model = review.Model,
+                    OccurredAt = review.CompletedAt.Value, Outcome = "Failed"
+                });
+                ReviewPrComments.EnqueueIfEligible(db, review, settingsByProject.GetValueOrDefault(review.ProjectId), null);
+            }
+            await db.SaveChangesAsync(ct);
         }
-        if (lost.Count != 0) await db.SaveChangesAsync(ct);
         await base.StartAsync(ct);
     }
 
@@ -136,14 +144,15 @@ internal sealed class AiReviewWorker(IServiceScopeFactory scopes, ReviewQueue qu
         review.OutputTokens = usage.OutputTokens;
         review.EstimatedCostUsd = usage.EstimatedCostUsd;
         review.DurationMs = result.Duration;
+        var project = await db.Set<ProjectAiReviewSettings>().FindAsync([item.ProjectId], ct);
         if (result.Error == null)
         {
             var global = await db.Set<AiReviewSettings>().FindAsync([1], ct);
-            var project = await db.Set<ProjectAiReviewSettings>().FindAsync([item.ProjectId], ct);
             var allow = item.StoreContent && global?.SnippetRetentionMode == "FlaggedSnippets" && project?.StoreFlaggedSnippets == true;
             await new ReviewFindings(db).ApplyAsync(review, findings, allow, global?.SnippetRetentionDays ?? 30, ct);
         }
         else ReviewMetrics.Request("failed");
+        ReviewPrComments.EnqueueIfEligible(db, review, project, Activity.Current?.Id ?? item.TraceParent);
         await db.SaveChangesAsync(ct);
         queue.Release(item.ReviewId);
     }

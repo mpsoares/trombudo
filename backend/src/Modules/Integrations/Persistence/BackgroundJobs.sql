@@ -25,7 +25,8 @@ BEGIN
     IF EXISTS (SELECT 1 FROM pg_attribute a JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
                WHERE a.attrelid = 'outbox_messages'::regclass AND a.attname = 'Destination'
                    AND (pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%UserEmail%'
-                        OR pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%SystemAdvisoryMatched%AzureDevOps%')) THEN
+                        OR pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%SystemAdvisoryMatched%AzureDevOps%'
+                        OR pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%AiPrReviewCompleted%AzureDevOpsPrComment%')) THEN
         ALTER TABLE outbox_messages DROP COLUMN "Destination";
     END IF;
 END $$;
@@ -33,6 +34,7 @@ ALTER TABLE outbox_messages
     ADD COLUMN IF NOT EXISTS "Destination" text GENERATED ALWAYS AS (
         CASE WHEN "EventType" IN ('NewCriticalFinding', 'EpssSpike', 'KnownExploited') AND "PayloadJson"->>'destination' = 'Portal' THEN 'Portal'
              WHEN "EventType" = 'SystemAdvisoryMatched' AND "PayloadJson"->>'destination' = 'AzureDevOps' THEN 'AzureDevOps'
+             WHEN "EventType" = 'AiPrReviewCompleted' THEN 'AzureDevOpsPrComment'
              WHEN "EventType" IN ('IncidentTicket', 'NewCriticalFinding', 'EpssSpike', 'KnownExploited') THEN 'AzureDevOps'
              WHEN "EventType" IN ('SlaAtRisk', 'SlaBreached', 'SuppressionRequested', 'SuppressionExpiringSoon',
                                    'WeeklyExecutiveDigest', 'SystemAdvisoryMatched', 'CraDeadline') THEN 'Portal'
