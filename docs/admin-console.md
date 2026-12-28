@@ -4,7 +4,7 @@ The Admin Console (`/admin`) consolidates portal administration into a single si
 
 ## Access and URLs
 
-- **Role requirement:** Only users with the `Admin` role see **Admin Console** in the navigation bar or can open `/admin` routes. `Dev` and `Auditor` users receive an access-denied screen in the UI and `403 Forbidden` on `/api/v1/admin/*` API endpoints.
+- **Role requirement:** Only users with the `Admin` role see **Admin Console** in the navigation bar or can open `/admin` routes. All other [roles](local-auth.md#roles) receive an access-denied screen in the UI and `403 Forbidden` on `/api/v1/admin/*` API endpoints.
 - **Section URLs:**
   - `/admin` and `/admin/access` — **Access & Identity**
   - `/admin/company` — **Company**
@@ -27,7 +27,7 @@ Who the company is: name, contact e-mail and website. The name and at least one 
 ### 2. Access & Identity
 
 - **Development auth warning:** When `AUTH_MODE=Dev`, a banner warns that header-based role switching is active and must remain loopback-only (`127.0.0.1` in Development).
-- **User accounts:** Manage portal-owned local accounts (create user, assign `Dev` / `Auditor` / `Admin` role, disable/enable, reset password). A new or reset user gets a link by e-mail, or a temporary password that is shown once. See [local-auth.md](local-auth.md).
+- **User accounts:** Manage portal-owned local accounts (create user, assign a [role](local-auth.md#roles), disable/enable, reset password). A new or reset user gets a link by e-mail, or a temporary password that is shown once. See [local-auth.md](local-auth.md).
 - **Pipeline API keys:** View all global and project-scoped `X-Api-Key` credentials with their prefix, scope, status (`Active`, `Revoked`, `Expired`), last-used timestamp, expiration, and creator. Create new global or project-scoped keys (the form asks for a project and proposes 90 days; a global scope or no expiry must be chosen) and revoke active keys. Raw API key secrets are hashed at rest and shown only once at creation.
 
 ### 3. Repositories & Projects

@@ -12,7 +12,7 @@ How to use this template (delete this comment in a real spec):
 * Keep every header line above. Write "none" rather than deleting a line.
 * Short is fine. Drop a section only when it has nothing to say, and say so in one line.
 * Name things exactly as the code will: route, DTO, table, enum value, audit action, job name, config key.
-* One auth policy per endpoint: `RequireDev`, `RequireAuditor`, `RequireAdmin` or `RequirePipeline` (an `Admin` passes `RequireAuditor`).
+* One auth policy per endpoint: `RequireDev`, `RequireLicenseAuditor`, `RequireAppSecAuditor`, `RequireAnyAuditor`, `RequireAdmin` or `RequirePipeline` (`Auditor` and `Admin` pass all three auditor policies).
 * A new background job takes the next advisory lock key from the registry in `plan/specs/background-jobs.md` (section 3) and registers it there in the same PR.
 * Best existing example of the level of detail expected: `plan/specs/openapi-client-regeneration.md`.
 -->

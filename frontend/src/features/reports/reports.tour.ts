@@ -17,7 +17,7 @@ export const reportsTour: Tour = {
       title: 'Executive summary',
       shows: 'The state of the organization or of one product group: grade, trend, deadlines and the best upgrades.',
       read: 'It counts findings the way the dashboard does. Preview opens a page that you can print.',
-      act: 'Choose the period and scope, then preview or download. Auditors and Admins can also save a snapshot, for example as PDF.',
+      act: 'Choose the period and scope, then preview or download. Every auditor role and Admins can also save a snapshot, for example as PDF.',
     },
     digestStep,
     {
@@ -25,14 +25,14 @@ export const reportsTour: Tour = {
       title: 'Technical report',
       shows: 'Every finding with its severity, fix, reachability and suppression, for one project or for many.',
       read: 'SARIF is a format that code scanning tools read. The boxes decide whether dev, test and excluded packages are in the report.',
-      act: 'Set the filters. Download one project at once, or generate a snapshot for PDF. Only Auditors and Admins can report on all projects together.',
+      act: 'Set the filters. Download one project at once, or generate a snapshot for PDF. Only the auditor roles and Admins can report on all projects together.',
     },
     {
       id: 'reports.license',
       title: 'License and compliance report',
       shows: 'Licenses in use, policy violations and accepted risks, and the NOTICE file that names the authors of the packages.',
       read: 'The risk-acceptance register lists the suppressions with their reasons and end dates.',
-      act: 'Choose a project or group and generate a file. The snapshots need the Auditor or Admin role.',
+      act: 'Choose a project or group and generate a file. The snapshots need the License Auditor, Auditor or Admin role.',
     },
     {
       id: 'reports.decision-register',

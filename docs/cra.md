@@ -4,7 +4,7 @@ A company that sells software in the EU has to report a vulnerability that attac
 
 ## See what is known to be exploited
 
-Auditors and Admins open **Governance → Compliance** (`/compliance`). It lists each vulnerability of a project, or of a [release](#keep-what-you-released), that is in the [KEV catalogue](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) of the US agency CISA, or that a scan reported as such. Each entry shows the packages, their status and reachability, why a suppressed finding was accepted, and the affected releases.
+AppSec Auditors, Auditors and Admins open **Governance → Compliance** (`/compliance`). It lists each vulnerability of a project, or of a [release](#keep-what-you-released), that is in the [KEV catalogue](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) of the US agency CISA, or that a scan reported as such. Each entry shows the packages, their status and reachability, why a suppressed finding was accepted, and the affected releases.
 
 - **It is a reason to check, not a verdict.** The catalogue says that attackers use the vulnerability somewhere. Under the Act, a vulnerability in a component has to be reported if it was exploited in your own product.
 - **An entry stays**, also when the finding is resolved or leaves the catalogue. It is deleted with its project.
@@ -13,7 +13,7 @@ Auditors and Admins open **Governance → Compliance** (`/compliance`). It lists
 
 ## Get told
 
-Each new entry creates one [notification](dashboard.md#follow-notifications) for everyone. It opens the finding for a Dev, and the Compliance page for Auditors and Admins. If only releases are affected, a Dev gets none, because only Auditors and Admins can open releases. If the vulnerability later reaches the current code, everyone is told then. The first check creates a single notification with the total. There is none if the portal already announced the finding as new and exploited.
+Each new entry creates one [notification](dashboard.md#follow-notifications) for everyone. It opens the finding for a Dev or License Auditor, and the Compliance page for AppSec Auditors, Auditors and Admins. If only releases are affected, a Dev or License Auditor gets none, because only the others can open releases. If the vulnerability later reaches the current code, everyone is told then. The first check creates a single notification with the total. There is none if the portal already announced the finding as new and exploited.
 
 If [automatic work items](background-jobs.md#configure-azure-devops) are on and include KEV, each entry also gets one work item, for one of its open findings that has none yet. Other affected packages get none. This includes findings that a CI scan reported first. The first check, suppressed findings and releases create none.
 
@@ -67,7 +67,7 @@ An entry in **Exploited vulnerabilities** is *not assessed* while a product in s
 | Reported voluntarily | Nothing | No deadline. The platform of ENISA takes no voluntary reports yet |
 | Does not have to be reported | A reason and an explanation | The case can be closed |
 
-Only Auditors and Admins see cases.
+Only AppSec Auditors, Auditors and Admins see cases. A [License Auditor](local-auth.md#roles) does not, also not in the audit log.
 
 ## Meet the deadlines
 
@@ -92,7 +92,7 @@ The other steps are to tell your users, and for a vulnerability also the maintai
 
 ## Get reminded
 
-When half of the time is over, 4 hours before the end of the first 24 hours, and when a deadline has passed, Auditors and Admins get a [notification](dashboard.md#follow-notifications), and the contacts get an [e-mail](email.md). Both name only the number of the case and the step. The check runs every 15 minutes. It stops when the step is recorded, and starts again when the deadline moves.
+When half of the time is over, 4 hours before the end of the first 24 hours, and when a deadline has passed, AppSec Auditors, Auditors and Admins get a [notification](dashboard.md#follow-notifications), and the contacts get an [e-mail](email.md). Both name only the number of the case and the step. The check runs every 15 minutes. It stops when the step is recorded, and starts again when the deadline moves.
 
 ## Keep the records
 
@@ -100,7 +100,7 @@ Cases and releases are in the database of the portal, so a backup of it contains
 
 ### Download the evidence report
 
-On **Products**, choose **Evidence report**, a period and a format. Auditors and Admins can do this. The report has:
+On **Products**, choose **Evidence report**, a period and a format. AppSec Auditors, Auditors and Admins can do this. The report has:
 
 - the product, its scope and the reason for it
 - each release that was supported in the period, with its dates and the SHA-256 of its SBOMs
@@ -124,7 +124,7 @@ Read it with these limits in mind:
 
 ## API
 
-All endpoints are for Auditors and Admins. Only an Admin can change products and releases.
+All endpoints are for AppSec Auditors, Auditors and Admins. Only an Admin can change products and releases.
 
 | Endpoint | Purpose |
 | :--- | :--- |

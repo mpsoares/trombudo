@@ -2,7 +2,7 @@
 
 ## Configure deadlines
 
-Open **Governance → SLA Policies** (`/settings/sla`). Developers can view rules. Auditors and admins can edit one scope at a time. Each changed condition creates an audit entry in the same transaction. The new `sla_policies` table is created and seeded once by `AddSlaPolicies`. No new environment variables are needed.
+Open **Governance → SLA Policies** (`/settings/sla`). Everyone can view rules. AppSec Auditors, Auditors and Admins can edit one scope at a time. Each changed condition creates an audit entry in the same transaction. The new `sla_policies` table is created and seeded once by `AddSlaPolicies`. No new environment variables are needed.
 
 | Tier | KEV | Critical | High | Medium | Low |
 | --- | ---: | ---: | ---: | ---: | ---: |

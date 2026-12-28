@@ -1,6 +1,6 @@
 # E-mail
 
-The portal sends links to set a password, see [forgot password](local-auth.md#forgot-password). It also tells Auditors and Admins [what waits for review](#tell-reviewers). The rest of this page is about the mail server and the reminders: the portal e-mails named contacts when a vulnerability in your software [becomes known to be exploited](cra.md#get-told), and when a legal deadline of the [EU Cyber Resilience Act](cra.md#get-reminded) is near or has passed. Set up the mail server, add contacts and send a test before you need it.
+The portal sends links to set a password, see [forgot password](local-auth.md#forgot-password). It also tells reviewers [what waits for their decision](#tell-reviewers). The rest of this page is about the mail server and the reminders: the portal e-mails named contacts when a vulnerability in your software [becomes known to be exploited](cra.md#get-told), and when a legal deadline of the [EU Cyber Resilience Act](cra.md#get-reminded) is near or has passed. Set up the mail server, add contacts and send a test before you need it.
 
 ## Set up the mail server
 
@@ -43,24 +43,25 @@ About a deadline: the step, the number of the case, the deadline in UTC and a li
 
 ## Tell reviewers
 
-Every active Auditor and Admin with an account gets an e-mail when something new waits for a decision. They need not be contacts, and contacts do not get these e-mails.
+Every active License Auditor, AppSec Auditor, Auditor and Admin with an account gets an e-mail when something new waits for a decision that [their role](local-auth.md#roles) can take: an AppSec Auditor about vulnerabilities, a License Auditor about licenses, an Auditor or Admin about everything. They need not be contacts, and contacts do not get these e-mails.
 
 | E-mail | Sent when | At most |
 | :--- | :--- | :--- |
 | Suppression requests to review | Somebody [requested a suppression](suppression-review.md), in the portal or by a rule in a repository | once an hour |
 | Licenses to review | A package in use has a license that no rule [approves or denies](license-compliance.md), or no known license | once a day |
 
-- An e-mail covers everything new since the last one. It gives numbers and a link, and no details.
+- The limits in the table count for all reviewers together. An e-mail about a license request can so delay the one about a vulnerability request by up to an hour.
+- An e-mail covers everything new for its reader since the last one. It gives numbers and a link, and no details.
 - 40 new packages under one new license count as one license. A package without a known license counts by itself.
-- There are no reminders. The e-mail about requests also gives the number of all that wait.
+- There are no reminders. The e-mail about requests also gives the number of all that wait for the reader.
 - Nobody gets an e-mail about only their own requests.
 - The first e-mail after an upgrade, or after e-mail is set up, covers everything that waits already.
-- **To switch them off for yourself,** choose **E-mails** at the top of the portal. If every Auditor and Admin has done that, `/suppressions` says so.
+- **To switch them off for yourself,** choose **E-mails** at the top of the portal. If everybody who can decide on one kind of request has done that, `/suppressions` says so to AppSec Auditors, Auditors and Admins.
 - In [Dev mode](local-auth.md#development-mode) nobody signs in with an account, so normally nobody gets these e-mails.
 
 ## When something goes wrong
 
-Auditors and Admins see a warning on **Governance → Compliance**, and Admins also at the contacts, when e-mail is off or set up wrongly, when there is no contact, or when a mail could not be sent.
+AppSec Auditors, Auditors and Admins see a warning on **Governance → Compliance**, and Admins also at the contacts, when e-mail is off or set up wrongly, when there is no contact, or when a mail could not be sent.
 
 | Message | What to check |
 | :--- | :--- |

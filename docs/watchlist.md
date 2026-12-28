@@ -38,8 +38,8 @@ The `WatchlistSync` background job runs every 6 hours by default (`BackgroundJob
 - **Reopening on exploitation:** If an `Acknowledged` or `Dismissed` advisory later appears on CISA KEV or the ENISA KEV list, its status automatically returns to `New` with a notification (and an Azure DevOps work item event if a matching rule requests one).
 - **Notifications:** Every signed-in role sees `SystemAdvisoryMatched` notifications in `/notifications` (one entry per rule and UTC day), linking to `/watchlist`.
 - **Triage (`/watchlist`):**
-  - Every role (`Dev`, `Auditor`, `Admin`) can browse and filter advisories (`GET /api/v1/system-advisories`), open external `https` links to NVD, GitHub, or EUVD, and create a work item (`POST /api/v1/system-advisories/{id}/work-item`).
-  - `Auditor` and `Admin` can acknowledge, dismiss (notes required), return to `New`, and edit notes (`PATCH /api/v1/system-advisories/{id}`). Status cannot be changed once a work item exists (`409`).
+  - Every role can browse and filter advisories (`GET /api/v1/system-advisories`), open external `https` links to NVD, GitHub, or EUVD, and create a work item (`POST /api/v1/system-advisories/{id}/work-item`).
+  - `AppSecAuditor`, `Auditor` and `Admin` can acknowledge, dismiss (notes required), return to `New`, and edit notes (`PATCH /api/v1/system-advisories/{id}`). Status cannot be changed once a work item exists (`409`).
 - **Azure DevOps work items:** Always use the **global** Azure DevOps integration (the rule's area path overrides the integration's area path and its tags are appended; marker tag `tromba-advisory-<id>` prevents duplicates). If no enabled global integration exists, queued work item messages go directly to **Outbox Dead Letters** with that reason.
 
 ## Attribution

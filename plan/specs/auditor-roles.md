@@ -1,6 +1,6 @@
 # License Auditor and AppSec Auditor Roles (`AUTH-03`)
 
-Status: planned
+Status: built
 Scope: `[backend]` `[frontend]`
 Depends on: decisions `AUDITOR-SPLIT` and `FOUR-EYES`; `AUTH-01`, `GOV-02`, `GOV-10`, `CRA-04` (all built)
 Locks: `openapi-client`
@@ -237,4 +237,8 @@ Frontend:
 
 ## 12. As Built
 
-Not built yet.
+As described, with these additions:
+
+* `PUT /api/v1/suppressions/{id}` locks the row before it checks area and requester. Otherwise a request approved in the meantime could still be changed by the person who made it.
+* The e-mails of `NTF-03` were built at the same time and follow the areas too (3.7). Their limits of one mail in an hour and one in 24 hours still count for all reviewers together, so a license request can delay the mail about a vulnerability request by up to an hour.
+* `GET /api/v1/email/status` needs the appsec area (5.2). A `LicenseAuditor` therefore does not see the note on `/suppressions` that no reviewer wants e-mail.

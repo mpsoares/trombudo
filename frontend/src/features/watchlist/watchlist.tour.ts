@@ -14,7 +14,7 @@ export const watchlistTour: Tour = {
       id: 'watchlist.list',
       title: 'Matched advisories',
       shows: 'Each matched vulnerability with its severity, exploited badge, matched keyword, sources, status, reference links and work item.',
-      read: 'Auditors and Admins can acknowledge, dismiss with a note, or update notes. Any signed-in user can create an Azure DevOps work item when the global integration is enabled.',
+      read: 'AppSec Auditors, Auditors and Admins can acknowledge, dismiss with a note, or update notes. Any signed-in user can create an Azure DevOps work item when the global integration is enabled.',
       act: 'Open the links to NVD, GitHub or EUVD to check affected versions, then review status or create a work item.',
     },
   ],

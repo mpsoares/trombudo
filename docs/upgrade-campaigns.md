@@ -12,7 +12,7 @@ Open **Dependency Sprawl** under Inventory. It lists every npm and NuGet package
 
 ## Upgrade campaigns
 
-A campaign moves one package to a target version by a due date. Developers can read campaigns. Auditors and Admins can start, edit, close and reopen them.
+A campaign moves one package to a target version by a due date. Everyone can read campaigns. AppSec Auditors, Auditors and Admins can start, edit, close and reopen them.
 
 Start one from the **Versions** dialog, which proposes the newest version in use as the target, or with **New campaign** on **Upgrade Campaigns**. The package must be in use by an active project. A package has at most one active campaign. Closed campaigns stay as history, and closing one frees the package for a new campaign.
 
@@ -39,8 +39,8 @@ Campaigns do not create tickets or send alerts. They use no outbound connection.
 | `GET /api/v1/dependencies/fragmentation/versions?ecosystem=&name=` | Developer | Projects per version of one package. 404 if no active project uses it |
 | `GET /api/v1/upgrade-campaigns` with optional `status` | Developer | Campaigns with completion and per-team progress |
 | `GET /api/v1/upgrade-campaigns/{id}` | Developer | The campaign plus every project's status and versions |
-| `POST /api/v1/upgrade-campaigns` | Auditor | 201. 400 for an unknown package, unsupported ecosystem, invalid version or a past due date. 409 if one is already active |
-| `PUT /api/v1/upgrade-campaigns/{id}` | Auditor | Change the target, due date or notes. An unchanged past due date is accepted. 409 when closed |
-| `POST /api/v1/upgrade-campaigns/{id}/close` and `/reopen` | Auditor | 409 if already in that state, or if reopening would duplicate an active campaign |
+| `POST /api/v1/upgrade-campaigns` | AppSec Auditor, Auditor or Admin | 201. 400 for an unknown package, unsupported ecosystem, invalid version or a past due date. 409 if one is already active |
+| `PUT /api/v1/upgrade-campaigns/{id}` | AppSec Auditor, Auditor or Admin | Change the target, due date or notes. An unchanged past due date is accepted. 409 when closed |
+| `POST /api/v1/upgrade-campaigns/{id}/close` and `/reopen` | AppSec Auditor, Auditor or Admin | 409 if already in that state, or if reopening would duplicate an active campaign |
 
 Each change writes an `UpgradeCampaign.Created`, `Updated`, `Closed` or `Reopened` audit record. The feature adds the `upgrade_campaigns` table (migration `AddUpgradeCampaigns`).

@@ -22,7 +22,7 @@ Malware advisories (`MAL-*`) remain covered as vulnerability findings via OSV (`
 
 ## API & settings
 
-- `GET /api/v1/package-health/settings` (`Dev`, `Auditor`, `Admin`): returns `{ enabled, abandonedAfterDays, updatedBy, updatedAtUtc }` (defaults: `enabled = true`, `abandonedAfterDays = 730`).
+- `GET /api/v1/package-health/settings` (every signed-in user): returns `{ enabled, abandonedAfterDays, updatedBy, updatedAtUtc }` (defaults: `enabled = true`, `abandonedAfterDays = 730`).
 - `PUT /api/v1/package-health/settings` (`Admin`): updates `enabled` and `abandonedAfterDays` (`90`–`3650`), writing a `PackageHealth.SettingsUpdated` entry to `AuditLogs`.
 - `GET /api/v1/projects/{id}/dependencies?health=...`: accepts a comma-separated list of `deprecated`, `unlisted`, `abandoned`, `typosquat`, or `any` (returns `400` on unknown values or when package health is disabled). Each dependency includes `health` (`null` when disabled, unchecked, or unsupported ecosystem).
 - `GET /api/v1/projects/{id}/package-health`: returns distinct-package counts per signal, `anySignal`, `notChecked`, `notOnPublicRegistry`, and `oldestCheckedAt`.

@@ -18,7 +18,7 @@ For rotation, create the replacement, update CI, verify a successful upload and 
 
 ## Policy sync
 
-Pipeline calls use `X-Api-Key`. Dev, Auditor and Admin users can also read policy. `GET /api/v1/policy?project=shop-api` returns `200` with `licenseRules` and `suppressions`. A project rule overrides the global rule for the same SPDX ID. Both scopes contribute approved, unexpired [suppressions](suppression-review.md).
+Pipeline calls use `X-Api-Key`. Every signed-in user can also read policy. `GET /api/v1/policy?project=shop-api` returns `200` with `licenseRules` and `suppressions`. A project rule overrides the global rule for the same SPDX ID. Both scopes contribute approved, unexpired [suppressions](suppression-review.md).
 
 Cache the response and its `ETag` together for that scope. Send the tag in `If-None-Match` on the next request. On `304` reuse the cached body. A global key can omit `project` for the global policy. A project key must specify its own slug.
 

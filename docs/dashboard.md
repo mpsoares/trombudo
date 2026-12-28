@@ -1,6 +1,6 @@
 # Executive dashboard, triage inbox and digest
 
-Use the dashboard to find where risk is concentrated, then use the findings inbox to assign work. Dev, Auditor and Admin users can read both views. Both exclude archived projects.
+Use the dashboard to find where risk is concentrated, then use the findings inbox to assign work. Every signed-in user can read both views. Both exclude archived projects.
 
 ## Take a tour of a page
 
@@ -46,16 +46,16 @@ The bell in the header shows how many notifications are unread. It opens `/notif
 | --- | --- | --- |
 | Close to or past the SLA date | First day a finding is [at risk or breached](sla-engine.md) | The finding, or the project's findings |
 | New critical or known exploited finding | An active scan finds it first | The finding, or the project's findings |
-| Known to be exploited (CISA KEV) | A vulnerability of a project [becomes known to be exploited](cra.md) | The finding. For Auditors and Admins, the Compliance page. Only they are told if just a release is affected |
+| Known to be exploited (CISA KEV) | A vulnerability of a project [becomes known to be exploited](cra.md) | The finding. For AppSec Auditors, Auditors and Admins, the Compliance page. Only they are told if just a release is affected |
 | High chance of being exploited (EPSS) | An active scan sees a high first score or a sharp rise | The finding, or the project's findings |
-| Suppression request to review | Until it is decided or lapses. Auditors and Admins only | [Suppressions](suppression-review.md) |
+| Suppression request to review | Until it is decided or lapses. Only for those who [can decide on it](suppression-review.md#who-decides) | [Suppressions](suppression-review.md) |
 | Suppression expires soon | First day of the expiry warning, until the approval is extended or ends | Suppressions |
-| A legal deadline is near or has passed | A [case](cra.md#get-reminded) has a report due, until it is recorded. Auditors and Admins only | The case |
+| A legal deadline is near or has passed | A [case](cra.md#get-reminded) has a report due, until it is recorded. AppSec Auditors, Auditors and Admins only | The case |
 | Executive digest | Each recorded snapshot, with its figures | The dashboard |
 
 Events of the same kind, project and UTC day are one entry with a count. Archived projects are left out. If the portal was down for a whole UTC day, overdue findings are listed again. Opening the page marks everything listed as read. That is remembered per user in the browser, so another browser starts unread.
 
-Notifications exist only in the portal, except new exploited vulnerabilities and legal deadlines, which also go to the [e-mail contacts](email.md), and new suppression requests, which Auditors and Admins also [get by e-mail](email.md#tell-reviewers). A critical finding that a CI scan reports first creates no notification unless it is known to be exploited, and neither does the decision on a suppression request. The API is `GET /api/v1/notifications`.
+Notifications exist only in the portal, except new exploited vulnerabilities and legal deadlines, which also go to the [e-mail contacts](email.md), and new suppression requests, which the people who can decide on them also [get by e-mail](email.md#tell-reviewers). A critical finding that a CI scan reports first creates no notification unless it is known to be exploited, and neither does the decision on a suppression request. The API is `GET /api/v1/notifications`.
 
 ## Record an executive digest
 
