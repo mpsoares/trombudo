@@ -1,4 +1,4 @@
-import { Activity, Building2, FolderGit2, Plug, Radio, ShieldCheck } from 'lucide-react'
+import { Activity, Building2, FolderGit2, GitPullRequest, Plug, Radio, ShieldCheck } from 'lucide-react'
 import type { AdminSection } from '@/lib/router'
 
 export interface AdminSectionItem {
@@ -45,4 +45,5 @@ export const ADMIN_SECTIONS: AdminSectionItem[] = [
     to: '/admin/integrations',
     icon: Plug,
   },
+  { id: 'ai-review', label: 'AI Review', to: '/admin/ai-review', icon: GitPullRequest },
 ]

@@ -25,6 +25,7 @@ internal static class ReviewEndpoints
             .ProducesValidationProblem().ProducesProblem(403).ProducesProblem(404).ProducesProblem(429);
 
         var admin = endpoints.MapGroup("/api/v1/admin/ai-review").WithTags("AI reviews").RequireAuthorization(AuthPolicies.RequireAdmin);
+        admin.MapGet("/usage", ReviewUsage.GetAsync).WithName("GetAiReviewUsage");
         admin.MapGet("/settings", async (TrombaDbContext db, CancellationToken ct) =>
             AiReviewSettingsResponse.From(await Global(db, ct))).WithName("GetAiReviewSettings");
         admin.MapPut("/settings", SaveGlobal).Produces<AiReviewSettingsResponse>().ProducesValidationProblem().WithName("UpdateAiReviewSettings");

@@ -3,6 +3,39 @@ import type { Tour } from '@/features/tour/tour-types'
 import { digestStep } from '../integrations/digest.tour.ts'
 
 export const adminTours: Record<AdminSection, Tour> = {
+  'ai-review': {
+    about: 'Configure advisory pull request reviews and monitor provider usage.',
+    steps: [
+      {
+        id: 'admin.ai-usage',
+        title: 'Review usage',
+        shows: 'This month’s token budget, estimated spend, cache hits and project totals.',
+        read: 'The chart covers 30 days. Connection tests count toward the global cap.',
+        act: 'Open a project to see its reviews. Check that prices are set before relying on spend.',
+      },
+      {
+        id: 'admin.ai-provider',
+        title: 'Provider',
+        shows: 'Where the portal sends code and which model reviews it.',
+        read: 'Both the provider and project must be enabled. Changing the address requires a new key or explicit removal.',
+        act: 'Test with a short prompt before enabling reviews. Save the settings at the bottom.',
+      },
+      {
+        id: 'admin.ai-privacy',
+        title: 'Privacy and retention',
+        shows: 'The most content any project may store and how long it may keep it.',
+        read: 'Explanations and fixes can contain code. Only projects that opt in can store them.',
+        act: 'Save metadata only before purging to prevent new storage. Purging affects all projects.',
+      },
+      {
+        id: 'admin.ai-limits',
+        title: 'Budgets and limits',
+        shows: 'The monthly cap, limits for each request and optional pricing and guidance.',
+        read: 'Limits reduce how much code is sent. The provider receives your guidance with each review.',
+        act: 'Set both prices per million tokens to estimate future spend.',
+      },
+    ],
+  },
   company: {
     about: 'Who your company is, entered once for the whole portal.',
     steps: [

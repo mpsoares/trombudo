@@ -38,6 +38,8 @@ test('pages before sign-in have no tour', () => {
 })
 
 test('tabs and admin sections are remembered on their own, projects are not', () => {
+  assert.equal(tourKey({ page: 'admin', section: 'ai-review' }, ''), 'admin.ai-review')
+  assert.equal(tourKey({ page: 'project-detail', projectId: 'a', reviewId: 'b' }, ''), 'project-detail.ai-review-detail')
   assert.equal(tourKey({ page: 'admin', section: 'feeds' }, ''), 'admin.feeds')
   assert.equal(tourKey({ page: 'project-detail', projectId: 'a' }, '?tab=scans&compare=1'), 'project-detail.scans')
   assert.equal(tourKey({ page: 'project-detail', projectId: 'b' }, ''), 'project-detail.overview')

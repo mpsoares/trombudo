@@ -1,0 +1,139 @@
+import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import type { components } from '@/api/schema'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { apiClient } from '@/lib/api-client'
+import { useAuth } from '@/lib/auth-context'
+import { formatDateTime, toNumber } from '@/lib/format'
+import { Link } from '@/lib/router'
+
+type Review = components['schemas']['AiReview']
+const active = (review?: Review) => review?.status === 'Queued' || review?.status === 'Running'
+const tokens = (review: Review) => (toNumber(review.inputTokens) + toNumber(review.outputTokens)).toLocaleString()
+const pr = (review: Review) => review.pullRequestId ? 'PR #' + review.pullRequestId : 'Local review'
+
+function Status({ review }: { review: Review }) {
+  return <Badge variant={review.status === 'Failed' ? 'destructive' : active(review) ? 'default' : 'secondary'}>
+    {review.status === 'CachedHit' ? 'Cache hit' : review.status}
+  </Badge>
+}
+
+export function ProjectAiReviews({ projectId, reviewId }: { projectId: string; reviewId?: string }) {
+  const [page, setPage] = useState(1)
+  const list = useQuery({
+    queryKey: ['ai-reviews', projectId, page],
+    enabled: !reviewId,
+    queryFn: async () => {
+      const { data } = await apiClient.GET('/api/v1/projects/{id}/ai-reviews', {
+        params: { path: { id: projectId }, query: { page, pageSize: 20 } },
+      })
+      if (!data) throw new Error('Could not load reviews.')
+      return data
+    },
+    refetchInterval: query => query.state.data?.items.some(active) ? 5000 : false,
+  })
+  if (reviewId) return <ReviewDetail projectId={projectId} reviewId={reviewId} />
+  const data = list.data
+  return (
+    <Card data-tour="project.ai-reviews">
+      <CardHeader>
+        <CardTitle className="text-base">AI Reviews</CardTitle>
+        <CardDescription>Open a review to inspect advisory findings. Reviews do not affect build gates.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4 text-sm">
+        {list.isPending && <p role="status">Loading reviews…</p>}
+        {list.isError && <p role="alert" className="text-destructive">{list.error.message}</p>}
+        {data && (data.items.length === 0 ? <p>No reviews yet. After an Admin opts in, run <code>tromba ai-review</code> from the PR pipeline.</p> :
+          <Table>
+            <TableHeader><TableRow>{['Review', 'Source branch', 'Commit', 'Status', 'Findings', 'Tokens', 'PR comments'].map(title =>
+              <TableHead key={title}>{title}</TableHead>)}</TableRow></TableHeader>
+            <TableBody>{data.items.map(review => (
+              <TableRow key={review.id}>
+                <TableCell>
+                  <Link className="font-medium text-primary hover:underline" to={'/projects/' + projectId + '/ai-reviews/' + review.id}>{pr(review)}</Link>
+                  <p className="whitespace-nowrap text-xs text-muted-foreground">{formatDateTime(review.requestedAt)}</p>
+                </TableCell>
+                <TableCell className="max-w-56 break-all">{review.sourceBranch}</TableCell>
+                <TableCell><code title={review.commitSha}>{review.commitSha?.slice(0, 8)}</code></TableCell>
+                <TableCell><Status review={review} /></TableCell>
+                <TableCell>{review.findingsCount}</TableCell>
+                <TableCell>{tokens(review)}</TableCell>
+                <TableCell><Badge variant="outline" title="PR comment delivery is not available yet.">Unavailable</Badge></TableCell>
+              </TableRow>
+            ))}</TableBody>
+          </Table>)}
+        {(page > 1 || toNumber(data?.total) > 20) && <div className="flex items-center justify-end gap-3">
+          <Button variant="outline" size="sm" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</Button>
+          Page {page}
+          <Button variant="outline" size="sm" disabled={page * 20 >= toNumber(data?.total)} onClick={() => setPage(page + 1)}>Next</Button>
+        </div>}
+      </CardContent>
+    </Card>
+  )
+}
+
+function ReviewDetail({ projectId, reviewId }: { projectId: string; reviewId: string }) {
+  const { canDecideAppSec } = useAuth()
+  const detail = useQuery({
+    queryKey: ['ai-review-detail', projectId, reviewId, canDecideAppSec],
+    gcTime: 0,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const { data } = await apiClient.GET('/api/v1/ai-reviews/{reviewId}', {
+        params: { path: { reviewId } }, signal, cache: 'no-store',
+      })
+      if (!data || data.review.projectId?.toLowerCase() !== projectId.toLowerCase()) {
+        throw new Error('Review unavailable for this project.')
+      }
+      return data
+    },
+    refetchInterval: query => active(query.state.data?.review) ? 5000 :
+      canDecideAppSec && query.state.data?.findings.some(item => item.hasContent) ? 30_000 : false,
+  })
+  const review = detail.data?.review
+  return (
+    <div data-tour="project.ai-detail" className="space-y-4 text-sm">
+      <Link to={'/projects/' + projectId + '?tab=ai-reviews'} className="text-primary hover:underline">← All AI reviews</Link>
+      {detail.isPending && <p role="status">Loading review…</p>}
+      {detail.isError && <p role="alert" className="text-destructive">{detail.error.message}</p>}
+      {detail.isSuccess && review && <>
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex flex-wrap items-center gap-3 text-base">{pr(review)} <Status review={review} /></CardTitle>
+            <CardDescription className="break-all">{review.sourceBranch} → {review.targetBranch} · {review.commitSha} · {formatDateTime(review.requestedAt)}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            <p>{review.model} · {tokens(review)} tokens · {review.filesSubmitted} files submitted · {review.filesSkippedByBudget} skipped by budget</p>
+            {review.skipOrErrorReason && <p>Reason: <code>{review.skipOrErrorReason}</code></p>}
+            {active(review) ? <p role="status">Waiting for results…</p> : <p>{review.findingsCount} findings · {review.highOrCriticalCount} high or critical</p>}
+          </CardContent>
+        </Card>
+        {detail.data.findings.map(({ finding, hasContent, inLatestReview }) => (
+          <Card key={finding.id} className="break-words">
+            <CardHeader>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <Badge variant={['High', 'Critical'].includes(finding.severity ?? '') ? 'destructive' : 'secondary'}>{finding.severity}</Badge>
+                <span>{finding.category} · {finding.confidence} confidence</span>
+                {!inLatestReview && <Badge variant="outline">Not in latest review</Badge>}
+              </div>
+              <CardTitle className="text-base">{finding.title}</CardTitle>
+              <CardDescription className="break-all font-mono">{finding.filePath}:{finding.startLine}–{finding.endLine}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <p>{[finding.cweId, finding.relatedPackage, finding.relatedAdvisoryId].filter(Boolean).join(' · ')}</p>
+              {canDecideAppSec && hasContent && finding.contentExpiresAt && Date.parse(finding.contentExpiresAt) > Date.now() ? <>
+                {finding.explanation && <p className="whitespace-pre-wrap">{finding.explanation}</p>}
+                {finding.suggestedFix && <p className="whitespace-pre-wrap"><strong>Suggested fix</strong> {finding.suggestedFix}</p>}
+                {finding.flaggedSnippet && <pre className="overflow-auto rounded-md bg-muted p-3 text-xs"><code>{finding.flaggedSnippet}</code></pre>}
+                <p className="text-xs text-muted-foreground">Content expires {formatDateTime(finding.contentExpiresAt)}</p>
+              </> : <p className="text-xs text-muted-foreground">{hasContent && !canDecideAppSec ? 'Stored content is restricted to AppSec reviewers and Admins.' : 'Only metadata is available.'}</p>}
+            </CardContent>
+          </Card>
+        ))}
+      </>}
+    </div>
+  )
+}

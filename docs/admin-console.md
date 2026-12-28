@@ -1,6 +1,6 @@
 # Admin Console
 
-The Admin Console (`/admin`) consolidates portal administration into a single six-section workspace restricted to the **`Admin`** role.
+The Admin Console (`/admin`) brings portal administration into one workspace restricted to the **`Admin`** role.
 
 ## Access and URLs
 
@@ -12,6 +12,7 @@ The Admin Console (`/admin`) consolidates portal administration into a single si
   - `/admin/feeds` — **Data Sources & Feeds**
   - `/admin/operations` — **Operations**
   - `/admin/integrations` — **Integrations & System**
+  - `/admin/ai-review` — **AI Review**
 - **Compatibility URLs:** `/admin/users` opens **Access & Identity** and `/integrations` opens **Integrations & System** so existing bookmarks continue to work.
 
 ## Sections
@@ -61,6 +62,10 @@ See [background jobs and Azure DevOps](background-jobs.md) for schedule defaults
 - **E-mail contacts:** Who gets e-mails about new exploited vulnerabilities and legal deadlines, with a test e-mail. The mail server is a setting of the installation. See [e-mail reminders](email.md).
 - **Weekly Executive Digest:** Save digest preferences and trigger a snapshot via **Record snapshot**. The host job runs on its own interval. See [executive digest scheduling](dashboard.md).
 - **Audit Logs:** Direct link to `/audit` to inspect the append-only audit trail.
+
+### 7. AI Review
+
+Configure the provider, test a connection without sending code, set retention and token limits, and check usage by project. [AI-assisted pull request review](ai-pr-review.md) explains what leaves the repository and how to enable reviews for a project. Purging stored code, fixes and explanations affects every project.
 
 ## Audit trail and secret handling
 

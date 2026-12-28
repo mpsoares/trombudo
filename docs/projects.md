@@ -10,6 +10,10 @@ A project holds a repository's scan history, current package inventory (SBOM) an
 4. Check the [protected branches](protected-branches.md) before the first upload. Open **Settings & Onboarding** for CLI, Azure Pipelines and GitHub Actions snippets. They use the address in `PORTAL_PUBLIC_URL`. Set it when the portal is behind an HTTPS proxy: without it they show the address the backend sees, which can be `http://` and would send the API key unencrypted. Configure a [project-scoped key](scan-upload.md) in CI.
 5. Scan the default branch. Open `/projects/{id}` and check the commit under **Scan History & Diffs**, then verify the expected packages and findings. A recent scan on a feature branch can leave the current inventory unchanged.
 
+## Review pull requests
+
+Open **AI Reviews** for the review history, then select a PR or local review to see the findings for that commit. The results are advisory. Admins can opt in under **Settings & Onboarding → AI Reviews** after checking [provider and privacy settings](ai-pr-review.md).
+
 ## Find and compare scans
 
 Every signed-in user can search the directory and filter by product group, team or tier. Open a project to inspect dependencies, findings and scans.

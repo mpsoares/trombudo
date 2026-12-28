@@ -9,6 +9,7 @@ import {
   FolderTree,
   GitBranch,
   GitCommitHorizontal,
+  GitPullRequest,
   History,
   LayoutDashboard,
   Mail,
@@ -31,6 +32,7 @@ import { ProjectDependenciesTab } from '@/features/projects/ProjectDependenciesT
 import { ProjectFormModal } from '@/features/projects/ProjectFormModal'
 import { useProject } from '@/features/projects/useProject'
 import { ProjectScansTab } from '@/features/projects/ProjectScansTab'
+import { ProjectAiReviews } from './ProjectAiReviews'
 import { ProjectSettingsTab } from '@/features/projects/ProjectSettingsTab'
 import { useAuth } from '@/lib/auth-context'
 import {
@@ -42,7 +44,7 @@ import {
 } from '@/lib/format'
 import { Link, useRouter } from '@/lib/router'
 
-type WorkspaceTab = 'overview' | 'components' | 'findings' | 'dependencies' | 'scans' | 'settings'
+type WorkspaceTab = 'overview' | 'components' | 'findings' | 'dependencies' | 'scans' | 'ai-reviews' | 'settings'
 
 function parseTab(search: string): WorkspaceTab {
   const tab = new URLSearchParams(search).get('tab')
@@ -51,6 +53,7 @@ function parseTab(search: string): WorkspaceTab {
     tab === 'findings' ||
     tab === 'dependencies' ||
     tab === 'scans' ||
+    tab === 'ai-reviews' ||
     tab === 'settings'
   ) {
     return tab
@@ -60,9 +63,11 @@ function parseTab(search: string): WorkspaceTab {
 
 export function ProjectDetailPage({ projectId }: { projectId: string }) {
   const auth = useAuth()
-  const { pathname, search, navigate } = useRouter()
+  const { route, search, navigate } = useRouter()
+  const reviewId = route.page === 'project-detail' ? route.reviewId : undefined
+  const pathname = `/projects/${encodeURIComponent(projectId)}`
   // The URL holds the tab, so tabs and components can be linked and the back button works.
-  const activeTab = parseTab(search)
+  const activeTab = reviewId ? 'ai-reviews' : parseTab(search)
   const setActiveTab = (tab: WorkspaceTab) =>
     navigate(tab === 'overview' ? pathname : `${pathname}?tab=${tab}`)
   const componentsQuery = useProjectComponents(projectId, 'active')
@@ -113,6 +118,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
     { id: 'findings', label: 'Findings', icon: ShieldAlert, count: totalOpenFindings },
     { id: 'dependencies', label: 'SBOM Dependencies', icon: Boxes, count: dependencyCount },
     { id: 'scans', label: 'Scan History & Diffs', icon: History },
+    { id: 'ai-reviews', label: 'AI Reviews', icon: GitPullRequest },
     { id: 'settings', label: 'Settings & Onboarding', icon: Settings },
   ]
 
@@ -474,6 +480,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
         />
       )}
 
+      {activeTab === 'ai-reviews' && <ProjectAiReviews key={projectId} projectId={projectId} reviewId={reviewId} />}
       {activeTab === 'settings' && (
         <ProjectSettingsTab project={project} onEditClick={() => setEditModalOpen(true)} />
       )}

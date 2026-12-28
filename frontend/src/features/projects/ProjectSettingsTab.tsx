@@ -12,6 +12,7 @@ import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { formatDateTime } from '@/lib/format'
 import { useRouter } from '@/lib/router'
+import { ProjectAiReviewSettings } from './ProjectAiReviewSettings'
 import { ProjectBadgesCard } from './ProjectBadgesCard'
 import { ProjectComponentsSettingsCard } from './ProjectComponentsSettingsCard'
 
@@ -158,6 +159,7 @@ export function ProjectSettingsTab({
 
       {/* Monorepo Components & Non-Production SLA Setting */}
       <ProjectComponentsSettingsCard project={project} />
+      {auth.isAdmin && <ProjectAiReviewSettings key={project.id} projectId={project.id} />}
 
       {/* CI Onboarding Snippets */}
       <Card data-tour="project.onboarding">
