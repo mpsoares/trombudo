@@ -241,6 +241,50 @@ public sealed class ReportingWorkspaceTests(WebApplicationFactory<Program> root)
     private static string Comparable(string spdx) => System.Text.RegularExpressions.Regex.Replace(
         spdx, "/[0-9a-f-]{36}#|urn:uuid:[0-9a-f-]{36}|\"(created|timestamp)\": \"[^\"]+\"", "");
 
+    [Theory]
+    [InlineData(ReportTypes.Technical, true, AuthRoles.Dev, AuthRoles.LicenseAuditor, AuthRoles.AppSecAuditor, AuthRoles.Auditor, AuthRoles.Admin)]
+    [InlineData(ReportTypes.Sbom, true, AuthRoles.Dev, AuthRoles.LicenseAuditor, AuthRoles.AppSecAuditor, AuthRoles.Auditor, AuthRoles.Admin)]
+    [InlineData(ReportTypes.Technical, false, AuthRoles.LicenseAuditor, AuthRoles.AppSecAuditor, AuthRoles.Auditor, AuthRoles.Admin)]
+    [InlineData(ReportTypes.Sbom, false, AuthRoles.LicenseAuditor, AuthRoles.AppSecAuditor, AuthRoles.Auditor, AuthRoles.Admin)]
+    [InlineData(ReportTypes.Executive, false, AuthRoles.LicenseAuditor, AuthRoles.AppSecAuditor, AuthRoles.Auditor, AuthRoles.Admin)]
+    [InlineData(ReportTypes.Executive, true, AuthRoles.LicenseAuditor, AuthRoles.AppSecAuditor, AuthRoles.Auditor, AuthRoles.Admin)]
+    [InlineData(ReportTypes.LicenseCompliance, true, AuthRoles.LicenseAuditor, AuthRoles.Auditor, AuthRoles.Admin)]
+    [InlineData(ReportTypes.LicenseCompliance, false, AuthRoles.LicenseAuditor, AuthRoles.Auditor, AuthRoles.Admin)]
+    public async Task EachReport_IsOnlyForItsReaders(string reportType, bool oneProject, params string[] readers)
+    {
+        await using var app = Start();
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        Guid? projectId = await SeedProjectAsync(db);
+        if (!oneProject) projectId = null;
+        var artifact = new ReportArtifact
+        {
+            Id = Guid.NewGuid(), ReportType = reportType, Format = "json", Title = "seeded", ProjectId = projectId, RequestedBy = "someone",
+            CreatedAtUtc = DateTimeOffset.UtcNow, ExpiresAtUtc = DateTimeOffset.UtcNow.AddDays(5)
+        };
+        db.ReportArtifacts.Add(artifact);
+        await db.SaveChangesAsync();
+
+        foreach (var role in new[] { AuthRoles.Dev, AuthRoles.LicenseAuditor, AuthRoles.AppSecAuditor, AuthRoles.Auditor, AuthRoles.Admin })
+        {
+            using var client = Client(app, role, role + "@example.com");
+            var allowed = readers.Contains(role);
+            // Listed first, before this role requests one of its own.
+            var list = await client.GetFromJsonAsync<ReportArtifactPageResponse>($"/api/v1/reports/artifacts?reportType={reportType}&pageSize=100");
+            Assert.Equal((role, allowed), (role, list!.Items.Any(a => a.Id == artifact.Id)));
+            if (!allowed) Assert.Equal((role, 0), (role, (int)list.TotalCount));
+
+            // A report for several projects is only made in the background, and the seeded one is not finished.
+            HttpStatusCode Expect(HttpStatusCode status) => allowed ? status : HttpStatusCode.Forbidden;
+            var request = new GenerateReportRequest(reportType, "json", ProjectId: projectId);
+            Assert.Equal((role, Expect(oneProject ? HttpStatusCode.OK : HttpStatusCode.BadRequest)),
+                (role, (await client.PostAsJsonAsync("/api/v1/reports/export", request)).StatusCode));
+            Assert.Equal((role, Expect(HttpStatusCode.Accepted)), (role, (await client.PostAsJsonAsync("/api/v1/reports/artifacts", request)).StatusCode));
+            Assert.Equal((role, Expect(HttpStatusCode.OK)), (role, (await client.GetAsync($"/api/v1/reports/artifacts/{artifact.Id}")).StatusCode));
+            Assert.Equal((role, Expect(HttpStatusCode.Conflict)), (role, (await client.GetAsync($"/api/v1/reports/artifacts/{artifact.Id}/download")).StatusCode));
+        }
+    }
+
     [Fact]
     public async Task SyncExport_AsyncReportGenerator_Authorization_AndIdempotentCleanup()
     {

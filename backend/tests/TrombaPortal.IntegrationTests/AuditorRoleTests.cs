@@ -261,4 +261,67 @@ public sealed class AuditorRoleTests(WebApplicationFactory<Program> root)
         Assert.Equal(HttpStatusCode.NotFound, (await Send("POST", "/api/v1/suppressions/review", AuthRoles.AppSecAuditor,
             new { ids = new[] { license, Guid.NewGuid() }, decision = "Approve" })).StatusCode);
     }
+
+    [Fact]
+    public async Task ARequestApprovedDuringTheOwnersChange_IsNotChanged()
+    {
+        const string me = "ann@roles.test";
+        var id = await Seed(SuppressionTargetType.Cve, me);
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        await using var approval = await db.Database.BeginTransactionAsync();
+        await db.Suppressions.Where(s => s.Id == id).ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, SuppressionStatus.Approved));
+
+        // Without a status, so that it is no approval while the request is still pending.
+        var change = Send("PUT", $"/api/v1/suppressions/{id}", AuthRoles.Auditor,
+            new { reasonType = "Mitigated", justification = "changed", expiresAt = DateTimeOffset.UtcNow.AddDays(300) }, me);
+        for (var i = 0; ; i++)
+        {
+            Assert.True(i < 200, "The change did not wait for the approval.");
+            if (await InDb(d => d.Database.SqlQuery<int>($"""
+                    SELECT count(*)::int AS "Value" FROM pg_stat_activity
+                    WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%suppressions%'
+                    """).SingleAsync()) > 0) break;
+            await Task.Delay(50);
+        }
+        await approval.CommitAsync();
+
+        await Refused(await change, "Own request");
+        Assert.Equal("because", (await Read(id))!.Justification);
+    }
+
+    // ---- audit log -------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task CasesStayOutOfTheAuditLog_ForALicenseAuditor()
+    {
+        const string actor = "audit-areas@roles.test";
+        var caseId = Guid.NewGuid().ToString();
+        AuditLog Entry(string type, string action, string id) => new()
+        {
+            Id = Guid.NewGuid(), Actor = actor, Action = action, EntityType = type, EntityId = id, DetailsJson = "{}", Timestamp = DateTimeOffset.UtcNow
+        };
+        await InDb(async db =>
+        {
+            db.AuditLogs.AddRange(Entry(nameof(CraCase), "CraCase.Opened", caseId), Entry(nameof(ExploitationSignal), "ExploitationSignal.Raised", "2"),
+                Entry("LicensePolicy", "LicensePolicy.Created", "3"));
+            return await db.SaveChangesAsync();
+        });
+        async Task<(int Rows, int Total)> Count(string role, string filter)
+        {
+            var response = await Send("GET", $"/api/v1/audit-logs?actor={actor}{filter}", role);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var page = await response.Content.ReadFromJsonAsync<JsonElement>();
+            return (page.GetProperty("items").GetArrayLength(), page.GetProperty("totalCount").GetInt32());
+        }
+
+        Assert.Equal((1, 1), await Count(AuthRoles.LicenseAuditor, ""));
+        foreach (var filter in new[] { "&entityType=CraCase", "&action=CraCase", $"&entityId={caseId}", "&entityType=ExploitationSignal" })
+        {
+            Assert.Equal((0, 0), await Count(AuthRoles.LicenseAuditor, filter));
+            Assert.Equal((1, 1), await Count(AuthRoles.AppSecAuditor, filter));
+        }
+        foreach (var role in new[] { AuthRoles.AppSecAuditor, AuthRoles.Auditor, AuthRoles.Admin })
+            Assert.Equal((3, 3), await Count(role, ""));
+    }
 }

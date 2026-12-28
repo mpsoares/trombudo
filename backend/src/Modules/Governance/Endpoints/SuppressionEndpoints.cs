@@ -395,6 +395,9 @@ internal static class SuppressionEndpoints
         ILicenseEvaluationNotifier? licenseEvaluationNotifier = null,
         CancellationToken ct = default)
     {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        // Lock first, then read, so that a request approved meanwhile counts as approved in the checks below.
+        await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM suppressions WHERE "Id" = {id} FOR UPDATE""", ct);
         var entity = await db.Suppressions
             .Include(s => s.Project)
             .FirstOrDefaultAsync(s => s.Id == id, ct);
@@ -484,7 +487,6 @@ internal static class SuppressionEndpoints
             timestamp: now,
             selfApproved: approving && IsOwnRequest(user, entity));
 
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
         await SlaRecorder.SaveAsync(db, now, ct, refresh: true, projectId: entity.ProjectId);
         await ApprovedSuppressions.ReopenEndedAsync(db, entity.ProjectId, now, ct);
         await tx.CommitAsync(ct);

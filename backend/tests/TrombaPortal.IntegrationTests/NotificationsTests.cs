@@ -106,6 +106,27 @@ public sealed class NotificationsTests(WebApplicationFactory<Program> root)
         Assert.Empty(await GetAsync(AuthRoles.Auditor));
     }
 
+    [Fact]
+    public async Task ASuppressionRequest_IsListedForThoseWhoCanDecide()
+    {
+        var project = NewProject("areas");
+        var requests = Enum.GetValues<SuppressionTargetType>().Select(type => new Suppression
+        {
+            Id = Guid.NewGuid(), Project = project, TargetType = type, TargetValue = $"target-{type}", Justification = "test",
+            Status = SuppressionStatus.Pending, ExpiresAt = DateTimeOffset.UtcNow.AddDays(30), RequestedBy = "dev@test.example"
+        }).ToArray();
+        await SeedAsync([project, .. requests, .. requests.Select(r => Event(DomainEventTypes.SuppressionRequested, project.Id, Day, new { suppressionId = r.Id }))]);
+
+        Assert.Empty(await GetAsync(AuthRoles.Dev));
+        foreach (var (role, target) in new[] { (AuthRoles.LicenseAuditor, "target-License"), (AuthRoles.AppSecAuditor, "target-Cve") })
+        {
+            var entry = Assert.Single(await GetAsync(role));
+            Assert.Equal((1, target), (entry.GetProperty("count").GetInt32(), entry.GetProperty("subject").GetString()));
+        }
+        foreach (var role in new[] { AuthRoles.Auditor, AuthRoles.Admin })
+            Assert.Equal(3, Assert.Single(await GetAsync(role)).GetProperty("count").GetInt32());
+    }
+
     [Theory]
     [InlineData("""UPDATE suppressions SET "ExpiresAt" = "ExpiresAt" + interval '60 days'""")]
     [InlineData("""UPDATE suppressions SET "Status" = 'Rejected'""")]
