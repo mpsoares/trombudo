@@ -1,0 +1,258 @@
+name: Release CLI
+
+# Builds, tests, self-scans, attests and publishes the embedded Tromba CLI (cli/) as a GitHub Release.
+# Uses cli-v<version> tags so release-images.yml (which listens on v* tags for Portal images/charts) never runs.
+# Never triggers on pushes to main; release by pushing a cli-v<version> tag (first release > 0.39.0, e.g. cli-v0.40.0)
+# or by running workflow_dispatch (dry-run by default).
+
+on:
+  push:
+    tags:
+      - "cli-v[0-9]+.[0-9]+.[0-9]+*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "SemVer version to publish (e.g. 0.40.0). Leave empty for a dry-run build."
+        required: false
+        type: string
+        default: ""
+      publish:
+        description: "Publish GitHub release cli-v<version> (requires version)."
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cli-release
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
+      release: ${{ steps.version.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Decide CLI release version
+        id: version
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          PUBLISH: ${{ inputs.publish }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          semver='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+          if [ "$REF_TYPE" = "tag" ]; then
+            case "$REF_NAME" in
+              cli-v*) v="${REF_NAME#cli-v}" ;;
+              *) echo "::error::CLI release tags must start with cli-v (got: $REF_NAME)" >&2; exit 1 ;;
+            esac
+            printf '%s' "$v" | grep -Eq "$semver" || { echo "::error::not a SemVer CLI tag: $REF_NAME" >&2; exit 1; }
+            tag="$REF_NAME"
+            release=true
+            reason="tag push ($REF_NAME)"
+          elif [ "$PUBLISH" = "true" ]; then
+            v="${INPUT_VERSION#cli-v}"
+            v="${v#v}"
+            printf '%s' "$v" | grep -Eq "$semver" || { echo "::error::publish=true requires a valid SemVer version (e.g. 0.40.0), got: '$INPUT_VERSION'" >&2; exit 1; }
+            tag="cli-v$v"
+            if git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then
+              echo "::error::tag $tag already exists" >&2
+              exit 1
+            fi
+            release=true
+            reason="manual publish ($tag)"
+          else
+            v="0.0.0-ci.${RUN_NUMBER:-0}"
+            tag=""
+            release=false
+            reason="dry run"
+          fi
+          {
+            echo "version=$v"
+            echo "tag=$tag"
+            echo "release=$release"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### CLI release decision"
+            echo ""
+            echo "- version: \`$v\`"
+            echo "- tag: \`${tag:-none}\`"
+            echo "- release: \`$release\`"
+            echo "- reason: $reason"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # NativeAOT cannot cross-compile across operating systems, so Windows binaries build on Windows
+  # (win-arm64 cross-compiles with MSVC ARM64 tools on the x64 runner) and upload to the build job.
+  windows-binaries:
+    needs: version
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: cli
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: cli/global.json
+      - name: NativeAOT binaries
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          New-Item -ItemType Directory -Force dist/bin | Out-Null
+          foreach ($rid in 'win-x64', 'win-arm64') {
+            dotnet publish src/Tromba.Cli -c Release -r $rid -p:PublishAot=true -p:Version="$env:VERSION" -p:DebugType=none -o "out/$rid" -warnaserror
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Compress-Archive -Path "out/$rid/tromba.exe" -DestinationPath "dist/bin/tromba-$env:VERSION-$rid.zip"
+          }
+          $v = & out/win-x64/tromba.exe --version
+          if ($v -ne "tromba $env:VERSION") { Write-Error "unexpected version output: $v"; exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-binaries
+          path: cli/dist/bin/
+          if-no-files-found: error
+
+  build:
+    needs: [version, windows-binaries]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cli
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    outputs:
+      version: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: cli/global.json
+
+      - name: Build and test
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          dotnet build -c Release -p:Version="$VERSION"
+          dotnet test -c Release --no-build
+
+      - name: Pack dotnet tool
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: dotnet pack src/Tromba.Cli -c Release --no-build -p:Version="$VERSION" -o dist/nuget
+
+      - name: Linux NativeAOT binaries (glibc 2.27 sysroot)
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q clang lld llvm
+          mkdir -p dist/bin
+          for arch in x64 arm64; do
+            ci/aot-sysroot.sh "$arch"
+            dotnet publish src/Tromba.Cli -c Release -r "linux-$arch" -p:PublishAot=true -p:SysRoot="/crossrootfs/$arch" -p:LinkerFlavor=lld \
+              -p:Version="$VERSION" -p:DebugType=none -o "out/linux-$arch" -warnaserror
+            tar -C "out/linux-$arch" --owner=0 --group=0 --numeric-owner -czf "dist/bin/tromba-$VERSION-linux-$arch.tar.gz" tromba
+          done
+          "out/linux-x64/tromba" --version | grep -qx "tromba $VERSION"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-binaries
+          path: cli/dist/bin
+
+      - name: Self-scan gate and SBOM
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          mkdir -p dist/sbom
+          out/linux-x64/tromba scan src --no-tui --source osv --enrich kev --fail-on high --fail-on-kev \
+            --format json --output "dist/sbom/tromba-$VERSION.self-scan.json" \
+            --emit "cyclonedx-json=dist/sbom/tromba-$VERSION.cdx.json"
+          (cd dist && find nuget bin sbom -type f | sort | xargs sha256sum | sed -E 's#^([0-9a-f]+  )[^ ]*/#\1#' > SHA256SUMS)
+
+      - name: Validate SBOM
+        shell: bash
+        env:
+          SBOM: dist/sbom/tromba-${{ needs.version.outputs.version }}.cdx.json
+        run: |
+          jq -e '.bomFormat == "CycloneDX" and (.specVersion | type == "string")
+            and (.serialNumber | test("^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"))' "$SBOM" > /dev/null \
+            || { echo "::error::$SBOM is not an attestable CycloneDX document"; exit 1; }
+
+      - name: Attest build provenance
+        if: needs.version.outputs.release == 'true'
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            cli/dist/nuget/*.nupkg
+            cli/dist/bin/*
+
+      - name: Attest SBOM
+        if: needs.version.outputs.release == 'true'
+        uses: actions/attest@v4
+        with:
+          subject-path: cli/dist/nuget/*.nupkg
+          sbom-path: cli/dist/sbom/tromba-${{ needs.version.outputs.version }}.cdx.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: cli/dist/
+          if-no-files-found: error
+
+  github-release:
+    needs: [version, build]
+    if: needs.version.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+          VERSION: ${{ needs.version.outputs.version }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          flags=(--generate-notes --title "Tromba CLI $VERSION")
+          case "$VERSION" in
+            *-*) flags+=(--prerelease) ;;
+            *) flags+=(--latest=false) ;;
+          esac
+          if [ "$REF_TYPE" = "tag" ]; then
+            flags+=(--verify-tag)
+          else
+            flags+=(--target "$GITHUB_SHA")
+          fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "${flags[@]}" \
+            dist/nuget/* dist/bin/* dist/sbom/* dist/SHA256SUMS

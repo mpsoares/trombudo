@@ -1,8 +1,7 @@
 name: CLI CI
 
 # Builds and tests the embedded Tromba CLI (cli/). The Portal pipeline in ci.yml is unchanged and
-# still runs on every pull request. Releases, packaging and containers stay in upstream
-# mpsoares/tromba; none of that runs here.
+# still runs on every pull request. CLI releases run from .github/workflows/cli-release.yml on cli-v* tags.
 
 on:
   pull_request:
