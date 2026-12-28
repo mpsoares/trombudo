@@ -407,6 +407,9 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<Guid?>("AlertBatchId")
+                        .HasColumnType("uuid");
+
                     b.PrimitiveCollection<string[]>("Ids")
                         .IsRequired()
                         .HasColumnType("text[]");
@@ -429,6 +432,8 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(50)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AlertBatchId");
 
                     b.HasIndex("ProjectId", "AdvisoryId")
                         .IsUnique();

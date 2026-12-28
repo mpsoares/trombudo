@@ -43,7 +43,7 @@ A legal deadline of 24 hours can start on a Friday evening, when nobody looks at
 
 1. Plain text in English: what kind of deadline it is, the neutral number of the case, the deadline as date and time in UTC, and a link made from `Portal:PublicUrl`.
 2. It never contains a CVE or package, a project or product, a severity, or anything that a person typed, including the title of a case. The mail travels through other systems, and the hole may still be open.
-3. `EmailReminder`, the type that the source fills, has no place for such details. The Integrations module writes the text.
+3. The Integrations module writes every text. Since `CRA-07` (`email-accounts-alerts.md`) the source supplies subject and text in `EmailReminder`, whose comment repeats this rule.
 4. Without a valid `Portal:PublicUrl` the mail has no link and says to open the portal.
 5. The deadline is always the full date and time, never "in 4 hours", because a mail can arrive late.
 

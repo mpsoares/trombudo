@@ -119,7 +119,7 @@ EF migrations, one per task.
 
 | Table | Task | Columns |
 | :--- | :--- | :--- |
-| `exploitation_signals` | `CRA-02` | `Id`, `ProjectId` (FK), `AdvisoryId` (text, the CVE if there is one), `Ids` (text[], every known ID of the advisory), `Source` (`CisaKev`), `RaisedAt`, `IsInitial` (bool), `IsReleaseOnly` (bool). Unique (`ProjectId`, `AdvisoryId`) |
+| `exploitation_signals` | `CRA-02` | `Id`, `ProjectId` (FK), `AdvisoryId` (text, the CVE if there is one), `Ids` (text[], every known ID of the advisory), `Source` (`CisaKev`), `RaisedAt`, `IsInitial` (bool), `IsReleaseOnly` (bool), `AlertBatchId` (uuid null, `CRA-07`). Unique (`ProjectId`, `AdvisoryId`) |
 | `products` | `CRA-03` | `Id`, `Name` (unique, ignoring case), `Version` (concurrency), `Manufacturer`, `Scope`, `ScopeReason`, `MemberStates` (text[]), `CreatedAt` |
 | `product_projects` | `CRA-03` | `ProductId`, `ProjectId`. Primary key on both, `Restrict` on the project |
 | `cra_cases` | `CRA-03` | `Id`, `Number` (generated, the neutral name of the case), `ProductId` (`Restrict`), `Kind`, `Title`, `AdvisoryId` (null), `Status`, `Decision` (null), `DecisionReason` (null), `DecisionNote` (null), `AwareAt` (null), `MeasureAvailableAt` (null), `FieldsJson` (typed fields of the reports), `OpenedAt`, `ClosedAt` (null), `Version` (concurrency, grows with every change of the case or its steps). Unique (`ProductId`, `AdvisoryId`) while not closed |
@@ -155,7 +155,7 @@ Errors are `ProblemDetails`. Dates without a time zone are refused.
 ## 6. Background Jobs
 
 * **Signals** and the check of releases are part of `ActiveScan`, under its lock.
-* **`CraDeadlines`** (`CRA-03`): `BackgroundJobs:CraDeadlines` with `Enabled` (`true`) and `IntervalMinutes` (`15`), advisory lock key `728391054`, manual run: yes. It records one event when half of the time to a deadline is over, one at 4 hours before the 24-hour deadline, and one when a deadline has passed. If several of these times are over, it records only the latest. Each event is one entry in the portal (type `CraDeadline`) and one e-mail per contact. A corrected time gives new events, and waiting e-mails about the old deadline are not sent. `job_runs` gets the number of events. A restart repeats none.
+* **`CraDeadlines`** (`CRA-03`): `BackgroundJobs:CraDeadlines` with `Enabled` (`true`) and `IntervalMinutes` (`15`), advisory lock key `728391054`, manual run: yes. It records one event when half of the time to a deadline is over, one at 4 hours before the 24-hour deadline, and one when a deadline has passed. If several of these times are over, it records only the latest. Each event is one entry in the portal (type `CraDeadline`) and one e-mail per contact. A corrected time gives new events, and waiting e-mails about the old deadline are not sent. `job_runs` gets the number of events. A restart repeats none. Since `CRA-07` the job also sends the e-mail about new signals (`email-accounts-alerts.md` 3.4), and `job_runs` counts those signals too.
 
 ## 7. UI
 

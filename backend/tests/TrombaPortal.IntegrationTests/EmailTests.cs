@@ -424,7 +424,7 @@ public sealed class EmailTests(WebApplicationFactory<Program> root)
 
     private sealed class Source : IEmailReminderSource
     {
-        public EmailReminder? Reminder { get; set; } = new("Early warning", "42", new(2026, 12, 27, 19, 30, 0, TimeSpan.FromHours(1)), "/compliance?case=42");
+        public EmailReminder? Reminder { get; set; } = EmailReminder.ForDeadline("Early warning", "42", new(2026, 12, 27, 19, 30, 0, TimeSpan.FromHours(1)), "/compliance?case=42");
         public string Kind => "Test";
         public Task<EmailReminder?> FindAsync(string sourceId, CancellationToken ct) => Task.FromResult(sourceId == "42" ? Reminder : null);
     }

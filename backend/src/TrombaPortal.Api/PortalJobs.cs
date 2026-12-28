@@ -243,7 +243,11 @@ internal sealed class PortalWorker(PortalJobs jobs, IServiceScopeFactory scopes,
                     break;
                 case "CraDeadlines":
                     await runner.RunAsync(job.Name, AdvisoryLockKeys.CraDeadlines, cadence, async token =>
-                        new { Count = await sp.GetRequiredService<CraDeadlineAlerts>().EnqueueAsync(DateTimeOffset.UtcNow, token) },
+                        new
+                        {
+                            Count = await sp.GetRequiredService<CraDeadlineAlerts>().EnqueueAsync(DateTimeOffset.UtcNow, token)
+                                + await sp.GetRequiredService<ExploitationAlerts>().EnqueueAsync(token)
+                        },
                         r => r.Count, ct);
                     break;
                 case "ReportGenerator":
