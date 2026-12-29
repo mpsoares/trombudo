@@ -4,6 +4,15 @@ Status: built
 Owner: backend / frontend / worker
 Scope: Dedicated `/reports` section with CLI-level report parity, normalized `ReportModel`, and async generation/cleanup jobs integrated with `BG-01`.
 
+## Bug sprint 2 (`BUG-02`)
+
+- Report selectors must reach every active project, distinguish failed lookups from empty lists and identify unavailable selections. All finding severities must be selectable.
+- History must page consistently, recover when filters shrink the last page, and reflect download expiry before storage cleanup. Reads must leave cleanup work intact.
+- Admins must be able to edit a loaded retention value and save only whole days from 1 through 365. A failed read must never substitute a writable default.
+- Verify with tied sort keys and expired artifacts in PostgreSQL, plus a browser portfolio beyond one page, failed requests, history changes and retention edits.
+
+## Original scope
+
 **Baseline (2026-12-18):** `/reports` already exists (`ReportsCenterPage`, any signed-in role) over synchronous endpoints in `ComplianceReportEndpoints` (`RequireDev`): `GET /api/v1/reports/sbom/{projectId}` (`cyclonedx-json`, `spdx-json`, `csv`), `.../third-party-notices/{projectId}` (`html`, `markdown`), `.../executive` (`html`, `markdown`, `json`), `.../findings/export` (`csv`, `sarif`, `json`) and `.../suppressions/register` (`html`, `csv`). There is no `ReportModel`, no PDF, no stored `ReportArtifacts`, and no `ReportGenerator` / `ReportCleanup` job. `REP-01` extends this surface; it does not replace it, and the existing endpoints must keep working.
 
 **Wiring `ReportGenerator` / `ReportCleanup` into `BG-01`:**
@@ -67,6 +76,8 @@ Table: `ReportArtifacts`
 4. Unauthorized users cannot download another team's `ReportArtifact`.
 
 ## 8. As Built (`REP-01`)
+
+- **Bug sprint 2 (`BUG-02`)** — Report selectors load all active projects, offer retries and block missing selections. Technical reports support `Unknown` severity. Tied project and history rows use slug and artifact ID respectively as final sort keys. History recovers from shrinking results and uses the download expiry cutoff for lists, filters and detail. Cleanup still owns file deletion and stored expiry. Admin retention editing requires a successful read and a changed whole-day value within range.
 
 - **Normalized `ReportModel` & renderers:** `ReportModelBuilder` produces a single normalized `ReportModel` feeding HTML, pure-.NET PDF 1.4 (`ReportPdfRenderer`, zero Chromium container dependency), JSON, CSV (with formula neutralization), SARIF 2.1.0, CycloneDX 1.6 (`REP-08`), SPDX 2.3, SPDX 3.0.1 (`REP-07`, `plan/specs/spdx3-export.md`), and `NOTICE.txt`. All existing synchronous `ComplianceReportEndpoints` remain intact and working.
 - **Storage & data model:** EF Core migration `AddReportArtifacts` adds `report_artifacts` and `report_settings` (single-row Admin retention TTL, default 30 days). Artifact files are stored on disk under `Reports:StorageDirectory` (`/var/lib/tromba/reports` via Docker volume `tromba_reports`) with path-traversal protection.

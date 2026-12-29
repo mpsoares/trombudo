@@ -160,6 +160,32 @@ public sealed class ReportingWorkspaceTests(WebApplicationFactory<Program> root)
             await Task.Delay(50, cts.Token);
     }
 
+    [Fact]
+    public async Task ProjectPicker_PagesTiedNamesBySlug()
+    {
+        await using var app = Start();
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        using var client = Client(app, AuthRoles.Dev);
+        foreach (var slug in new[] { "zulu", "bravo", "alpha" })
+        {
+            db.Projects.Add(new Project
+            {
+                Id = Guid.NewGuid(), Slug = slug, Name = "API", DefaultBranch = "main",
+                CreatedAt = DateTimeOffset.UtcNow
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var slugs = new List<string>();
+        for (var page = 1; page <= 3; page++)
+        {
+            var result = await client.GetFromJsonAsync<JsonElement>($"/api/v1/projects?page={page}&pageSize=1");
+            slugs.Add(result.GetProperty("items")[0].GetProperty("slug").GetString()!);
+        }
+        Assert.Equal(new[] { "alpha", "bravo", "zulu" }, slugs);
+    }
+
     [Theory]
     [InlineData("spdx3", "application/spdx+json", "\"simplelicensing_licenseExpression\": \"{0}\"")]
     [InlineData("cyclonedx", "application/vnd.cyclonedx+json", "\"id\": \"{0}\"")]
@@ -396,6 +422,24 @@ public sealed class ReportingWorkspaceTests(WebApplicationFactory<Program> root)
         File.Delete(execDiskPath);
 
         devRow.ExpiresAtUtc = DateTimeOffset.UtcNow.AddMinutes(-5);
+        execRow.CreatedAtUtc = devRow.CreatedAtUtc;
+        await db.SaveChangesAsync();
+
+        // Expiry applies before the next cleanup run, including filters, totals and detail.
+        Assert.Equal(HttpStatusCode.Gone, (await dev.GetAsync($"/api/v1/reports/artifacts/{devArt.Id}/download")).StatusCode);
+        var expired = await admin.GetFromJsonAsync<ReportArtifactPageResponse>("/api/v1/reports/artifacts?status=Expired");
+        Assert.Equal(1, expired!.TotalCount);
+        Assert.Equal(devArt.Id, Assert.Single(expired.Items).Id);
+        var completed = await admin.GetFromJsonAsync<ReportArtifactPageResponse>("/api/v1/reports/artifacts?status=Completed");
+        Assert.Equal(execArt.Id, Assert.Single(completed!.Items).Id);
+        var detail = await dev.GetFromJsonAsync<ReportArtifactResponse>($"/api/v1/reports/artifacts/{devArt.Id}");
+        Assert.Equal(ReportArtifactStatuses.Expired, detail!.Status);
+        var first = await admin.GetFromJsonAsync<ReportArtifactPageResponse>("/api/v1/reports/artifacts?pageSize=1");
+        var second = await admin.GetFromJsonAsync<ReportArtifactPageResponse>("/api/v1/reports/artifacts?page=2&pageSize=1");
+        Assert.Equal(new[] { devArt.Id, execArt.Id }.Order(), new[] { first!.Items.Single().Id, second!.Items.Single().Id });
+        Assert.True(File.Exists(devDiskPath));
+        Assert.Equal(ReportArtifactStatuses.Completed, (await db.ReportArtifacts.AsNoTracking().SingleAsync(a => a.Id == devArt.Id)).Status);
+
         execRow.ExpiresAtUtc = DateTimeOffset.UtcNow.AddMinutes(-5);
         await db.SaveChangesAsync();
 

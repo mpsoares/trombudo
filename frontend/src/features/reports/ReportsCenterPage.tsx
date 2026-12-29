@@ -22,6 +22,7 @@ import { Select } from '@/components/ui/select'
 import { useCompanyProfile } from '@/features/admin/company-profile'
 import { ExecutiveDigestCard } from '@/features/integrations/ExecutiveDigestCard'
 import { ReportsHistoryTab } from '@/features/reports/ReportsHistoryTab'
+import { loadReportProjects } from './workspace'
 import {
   apiClient,
   downloadAuthenticatedPostReport,
@@ -110,17 +111,20 @@ export function ReportsCenterPage() {
   })
 
   const projectsQuery = useQuery({
-    queryKey: ['projects', { page: 1, pageSize: 100 }],
-    queryFn: async () => {
+    queryKey: ['projects', 'report-options'],
+    queryFn: ({ signal }) => loadReportProjects(async (page) => {
       const { data, error } = await apiClient.GET('/api/v1/projects', {
-        params: { query: { page: 1, pageSize: 100 } },
+        params: { query: { page, pageSize: 200 } },
+        signal,
       })
       if (error || !data) throw new Error(extractErrorMessage(error, 'Failed to load projects'))
       return data
-    },
+    }),
   })
 
-  const projects = projectsQuery.data?.items ?? []
+  const projects = projectsQuery.data ?? []
+  const projectPlaceholder = projectsQuery.isPending ? 'Loading projects…'
+    : projectsQuery.isError ? 'Projects unavailable' : 'No projects available'
 
   useEffect(() => {
     if (projects.length === 0) return
@@ -166,6 +170,14 @@ export function ReportsCenterPage() {
   const selectedSbomProject = projects.find((p) => p.id === sbomProjectId)
   const selectedTechProject = projects.find((p) => p.id === techProjectId)
   const selectedLicProject = projects.find((p) => p.id === licProjectId)
+  const missingTechProject = !!techProjectId && !selectedTechProject
+  const missingLicProject = !!licProjectId && !selectedLicProject
+  const missingDecProject = !!decProjectId && !projects.some((p) => p.id === decProjectId)
+  const missingGroup = (id: string) => !!id && !groupsQuery.data?.some((group) => group.id === id)
+  const unavailable = (id: string) => <option value={id} disabled>Unavailable — choose again</option>
+  const showProjects = activeTab === 'technical' || activeTab === 'sbom' || (activeTab === 'license' && auth.canDecideLicenses)
+  const showGroups = activeTab === 'executive' || (activeTab === 'technical' && auth.isAnyAuditor && !techProjectId)
+    || (activeTab === 'license' && auth.canDecideLicenses && !licProjectId)
 
   const TABS: { id: ReportTab; label: string; icon: typeof ShieldCheck }[] = [
     { id: 'executive', label: 'Executive Summary', icon: ShieldCheck },
@@ -249,6 +261,19 @@ export function ReportsCenterPage() {
         })}
       </nav>
 
+      {showProjects && projectsQuery.isError && (
+        <div role="alert" className="flex items-center gap-2 text-sm text-destructive">
+          Could not load projects. {projectsQuery.error.message}
+          <Button size="sm" variant="outline" onClick={() => void projectsQuery.refetch()}>Retry projects</Button>
+        </div>
+      )}
+      {showGroups && groupsQuery.isError && (
+        <div role="alert" className="flex items-center gap-2 text-sm text-destructive">
+          Could not load groups. {groupsQuery.error.message}
+          <Button size="sm" variant="outline" onClick={() => void groupsQuery.refetch()}>Retry groups</Button>
+        </div>
+      )}
+
       {notice && (
         <div role="status" className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-800">
           {notice}
@@ -302,6 +327,7 @@ export function ReportsCenterPage() {
                   <label className="text-xs font-medium text-muted-foreground">Product Group</label>
                   <Select value={execGroupId} onChange={(e) => setExecGroupId(e.target.value)}>
                     <option value="">Entire Organization</option>
+                    {missingGroup(execGroupId) && unavailable(execGroupId)}
                     {(groupsQuery.data ?? []).map((g) => (
                       <option key={g.id} value={g.id}>
                         {g.name}
@@ -346,7 +372,7 @@ export function ReportsCenterPage() {
                         type="button"
                         size="sm"
                         variant={fmt === 'pdf' ? 'default' : 'outline'}
-                        disabled={queueArtifactMutation.isPending}
+                        disabled={missingGroup(execGroupId) || queueArtifactMutation.isPending}
                         onClick={() =>
                           queueArtifactMutation.mutate({
                             reportType: 'executive',
@@ -378,7 +404,7 @@ export function ReportsCenterPage() {
                     type="button"
                     size="sm"
                     variant="secondary"
-                    disabled={busyAction !== null}
+                    disabled={missingGroup(execGroupId) || busyAction !== null}
                     onClick={() => {
                       const qs = buildQuery({
                         days: execDays,
@@ -401,7 +427,7 @@ export function ReportsCenterPage() {
                     type="button"
                     size="sm"
                     variant="outline"
-                    disabled={busyAction !== null}
+                    disabled={missingGroup(execGroupId) || busyAction !== null}
                     onClick={() => {
                       const qs = buildQuery({
                         days: execDays,
@@ -428,7 +454,7 @@ export function ReportsCenterPage() {
                     type="button"
                     size="sm"
                     variant="outline"
-                    disabled={busyAction !== null}
+                    disabled={missingGroup(execGroupId) || busyAction !== null}
                     onClick={() => {
                       const qs = buildQuery({
                         days: execDays,
@@ -482,6 +508,10 @@ export function ReportsCenterPage() {
                 <label className="text-xs font-medium text-muted-foreground">Project</label>
                 <Select value={techProjectId} onChange={(e) => setTechProjectId(e.target.value)}>
                   {auth.isAnyAuditor && <option value="">All Projects (Multi-Project)</option>}
+                  {missingTechProject && unavailable(techProjectId)}
+                  {!auth.isAnyAuditor && !techProjectId && !projects.length && (
+                    <option value="">{projectPlaceholder}</option>
+                  )}
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name} ({p.slug})
@@ -496,6 +526,7 @@ export function ReportsCenterPage() {
                     <label className="text-xs font-medium text-muted-foreground">Product Group</label>
                     <Select value={techGroupId} onChange={(e) => setTechGroupId(e.target.value)}>
                       <option value="">All groups</option>
+                      {missingGroup(techGroupId) && unavailable(techGroupId)}
                       {(groupsQuery.data ?? []).map((g) => (
                         <option key={g.id} value={g.id}>
                           {g.name}
@@ -544,6 +575,7 @@ export function ReportsCenterPage() {
                   <option value="High">High</option>
                   <option value="Medium">Medium</option>
                   <option value="Low">Low</option>
+                  <option value="Unknown">Unknown</option>
                 </Select>
               </div>
             </div>
@@ -567,7 +599,7 @@ export function ReportsCenterPage() {
               </label>
             </div>
 
-            {techProjectId && (
+            {selectedTechProject && (
               <div className="space-y-2">
                 <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Instant Single-Project Export (Synchronous)
@@ -612,7 +644,7 @@ export function ReportsCenterPage() {
                     type="button"
                     size="sm"
                     variant={fmt === 'pdf' ? 'default' : 'secondary'}
-                    disabled={queueArtifactMutation.isPending || (!techProjectId && !auth.isAnyAuditor)}
+                    disabled={queueArtifactMutation.isPending || missingTechProject || (!techProjectId && (!auth.isAnyAuditor || missingGroup(techGroupId)))}
                     onClick={() => queueArtifactMutation.mutate(buildTechnicalRequest(fmt))}
                   >
                     <FileText className="mr-1.5 h-3.5 w-3.5" />
@@ -656,6 +688,7 @@ export function ReportsCenterPage() {
                       <label className="text-xs font-medium text-muted-foreground">Project Scope</label>
                       <Select value={licProjectId} onChange={(e) => setLicProjectId(e.target.value)}>
                         <option value="">All Projects</option>
+                        {missingLicProject && unavailable(licProjectId)}
                         {projects.map((p) => (
                           <option key={p.id} value={p.id}>
                             {p.name} ({p.slug})
@@ -668,6 +701,7 @@ export function ReportsCenterPage() {
                         <label className="text-xs font-medium text-muted-foreground">Product Group</label>
                         <Select value={licGroupId} onChange={(e) => setLicGroupId(e.target.value)}>
                           <option value="">All groups</option>
+                          {missingGroup(licGroupId) && unavailable(licGroupId)}
                           {(groupsQuery.data ?? []).map((g) => (
                             <option key={g.id} value={g.id}>
                               {g.name}
@@ -685,7 +719,7 @@ export function ReportsCenterPage() {
                         type="button"
                         size="sm"
                         variant={fmt === 'pdf' ? 'default' : 'outline'}
-                        disabled={queueArtifactMutation.isPending}
+                        disabled={queueArtifactMutation.isPending || missingLicProject || (!licProjectId && missingGroup(licGroupId))}
                         onClick={() =>
                           queueArtifactMutation.mutate({
                             reportType: 'license-compliance',
@@ -727,7 +761,7 @@ export function ReportsCenterPage() {
                       type="button"
                       size="sm"
                       variant="outline"
-                      disabled={busyAction !== null}
+                      disabled={missingLicProject || busyAction !== null}
                       onClick={() => {
                         const qs = buildQuery({ projectId: licProjectId, status: regStatus, format: 'html' })
                         void runExport(
@@ -744,7 +778,7 @@ export function ReportsCenterPage() {
                       type="button"
                       size="sm"
                       variant="outline"
-                      disabled={busyAction !== null}
+                      disabled={missingLicProject || busyAction !== null}
                       onClick={() => {
                         const qs = buildQuery({ projectId: licProjectId, status: regStatus, format: 'csv' })
                         void runExport(
@@ -761,7 +795,7 @@ export function ReportsCenterPage() {
                       <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
                       Register CSV
                     </Button>
-                    {licProjectId && (
+                    {selectedLicProject && (
                       <Button
                         type="button"
                         size="sm"
@@ -854,6 +888,7 @@ export function ReportsCenterPage() {
                       onChange={(e) => setDecProjectId(e.target.value)}
                     >
                       <option value="">All projects</option>
+                      {missingDecProject && unavailable(decProjectId)}
                       {projects.map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.name} ({p.slug})
@@ -903,7 +938,7 @@ export function ReportsCenterPage() {
                     type="button"
                     size="sm"
                     variant="outline"
-                    disabled={busyAction !== null || selectedDecTypes.length === 0 || decDateRangeInvalid}
+                    disabled={missingDecProject || busyAction !== null || selectedDecTypes.length === 0 || decDateRangeInvalid}
                     onClick={() => {
                       const qs = buildDecisionRegisterQuery('html')
                       void runExport(
@@ -920,7 +955,7 @@ export function ReportsCenterPage() {
                     type="button"
                     size="sm"
                     variant="outline"
-                    disabled={busyAction !== null || selectedDecTypes.length === 0 || decDateRangeInvalid}
+                    disabled={missingDecProject || busyAction !== null || selectedDecTypes.length === 0 || decDateRangeInvalid}
                     onClick={() => {
                       const qs = buildDecisionRegisterQuery('csv')
                       void runExport(
@@ -941,7 +976,7 @@ export function ReportsCenterPage() {
                     type="button"
                     size="sm"
                     variant="outline"
-                    disabled={busyAction !== null || selectedDecTypes.length === 0 || decDateRangeInvalid}
+                    disabled={missingDecProject || busyAction !== null || selectedDecTypes.length === 0 || decDateRangeInvalid}
                     onClick={() => {
                       const qs = buildDecisionRegisterQuery('json')
                       void runExport(
@@ -986,8 +1021,9 @@ export function ReportsCenterPage() {
                 onChange={(e) => setSbomProjectId(e.target.value)}
                 disabled={projects.length === 0}
               >
+                {sbomProjectId && !selectedSbomProject && unavailable(sbomProjectId)}
                 {projects.length === 0 ? (
-                  <option value="">No projects available</option>
+                  <option value="">{projectPlaceholder}</option>
                 ) : (
                   projects.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -1007,7 +1043,7 @@ export function ReportsCenterPage() {
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={!sbomProjectId || busyAction !== null}
+                  disabled={!selectedSbomProject || busyAction !== null}
                   onClick={() =>
                     void runExport(
                       'sbom-cdx',
@@ -1027,7 +1063,7 @@ export function ReportsCenterPage() {
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={!sbomProjectId || busyAction !== null}
+                  disabled={!selectedSbomProject || busyAction !== null}
                   onClick={() =>
                     void runExport(
                       'sbom-spdx',
@@ -1047,7 +1083,7 @@ export function ReportsCenterPage() {
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={!sbomProjectId || busyAction !== null}
+                  disabled={!selectedSbomProject || busyAction !== null}
                   onClick={() =>
                     void runExport(
                       'sbom-spdx3',
@@ -1067,7 +1103,7 @@ export function ReportsCenterPage() {
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={!sbomProjectId || busyAction !== null}
+                  disabled={!selectedSbomProject || busyAction !== null}
                   onClick={() =>
                     void runExport(
                       'sbom-csv',
@@ -1110,7 +1146,7 @@ export function ReportsCenterPage() {
                     type="button"
                     size="sm"
                     variant={fmt === 'pdf' ? 'default' : 'secondary'}
-                    disabled={!sbomProjectId || queueArtifactMutation.isPending}
+                    disabled={!selectedSbomProject || queueArtifactMutation.isPending}
                     onClick={() =>
                       queueArtifactMutation.mutate({
                         reportType: 'sbom',

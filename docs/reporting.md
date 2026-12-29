@@ -16,6 +16,10 @@ All new exports and snapshots are generated from a single normalized `ReportMode
 | **SBOM & Interop** | `sbom` | `cyclonedx`, `spdx`, `spdx3`, `csv`, `json`, `html`, `pdf` | CycloneDX 1.6 JSON, SPDX 2.3 JSON, SPDX 3.0.1 JSON, CSV, or printable HTML/PDF snapshots with lockfile hashes and dependency scope. |
 | **History & Snapshots** | — | Download / Preview | Lists queued, completed, failed, and expired `ReportArtifacts` with `sourceRevision`, `assessmentId`, author, size, and expiration. |
 
+Project selectors load every page of active projects. If a project or group lookup fails, retry it from the affected tab. If a selected project or group disappears after a refresh, choose a new scope before generating the report. The technical report's **Unknown** severity filter selects findings without a known severity.
+
+History returns to the last available page when the result set shrinks. At the expiration time, the report moves out of **Completed** and into **Expired**. Downloads and previews stop then, even if the cleanup job has yet to delete the file.
+
 Every report lists all rows that match its scope and filters, in every format. The executive report lists all advisories, upgrades and projects without a recent scan, where the dashboard shows only the first ones. A PDF continues long text on the next line, so a report with thousands of rows has hundreds of pages; use CSV or JSON to work with the data. HTML and PDF reports have the Tromba logo in the header.
 
 The health grade in every report is the [dashboard's](dashboard.md) grade for the projects in scope: open findings only, development and test findings only when the project's SLA settings include them, and several projects averaged by tier. Status, severity, KEV and dependency filters change which findings are listed and counted, not the grade. HTML and PDF reports print the filters and say this next to the figures. A saved snapshot keeps the grade it was generated with.
@@ -97,6 +101,8 @@ Both jobs support manual **Run now** triggering via `POST /api/v1/admin/jobs/{jo
 
 - `Reports:StorageDirectory` (Docker Compose default: `/var/lib/tromba/reports`, backed by volume `tromba_reports`). Filenames are sanitized relative artifact IDs; path traversal is rejected.
 - `Reports:DefaultRetentionDays` (default `30`, range `1–365`). Admins can update the active retention TTL at runtime from **Reports → History & Snapshots** (`GET/PUT /api/v1/reports/settings`).
+
+Wait for the current setting to load, then enter a whole number of days. If loading fails, use **Retry settings**. Saving changes the expiry of future snapshots only.
 
 ## Role permissions and audit trail
 
