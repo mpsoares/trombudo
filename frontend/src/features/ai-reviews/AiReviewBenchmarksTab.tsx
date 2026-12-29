@@ -13,6 +13,7 @@ import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { formatDateTime, toNumber } from '@/lib/format'
 import {
+  benchmarkDetailInterval,
   formatPercent,
   formatUsd,
   parseBenchmarkCasesJson,
@@ -414,7 +415,7 @@ function BenchmarkRunCard({
       if (error || !data) throw new Error(extractErrorMessage(error, 'Could not load benchmark cases.'))
       return data
     },
-    refetchInterval: run.status === 'Queued' || run.status === 'Running' ? 4000 : false,
+    refetchInterval: query => benchmarkDetailInterval(run.status, query.state.data?.run.status),
   })
 
   return (
@@ -442,7 +443,8 @@ function BenchmarkRunCard({
         <TableHeader>
           <TableRow>
             <TableHead>Model</TableHead>
-            <TableHead>Cases (OK/Fail)</TableHead>
+            <TableHead>Cases (OK/Total)</TableHead>
+            <TableHead>Failure rate</TableHead>
             <TableHead>TP / FP / FN</TableHead>
             <TableHead>Precision</TableHead>
             <TableHead>Recall</TableHead>
@@ -462,6 +464,7 @@ function BenchmarkRunCard({
                   <span className="ml-1 text-destructive">({s.failedCases} failed)</span>
                 )}
               </TableCell>
+              <TableCell className="tabular-nums">{toNumber(s.totalCases) > 0 ? formatPercent(s.failureRate) : '—'}</TableCell>
               <TableCell className="tabular-nums">{s.truePositives} / {s.falsePositives} / {s.falseNegatives}</TableCell>
               <TableCell className="tabular-nums">{formatPercent(s.precision)}</TableCell>
               <TableCell className="tabular-nums">{formatPercent(s.recall)}</TableCell>
@@ -502,7 +505,9 @@ function BenchmarkRunCard({
                       </Badge>
                     </TableCell>
                     <TableCell className="tabular-nums">{r.expectedCount} / {r.predictedCount}</TableCell>
-                    <TableCell className="tabular-nums">{r.truePositives} / {r.falsePositives} / {r.falseNegatives}</TableCell>
+                    <TableCell className="tabular-nums">
+                      {r.outcome === 'Succeeded' ? `${r.truePositives} / ${r.falsePositives} / ${r.falseNegatives}` : '—'}
+                    </TableCell>
                     <TableCell className="tabular-nums">{toNumber(r.latencyMs)} ms</TableCell>
                     <TableCell className="tabular-nums">{(toNumber(r.inputTokens) + toNumber(r.outputTokens)).toLocaleString()}</TableCell>
                   </TableRow>

@@ -1,12 +1,21 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  benchmarkDetailInterval,
   formatPercent,
   formatUsd,
   parseBenchmarkCasesJson,
   parseModelSpecs,
   STARTER_BENCHMARK_CASES,
 } from './benchmark-utils.ts'
+
+test('expanded results refresh through the last case even when the summary finishes first', () => {
+  assert.equal(benchmarkDetailInterval('Running'), 4000)
+  assert.equal(benchmarkDetailInterval('Completed', 'Running'), 4000)
+  assert.equal(benchmarkDetailInterval('Failed', 'Queued'), 4000)
+  assert.equal(benchmarkDetailInterval('Running', 'Completed'), false)
+  assert.equal(benchmarkDetailInterval('Failed', 'Failed'), false)
+})
 
 test('starter benchmark template includes positive and negative labeled cases', () => {
   const json = JSON.stringify(STARTER_BENCHMARK_CASES)
@@ -16,6 +25,23 @@ test('starter benchmark template includes positive and negative labeled cases', 
   assert.equal(cases.filter((c) => c.expectedFindings.length === 0).length, 1)
   assert.throws(() => parseBenchmarkCasesJson('[]'), /non-empty/)
   assert.throws(() => parseBenchmarkCasesJson('not-json'), /valid JSON/)
+  assert.throws(() => parseBenchmarkCasesJson('[{"caseId":"unlabeled"}]'), /expectedFindings/)
+  assert.throws(() => parseBenchmarkCasesJson('[{"expectedFindings":null}]'), /expectedFindings/)
+})
+
+test('malformed model prices are rejected instead of silently shifting columns', () => {
+  for (const row of ['demo,0,20,1,50', 'demo,0x10,0', 'demo,1,2,extra', 'demo,1000000,0']) {
+    assert.throws(() => parseModelSpecs(row), /price|columns/i)
+  }
+  assert.equal(parseModelSpecs('demo,,0.25')[0].outputCostPerMillionUsd, 0.25)
+})
+
+test('small benchmark costs retain the six decimal places available from the API', () => {
+  assert.equal(formatUsd('0.000040'), '$0.000040')
+  assert.equal(formatUsd(0.000001), '$0.000001')
+  assert.equal(formatUsd(0.009999), '$0.009999')
+  assert.equal(formatUsd(0.01), '$0.0100')
+  assert.equal(formatUsd(0), '$0.0000')
 })
 
 test('model spec parser accepts optional pricing and rejects duplicates or excess models', () => {

@@ -56,6 +56,9 @@ export function parseBenchmarkCasesJson(raw: string): BenchmarkCase[] {
   if (!Array.isArray(parsed) || parsed.length === 0) {
     throw new Error('Provide a non-empty JSON array of labeled evaluation cases.')
   }
+  if (parsed.some(item => !Array.isArray(item?.expectedFindings))) {
+    throw new Error('Every case needs an expectedFindings array. Use [] for a clean case.')
+  }
   return parsed as BenchmarkCase[]
 }
 
@@ -70,6 +73,7 @@ export function parseModelSpecs(rawLines: string): BenchmarkModelSpec[] {
   const seen = new Set<string>()
   return lines.map((line) => {
     const parts = line.split(',').map((p) => p.trim())
+    if (parts.length > 3) throw new Error('Use at most three columns per model and a decimal point for prices.')
     const model = parts[0] ?? ''
     if (!model) throw new Error('Model name cannot be empty.')
     const key = model.toLowerCase()
@@ -78,7 +82,8 @@ export function parseModelSpecs(rawLines: string): BenchmarkModelSpec[] {
     const parsePrice = (val?: string) => {
       if (!val) return null
       const num = Number(val)
-      if (!Number.isFinite(num) || num < 0) throw new Error(`Invalid price '${val}' for model '${model}'.`)
+      if (!/^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(val) || !Number.isFinite(num) || num > 999999.9999)
+        throw new Error(`Invalid price '${val}' for model '${model}'.`)
       return num
     }
     return {
@@ -92,6 +97,12 @@ export function parseModelSpecs(rawLines: string): BenchmarkModelSpec[] {
   })
 }
 
+export function benchmarkDetailInterval(summaryStatus: string, detailStatus?: string) {
+  // The list can finish one poll before the expanded detail catches up.
+  const status = detailStatus ?? summaryStatus
+  return status === 'Queued' || status === 'Running' ? 4000 : false
+}
+
 export function formatPercent(value: number | string | null | undefined): string {
   if (value === null || value === undefined) return '—'
   const n = Number(value)
@@ -103,5 +114,5 @@ export function formatUsd(value: number | string | null | undefined): string {
   if (value === null || value === undefined) return '—'
   const n = Number(value)
   if (!Number.isFinite(n)) return '—'
-  return `$${n.toFixed(4)}`
+  return `$${n.toFixed(n > 0 && n < 0.01 ? 6 : 4)}`
 }
