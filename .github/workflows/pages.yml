@@ -1,0 +1,92 @@
+name: Deploy Website to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'website/**'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+    inputs:
+      site_base:
+        description: 'Base path override (leave empty for automatic detection: / when CNAME or custom domain is set, otherwise /<repo>/)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+
+      - name: Setup GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Determine base path for custom domain or repo Pages URL
+        id: base
+        shell: bash
+        run: |
+          if [ -n "${{ github.event.inputs.site_base }}" ]; then
+            echo "site_base=${{ github.event.inputs.site_base }}" >> "$GITHUB_OUTPUT"
+            echo "site_url=https://tromba.dev" >> "$GITHUB_OUTPUT"
+          elif [ -f "docs/public/CNAME" ] || [[ "${{ steps.pages.outputs.base_path }}" == "" ]] || [[ "${{ steps.pages.outputs.base_path }}" == "/" ]]; then
+            echo "site_base=/" >> "$GITHUB_OUTPUT"
+            echo "site_url=${{ steps.pages.outputs.origin || 'https://tromba.dev' }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "site_base=${{ steps.pages.outputs.base_path }}/" >> "$GITHUB_OUTPUT"
+            echo "site_url=${{ steps.pages.outputs.origin }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build static site
+        env:
+          SITE_BASE: ${{ steps.base.outputs.site_base }}
+          SITE_URL: ${{ steps.base.outputs.site_url }}
+        run: npm run build
+
+      - name: Verify build output, links, images & hygiene
+        env:
+          SITE_BASE: ${{ steps.base.outputs.site_base }}
+        run: npm run verify-links
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: website/docs/.vitepress/dist
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
