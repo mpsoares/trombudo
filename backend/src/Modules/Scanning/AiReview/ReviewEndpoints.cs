@@ -61,6 +61,7 @@ internal static partial class ReviewEndpoints
         triage.MapPost("/{findingId:guid}/work-item", ReviewTriage.QueueWorkItemAsync)
             .Produces<QueueAiReviewWorkItemResponse>(202).ProducesProblem(400).ProducesProblem(404).ProducesProblem(409)
             .WithName("QueueAiReviewFindingWorkItem");
+        endpoints.MapAiReviewBenchmarks();
     }
 
     private static async Task<AiReviewSettings> Global(TrombaDbContext db, CancellationToken ct) =>

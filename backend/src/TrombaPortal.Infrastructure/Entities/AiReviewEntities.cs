@@ -201,3 +201,54 @@ public sealed class AiUsageLog
     public bool WasCacheHit { get; set; } = false;
     public string Outcome { get; set; } = "";
 }
+
+public sealed class AiBenchmarkSet
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public string Name { get; set; } = "";
+    public string NameKey { get; set; } = "";
+    public int Version { get; set; }
+    public string? Description { get; set; }
+    public string Status { get; set; } = "Pending";
+    public string CasesJson { get; set; } = "[]";
+    public string CasesSha256 { get; set; } = "";
+    public string ProposedBy { get; set; } = "";
+    public DateTimeOffset ProposedAt { get; set; }
+    public string? DecidedBy { get; set; }
+    public DateTimeOffset? DecidedAt { get; set; }
+}
+
+public sealed class AiBenchmarkRun
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid BenchmarkSetId { get; set; }
+    public string SetName { get; set; } = "";
+    public int SetVersion { get; set; }
+    public string CasesSha256 { get; set; } = "";
+    public string PromptVersion { get; set; } = "";
+    public string Status { get; set; } = "Queued";
+    public string ModelsJson { get; set; } = "[]";
+    public string CreatedBy { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? CompletedAt { get; set; }
+    public string? ErrorMessage { get; set; }
+}
+
+public sealed class AiBenchmarkResult
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid RunId { get; set; }
+    public string Model { get; set; } = "";
+    public string CaseId { get; set; } = "";
+    public string Outcome { get; set; } = "Succeeded";
+    public string? ErrorReason { get; set; }
+    public int ExpectedCount { get; set; }
+    public int PredictedCount { get; set; }
+    public int TruePositives { get; set; }
+    public int FalsePositives { get; set; }
+    public int FalseNegatives { get; set; }
+    public long LatencyMs { get; set; }
+    public int InputTokens { get; set; }
+    public int OutputTokens { get; set; }
+    public decimal? EstimatedCostUsd { get; set; }
+}

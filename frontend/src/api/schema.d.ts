@@ -2353,6 +2353,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai-reviews/benchmarks/sets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListAiBenchmarkSets"];
+        put?: never;
+        post: operations["ProposeAiBenchmarkSet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-reviews/benchmarks/sets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAiBenchmarkSet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-reviews/benchmarks/sets/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DecideAiBenchmarkSet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-reviews/benchmarks/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ListAiBenchmarkRuns"];
+        put?: never;
+        post: operations["StartAiBenchmarkRun"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-reviews/benchmarks/runs/{runId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAiBenchmarkRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/outbox/dead-letter": {
         parameters: {
             query?: never;
@@ -3061,6 +3141,165 @@ export interface components {
             /** Format: date-time */
             rotatedAt: null | string;
         };
+        BenchmarkCase: {
+            caseId: string;
+            title: string;
+            filePath: string;
+            diffHunks: string;
+            expectedFindings: components["schemas"]["BenchmarkExpectedFinding"][];
+            codeContext?: null | components["schemas"]["ReviewCodeContext"][];
+            addedPackages?: null | components["schemas"]["ReviewPackage"][];
+            profileId?: null | string;
+            customInstructions?: null | string;
+        };
+        BenchmarkCaseResultDto: {
+            model: string;
+            caseId: string;
+            outcome: string;
+            errorReason: null | string;
+            /** Format: int32 */
+            expectedCount: number | string;
+            /** Format: int32 */
+            predictedCount: number | string;
+            /** Format: int32 */
+            truePositives: number | string;
+            /** Format: int32 */
+            falsePositives: number | string;
+            /** Format: int32 */
+            falseNegatives: number | string;
+            /** Format: int64 */
+            latencyMs: number | string;
+            /** Format: int32 */
+            inputTokens: number | string;
+            /** Format: int32 */
+            outputTokens: number | string;
+            /** Format: double */
+            estimatedCostUsd: null | number | string;
+        };
+        BenchmarkExpectedFinding: {
+            filePath: string;
+            /** Format: int32 */
+            startLine: number | string;
+            /** Format: int32 */
+            endLine: number | string;
+            category: string;
+            cweId?: null | string;
+        };
+        BenchmarkModelScore: {
+            model: string;
+            /** Format: int32 */
+            totalCases: number | string;
+            /** Format: int32 */
+            succeededCases: number | string;
+            /** Format: int32 */
+            failedCases: number | string;
+            /** Format: double */
+            failureRate: number | string;
+            /** Format: int32 */
+            truePositives: number | string;
+            /** Format: int32 */
+            falsePositives: number | string;
+            /** Format: int32 */
+            falseNegatives: number | string;
+            /** Format: double */
+            precision: null | number | string;
+            /** Format: double */
+            recall: null | number | string;
+            /** Format: double */
+            f1Score: null | number | string;
+            /** Format: int64 */
+            avgLatencyMs: number | string;
+            /** Format: int64 */
+            p95LatencyMs: number | string;
+            /** Format: int64 */
+            totalInputTokens: number | string;
+            /** Format: int64 */
+            totalOutputTokens: number | string;
+            /** Format: int64 */
+            totalTokens: number | string;
+            /** Format: double */
+            estimatedCostUsd: null | number | string;
+        };
+        BenchmarkModelSpec: {
+            model: string;
+            /** @default max_tokens */
+            outputTokenParameter: string;
+            /**
+             * Format: int32
+             * @default 4000
+             */
+            maxOutputTokens: number | string;
+            /**
+             * Format: double
+             * @default 0
+             */
+            temperature: null | number | string;
+            /** Format: double */
+            inputCostPerMillionUsd?: null | number | string;
+            /** Format: double */
+            outputCostPerMillionUsd?: null | number | string;
+        };
+        BenchmarkRunDetail: {
+            run: components["schemas"]["BenchmarkRunSummary"];
+            results: components["schemas"]["BenchmarkCaseResultDto"][];
+        };
+        BenchmarkRunSummary: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            benchmarkSetId: string;
+            setName: string;
+            /** Format: int32 */
+            setVersion: number | string;
+            casesSha256: string;
+            promptVersion: string;
+            status: string;
+            createdBy: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            completedAt: null | string;
+            errorMessage: null | string;
+            models: components["schemas"]["BenchmarkModelSpec"][];
+            scores: components["schemas"]["BenchmarkModelScore"][];
+        };
+        BenchmarkSetDetail: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int32 */
+            version: number | string;
+            description: null | string;
+            status: string;
+            casesSha256: string;
+            proposedBy: string;
+            /** Format: date-time */
+            proposedAt: string;
+            decidedBy: null | string;
+            /** Format: date-time */
+            decidedAt: null | string;
+            cases: components["schemas"]["BenchmarkCase"][];
+        };
+        BenchmarkSetSummary: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int32 */
+            version: number | string;
+            description: null | string;
+            status: string;
+            /** Format: int32 */
+            caseCount: number | string;
+            /** Format: int32 */
+            expectedFindingsCount: number | string;
+            casesSha256: string;
+            proposedBy: string;
+            /** Format: date-time */
+            proposedAt: string;
+            decidedBy: null | string;
+            /** Format: date-time */
+            decidedAt: null | string;
+        };
         BlastRadiusHotspotItem: {
             externalId: string;
             type: components["schemas"]["FindingType"];
@@ -3557,6 +3796,9 @@ export interface components {
             pageSize: number | string;
             /** Format: int32 */
             total: number | string;
+        };
+        DecideBenchmarkSetRequest: {
+            decision: string;
         };
         DecideCraCaseRequest: {
             /** Format: int32 */
@@ -4920,6 +5162,11 @@ export interface components {
             /** Format: date-time */
             scannedAt?: null | string;
         };
+        ProposeBenchmarkSetRequest: {
+            name: string;
+            description: null | string;
+            cases: components["schemas"]["BenchmarkCase"][];
+        };
         ProposeReviewGuidance: {
             /** Format: int32 */
             baseVersion: null | number | string;
@@ -5818,6 +6065,11 @@ export interface components {
             lastScanAt: null | string;
             /** Format: int32 */
             daysSinceLastScan: null | number | string;
+        };
+        StartBenchmarkRunRequest: {
+            /** Format: uuid */
+            benchmarkSetId: string;
+            models: components["schemas"]["BenchmarkModelSpec"][];
         };
         SubmitPrReviewRequest: {
             provider: string;
@@ -14244,6 +14496,272 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ListAiBenchmarkSets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkSetSummary"][];
+                };
+            };
+        };
+    };
+    ProposeAiBenchmarkSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposeBenchmarkSetRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkSetDetail"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetAiBenchmarkSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkSetDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    DecideAiBenchmarkSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideBenchmarkSetRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkSetSummary"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ListAiBenchmarkRuns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkRunSummary"][];
+                };
+            };
+        };
+    };
+    StartAiBenchmarkRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartBenchmarkRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkRunSummary"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetAiBenchmarkRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                runId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkRunDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

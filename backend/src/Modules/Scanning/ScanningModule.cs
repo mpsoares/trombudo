@@ -82,6 +82,7 @@ public static class ScanningModule
         services.AddSingleton(reviews);
         services.AddSingleton<ProviderCredentials>();
         services.AddSingleton<ReviewQueue>();
+        services.AddSingleton<BenchmarkQueue>();
         services.AddSingleton<ReviewProvider>();
         services.AddScoped<ReviewFindings>();
         services.AddScoped<ReviewAdmission>();
@@ -91,6 +92,7 @@ public static class ScanningModule
             client.MaxResponseContentBufferSize = 2 * 1024 * 1024;
         }).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(reviews.Handler);
         services.AddHostedService<AiReviewWorker>();
+        services.AddHostedService<AiBenchmarkWorker>();
         services.AddScoped<FeedSyncService>();
         services.AddScoped<ActiveScanCoordinator>();
         services.AddScoped<PackageHealthSyncService>();

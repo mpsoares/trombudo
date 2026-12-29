@@ -16,6 +16,7 @@ import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { formatDateTime, toNumber } from '@/lib/format'
 import { Link } from '@/lib/router'
+import { AiReviewBenchmarksTab } from './AiReviewBenchmarksTab'
 import { suggestionKey } from './triage-feedback'
 
 const PAGE_SIZE = 25
@@ -27,6 +28,7 @@ function formatPrecision(rate: number | string | null | undefined): string {
 
 export function AiReviewTriagePage() {
   const auth = useAuth()
+  const [activeTab, setActiveTab] = useState<'queue' | 'benchmarks'>('queue')
   const [windowDays, setWindowDays] = useState<30 | 90>(30)
   const [projectId, setProjectId] = useState('')
   const [status, setStatus] = useState('')
@@ -114,23 +116,55 @@ export function AiReviewTriagePage() {
             AI Review Triage
           </h2>
           <p className="text-sm text-muted-foreground">
-            Triage deduplicated advisory findings across pull requests, track model precision, and create Azure DevOps work items for confirmed issues.
+            Triage deduplicated advisory findings across pull requests, track model precision, and benchmark models against approved evaluation sets.
           </p>
         </div>
-        <div className="flex items-center gap-2 text-xs">
-          <span className="text-muted-foreground">Precision window:</span>
-          <Select
-            aria-label="Precision metrics window"
-            value={String(windowDays)}
-            onChange={(e) => setWindowDays(Number(e.target.value) === 90 ? 90 : 30)}
-            className="h-8 w-28 text-xs"
-          >
-            <option value="30">Last 30 days</option>
-            <option value="90">Last 90 days</option>
-          </Select>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="inline-flex rounded-md border bg-muted/40 p-0.5" role="tablist" aria-label="AI Review sections">
+            <Button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'queue'}
+              variant={activeTab === 'queue' ? 'default' : 'ghost'}
+              size="sm"
+              className="h-7 px-3 text-xs"
+              onClick={() => setActiveTab('queue')}
+            >
+              Triage queue
+            </Button>
+            <Button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'benchmarks'}
+              variant={activeTab === 'benchmarks' ? 'default' : 'ghost'}
+              size="sm"
+              className="h-7 px-3 text-xs"
+              onClick={() => setActiveTab('benchmarks')}
+            >
+              Model benchmarks
+            </Button>
+          </div>
+          {activeTab === 'queue' && (
+            <>
+              <span className="text-muted-foreground">Precision window:</span>
+              <Select
+                aria-label="Precision metrics window"
+                value={String(windowDays)}
+                onChange={(e) => setWindowDays(Number(e.target.value) === 90 ? 90 : 30)}
+                className="h-8 w-28 text-xs"
+              >
+                <option value="30">Last 30 days</option>
+                <option value="90">Last 90 days</option>
+              </Select>
+            </>
+          )}
         </div>
       </div>
 
+      {activeTab === 'benchmarks' ? (
+        <AiReviewBenchmarksTab />
+      ) : (
+        <>
       <section data-tour="ai-reviews.precision" className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <Card>
@@ -470,6 +504,8 @@ export function AiReviewTriagePage() {
           </div>
         )}
       </section>
+        </>
+      )}
     </div>
   )
 }

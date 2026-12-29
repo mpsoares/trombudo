@@ -80,8 +80,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **AI-06** | `[x]` | `[backend]` `[frontend]` `[docs]` | `feat/ai-06-developer-triage` | `codex` | `ai-pr-security-review.md` | Developer AI review triage across projects with AppSec-only risk acceptance |
 | **AI-05** | `[x]` | `[backend]` `[frontend]` | `feat/ai-05-review-ui` | `codex` | `ai-pr-security-review.md` | Admin AI Review page with usage, and the project AI Reviews tab and settings. After `AI-01` |
 | **AI-10** | `[x]` | `[backend]` `[frontend]` `[docs]` | `feat/ai-10-triage-feedback` | `codex` | `ai-pr-security-review.md` | Triage feedback and precision independent of remediation |
-| **AI-11** | `[x]` | `[backend]` `[frontend]` `[cli]` `[docs]` | `feat/ai-11-code-context` | `gemini` | `ai-pr-security-review.md` | Intelligent code context collection within privacy and cost limits |
-| **AI-12** | `[ ]` | `[backend]` `[frontend]` `[docs]` | — | — | `ai-pr-security-review.md` | Model benchmarking and review effectiveness |
+| **AI-12** | `[x]` | `[backend]` `[frontend]` `[docs]` | `feat/ai-12-model-benchmarking` | `gemini` | `ai-pr-security-review.md` | Model benchmarking and review effectiveness |
 
 ## Completed Milestones (Summary)
 
@@ -116,6 +115,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `[x]` **AI-07** — Versioned project context and custom review instructions with AppSec approval (PR #144).
 * `[x]` **AI-08** — Built-in review profiles and component guidance overrides (PR #145).
 * `[x]` **AI-09** — Review coverage, exclusions and omitted context (PR #146).
+* `[x]` **AI-11** — Opt-in bounded intelligent code context across CLI, portal and UI.
 * `[x]` **CLI-02** — The CLI uses the portal’s VEX kinds and uploads validated lockfile digests (PR #140).
 
 ## Frozen / Deferred

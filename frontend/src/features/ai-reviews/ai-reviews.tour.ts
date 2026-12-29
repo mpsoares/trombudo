@@ -24,5 +24,12 @@ export const aiReviewsTour: Tour = {
       read: 'Triaging a finding as False positive or Risk accepted keeps that decision across future pushes and excludes it from PR comments.',
       act: 'Check validation separately when fixing or reopening a finding. Save your decision before creating a work item. Only AppSec Auditors, Auditors and Admins can accept risk or revise an accepted decision.',
     },
+    {
+      id: 'ai-reviews.benchmarks',
+      title: 'Model benchmarks',
+      shows: 'Versioned labeled evaluation sets and side-by-side model comparison runs with precision, recall, F1, latency, failures and token cost.',
+      read: 'Benchmark runs use equivalent approved inputs and stay completely separate from live PR review traffic and usage ledgers.',
+      act: 'Propose or approve a labeled evaluation set, then have an Admin run a model comparison and inspect per-case scores.',
+    },
   ],
 }
