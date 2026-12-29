@@ -46,6 +46,27 @@ For a mixed project, choose **REST API** as the default. Under **Add component o
 - Submit and approve as for any guidance change. Removing a component from inventory stops its override from matching. A renamed manifest needs a new override. To remove an override, edit the guidance, choose **Remove override** and submit the replacement. **Propose removal** clears all project guidance after approval.
 - On the review detail page, expand **Project guidance** to see the applied checklists, instructions and counts of included files. These reflect the selection at submission, including for cache hits. Counts do not measure how thoroughly the model examined each file. Older reviews may have project text without component counts.
 
+## Understand review coverage
+
+Open **AI Reviews** on the project and select a review. Coverage describes the inputs available for a successful assessment. It cannot measure how thoroughly the model considered each line.
+
+| Coverage | Meaning |
+| --- | --- |
+| All changed files | Every reported changed file was included, with no known budget or package context omissions. |
+| All eligible files | The CLI excluded some changes before budgeting and the review covered all eligible files. |
+| Partial coverage | The file budget, portal scope or package context limits omitted some input. Check the breakdown even if there were zero findings. |
+| Coverage unknown | An older client or historical review lacks enough information to verify coverage. A known omission still shows partial coverage. |
+| Pending | The review is queued or running. |
+| Not reviewed | A skipped or failed request has no completed assessment. |
+
+The CLI counts files in the committed Git diff. Each file is counted once. Unavailable includes binary changes, changes without usable hunks and unsafe paths. The CLI then excludes filtered artifacts, non-production files and changes outside its configured scope. The remaining files are eligible. Subtract the files skipped by budget to get the submitted count. The portal checks scope again, so the final number can be smaller if settings changed. A cache hit reuses the result and reports the current submission's counts.
+
+For example, if six files changed, three were excluded by the CLI and one exceeded the budget, the portal can review at most two of three eligible files. Check the omitted changes separately before relying on the result.
+
+The CLI reports added packages beyond its 500-entry limit. The portal reports how many relevant package and advisory entries it selected and how many exceeded its 20-entry limit. These counts describe separate stages. A partial review can cover every eligible file and still lack package context. The portal retains aggregate counts without collecting excluded paths.
+
+Details show the prompt version and organization guidance revision. Existing organization guidance starts at version 1 when the portal is upgraded. Only changes to the guidance text advance the counter. Earlier review rows keep unknown values. Project guidance has its own approval history and version.
+
 ## Read usage
 
 **Review usage** and `GET /api/v1/admin/ai-review/usage?days=30` show actual recorded tokens for the current UTC month. The cap also accounts for in-flight reservations when accepting requests. The trend covers 1–90 UTC days including today, independently of the monthly totals. Connection tests and deleted projects share a row. Cache hit rate divides hits by logged reviews, including failures and excluding tests and quota denials. Missing prices can make estimates incomplete. A dash means no estimate or rate is available.
@@ -110,7 +131,7 @@ For a local review, set the same three environment variables and run `tromba ai-
 
 The CLI checks [project configuration](../contracts/2026-12-28-ai-pr-security-review.md) first. If enabled, it collects committed changes from the merge base to HEAD with five context lines. It ignores uncommitted changes, binary files, lockfiles, generated files, images, documentation and test or development components. Portal component overrides take precedence. Review the changes before submitting. Scrubbing common secrets cannot guarantee that every sensitive value is removed.
 
-Files linked to changed or vulnerable packages get priority, followed by security-sensitive changes, then other production files. The CLI fits complete files within both limits and reports the count skipped by budget. `HotspotsAndDepsOnly` leaves out the last group. If no files qualify in this mode, the portal records a skipped review.
+Files linked to changed or vulnerable packages get priority, followed by security-sensitive changes, then other production files. The CLI fits complete files within both limits and reports the count skipped by budget. `HotspotsAndDepsOnly` leaves out the last group. With coverage support on both sides, the portal records a skipped review in either mode when no files qualify or none fit the budget.
 
 If Git cannot find a merge base, make sure the target ref is available locally and fetch full history. Disabled reviews, Git failures, timeouts and portal errors print a warning and exit 0. Incorrect command-line usage exits 2. A queued response confirms submission only.
 
@@ -123,7 +144,7 @@ No Azure DevOps PAT is needed for review submission.
 3. When a review ends (`Completed`, `CachedHit`, or `Failed`) for a pull request matching the bound repository, the portal enqueues an `AzureDevOpsPrComment` outbox message. Submissions naming a different repository still run the review, return a `repository_mismatch` warning, and post nothing.
 4. On delivery, the portal always renders the PR's newest finished review:
    * Maintains one summary thread marked `<!-- tromba-ai-review -->` (updated in place on re-pushes; edits only comments authored by the PAT's own identity).
-   * Posts nothing when a PR has zero findings and no prior Tromba thread. Updates an existing thread when a later review finds no issues (naming skipped files without claiming fixes) or fails.
+   * Posts nothing when a PR has zero findings and no prior Tromba thread. Updates an existing thread when a later review finds no issues (reporting omission counts without naming excluded files or claiming fixes) or fails.
    * Posts at most `maxInlineComments` inline diff threads per PR for `High`-confidence findings meeting the severity threshold, deduplicated by finding ID (`<!-- tromba-ai-finding:<id> -->`) and excluding `FalsePositive` / `RiskAccepted` findings.
    * Sanitizes all untrusted model text, file paths, and package names (HTML-encoded, links/images/tables neutralized, `@`/`#`/`!` mentions broken, forged Tromba markers stripped). Under `MetadataOnly`, comments omit explanations and suggested fixes.
 5. Delivery status is derived live from the Outbox (`Not requested`, `Queued`, `Delivered`, `Failed`). If delivery fails permanently (e.g., expired PAT or missing `vso.code_write` scope), fix the token and retry the dead-lettered `AzureDevOpsPrComment` message under **Admin Console → Operations**.

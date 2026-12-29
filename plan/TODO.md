@@ -6,11 +6,10 @@
 
 | Lock | Owner | Task / Branch |
 | :--- | :--- | :--- |
-| `migrations` (`TrombaDbContextModelSnapshot.cs`) | `codex` | `AI-09` / `feat/ai-09-review-coverage` |
-| `openapi-client` (`frontend/src/api/schema.d.ts`) | `codex` | `AI-09` / `feat/ai-09-review-coverage` |
-| `route:/projects` | `codex` | `AI-09` / `feat/ai-09-review-coverage` |
+| `migrations` (`TrombaDbContextModelSnapshot.cs`) | — | — |
+| `openapi-client` (`frontend/src/api/schema.d.ts`) | — | — |
 | `cli-flags` (`cli/`: `ArgParser`, `CliApp`, options, env vars) | — | — |
-| `portal-contract` (`cli/` `PortalClient` + backend scan/policy/reachability DTOs) | `codex` | `AI-09` / `feat/ai-09-review-coverage` |
+| `portal-contract` (`cli/` `PortalClient` + backend scan/policy/reachability DTOs) | — | — |
 | `report-schema` (`cli/`: JSON/SARIF schema and models) | — | — |
 
 Ad hoc `route:<path>` locks (for example `route:/admin`) are added as rows here when claimed and removed when released (`plan/WORKFLOW.md`, section 2).
@@ -80,7 +79,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **AI-04** | `[x]` | `[backend]` `[frontend]` | `feat/ai-04-appsec-triage` | `gemini` | `ai-pr-security-review.md` | Cross-project `/ai-reviews` AppSec triage queue, precision metrics and Azure DevOps work item creation from confirmed findings. After `AI-05` |
 | **AI-06** | `[x]` | `[backend]` `[frontend]` `[docs]` | `feat/ai-06-developer-triage` | `codex` | `ai-pr-security-review.md` | Developer AI review triage across projects with AppSec-only risk acceptance |
 | **AI-05** | `[x]` | `[backend]` `[frontend]` | `feat/ai-05-review-ui` | `codex` | `ai-pr-security-review.md` | Admin AI Review page with usage, and the project AI Reviews tab and settings. After `AI-01` |
-| **AI-09** | `[~]` | `[backend]` `[frontend]` `[cli]` `[docs]` | `feat/ai-09-review-coverage` | `codex` | `ai-pr-security-review.md` | Review coverage and transparency |
+| **AI-09** | `[x]` | `[backend]` `[frontend]` `[cli]` `[docs]` | `feat/ai-09-review-coverage` | `codex` | `ai-pr-security-review.md` | Review coverage and transparency |
 | **AI-10** | `[ ]` | `[backend]` `[frontend]` `[docs]` | — | — | `ai-pr-security-review.md` | Triage feedback and precision independent of remediation |
 | **AI-11** | `[ ]` | `[backend]` `[frontend]` `[cli]` `[docs]` | — | — | `ai-pr-security-review.md` | Intelligent code context collection within privacy and cost limits |
 | **AI-12** | `[ ]` | `[backend]` `[frontend]` `[docs]` | — | — | `ai-pr-security-review.md` | Model benchmarking and review effectiveness |
