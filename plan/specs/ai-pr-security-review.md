@@ -4,7 +4,7 @@ Status: partial
 Scope: `[backend]` `[frontend]` `[cli]` `[docs]`
 Depends on: `BG-01` (`plan/specs/background-jobs.md`), `MONO-COMP` (`plan/specs/monorepo-components.md`), `AUTH-03` (`plan/specs/auditor-roles.md`), `AI-PR-REVIEW`, `AI-PR-CONTENT`, `AI-DEV-TRIAGE`, `AI-PROJECT-GUIDANCE`, `CLI-REL-HERE`
 Locks: `migrations`, `openapi-client`, `portal-contract`, `cli-flags`, `route:/admin`, `route:/projects`, `route:/ai-reviews` (claimed per task as built)
-Contract impact: yes: adds `POST /api/v1/projects/{slug}/pr-reviews` and `GET /api/v1/projects/{slug}/pr-reviews/config` to `contracts/README.md` with [the initial contract](../../contracts/2026-12-28-ai-pr-security-review.md) and [coverage extensions](../../contracts/2026-12-29-ai-review-coverage.md).
+Contract impact: yes: adds `POST /api/v1/projects/{slug}/pr-reviews` and `GET /api/v1/projects/{slug}/pr-reviews/config` to `contracts/README.md` with [the initial contract](../../contracts/2026-12-28-ai-pr-security-review.md), [coverage extensions](../../contracts/2026-12-29-ai-review-coverage.md) and [intelligent code context](../../contracts/2026-12-29-ai-review-code-context.md).
 
 **Baseline (2026-12-28, `main` at `eb02aae`):** Tromba Portal performs SCA (SBOMs, vulnerabilities, licenses, package health, watchlists, CRA) and stores no proprietary source code. PR scans compare findings (`ING-06`, `plan/specs/scan-comparison.md`), but the portal does not analyze source code diffs or post PR comments. The CLI does post them: `tromba ado pr-comment` (`cli/src/Tromba.Core/Ci/AzureDevOps.cs`) creates or updates one PR thread per key, finds it by a hidden marker and edits only comments of its own identity. `AzureDevOpsConnector` (`backend/src/Modules/Integrations/Services/AzureDevOpsConnector.cs`) creates Work Items via `OutboxMessages` using a Data Protection encrypted PAT (`AzureDevOpsCredentials.cs`, `dp:v1:` prefix, HTTPS-only URLs per `A7`). `outbox_messages.Destination` and `IdempotencyKey` are generated columns in `BackgroundJobs.sql`: a producer sets only `EventType` and `DeduplicationKey`, and an unknown event type becomes `Unsupported` and is dead-lettered. Background loops and advisory locks are managed by `PortalJobs.cs` (`backend/src/TrombaPortal.Api/PortalJobs.cs`) with next free advisory lock key `728391057` (`plan/specs/background-jobs.md` §3.1). Roles split license and security triage via `RequireAppSecAuditor` (`AUTH-03`).
 
@@ -173,7 +173,21 @@ AI-09 and AI-11 require the portal-contract lock and a compatibility note before
 2. Count the latest outcome of each unique finding created in the selected window, once under the first review's model. Exclude unknown outcomes from precision, show their count, and report no rate if none are validated. Workflow counts can overlap validation counts. Pushes and cache hits never change validation.
 3. For the same project and window, show up to ten recurring false-positive patterns by distinct PR count. Require two or more distinct PR keys in one project with the same category and CWE (or advisory ID when CWE is absent). Skip branch-only reviews and findings without either identifier. Show aggregate counts and offer an editable project guidance suggestion. Never use free-form model output, notes, paths or snippets in a draft. Only an explicit AI-07 proposal and approval can change future guidance. No automated suppression, reclassification or provider call.
 
+### 3.11 Intelligent code context (AI-11)
+
+1. **Double opt-in & bounds:** Off by default globally (`ai_review_settings.AllowCodeContext = false`) and per project (`project_ai_review_settings.IncludeCodeContext = false`). Only when both are enabled does `GET /api/v1/projects/{slug}/pr-reviews/config` return `codeContextEnabled: true` with `maxContextBytes` (default `16384`, range `1..262144`) and `maxContextEntries` (default `10`, range `1..50`). Submitting non-empty `codeContext` while disabled returns `400`.
+2. **CLI extraction from committed HEAD only:** When enabled, the CLI extracts bounded context strictly from committed Git blobs (never uncommitted worktree files) in deterministic priority order:
+   * `EnclosingMethod` — enclosing method/function/handler blocks (with leading attributes/decorators) for changed hunks in submitted files, skipped when already fully contained in the diff hunk.
+   * `ClassDeclaration` — enclosing type/class header declarations (attributes, signature, base types, DI fields/constructor header) for submitted files.
+   * `SecurityHelper` — production source files matching security-helper path signals that are referenced by the diff or enclosing methods.
+3. **Path restrictions & secret scrubbing:** Exclude path traversal, control chars, `.git/`, `.env*`, credentials/keys, binaries, lockfiles, docs, minified/generated files, and (for `SecurityHelper`) `Test`/`DevOnly` components and test paths. Both CLI and portal scrub secrets (`[REDACTED_SECRET]`) before budgeting/prompting. Oversized or over-cap candidates are omitted rather than sent beyond limits and reported via `coverage.codeContextOmitted`.
+4. **Untrusted evidence, cost & cache:** Portal filters out `EnclosingMethod`/`ClassDeclaration` entries for files dropped by portal `ScopeMode` (adding them to `CodeContextEntriesOmitted`), wraps retained context inside the per-request random `<untrusted_diff_...>` delimiter, includes it in prompt token reservation and `CacheKey`, and never stores raw context text in PostgreSQL or logs. Title-leak checks cover both diff hunks and code context content.
+5. **Findings restricted to changed lines:** When `codeContext` is included in a prompt, findings targeting helper files not in `files[]` or targeting line ranges that do not overlap any submitted diff hunk of that file are discarded rather than clamped onto unrelated lines.
+6. **Coverage reporting (AI-09):** `ai_reviews` records nullable `CodeContextEntriesIncluded`, `CodeContextEntriesOmitted` and `CodeContextBytes`. Any `CodeContextEntriesOmitted > 0` sets `CoverageStatus = "Partial"`, surfaced in the project review UI and existing Azure DevOps PR summary comments without naming excluded paths.
+
 ## 4. Data Model (claim `migrations`)
+
+AI-11 adds `AllowCodeContext bool not null default false`, `MaxContextBytes int not null default 16384` and `MaxContextEntries int not null default 10` to `ai_review_settings`; `IncludeCodeContext bool not null default false` to `project_ai_review_settings`; and nullable `CodeContextEntriesIncluded`, `CodeContextEntriesOmitted` and `CodeContextBytes` to `ai_reviews`. Historical reviews keep null values. No raw code context text is stored.
 
 AI-10 adds `ValidationOutcome varchar(24) not null default 'Unknown'` to `ai_review_findings`. Backfill only explicitly confirmed or false-positive decisions. Earlier fixed, open and accepted findings lack an unambiguous verdict.
 
@@ -319,9 +333,9 @@ Tables:
 
 Both endpoints check the key's `ScopedProjectId` as `POST /api/v1/projects/{slug}/reachability` does: a key of another project gets `403`.
 
-* `GET /api/v1/projects/{slug}/pr-reviews/config` (`RequirePipeline`): `200 OK` with `enabled` (global and project combined), `supportsReviewCoverage`, `scopeMode`, `maxDiffBytes`, `maxFilesPerReview`, `componentOverrides[]` (`path`, `classification`; only portal overrides) and `vulnerablePackages[]` (`ecosystem`, `name`; packages with open vulnerability findings). `404` on an unknown slug.
+* `GET /api/v1/projects/{slug}/pr-reviews/config` (`RequirePipeline`): `200 OK` with `enabled` (global and project combined), `supportsReviewCoverage`, `codeContextEnabled`, `maxContextBytes`, `maxContextEntries`, `scopeMode`, `maxDiffBytes`, `maxFilesPerReview`, `componentOverrides[]` (`path`, `classification`; only portal overrides) and `vulnerablePackages[]` (`ecosystem`, `name`; packages with open vulnerability findings). `404` on an unknown slug.
 * `POST /api/v1/projects/{slug}/pr-reviews` (`RequirePipeline`):
-  * Request (`SubmitPrReviewRequest`): `provider` (`AzureDevOps | GitHub | Unknown`), `pullRequestId?`, `repositoryId?`, `repositoryName?`, `sourceBranch`, `targetBranch`, `commitSha`, `filesSkippedByBudget`, `coverage?` (§3.9), `addedPackages[]?` (`ecosystem`, `name`, `version`), `files[]` (`path`, `componentKind?`, `priorityBucket` (`ScaLinked | SecurityHotspot | General`), `diffHunks`).
+  * Request (`SubmitPrReviewRequest`): `provider` (`AzureDevOps | GitHub | Unknown`), `pullRequestId?`, `repositoryId?`, `repositoryName?`, `sourceBranch`, `targetBranch`, `commitSha`, `filesSkippedByBudget`, `coverage?` (§3.9, with optional `codeContextOmitted`), `addedPackages[]?` (`ecosystem`, `name`, `version`), `files[]` (`path`, `componentKind?`, `priorityBucket` (`ScaLinked | SecurityHotspot | General`), `diffHunks`), `codeContext[]?` (`path`, `kind`, `startLine`, `endLine`, `content`, `symbol?`, §3.11).
   * Responses:
     * `202 Accepted` (`SubmitPrReviewResponse`: `reviewId`, `status` = `Queued`, `reviewUrl`, `warnings[]`) when enqueued.
     * `200 OK` (`SubmitPrReviewResponse`: `reviewId`, `status` = `CachedHit`, `findingsCount`, `reviewUrl`) on a cache hit, or `status` = `Skipped` when `HotspotsAndDepsOnly` finds no qualifying files or an upload with coverage contains no files in either scope.
@@ -370,11 +384,11 @@ Both endpoints check the key's `ScopedProjectId` as `POST /api/v1/projects/{slug
 
 * **`/admin/ai-review` (`AI-05`, `RequireAdmin`, under `/admin` nav):**
   * Provider card: enable toggle, Base URL, Model, Auth header mode (Bearer vs custom header e.g. `api-key`), optional `api-version`, write-only API key input (asked for again when the Base URL changes), output token parameter, temperature, and **Test connection** button.
-  * Privacy & retention card: `MetadataOnly` vs `FlaggedSnippets` selector, retention days, explicit warning explaining what leaves the repository and what is stored, plus **Purge all stored code and explanations now** button.
-  * Budgets & limits card: global monthly token cap, optional input/output pricing per 1M tokens, max diff bytes/files/output tokens, and optional custom org security guidance.
+  * Privacy & retention card: `MetadataOnly` vs `FlaggedSnippets` selector, retention days, global opt-in toggle for intelligent code context (`AllowCodeContext`), explicit warning explaining what leaves the repository and what is stored, plus **Purge all stored code and explanations now** button.
+  * Budgets & limits card: global monthly token cap, optional input/output pricing per 1M tokens, max diff bytes/files/output tokens, max code context bytes/entries, and optional custom org security guidance.
   * Usage summary panel: month-to-date token progress bar, estimated spend, cache hit rate, and per-project usage table.
 * **Project page — AI Reviews tab & Settings section (`AI-05`, `RequireDev` view / `RequireAdmin` settings):**
-  * Settings drawer/card: opt-in toggle, scope mode (`AllProdChanges` vs `HotspotsAndDepsOnly`), opt-in snippet storage (disabled with tooltip when global ceiling is `MetadataOnly`), daily/monthly quotas, and Azure DevOps repository binding and PR comment toggles (`AI-03`).
+  * Settings drawer/card: opt-in toggle, scope mode (`AllProdChanges` vs `HotspotsAndDepsOnly`), opt-in snippet storage (disabled with tooltip when global ceiling is `MetadataOnly`), opt-in bounded code context (disabled with tooltip when global `AllowCodeContext` is off), daily/monthly quotas, and Azure DevOps repository binding and PR comment toggles (`AI-03`).
   * Review list: PR #, branch, commit, status badge (`Completed`, `CachedHit`, `Skipped`, `Failed`), coverage and reviewed file counts (§3.9), findings count, tokens used, PR comment delivery badge, and click-through detail view showing findings, those no longer in the latest review marked as such, and for authorized reviewers (§3.1.5) the stored explanation, fix and flagged hunk.
 * **AI review guidance (AI-07)** appears separately in Settings & Onboarding for AI triage users. Show the effective version, the full pending replacement, recent versions and the actions permitted by §3.7. Review details identify the revision used.
 * **`/ai-reviews` AI Review Triage Queue (`AI-04`, `AI-06`, `RequireAiReviewTriage`, main nav):**
@@ -473,7 +487,13 @@ All tests use mocked HTTP handlers; no test calls a real LLM or Azure DevOps end
 34. Confirm, fix and reopen a finding without losing precision. Reclassify it, correct a historical unknown, and verify total, project and model precision. Check invalid combinations, accepted-risk protection, audit and repeat pushes.
 35. Verify the migration leaves ambiguous outcomes unknown. Verify recurring patterns respect the window, project and PR boundary. Drafting a suggestion preserves active guidance and requires explicit proposal and approval.
 
-AI-11 and AI-12 remain planned with their acceptance scenarios in §2.
+`AI-11`:
+
+36. Global and project code context opt-ins default to `false`; submitting `codeContext` while disabled returns `400`. When enabled, `config` advertises `codeContextEnabled: true` and byte/entry caps.
+37. CLI extracts bounded `EnclosingMethod`, `ClassDeclaration`, and `SecurityHelper` entries from committed Git blobs only, excludes tests/docs/secrets/untracked/unsafe paths, scrubs secrets before budgeting, drops oversized/over-cap candidates and reports omissions via `coverage.codeContextOmitted`.
+38. Portal validates paths and limits, independently scrubs secrets, filters context for files dropped by `ScopeMode`, wraps context inside the per-request untrusted delimiter, includes it in token reservations and cache identity, blocks title leaks from context, discards findings targeting helper files or unchanged lines outside diff hunks, and surfaces omissions as `Partial` coverage in review details and existing PR comments without persisting raw context text.
+
+AI-12 remains planned with its acceptance scenarios in §2.
 
 ## 11. Out of Scope / Follow-ups
 
@@ -485,7 +505,9 @@ AI-11 and AI-12 remain planned with their acceptance scenarios in §2.
 
 ## 12. As Built
 
-AI-10 implements §3.10. The migration preserves explicit verdicts and leaves ambiguous outcomes unknown. The queue and project detail share validation controls. The suggestion link selects a fixed template or validated CWE number. Adding it to a draft keeps the active fields, profile and component rules. If the combined text exceeds the limit, the reviewer must edit the instructions manually. AI-11 and AI-12 remain planned.
+AI-11 implements §3.11 across the portal backend, embedded CLI, frontend UI, contract notes and docs. EF migration `AddAiReviewCodeContext` adds global `AllowCodeContext`/`MaxContextBytes`/`MaxContextEntries`, project `IncludeCodeContext`, and nullable `CodeContextEntriesIncluded`/`CodeContextEntriesOmitted`/`CodeContextBytes` on `ai_reviews`. The CLI (`ReviewCodeContextCollector` + `ReviewGit` via `ls-tree -r -z` and `cat-file blob`) extracts bounded `EnclosingMethod`, `ClassDeclaration`, and referenced `SecurityHelper` snippets strictly from committed `HEAD` blobs when enabled, excluding artifacts/secrets/tests and reporting omissions via `coverage.codeContextOmitted`. The portal enforces path and limit policy (`ReviewCodeContextPolicy`), drops context for files excluded by portal `ScopeMode`, scrubs secrets, places context inside the per-request untrusted delimiter, includes it in token reservation, cache key and title-leak checks, restricts findings to submitted diff hunks when code context is present, and surfaces omissions as `Partial` coverage in the UI and existing Azure DevOps PR summaries without storing raw context text. Live end-to-end verification against Kilo.ai (`google/gemini-2.5-flash`) also tightened the prompt's JSON object instruction (`{"findings": [...]}`) and added optional markdown fence unwrapping and nullable `endLine` handling in `ReviewOutput`. `AI-12` remains planned.
+
+AI-10 implements §3.10. The migration preserves explicit verdicts and leaves ambiguous outcomes unknown. The queue and project detail share validation controls. The suggestion link selects a fixed template or validated CWE number. Adding it to a draft keeps the active fields, profile and component rules. If the combined text exceeds the limit, the reviewer must edit the instructions manually.
 
 AI-09 implements §3.9. The embedded CLI sends aggregate counts to supporting portals. Project history, details and existing Azure DevOps summaries distinguish partial coverage from a full review. Coverage measures the inputs included in a successful result. Historical reviews retain unknown counts where evidence is missing.
 
