@@ -28,6 +28,8 @@ public sealed class Suppression
     public Guid? RequestedByUserId { get; set; }
     /// <summary>The e-mail to the reviewers that covers this request. Null while none was queued.</summary>
     public Guid? ReviewMailId { get; set; }
+    /// <summary>The e-mail to the requester that covers the decision on this request. Null while none was queued.</summary>
+    public Guid? DecisionMailId { get; set; }
     /// <summary>
     /// The branch whose rule file asked for this, empty when it was not recorded. Its <see cref="RequestedBy"/> is then only what the
     /// file says. Null when a signed-in user asked in the portal.
