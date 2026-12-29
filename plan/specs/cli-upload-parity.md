@@ -1,10 +1,10 @@
 # VEX Kinds and Package Digests from the CLI (`CLI-02`)
 
-Status: planned
+Status: built
 Scope: `[cli]` `[backend]`
 Depends on: none. `P4-06` and `P4-08` (portal side) are built
 Locks: `portal-contract`, `openapi-client`
-Contract impact: yes: `POST /api/v1/scans`, `GET /api/v1/policy` and `POST /api/v1/policy/sync`. Note: `contracts/YYYY-MM-DD-vex-kinds-and-digests.md`
+Contract impact: yes: `POST /api/v1/scans`, `GET /api/v1/policy` and `POST /api/v1/policy/sync`. Note: `contracts/2026-12-29-vex-kinds-and-digests.md`
 
 **Baseline (2026-12-27, `main` at `f031ee8`):**
 
@@ -92,4 +92,4 @@ Both together, once by hand:
 
 ## 12. As Built
 
-Not built yet.
+The CLI reads approved dispositions from `vexKind` and sends repository rules with `kind` alone. Repository sync validates both vocabularies before requesting any rules. Scan uploads combine validated digests per package version and send up to eight in deterministic order. The existing portal inventory, CycloneDX and SPDX 3 exports consume them without a migration.
