@@ -150,6 +150,13 @@ export const projectDetailTour: Tour = {
       act: 'Review the privacy settings and agree on limits before enabling this project.',
     },
     {
+      id: 'project.ai-guidance',
+      title: 'AI review guidance',
+      shows: 'The current project context, pending proposal and recent versions.',
+      read: 'Only approved guidance goes to the provider. Mandatory rules and organization guidance take precedence.',
+      act: 'Describe the application and security checks. An AppSec Auditor, Auditor or Admin can approve the proposal for future reviews.',
+    },
+    {
       id: 'project.sla-setting',
       title: 'SLA for test and dev-only components',
       shows: 'Whether findings used only by test or dev-only components have a deadline and count in the health score.',

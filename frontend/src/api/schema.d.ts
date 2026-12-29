@@ -2225,6 +2225,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/ai-review/guidance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetReviewGuidance"];
+        put?: never;
+        post: operations["ProposeReviewGuidance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{id}/ai-review/guidance/{version}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DecideReviewGuidance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/ai-review/settings": {
         parameters: {
             query?: never;
@@ -2622,6 +2654,8 @@ export interface components {
             cacheKey?: string;
             model?: string;
             promptVersion?: string;
+            /** Format: int32 */
+            guidanceVersion?: null | number | string;
             status?: string;
             skipOrErrorReason?: null | string;
             /** Format: int32 */
@@ -3451,6 +3485,9 @@ export interface components {
             note?: null | string;
             awareAt?: null | string;
             changeReason?: null | string;
+        };
+        DecideReviewGuidance: {
+            decision: string;
         };
         DeleteLicensePolicyRequest: {
             reason?: null | string;
@@ -4553,6 +4590,26 @@ export interface components {
         };
         /** @enum {unknown} */
         ProductScope: "Undecided" | "InScope" | "OutOfScope";
+        ProjectAiReviewGuidance: {
+            /** Format: uuid */
+            projectId?: string;
+            /** Format: int32 */
+            version?: number | string;
+            status?: string;
+            purpose?: null | string;
+            technologyStack?: null | string;
+            architecture?: null | string;
+            authentication?: null | string;
+            dataSensitivity?: null | string;
+            exposure?: null | string;
+            instructions?: null | string;
+            proposedBy?: string;
+            /** Format: date-time */
+            proposedAt?: string;
+            decidedBy?: null | string;
+            /** Format: date-time */
+            decidedAt?: null | string;
+        };
         ProjectAiReviewSettingsResponse: {
             enabled: boolean;
             scopeMode: string;
@@ -4777,6 +4834,13 @@ export interface components {
             commitSha?: null | string;
             /** Format: date-time */
             scannedAt?: null | string;
+        };
+        ProposeReviewGuidance: {
+            /** Format: int32 */
+            baseVersion: null | number | string;
+            fields: null | components["schemas"]["ReviewGuidanceFields"];
+            /** @default false */
+            clear: boolean;
         };
         PurgeResponse: {
             /** Format: int32 */
@@ -5066,6 +5130,20 @@ export interface components {
             inLatestReview: boolean;
             /** @default None */
             workItemStatus: string;
+        };
+        ReviewGuidanceFields: {
+            purpose?: null | string;
+            technologyStack?: null | string;
+            architecture?: null | string;
+            authentication?: null | string;
+            dataSensitivity?: null | string;
+            exposure?: null | string;
+            instructions?: null | string;
+        };
+        ReviewGuidanceState: {
+            active: null | components["schemas"]["ProjectAiReviewGuidance"];
+            pending: null | components["schemas"]["ProjectAiReviewGuidance"];
+            recent: components["schemas"]["ProjectAiReviewGuidance"][];
         };
         ReviewOverride: {
             path: string;
@@ -13581,6 +13659,153 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PurgeResponse"];
+                };
+            };
+        };
+    };
+    GetReviewGuidance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewGuidanceState"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ProposeReviewGuidance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposeReviewGuidance"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectAiReviewGuidance"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    DecideReviewGuidance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                version: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecideReviewGuidance"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectAiReviewGuidance"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
         };
