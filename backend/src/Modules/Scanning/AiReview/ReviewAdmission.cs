@@ -56,7 +56,7 @@ internal sealed class ReviewAdmission(TrombaDbContext db, ReviewQueue queue, Rev
             PullRequestKey = request.PullRequestId == null ? $"branch:{request.SourceBranch}"
                 : $"{request.Provider}:{request.RepositoryId}:{request.PullRequestId}",
             Model = global.Model!, PromptVersion = ReviewPrompt.Version, GuidanceVersion = prompt.GuidanceVersion, RequestedAt = now,
-            DiffSha256 = prompt.DiffSha256, CacheKey = prompt.CacheKey,
+            DiffSha256 = prompt.DiffSha256, CacheKey = prompt.CacheKey, GuidanceCounts = prompt.GuidanceCounts,
             FilesSubmitted = request.Files.Length, FilesSkippedByBudget = request.FilesSkippedByBudget,
             DiffBytes = request.Files.Sum(f => Encoding.UTF8.GetByteCount(f.DiffHunks))
         };

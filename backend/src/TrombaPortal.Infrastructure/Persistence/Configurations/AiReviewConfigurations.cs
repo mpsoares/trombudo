@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TrombaPortal.Infrastructure.Entities;
 
@@ -67,6 +69,14 @@ internal sealed class ProjectAiReviewGuidanceConfiguration : IEntityTypeConfigur
         b.Property(x => x.DataSensitivity).HasMaxLength(500);
         b.Property(x => x.Exposure).HasMaxLength(500);
         b.Property(x => x.Instructions).HasMaxLength(2000);
+        b.Property(x => x.ProfileId).HasMaxLength(64);
+        b.Property(x => x.ComponentRules).HasColumnType("jsonb").HasConversion(
+            rules => JsonSerializer.Serialize(rules, JsonSerializerOptions.Default),
+            json => JsonSerializer.Deserialize<ReviewComponentRule[]>(json, JsonSerializerOptions.Default),
+            new ValueComparer<ReviewComponentRule[]?>(
+                (a, b) => a == b || (a != null && b != null && a.SequenceEqual(b)),
+                rules => rules == null ? 0 : rules.Aggregate(0, (hash, rule) => HashCode.Combine(hash, rule)),
+                rules => rules == null ? null : rules.ToArray()));
         b.Property(x => x.ProposedBy).HasMaxLength(200);
         b.Property(x => x.DecidedBy).HasMaxLength(200);
     }
