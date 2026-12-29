@@ -1,26 +1,6 @@
 import type { components } from '../../api/schema'
 
-type ProjectPage = components['schemas']['PagedResponseOfProjectListItem']
 type Artifact = components['schemas']['ReportArtifactResponse']
-
-export async function loadReportProjects<T extends Pick<ProjectPage['items'][number], 'id'>>(
-  fetchPage: (page: number) => Promise<Pick<ProjectPage, 'totalCount'> & { items: T[] }>,
-): Promise<T[]> {
-  const projects: T[] = []
-  const seen = new Set<string>()
-  for (let page = 1; ; page++) {
-    const { items, totalCount } = await fetchPage(page)
-    for (const project of items) {
-      if (seen.has(project.id)) throw new Error('Project list changed while loading. Please retry.')
-      seen.add(project.id)
-      projects.push(project)
-    }
-    if (projects.length === Number(totalCount)) return projects
-    if (!items.length || projects.length > Number(totalCount)) {
-      throw new Error('Project list changed while loading. Please retry.')
-    }
-  }
-}
 
 export function retentionValue(value: string): number | null {
   const days = Number(value)

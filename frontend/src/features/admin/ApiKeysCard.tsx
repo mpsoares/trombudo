@@ -1,3 +1,4 @@
+import { ProjectLookupError, ProjectOptions, useProjectOptions } from '@/lib/use-project-options'
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, KeyRound, Plus } from 'lucide-react'
@@ -45,19 +46,7 @@ export function ApiKeysCard() {
     },
   })
 
-  const projectsQuery = useQuery({
-    queryKey: ['projects', 'selector'],
-    enabled: auth.isAdmin,
-    queryFn: async () => {
-      const { data, error } = await apiClient.GET('/api/v1/projects', {
-        params: { query: { page: 1, pageSize: 200 } },
-      })
-      if (error || !data) {
-        throw new Error(extractErrorMessage(error, 'Failed to load projects'))
-      }
-      return data.items
-    },
-  })
+  const projectsQuery = useProjectOptions(auth.isAdmin)
 
   const revokeMutation = useMutation({
     mutationFn: async (id: string) => {
@@ -219,7 +208,7 @@ export function ApiKeysCard() {
 
       <CreateApiKeyDialog
         open={createOpen}
-        projects={projectsQuery.data ?? []}
+        projectsQuery={projectsQuery}
         onClose={() => setCreateOpen(false)}
         onCreated={(created) => {
           setCreateOpen(false)
@@ -269,12 +258,12 @@ export function ApiKeysCard() {
 
 function CreateApiKeyDialog({
   open,
-  projects,
+  projectsQuery,
   onClose,
   onCreated,
 }: {
   open: boolean
-  projects: components['schemas']['ProjectListItem'][]
+  projectsQuery: ReturnType<typeof useProjectOptions>
   onClose: () => void
   onCreated: (created: CreatedApiKey) => void
 }) {
@@ -315,7 +304,7 @@ function CreateApiKeyDialog({
       setError('Key name is required.')
       return
     }
-    if (!scope) {
+    if (!scope || (scope !== GLOBAL && !projectsQuery.data?.some(p => p.id === scope))) {
       setError('Choose the project this key may upload to.')
       return
     }
@@ -352,13 +341,10 @@ function CreateApiKeyDialog({
             <option value="" disabled>
               Choose a project…
             </option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} ({p.slug})
-              </option>
-            ))}
+            <ProjectOptions query={projectsQuery} selected={scope === GLOBAL ? '' : scope} />
             <option value={GLOBAL}>Global (all projects)</option>
           </Select>
+          <ProjectLookupError query={projectsQuery} />
           {scope === GLOBAL && (
             <p className="text-xs text-amber-800">
               A global key can upload scans for every project and create new ones. Use it only where one pipeline serves many projects.

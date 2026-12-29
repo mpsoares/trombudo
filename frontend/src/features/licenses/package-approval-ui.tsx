@@ -1,6 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
 import type { components } from '@/api/schema'
-import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { toNumber } from '@/lib/format'
 
 type Status = components['schemas']['PackageAuditStatus'] | components['schemas']['PackagePermissionDecision']
@@ -22,18 +20,6 @@ export function plural(count: number, one: string, many = `${one}s`): string {
 
 export function selectorText(rule: { ecosystem: string; namePattern: string; versionPattern?: string | null }): string {
   return `${rule.ecosystem}:${rule.namePattern}${rule.versionPattern ? `@${rule.versionPattern}` : ''}`
-}
-
-export function useProjectOptions(enabled = true) {
-  return useQuery({
-    queryKey: ['projects', 'selector'],
-    enabled,
-    queryFn: async () => {
-      const { data, error } = await apiClient.GET('/api/v1/projects', { params: { query: { page: 1, pageSize: 200 } } })
-      if (error || !data) throw new Error(extractErrorMessage(error, 'Failed to load projects'))
-      return data.items
-    },
-  })
 }
 
 export function ErrorBox({ error }: { error: Error }) {

@@ -1,3 +1,4 @@
+import { ProjectLookupError, ProjectOptions, useProjectOptions } from '@/lib/use-project-options'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ShieldCheck } from 'lucide-react'
@@ -37,17 +38,7 @@ export function AiReviewTriagePage() {
   const [confidence, setConfidence] = useState('')
   const [page, setPage] = useState(1)
 
-  const projectsQuery = useQuery({
-    queryKey: ['projects', 'selector'],
-    enabled: auth.canTriageAiReviews,
-    queryFn: async () => {
-      const { data, error } = await apiClient.GET('/api/v1/projects', {
-        params: { query: { page: 1, pageSize: 200 } },
-      })
-      if (error || !data) throw new Error(extractErrorMessage(error, 'Failed to load projects.'))
-      return data.items
-    },
-  })
+  const projectsQuery = useProjectOptions(auth.canTriageAiReviews)
 
   const queueQuery = useQuery({
     queryKey: ['ai-review-findings', auth.canTriageAiReviews, projectId, status, severity, category, confidence, windowDays, page],
@@ -309,6 +300,7 @@ export function AiReviewTriagePage() {
         )}
       </section>
 
+      <ProjectLookupError query={projectsQuery} />
       <Card data-tour="ai-reviews.filters">
         <CardContent className="pt-4">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
@@ -321,11 +313,7 @@ export function AiReviewTriagePage() {
               }}
             >
               <option value="">All projects</option>
-              {(projectsQuery.data ?? []).map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} ({p.slug})
-                </option>
-              ))}
+              <ProjectOptions query={projectsQuery} selected={projectId} />
             </Select>
 
             <Select

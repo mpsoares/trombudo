@@ -1,5 +1,7 @@
+import { usePageRecovery } from './use-page-recovery'
 import { useState } from 'react'
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { hasUnappliedSearch } from './review-state'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Search, Undo2, X } from 'lucide-react'
 import type { components } from '@/api/schema'
 import { Badge } from '@/components/ui/badge'
@@ -15,7 +17,9 @@ import { useAuth } from '@/lib/auth-context'
 import { formatDateTime, toNumber } from '@/lib/format'
 import { useUrlParam } from '@/lib/router'
 import { cn } from '@/lib/utils'
-import { ErrorBox, Field, Pager, SampleList, plural, selectorText, statusBadgeClass, useProjectOptions } from './package-approval-ui'
+import { ErrorBox, Field, Pager, SampleList, plural, selectorText, statusBadgeClass } from './package-approval-ui'
+import { ProjectLookupError, ProjectOptions, projectUnavailable, useProjectOptions } from '@/lib/use-project-options'
+import { projectLabel } from '@/lib/project-options'
 
 type Item = components['schemas']['PackageApprovalItem']
 type Status = components['schemas']['PackageAuditStatus']
@@ -24,7 +28,10 @@ type Kind = components['schemas']['PackageDecisionKind']
 type Decision = components['schemas']['PackageDecisionResponse']
 type Filter = components['schemas']['PackageReviewFilter']
 
+class ReviewConflict extends Error {}
+
 const PAGE_SIZE = 50
+const DECISIONS_PAGE_SIZE = 25
 const PERMISSION_LABELS: Record<Permission, string> = { Approved: 'Allowed', Denied: 'Denied', Pending: 'Undecided' }
 
 /** The packages a review is about: ones picked by hand, or everything the filter shows. */
@@ -60,7 +67,6 @@ export function PackageApprovals() {
   }
   const queue = useQuery({
     queryKey: ['package-approvals', filter, projectId, page],
-    placeholderData: keepPreviousData,
     queryFn: async () => {
       const { data, error } = await apiClient.GET('/api/v1/package-approvals', {
         params: {
@@ -81,11 +87,13 @@ export function PackageApprovals() {
     setPage(1)
     setSelectedIds(new Set())
   }
+  const recovering = usePageRecovery(page, setPage, PAGE_SIZE, queue.data?.totalCount)
   const items = queue.data?.items ?? []
   const total = toNumber(queue.data?.totalCount)
   const selected = items.filter((i) => selectedIds.has(i.packageId))
   const allSelected = items.length > 0 && selected.length === items.length
-  const stale = queue.isPlaceholderData
+  const unapplied = hasUnappliedSearch(text, { search, license })
+  const stale = unapplied || queue.isFetching || projectUnavailable(projects, projectId)
 
   return (
     <div className="space-y-6">
@@ -153,13 +161,15 @@ export function PackageApprovals() {
             </Select>
             <Select aria-label="Filter by project" value={projectId} onChange={(e) => change(() => setProjectId(e.target.value))}>
               <option value="">All projects</option>
-              {(projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              <ProjectOptions query={projects} selected={projectId} />
             </Select>
           </form>
+          {unapplied && <p role="status" className="text-sm text-muted-foreground">Apply the search before deciding on packages.</p>}
+          <ProjectLookupError query={projects} />
         </CardHeader>
 
         <CardContent data-tour="licenses.approval-table">
-          {queue.isPending ? (
+          {queue.isPending || recovering ? (
             <p className="py-10 text-center text-sm text-muted-foreground">Loading packages…</p>
           ) : queue.isError ? (
             <ErrorBox error={queue.error} />
@@ -196,7 +206,7 @@ export function PackageApprovals() {
                   <TableRow>
                     {auth.canDecideLicenses && (
                       <TableHead className="w-8">
-                        <input type="checkbox" aria-label="Select all packages on this page" checked={allSelected} className="h-3.5 w-3.5 accent-primary"
+                        <input type="checkbox" disabled={stale} aria-label="Select all packages on this page" checked={allSelected} className="h-3.5 w-3.5 accent-primary"
                           onChange={() => setSelectedIds(allSelected ? new Set() : new Set(items.map((i) => i.packageId)))} />
                       </TableHead>
                     )}
@@ -212,7 +222,7 @@ export function PackageApprovals() {
                     <TableRow key={item.packageId}>
                       {auth.canDecideLicenses && (
                         <TableCell>
-                          <input type="checkbox" aria-label={`Select ${item.name} ${item.version}`} checked={selectedIds.has(item.packageId)} className="h-3.5 w-3.5 accent-primary"
+                          <input type="checkbox" disabled={stale} aria-label={`Select ${item.name} ${item.version}`} checked={selectedIds.has(item.packageId)} className="h-3.5 w-3.5 accent-primary"
                             onChange={() => setSelectedIds((current) => {
                               const next = new Set(current)
                               if (!next.delete(item.packageId)) next.add(item.packageId)
@@ -320,7 +330,7 @@ function ReviewDialog({ selection, onClose, onReviewed }: { selection: Selection
 
   const review = useMutation({
     mutationFn: async () => {
-      const { error } = await apiClient.POST('/api/v1/package-approvals/review', {
+      const { error, response } = await apiClient.POST('/api/v1/package-approvals/review', {
         body: {
           decision: kind, scope,
           packages: items?.map((i) => ({ packageId: i.packageId, reviewToken: i.reviewToken })) ?? null,
@@ -329,11 +339,17 @@ function ReviewDialog({ selection, onClose, onReviewed }: { selection: Selection
           notes: notes.trim() || null, evidenceRef: evidenceRef.trim() || null,
         },
       })
+      if (response.status === 409) {
+        throw new ReviewConflict(extractErrorMessage(error, 'The package list changed.') + ' Close this dialog and review the refreshed list.')
+      }
       if (error) throw new Error(extractErrorMessage(error, 'Failed to save the decision'))
     },
     onSuccess: onReviewed,
     onSettled: refresh,
   })
+
+  const blocked = review.isPending || review.error instanceof ReviewConflict || deniedInFilter.isFetching
+    || deniedInFilter.isError || projectUnavailable(projects, projectId)
 
   return (
     <Dialog open onClose={onClose} title={`${verb} ${plural(count, 'package')}`} className="max-w-2xl"
@@ -342,7 +358,7 @@ function ReviewDialog({ selection, onClose, onReviewed }: { selection: Selection
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault()
-          review.mutate()
+          if (!blocked) review.mutate()
         }}
       >
         {items
@@ -360,11 +376,11 @@ function ReviewDialog({ selection, onClose, onReviewed }: { selection: Selection
           </Select>
         </Field>
         {projectId && (projectLocked
-          ? <p className="text-sm">Applies only to {project?.name ?? 'the project in the filter'}.</p>
+          ? <p className="text-sm">Applies only to {project ? projectLabel(project) : 'the project in the filter'}.</p>
           : (
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={onlyProject} onChange={(e) => setOnlyProject(e.target.checked)} />
-              Only for {project?.name ?? 'the project in the filter'}
+              Only for {project ? projectLabel(project) : 'the project in the filter'}
             </label>
           ))}
         <Field id="review-notes" label="Notes">
@@ -376,7 +392,7 @@ function ReviewDialog({ selection, onClose, onReviewed }: { selection: Selection
         {review.isError && <ErrorBox error={review.error} />}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant={approving ? 'default' : 'destructive'} disabled={review.isPending || deniedInFilter.isFetching || deniedInFilter.isError}>
+          <Button type="submit" variant={approving ? 'default' : 'destructive'} disabled={blocked}>
             {review.isPending ? 'Saving…' : `${verb} ${plural(count, 'package')}`}
           </Button>
         </div>
@@ -408,8 +424,17 @@ function PatternDialog({ onClose }: { onClose: () => void }) {
   })
   const save = useMutation({
     mutationFn: async () => {
-      const { error } = await apiClient.POST('/api/v1/package-decisions', { body: { ...body, reviewToken: preview.data?.reviewToken } })
+      const { error, response } = await apiClient.POST('/api/v1/package-decisions', { body: { ...body, reviewToken: preview.data?.reviewToken } })
+      if (response.status === 409) {
+        throw new ReviewConflict(extractErrorMessage(error, 'The matching packages changed.') + ' Preview the pattern again.')
+      }
       if (error) throw new Error(extractErrorMessage(error, 'Could not save the decision.'))
+    },
+    onError: (error) => {
+      if (error instanceof ReviewConflict) {
+        preview.reset()
+        refresh()
+      }
     },
     onSuccess: () => {
       refresh()
@@ -419,6 +444,7 @@ function PatternDialog({ onClose }: { onClose: () => void }) {
   const impact = preview.data
   const matched = toNumber(impact?.matched)
   const approving = form.decision === 'Approved'
+  const missingProject = projectUnavailable(projects, form.projectId)
   const nothingToApprove = Boolean(impact) && approving && matched === 0
 
   return (
@@ -428,8 +454,12 @@ function PatternDialog({ onClose }: { onClose: () => void }) {
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault()
+          if (missingProject || nothingToApprove || preview.isPending || save.isPending) return
           if (impact) save.mutate()
-          else preview.mutate()
+          else {
+            save.reset()
+            preview.mutate()
+          }
         }}
       >
         <div className="grid gap-4 sm:grid-cols-[8rem_1fr]">
@@ -458,10 +488,11 @@ function PatternDialog({ onClose }: { onClose: () => void }) {
           <Field id="pattern-project" label="Project">
             <Select id="pattern-project" value={form.projectId} onChange={(e) => set({ projectId: e.target.value })}>
               <option value="">All projects</option>
-              {(projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              <ProjectOptions query={projects} selected={form.projectId} />
             </Select>
           </Field>
         </div>
+        <ProjectLookupError query={projects} />
         <Field id="pattern-notes" label="Notes">
           <Textarea id="pattern-notes" maxLength={2000} value={form.notes} onChange={(e) => set({ notes: e.target.value })} />
         </Field>
@@ -488,7 +519,7 @@ function PatternDialog({ onClose }: { onClose: () => void }) {
         {save.isError && <ErrorBox error={save.error} />}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant={impact && !approving ? 'destructive' : 'default'} disabled={preview.isPending || save.isPending || nothingToApprove}>
+          <Button type="submit" variant={impact && !approving ? 'destructive' : 'default'} disabled={missingProject || preview.isPending || save.isPending || nothingToApprove}>
             {impact ? (save.isPending ? 'Saving…' : approving ? 'Approve' : 'Deny') : preview.isPending ? 'Checking…' : 'Preview'}
           </Button>
         </div>
@@ -505,10 +536,9 @@ function Decisions() {
   const [revoking, setRevoking] = useState<Decision | null>(null)
   const decisions = useQuery({
     queryKey: ['package-decisions', history, page],
-    placeholderData: keepPreviousData,
     queryFn: async () => {
       const { data, error } = await apiClient.GET('/api/v1/package-decisions', {
-        params: { query: { includeHistory: history || undefined, page, pageSize: 25 } },
+        params: { query: { includeHistory: history || undefined, page, pageSize: DECISIONS_PAGE_SIZE } },
       })
       if (error || !data) throw new Error(extractErrorMessage(error, 'Failed to load decisions'))
       return data
@@ -522,6 +552,7 @@ function Decisions() {
     onSuccess: () => setRevoking(null),
     onSettled: refresh,
   })
+  const recovering = usePageRecovery(page, setPage, DECISIONS_PAGE_SIZE, decisions.data?.totalCount)
   const items = decisions.data?.items ?? []
 
   return (
@@ -537,7 +568,7 @@ function Decisions() {
         </label>
       </CardHeader>
       <CardContent>
-        {decisions.isPending ? (
+        {decisions.isPending || recovering ? (
           <p className="py-6 text-center text-sm text-muted-foreground">Loading decisions…</p>
         ) : decisions.isError ? (
           <ErrorBox error={decisions.error} />
@@ -581,7 +612,7 @@ function Decisions() {
                     {auth.canDecideLicenses && (
                       <TableCell className="text-right">
                         {!d.revokedAt && (
-                          <Button variant="ghost" size="sm" aria-label={`Revoke the decision for ${selectorText(d)}`}
+                          <Button variant="ghost" size="sm" disabled={decisions.isFetching} aria-label={`Revoke the decision for ${selectorText(d)}`}
                             onClick={() => { revoke.reset(); setRevoking(d) }}>
                             <Undo2 className="h-4 w-4" />Revoke
                           </Button>
@@ -592,7 +623,7 @@ function Decisions() {
                 ))}
               </TableBody>
             </Table>
-            <Pager page={page} pageSize={25} total={decisions.data.totalCount} onPage={setPage} />
+            <Pager page={page} pageSize={DECISIONS_PAGE_SIZE} total={decisions.data.totalCount} onPage={setPage} />
           </>
         )}
       </CardContent>

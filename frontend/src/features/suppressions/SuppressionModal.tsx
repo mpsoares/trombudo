@@ -1,5 +1,6 @@
+import { ProjectLookupError, ProjectOptions, projectUnavailable, useProjectOptions } from '@/lib/use-project-options'
 import { useEffect, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { components } from '@/api/schema'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -62,20 +63,9 @@ export function SuppressionModal({ open, editing, mode, onClose }: SuppressionMo
     }
   }, [editing, open])
 
-  const projectsQuery = useQuery({
-    queryKey: ['projects', 'selector'],
-    enabled: open && !editing,
-    queryFn: async () => {
-      const { data, error } = await apiClient.GET('/api/v1/projects', {
-        params: { query: { page: 1, pageSize: 200 } },
-      })
-      if (error || !data) {
-        throw new Error(extractErrorMessage(error, 'Failed to load projects'))
-      }
-      return data.items
-    },
-  })
+  const projectsQuery = useProjectOptions(open && !editing)
 
+  const missingProject = !editing && projectUnavailable(projectsQuery, projectId)
   const saveMutation = useMutation({
     mutationFn: async (expiryIso: string) => {
       if (!reasonType) throw new Error('Choose a reason.')
@@ -125,6 +115,7 @@ export function SuppressionModal({ open, editing, mode, onClose }: SuppressionMo
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
 
+    if (missingProject) return
     if (!editing && !targetValue.trim()) {
       setErrorMsg('Target value is required.')
       return
@@ -178,12 +169,9 @@ export function SuppressionModal({ open, editing, mode, onClose }: SuppressionMo
                 onChange={(e) => setProjectId(e.target.value)}
               >
                 <option value="">Global (all projects)</option>
-                {(projectsQuery.data ?? []).map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} ({p.slug})
-                  </option>
-                ))}
+                <ProjectOptions query={projectsQuery} selected={projectId} />
               </Select>
+              <ProjectLookupError query={projectsQuery} />
             </div>
 
             <div className="grid gap-3 sm:grid-cols-3">
@@ -306,7 +294,7 @@ export function SuppressionModal({ open, editing, mode, onClose }: SuppressionMo
           <Button type="button" variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={saveMutation.isPending}>
+          <Button type="submit" disabled={missingProject || saveMutation.isPending}>
             {saveMutation.isPending ? 'Saving…' : editing ? 'Save Changes' : requesting ? 'Request suppression' : 'Create Suppression'}
           </Button>
         </div>

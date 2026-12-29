@@ -1,28 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { historyRefreshInterval, loadReportProjects, retentionValue } from './workspace.ts'
-
-test('report scopes preserve project order across pages and handle empty portfolios', async () => {
-  const projects = Array.from({ length: 205 }, (_, i) => ({ id: String(i) }))
-  const pages: number[] = []
-  const loaded = await loadReportProjects(async (page) => {
-    pages.push(page)
-    return { items: projects.slice((page - 1) * 200, page * 200), totalCount: '205' }
-  })
-  assert.deepEqual(pages, [1, 2])
-  assert.deepEqual(loaded, projects)
-  assert.deepEqual(await loadReportProjects(async () => ({ items: [], totalCount: 0 })), [])
-})
-
-test('incomplete or overlapping pages never become successful project lists', async () => {
-  const first = { items: [{ id: 'one' }], totalCount: 2 }
-  await assert.rejects(loadReportProjects(async () => first), /retry/)
-  await assert.rejects(loadReportProjects(async (page) => page === 1 ? first : { items: [], totalCount: 2 }), /retry/)
-  await assert.rejects(loadReportProjects(async (page) => {
-    if (page === 2) throw new Error('Second page failed')
-    return first
-  }), /Second page failed/)
-})
+import { historyRefreshInterval, retentionValue } from './workspace.ts'
 
 test('retention accepts whole days only and never substitutes the default while typing', () => {
   for (const invalid of ['', ' ', '0', '-1', '1.5', '366', 'NaN']) assert.equal(retentionValue(invalid), null)
