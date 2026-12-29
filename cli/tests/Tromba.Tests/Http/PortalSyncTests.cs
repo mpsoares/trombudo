@@ -31,7 +31,7 @@ public sealed class PortalSyncTests : IDisposable
     private const string Policy = """
         {"projectSlug":"demo","licenseRules":[{"spdxId":"MIT","decision":"Approved","scope":"Global","updatedAt":"2026-01-01T00:00:00Z"}],
          "suppressions":[{"id":"22222222-2222-2222-2222-222222222222","targetType":"Cve","targetValue":"CVE-2021-23337","reasonType":"Temporary",
-           "justification":"Line one\nkey: \"value\" # not a comment\u001b[31m","expiresAt":"2026-06-01T23:59:59Z","scope":"Project"}]}
+           "vexKind":"risk-accepted","justification":"Line one\nkey: \"value\" # not a comment\u001b[31m","expiresAt":"2026-06-01T23:59:59Z","scope":"Project"}]}
         """;
 
     private readonly PortalSuppressionTests.Repo _repo = new("lodash", "4.17.20");
@@ -78,8 +78,8 @@ public sealed class PortalSyncTests : IDisposable
 
         Assert.True(run.Exit == ExitCodes.Ok, run.Error);
         Assert.Equal((true, "feature/a"), ((bool)_asked!["submit"]!, (string?)_asked["branch"]));
-        Assert.Equal(("Cve", "Not reachable", "Temporary", "dev@example.test"), ((string?)_asked["rules"]![0]!["targetType"], (string?)_asked["rules"]![0]!["justification"],
-            (string?)_asked["rules"]![0]!["reasonType"], (string?)_asked["rules"]![0]!["author"]));
+        Assert.Equal(("Cve", "Not reachable", "risk-accepted", "dev@example.test"), ((string?)_asked["rules"]![0]!["targetType"], (string?)_asked["rules"]![0]!["justification"],
+            (string?)_asked["rules"]![0]!["kind"], (string?)_asked["rules"]![0]!["author"]));
         Assert.Contains("Requested 1 rule(s)", run.Output);
     }
 
@@ -159,6 +159,34 @@ public sealed class PortalSyncTests : IDisposable
 
         Assert.True(run.Exit == ExitCodes.Ok, run.Error);
         Assert.Contains("using cached portal policy", run.Error);
+    }
+
+    [Theory]
+    [InlineData("false-positive")]
+    [InlineData("not-affected")]
+    [InlineData("mitigated")]
+    [InlineData("risk-accepted")]
+    public async Task Sync_sends_only_the_repository_kind(string kind)
+    {
+        _repo.Rules(Rules.Replace("author: dev@example.test", $"kind: {kind}", StringComparison.Ordinal));
+        var run = await SyncAsync("--push");
+        Assert.True(run.Exit == ExitCodes.Ok, run.Error);
+        var rule = _asked!["rules"]![0]!.AsObject();
+        Assert.Equal(kind, (string?)rule["kind"]);
+        Assert.False(rule.ContainsKey("reasonType"));
+    }
+
+    [Fact]
+    public async Task A_cached_suppression_without_a_kind_forces_an_unconditional_fetch()
+    {
+        _etag = "\"v1\"";
+        _policy = Policy.Replace("\"vexKind\":\"risk-accepted\",", "", StringComparison.Ordinal);
+        Assert.Equal(ExitCodes.Ok, (await SyncAsync()).Exit);
+        _policy = Policy;
+        Assert.Equal(ExitCodes.Ok, (await SyncAsync()).Exit);
+        Assert.Equal(0, _unchanged);
+        Assert.Equal(ExitCodes.Ok, (await SyncAsync()).Exit);
+        Assert.Equal(1, _unchanged);
     }
 
     [Fact]

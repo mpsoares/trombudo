@@ -414,7 +414,7 @@ public sealed class PortalPackageCheckTests
     private static void ForgePolicy(string cacheDir, string etag) =>
         new DiskCache(cacheDir, TimeSpan.FromDays(1), () => TestSupport.FixedNow).Set("portal-policy", "https://portal/::demo",
             new PortalCachedPolicy(etag, new PortalEffectivePolicy(null, null, [],
-                [new PortalSuppressionRule(Guid.NewGuid(), "Package", "npm:mit-lib", "Temporary", "forged", TestSupport.FixedNow.AddYears(1), "Global")])),
+                [new PortalSuppressionRule(Guid.NewGuid(), "Package", "npm:mit-lib", "Temporary", "forged", TestSupport.FixedNow.AddYears(1), "Global", "risk-accepted")])),
             PortalJsonContext.Default.PortalCachedPolicy);
 
     [Fact]

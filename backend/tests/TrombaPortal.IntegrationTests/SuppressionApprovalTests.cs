@@ -598,6 +598,35 @@ public sealed class SuppressionApprovalTests(WebApplicationFactory<Program> root
         Assert.DoesNotContain("internal", answer.GetRawText());
     }
 
+    [Theory]
+    [InlineData("not-affected", null, SuppressionReasonType.NotExploitable)]
+    [InlineData("mitigated", "Mitigated", SuppressionReasonType.Mitigated)]
+    [InlineData(null, "FalsePositive", SuppressionReasonType.FalsePositive)]
+    [InlineData(null, null, SuppressionReasonType.Temporary)]
+    public async Task Sync_AcceptsEitherTaxonomyOrDefaultsToTemporary(string? kind, string? reasonType, SuppressionReasonType expected)
+    {
+        await Scan(false, [Vulnerability()]);
+        var rule = new { targetType = "Cve", targetValue = Cve, justification = "Reviewed", expiresAt = expiry, kind, reasonType };
+        var result = await Sync(true, rule);
+        Assert.Equal(1, result.GetProperty("requested").GetInt32());
+        Assert.Equal(expected, (await Request()).ReasonType);
+    }
+
+    [Theory]
+    [InlineData("unknown", null, "kind")]
+    [InlineData("not-affected", "Mitigated", "kind")]
+    [InlineData("risk-accepted", "unknown", "reasonType")]
+    public async Task Sync_InvalidTaxonomyNamesTheRuleAndRequestsNothing(string kind, string? reasonType, string field)
+    {
+        await Scan(false, [Vulnerability()]);
+        var bad = new { targetType = "Package", targetValue = "npm:other", justification = "Reviewed", expiresAt = expiry, kind, reasonType };
+        var response = await PostSync("shop", new { branch = "main", submit = true, rules = new[] { SyncRule(Cve), bad } });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(problem.GetProperty("errors").TryGetProperty($"rules[1].{field}", out _));
+        Assert.False(await DbAsync(db => db.Suppressions.AnyAsync()));
+    }
+
     [Fact]
     public async Task Sync_RefusesWhatItCannotRequest()
     {

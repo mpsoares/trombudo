@@ -11,7 +11,9 @@ The portal stores both, shows them, and uses the first to stop a bad assessment 
 
 Everything below is optional on upload. A scan that sends none of it behaves exactly as it did before, and is never treated as incomplete.
 
-**What the Tromba CLI sends.** `assessment`, `isDev`, `isTestProject`, `excluded`, `excludedBy` and [what it left out](#what-a-scan-left-out). It does not send `hashes` yet (CLI-02).
+**What the Tromba CLI sends.** `assessment`, `isDev`, `isTestProject`, `excluded`, `excludedBy`, available package `hashes` and [what it left out](#what-a-scan-left-out).
+
+The CLI combines validated digests for each package version across lockfiles. It removes duplicates and sends up to eight, ordered by SHA-512, SHA-384, SHA-256, then SHA-1 and by lowercase hex within each algorithm. It ignores malformed entries and omits `hashes` when none are valid. These values appear in **SBOM Dependencies → Integrity** and in CycloneDX and SPDX 3 exports. They record what the lockfiles declare. The portal does not compare them with registry downloads or use them in build gates.
 
 The CLI's `reportView` describes the upload, which always holds every active finding: a display filter such as `--min-severity` still sends `full`. A license-only scan sends `filtered`, and a scan that assessed no package inventory sends `failed`.
 
@@ -163,7 +165,6 @@ Migration `20261217160753_AddAssessmentMetadataAndScope`. All additive, no new s
 
 ## Not done here
 
-- The CLI does not send `hashes` yet (CLI-02).
 - The third-party notices report still lists dev and test dependencies. Whether it should drop them is a policy call for the owner.
 - The server-side findings export (`/api/v1/reports/findings/export`) does not carry the new columns. The triage inbox CSV (`/api/v1/findings/export`) does.
 - A failed assessment on a project's very first upload stores an empty inventory (there is none to keep).

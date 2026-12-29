@@ -15,7 +15,8 @@ The table lives in one place on the server (`SuppressionTaxonomy`) and is served
 
 Where the kind shows up:
 
-- **Policy sync** (`GET /api/v1/policy`): every rule carries `reasonType` and `vexKind`. Adding the field changes the response ETag once; clients just refetch.
+- **Policy sync** (`GET /api/v1/policy`): every rule carries `reasonType` and `vexKind`.
+- **Repository sync** (`POST /api/v1/policy/sync`): each rule accepts `kind`, `reasonType`, or both when they agree. A bad value rejects the whole request and identifies the field, for example `rules[1].kind`.
 - **Suppression API**: every `SuppressionResponse` has `vexKind` next to `reasonType`.
 - **CLI upload** (`POST /api/v1/scans`, `localSuppressions[]`): a rule may state its reason as `reasonType` (`FalsePositive`, `NotExploitable`, `Mitigated`, `Temporary`) or as `kind` (`false-positive`, `not-affected`, `mitigated`, `risk-accepted`). If both are sent they must agree.
 - **Register export** (`GET /api/v1/reports/suppressions/register`): CSV and HTML include the kind.
@@ -79,4 +80,6 @@ The old **Expired** option in the status filter matched nothing (the status is n
 
 ## For the CLI
 
-Nothing in the CLI has to change yet. To adopt the taxonomy later (CLI-02, remainder): read `vexKind` from the policy sync instead of mapping `ReasonType` locally, send `kind` on `localSuppressions`, and optionally report which rules it applied or found unmatched. The CLI's own table is `MapReasonToKind` / `MapKindToReason` in `PortalClient.cs`; the portal side of this table is pinned by a unit test that names those functions, so a change here is a visible, deliberate one.
+For an approved suppression the CLI reads `vexKind` directly. A missing or unrecognized kind in a fresh policy becomes `risk-accepted`. If a cached suppression lacks `vexKind`, the CLI discards the cached policy and fetches again without its ETag. Other cached policies remain available during an outage.
+
+Both `tromba scan` and `tromba sync` send repository rules with `kind` alone. A rule without a kind defaults to `risk-accepted`. Approval requirements and build gates stay the same.

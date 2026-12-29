@@ -5000,11 +5000,12 @@ export interface components {
         RepositorySyncRule: {
             targetType: null | string;
             targetValue: null | string;
-            reasonType: null | string;
             justification: null | string;
             /** Format: date-time */
             expiresAt: null | string;
             author?: null | string;
+            reasonType?: null | string;
+            kind?: null | string;
         };
         RepositorySyncRuleState: {
             targetValue: string;
