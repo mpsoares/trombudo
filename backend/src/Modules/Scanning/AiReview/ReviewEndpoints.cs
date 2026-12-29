@@ -49,6 +49,9 @@ internal static partial class ReviewEndpoints
         endpoints.MapGet("/api/v1/ai-reviews/{reviewId:guid}", Detail).WithTags("AI reviews")
             .RequireAuthorization(AuthPolicies.RequireDev).Produces<ReviewDetail>().ProducesProblem(404).WithName("GetAiReview");
 
+        endpoints.MapGet("/api/v1/ai-reviews/{reviewId:guid}/guidance", GetAppliedGuidance).WithTags("AI reviews")
+            .RequireAuthorization(AuthPolicies.RequireAiReviewTriage).Produces<AppliedReviewGuidance>()
+            .ProducesProblem(404).WithName("GetAppliedReviewGuidance");
         var triage = endpoints.MapGroup("/api/v1/ai-reviews/findings").WithTags("AI reviews")
             .RequireAuthorization(AuthPolicies.RequireAiReviewTriage);
         triage.MapGet("", ReviewTriage.ListQueueAsync)

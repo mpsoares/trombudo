@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations.Schema;
+using System.Text.Json.Serialization;
 
 namespace TrombaPortal.Infrastructure.Entities;
 
@@ -43,6 +44,8 @@ public sealed class ProjectAiReviewSettings
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
+public sealed record ReviewComponentRule(Guid ComponentId, string Path, string? ProfileId, string? Instructions);
+
 public sealed class ProjectAiReviewGuidance
 {
     public Guid ProjectId { get; set; }
@@ -55,6 +58,8 @@ public sealed class ProjectAiReviewGuidance
     public string? DataSensitivity { get; set; }
     public string? Exposure { get; set; }
     public string? Instructions { get; set; }
+    public string? ProfileId { get; set; }
+    public ReviewComponentRule[]? ComponentRules { get; set; }
     public string ProposedBy { get; set; } = "";
     public DateTimeOffset ProposedAt { get; set; }
     public string? DecidedBy { get; set; }
@@ -78,6 +83,9 @@ public sealed class AiReview
     public string Model { get; set; } = "";
     public string PromptVersion { get; set; } = "";
     public int? GuidanceVersion { get; set; }
+    // Index zero is the project default. Remaining entries follow the immutable revision's rule order.
+    [JsonIgnore]
+    public int[]? GuidanceCounts { get; set; }
     public string Status { get; set; } = "";
     public string? SkipOrErrorReason { get; set; }
     public int FilesSubmitted { get; set; } = 0;

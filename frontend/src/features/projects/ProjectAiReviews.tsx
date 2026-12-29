@@ -15,6 +15,7 @@ import { apiClient } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { formatDateTime, toNumber } from '@/lib/format'
 import { Link } from '@/lib/router'
+import { AppliedGuidance } from './ProjectAiGuidance'
 
 type Review = components['schemas']['AiReview']
 const active = (review?: Review) => review?.status === 'Queued' || review?.status === 'Running'
@@ -132,7 +133,9 @@ function ReviewDetail({ projectId, reviewId }: { projectId: string; reviewId: st
           </CardHeader>
           <CardContent className="space-y-2">
             <p>{review.model} · {tokens(review)} tokens · {review.filesSubmitted} files submitted · {review.filesSkippedByBudget} skipped by budget</p>
-            <p>{review.guidanceVersion == null ? 'No project guidance' : `Project guidance v${review.guidanceVersion}`}</p>
+            {review.guidanceVersion != null && canTriageAiReviews
+              ? <AppliedGuidance key={reviewId} reviewId={reviewId} version={review.guidanceVersion} />
+              : <p>{review.guidanceVersion == null ? 'No project guidance' : `Project guidance v${review.guidanceVersion}`}</p>}
             {review.skipOrErrorReason && <p>Reason: <code>{review.skipOrErrorReason}</code></p>}
             {active(review) ? <p role="status">Waiting for results…</p> : <p>{review.findingsCount} findings · {review.highOrCriticalCount} high or critical</p>}
           </CardContent>

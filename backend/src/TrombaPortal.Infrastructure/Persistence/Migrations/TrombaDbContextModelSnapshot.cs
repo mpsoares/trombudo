@@ -92,6 +92,9 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasDefaultValue(0);
 
+                    b.PrimitiveCollection<int[]>("GuidanceCounts")
+                        .HasColumnType("integer[]");
+
                     b.Property<int?>("GuidanceVersion")
                         .HasColumnType("integer");
 
@@ -1615,6 +1618,9 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<string>("ComponentRules")
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("DataSensitivity")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -1633,6 +1639,10 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Property<string>("Instructions")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("ProfileId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
 
                     b.Property<DateTimeOffset>("ProposedAt")
                         .HasColumnType("timestamp with time zone");
