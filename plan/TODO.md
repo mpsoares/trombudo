@@ -7,12 +7,10 @@
 | Lock | Owner | Task / Branch |
 | :--- | :--- | :--- |
 | `migrations` (`TrombaDbContextModelSnapshot.cs`) | — | — |
-| `openapi-client` (`frontend/src/api/schema.d.ts`) | `codex` | `AI-06` / `feat/ai-06-developer-triage` |
+| `openapi-client` (`frontend/src/api/schema.d.ts`) | — | — |
 | `cli-flags` (`cli/`: `ArgParser`, `CliApp`, options, env vars) | — | — |
 | `portal-contract` (`cli/` `PortalClient` + backend scan/policy/reachability DTOs) | — | — |
 | `report-schema` (`cli/`: JSON/SARIF schema and models) | — | — |
-| `route:/ai-reviews` | `codex` | `AI-06` / `feat/ai-06-developer-triage` |
-| `route:/projects` | `codex` | `AI-06` / `feat/ai-06-developer-triage` |
 
 Ad hoc `route:<path>` locks (for example `route:/admin`) are added as rows here when claimed and removed when released (`plan/WORKFLOW.md`, section 2).
 
@@ -79,7 +77,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **CLI-11** | `[x]` | `[cli]` `[infra]` `[docs]` | `feat/cli-11-cli-releases` | `gemini` | `cli-embedding.md` §7 | A tag in this repository publishes the CLI, `tromba update` and the install guides point here, and no portal image is built by a CLI tag |
 | **AI-03** | `[x]` | `[backend]` `[frontend]` | `feat/ai-03-ado-pr-comments` | `gemini` | `ai-pr-security-review.md` | Portal posts updatable Azure DevOps PR summary and capped inline threads via Outbox behind `IPullRequestCommentPoster`, only in the bound repository. After `AI-05` |
 | **AI-04** | `[x]` | `[backend]` `[frontend]` | `feat/ai-04-appsec-triage` | `gemini` | `ai-pr-security-review.md` | Cross-project `/ai-reviews` AppSec triage queue, precision metrics and Azure DevOps work item creation from confirmed findings. After `AI-05` |
-| **AI-06** | `[~]` | `[backend]` `[frontend]` `[docs]` | `feat/ai-06-developer-triage` | `codex` | `ai-pr-security-review.md` | Developer AI review triage across projects with AppSec-only risk acceptance |
+| **AI-06** | `[x]` | `[backend]` `[frontend]` `[docs]` | `feat/ai-06-developer-triage` | `codex` | `ai-pr-security-review.md` | Developer AI review triage across projects with AppSec-only risk acceptance |
 | **AI-05** | `[x]` | `[backend]` `[frontend]` | `feat/ai-05-review-ui` | `codex` | `ai-pr-security-review.md` | Admin AI Review page with usage, and the project AI Reviews tab and settings. After `AI-01` |
 
 ## Completed Milestones (Summary)

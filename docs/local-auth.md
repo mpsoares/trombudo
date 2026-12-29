@@ -101,9 +101,9 @@ Admins open **User Accounts** (`/admin/users`). The page is shown only when loca
 
 | Role | Can do |
 | --- | --- |
-| `Dev` | Read projects, scans and findings, search packages, request suppressions. |
-| `LicenseAuditor` | Everything `Dev` can, plus all decisions about licenses. |
-| `AppSecAuditor` | Everything `Dev` can, plus all decisions about vulnerabilities. |
+| `Dev` | Read projects, scans and findings, search packages, request suppressions and [triage AI findings](ai-pr-review.md#triage-findings-and-create-work-items) with retained content across all projects. |
+| `LicenseAuditor` | Read projects, scans and findings, search packages, request suppressions and decide on licenses. AI reviews are limited to project metadata. |
+| `AppSecAuditor` | Everything `Dev` can, plus all decisions about vulnerabilities, including accepting risk and changing accepted AI findings and their notes. |
 | `Auditor` | Everything `LicenseAuditor` and `AppSecAuditor` can, plus suppressions of whole packages. |
 | `Admin` | Everything `Auditor` can, plus projects, API keys, integrations and user accounts. |
 
