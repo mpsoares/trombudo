@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
+import { useAuth } from '@/lib/auth-context'
 import { formatDateTime } from '@/lib/format'
 
 export const TRIAGE_STATUSES = ['Open', 'Confirmed', 'FalsePositive', 'RiskAccepted', 'Fixed'] as const
@@ -104,30 +105,39 @@ export function AiReviewTriageControls({
   workItemStatus?: string | null
 }) {
   const queryClient = useQueryClient()
+  const { canDecideAppSec } = useAuth()
   const [status, setStatus] = useState<string>(triageStatus || 'Open')
   const [note, setNote] = useState<string>(triageNote ?? '')
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
 
   useEffect(() => {
+    setFeedback(null)
+  }, [findingId, canDecideAppSec])
+
+  useEffect(() => {
     setStatus(triageStatus || 'Open')
     setNote(triageNote ?? '')
-  }, [findingId, triageStatus, triageNote])
+  }, [findingId, triageStatus, triageNote, canDecideAppSec])
+
+  function refreshFindings() {
+    void queryClient.invalidateQueries({ queryKey: ['ai-review-findings'] })
+    void queryClient.invalidateQueries({ queryKey: ['ai-review-detail'] })
+  }
 
   const triageMutation = useMutation({
     mutationFn: async () => {
-      const { data, error } = await apiClient.PATCH('/api/v1/ai-reviews/findings/{findingId}', {
+      const { data, error, response } = await apiClient.PATCH('/api/v1/ai-reviews/findings/{findingId}', {
         params: { path: { findingId } },
         body: { triageStatus: status, triageNote: note.trim() || null },
       })
       if (error || !data) {
+        if (response.status === 403) refreshFindings()
         throw new Error(extractErrorMessage(error, 'Could not save triage decision.'))
       }
-      return data
     },
     onSuccess: () => {
       setFeedback({ kind: 'ok', text: 'Triage saved.' })
-      void queryClient.invalidateQueries({ queryKey: ['ai-review-findings'] })
-      void queryClient.invalidateQueries({ queryKey: ['ai-review-detail'] })
+      refreshFindings()
     },
     onError: (err) => {
       setFeedback({ kind: 'err', text: err instanceof Error ? err.message : 'Could not save triage decision.' })
@@ -146,8 +156,7 @@ export function AiReviewTriageControls({
     },
     onSuccess: () => {
       setFeedback({ kind: 'ok', text: 'Azure DevOps work item queued via Outbox.' })
-      void queryClient.invalidateQueries({ queryKey: ['ai-review-findings'] })
-      void queryClient.invalidateQueries({ queryKey: ['ai-review-detail'] })
+      refreshFindings()
     },
     onError: (err) => {
       setFeedback({ kind: 'err', text: err instanceof Error ? err.message : 'Could not queue work item.' })
@@ -155,47 +164,58 @@ export function AiReviewTriageControls({
   })
 
   const effectiveStatus = triageStatus || 'Open'
+  const readOnly = effectiveStatus === 'RiskAccepted' && !canDecideAppSec
+  const choices = TRIAGE_STATUSES.filter((value) => canDecideAppSec || value !== 'RiskAccepted')
   const canCreateWorkItem = effectiveStatus === 'Confirmed' && !workItemId && workItemStatus === 'None'
   const dirty = status !== effectiveStatus || note.trim() !== (triageNote ?? '').trim()
 
   return (
     <div className="space-y-2 border-t pt-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Select
-          aria-label="Triage status"
-          value={status}
-          onChange={(e) => {
-            setStatus(e.target.value)
-            setFeedback(null)
-          }}
-          className="h-8 w-40 text-xs"
-        >
-          {TRIAGE_STATUSES.map((value) => (
-            <option key={value} value={value}>
-              {triageLabel(value)}
-            </option>
-          ))}
-        </Select>
-        <Input
-          aria-label="Triage note"
-          value={note}
-          maxLength={1000}
-          onChange={(e) => {
-            setNote(e.target.value)
-            setFeedback(null)
-          }}
-          placeholder="Optional AppSec triage note"
-          className="h-8 min-w-48 flex-1 text-xs"
-        />
-        <Button
-          type="button"
-          size="sm"
-          variant={dirty ? 'default' : 'outline'}
-          disabled={triageMutation.isPending}
-          onClick={() => triageMutation.mutate()}
-        >
-          {triageMutation.isPending ? 'Saving…' : 'Save triage'}
-        </Button>
+        {readOnly ? (
+          <div className="min-w-0 flex-1 text-sm">
+            {triageNote && <p className="whitespace-pre-wrap break-words">{triageNote}</p>}
+            <p className="text-xs text-muted-foreground">Only an AppSec Auditor, Auditor or Admin can change this risk acceptance or its note.</p>
+          </div>
+        ) : (
+          <>
+            <Select
+              aria-label="Triage status"
+              value={status}
+              onChange={(e) => {
+                setStatus(e.target.value)
+                setFeedback(null)
+              }}
+              className="h-8 w-40 text-xs"
+            >
+              {choices.map((value) => (
+                <option key={value} value={value}>
+                  {triageLabel(value)}
+                </option>
+              ))}
+            </Select>
+            <Input
+              aria-label="Triage note"
+              value={note}
+              maxLength={1000}
+              onChange={(e) => {
+                setNote(e.target.value)
+                setFeedback(null)
+              }}
+              placeholder="Optional triage note"
+              className="h-8 min-w-48 flex-1 text-xs"
+            />
+            <Button
+              type="button"
+              size="sm"
+              variant={dirty ? 'default' : 'outline'}
+              disabled={triageMutation.isPending || (!canDecideAppSec && status === 'RiskAccepted')}
+              onClick={() => triageMutation.mutate()}
+            >
+              {triageMutation.isPending ? 'Saving…' : 'Save triage'}
+            </Button>
+          </>
+        )}
         {canCreateWorkItem && (
           <Button
             type="button"

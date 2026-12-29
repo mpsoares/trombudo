@@ -139,7 +139,7 @@ export const projectDetailTour: Tour = {
       id: 'project.ai-detail',
       title: 'Review findings',
       shows: 'Locations, severity and confidence for the selected review.',
-      read: 'Missing from the latest review does not prove a fix. Stored code is restricted and expires.',
+      read: 'Missing from the latest review does not prove a fix. Developers, AppSec Auditors, Auditors and Admins can inspect retained content until it expires.',
       act: 'Check the flagged lines against the source before acting on a suggestion.',
     },
     {

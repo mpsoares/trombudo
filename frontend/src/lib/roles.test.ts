@@ -12,6 +12,20 @@ test('a role decides only in its area', () => {
   assert.deepEqual(decides('licenseauditor', 'AppSecAuditor'), ['Cve', 'License', 'Package'])
 })
 
+test('AI triage requires Dev or an AppSec role and grants no additional risk authority', () => {
+  for (const roles of [['Dev'], ['dev', 'LicenseAuditor']]) {
+    assert.equal(areasOf(roles).canTriageAiReviews, true)
+    assert.equal(areasOf(roles).canDecideAppSec, false)
+  }
+  for (const role of ['AppSecAuditor', 'Auditor', 'Admin']) {
+    assert.equal(areasOf([role]).canTriageAiReviews, true)
+    assert.equal(areasOf([role]).canDecideAppSec, true)
+  }
+  for (const roles of [[], ['LicenseAuditor'], ['Pipeline'], ['unknown']]) {
+    assert.equal(areasOf(roles).canTriageAiReviews, false)
+  }
+})
+
 test('a specialist queue asks for one type', () => {
   assert.equal(queueTargetType(areasOf(['LicenseAuditor'])), 'License')
   assert.equal(queueTargetType(areasOf(['AppSecAuditor'])), 'Cve')
