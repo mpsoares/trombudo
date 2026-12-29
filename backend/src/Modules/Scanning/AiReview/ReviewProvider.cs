@@ -42,7 +42,8 @@ internal static class ReviewMetrics
 
 internal sealed class ReviewProvider(IHttpClientFactory factory, ProviderCredentials credentials, AiReviewOptions options)
 {
-    public async Task<ProviderResult> SendAsync(AiReviewSettings settings, string system, string message, bool probe, CancellationToken ct)
+    public async Task<ProviderResult> SendAsync(AiReviewSettings settings, string system, string message, bool probe,
+        CancellationToken ct, bool recordLiveMetrics = true)
     {
         var watch = Stopwatch.StartNew();
         var input = 0;
@@ -50,7 +51,7 @@ internal sealed class ReviewProvider(IHttpClientFactory factory, ProviderCredent
         ProviderResult Finish(string? error, string? content = null)
         {
             var result = new ProviderResult(content, error, input, output, watch.ElapsedMilliseconds);
-            ReviewMetrics.Record(result);
+            if (recordLiveMetrics) ReviewMetrics.Record(result);
             return result;
         }
 

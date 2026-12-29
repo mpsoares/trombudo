@@ -184,3 +184,56 @@ internal sealed class AiUsageLogConfiguration : IEntityTypeConfiguration<AiUsage
         b.HasIndex(x => new { x.ProjectId, x.OccurredAt }).IsDescending(false, true);
     }
 }
+
+internal sealed class AiBenchmarkSetConfiguration : IEntityTypeConfiguration<AiBenchmarkSet>
+{
+    public void Configure(EntityTypeBuilder<AiBenchmarkSet> b)
+    {
+        b.ToTable("ai_benchmark_sets");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Name).HasMaxLength(120);
+        b.Property(x => x.NameKey).HasMaxLength(120);
+        b.Property(x => x.Description).HasMaxLength(1000);
+        b.Property(x => x.Status).HasMaxLength(16).HasDefaultValue("Pending").IsConcurrencyToken();
+        b.Property(x => x.CasesJson).HasColumnType("jsonb");
+        b.Property(x => x.CasesSha256).HasMaxLength(64);
+        b.Property(x => x.ProposedBy).HasMaxLength(200);
+        b.Property(x => x.DecidedBy).HasMaxLength(200);
+        b.HasIndex(x => new { x.NameKey, x.Version }).IsUnique();
+        b.HasIndex(x => x.NameKey).IsUnique().HasFilter("\"Status\" = 'Pending'");
+    }
+}
+
+internal sealed class AiBenchmarkRunConfiguration : IEntityTypeConfiguration<AiBenchmarkRun>
+{
+    public void Configure(EntityTypeBuilder<AiBenchmarkRun> b)
+    {
+        b.ToTable("ai_benchmark_runs");
+        b.HasKey(x => x.Id);
+        b.HasOne<AiBenchmarkSet>().WithMany().HasForeignKey(x => x.BenchmarkSetId).OnDelete(DeleteBehavior.Cascade);
+        b.Property(x => x.SetName).HasMaxLength(120);
+        b.Property(x => x.CasesSha256).HasMaxLength(64);
+        b.Property(x => x.PromptVersion).HasMaxLength(32);
+        b.Property(x => x.Status).HasMaxLength(24);
+        b.Property(x => x.ModelsJson).HasColumnType("jsonb");
+        b.Property(x => x.CreatedBy).HasMaxLength(200);
+        b.Property(x => x.ErrorMessage).HasMaxLength(200);
+        b.HasIndex(x => x.CreatedAt).IsDescending();
+    }
+}
+
+internal sealed class AiBenchmarkResultConfiguration : IEntityTypeConfiguration<AiBenchmarkResult>
+{
+    public void Configure(EntityTypeBuilder<AiBenchmarkResult> b)
+    {
+        b.ToTable("ai_benchmark_results");
+        b.HasKey(x => x.Id);
+        b.HasOne<AiBenchmarkRun>().WithMany().HasForeignKey(x => x.RunId).OnDelete(DeleteBehavior.Cascade);
+        b.Property(x => x.Model).HasMaxLength(120);
+        b.Property(x => x.CaseId).HasMaxLength(64);
+        b.Property(x => x.Outcome).HasMaxLength(32);
+        b.Property(x => x.ErrorReason).HasMaxLength(200);
+        b.Property(x => x.EstimatedCostUsd).HasPrecision(10, 6);
+        b.HasIndex(x => new { x.RunId, x.Model, x.CaseId }).IsUnique();
+    }
+}
