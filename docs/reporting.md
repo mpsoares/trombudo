@@ -80,6 +80,7 @@ PDF artifacts are rendered server-side in pure .NET directly from `ReportModel` 
 
 - **Synchronous (`POST /api/v1/reports/export` and legacy `GET /api/v1/reports/*`):** Small single-project exports (`csv`, `json`, `html`, `sarif`, `cyclonedx`, `spdx`, `spdx3`, `notice`) stream directly in the HTTP response.
 - **Asynchronous (`POST /api/v1/reports/artifacts`):** PDF reports, multi-project reports, Executive/Compliance snapshots, and explicitly saved snapshots return `202 Accepted` with a `Pending` artifact row and are processed in the background by **`ReportGenerator`**.
+- **E-mail notice:** When e-mail is set up, the signed-in user who requested an asynchronous report receives a plain-text [e-mail](email.md#tell-requesters) with a link to `/reports` if the report fails or takes more than two minutes to finish. Reports that finish sooner are not e-mailed, and the e-mail never attaches the file or includes the report title or error text. Users can switch this off under **E-mails** at the top of the portal.
 
 ## Background jobs and retention
 
