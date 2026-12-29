@@ -16,6 +16,7 @@ import { useAuth } from '@/lib/auth-context'
 import { formatDateTime, toNumber } from '@/lib/format'
 import { Link } from '@/lib/router'
 import { AppliedGuidance } from './ProjectAiGuidance'
+import { coverageLabel, hasReviewResult, resultText, reviewedFiles } from './review-coverage'
 
 type Review = components['schemas']['AiReview']
 const active = (review?: Review) => review?.status === 'Queued' || review?.status === 'Running'
@@ -27,6 +28,46 @@ function Status({ review }: { review: Review }) {
   return <Badge variant={review.status === 'Failed' ? 'destructive' : active(review) ? 'default' : 'secondary'}>
     {review.status === 'CachedHit' ? 'Cache hit' : review.status}
   </Badge>
+}
+
+function CoverageBadge({ review }: { review: Review }) {
+  return <Badge variant={review.coverageStatus === 'Partial' ? 'destructive' : 'outline'}>{coverageLabel(review)}</Badge>
+}
+
+function CoverageDetails({ review }: { review: Review }) {
+  const outsidePortalScope = review.filesSubmitted != null && review.filesIncluded != null
+    ? Number(review.filesSubmitted) - Number(review.filesIncluded) : null
+  const counts = [
+    ['Changed', review.filesChanged], ['Excluded by CLI', review.filesExcluded],
+    ['Eligible', review.filesEligible], ['Over budget', review.filesSkippedByBudget],
+    ['Submitted', review.filesSubmitted], ['Reviewed', review.filesReviewed],
+  ] as const
+  const organization = review.orgGuidanceVersion == null ? 'unknown'
+    : Number(review.orgGuidanceVersion) === 0 ? 'none' : 'v' + review.orgGuidanceVersion
+  return (
+    <section className="space-y-3 rounded-md border p-4" aria-label="Review coverage">
+      <div className="flex flex-wrap items-center gap-2">
+        <h4 className="font-medium">Review coverage</h4>
+        <CoverageBadge review={review} />
+        {hasReviewResult(review) && <span>{reviewedFiles(review)}</span>}
+      </div>
+      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        {counts.map(([label, count]) => <div key={label}>
+          <dt className="text-xs text-muted-foreground">{label}</dt>
+          <dd className="font-medium tabular-nums">{count ?? 'Unknown'}</dd>
+        </div>)}
+      </dl>
+      <div className="space-y-1 text-xs text-muted-foreground">
+        {review.filesExcluded == null
+          ? <p>The CLI did not report exclusion counts for this review.</p>
+          : <p>CLI exclusions · {review.filesUnavailable} unavailable or unsafe · {review.filesFiltered} filtered · {review.filesNonProduction} non-production · {review.filesOutOfScope} outside scope</p>}
+        <p>Outside portal scope · {outsidePortalScope ?? 'Unknown'}</p>
+        <p>Package context · {review.contextEntriesIncluded ?? 'Unknown'} selected · {review.contextEntriesOmitted ?? 'Unknown'} omitted by portal · {review.addedPackagesOmitted ?? 'Unknown'} omitted by CLI limit</p>
+        <p>Prompt {review.promptVersion || 'unknown'} · Organization guidance {organization}</p>
+      </div>
+      <p role="status">{resultText(review)}</p>
+    </section>
+  )
 }
 
 function PrCommentStatus({ status }: { status?: string }) {
@@ -69,7 +110,7 @@ export function ProjectAiReviews({ projectId, reviewId }: { projectId: string; r
         {list.isError && <p role="alert" className="text-destructive">{list.error.message}</p>}
         {data && (data.items.length === 0 ? <p>No reviews yet. After an Admin opts in, run <code>tromba ai-review</code> from the PR pipeline.</p> :
           <Table>
-            <TableHeader><TableRow>{['Review', 'Source branch', 'Commit', 'Status', 'Findings', 'Tokens', 'PR comments'].map(title =>
+            <TableHeader><TableRow>{['Review', 'Source branch', 'Commit', 'Status', 'Coverage', 'Findings', 'Tokens', 'PR comments'].map(title =>
               <TableHead key={title}>{title}</TableHead>)}</TableRow></TableHeader>
             <TableBody>{data.items.map(review => (
               <TableRow key={review.id}>
@@ -80,7 +121,11 @@ export function ProjectAiReviews({ projectId, reviewId }: { projectId: string; r
                 <TableCell className="max-w-56 break-all">{review.sourceBranch}</TableCell>
                 <TableCell><code title={review.commitSha}>{review.commitSha?.slice(0, 8)}</code></TableCell>
                 <TableCell><Status review={review} /></TableCell>
-                <TableCell>{review.findingsCount}</TableCell>
+                <TableCell>
+                  <CoverageBadge review={review} />
+                  {hasReviewResult(review) && review.filesReviewed != null && <p className="mt-1 text-xs text-muted-foreground">{reviewedFiles(review)}</p>}
+                </TableCell>
+                <TableCell>{hasReviewResult(review) ? review.findingsCount : '—'}</TableCell>
                 <TableCell>{tokens(review)}</TableCell>
                 <TableCell><PrCommentStatus status={review.prCommentStatus} /></TableCell>
               </TableRow>
@@ -132,12 +177,12 @@ function ReviewDetail({ projectId, reviewId }: { projectId: string; reviewId: st
             <CardDescription className="break-all">{review.sourceBranch} → {review.targetBranch} · {review.commitSha} · {formatDateTime(review.requestedAt)}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
-            <p>{review.model} · {tokens(review)} tokens · {review.filesSubmitted} files submitted · {review.filesSkippedByBudget} skipped by budget</p>
+            <p>{review.model} · {tokens(review)} tokens</p>
+            <CoverageDetails review={review} />
             {review.guidanceVersion != null && canTriageAiReviews
               ? <AppliedGuidance key={reviewId} reviewId={reviewId} version={review.guidanceVersion} />
               : <p>{review.guidanceVersion == null ? 'No project guidance' : `Project guidance v${review.guidanceVersion}`}</p>}
             {review.skipOrErrorReason && <p>Reason: <code>{review.skipOrErrorReason}</code></p>}
-            {active(review) ? <p role="status">Waiting for results…</p> : <p>{review.findingsCount} findings · {review.highOrCriticalCount} high or critical</p>}
           </CardContent>
         </Card>
         {detail.data.findings.map(({ finding, hasContent, inLatestReview, workItemStatus }) => (
