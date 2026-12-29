@@ -152,7 +152,17 @@ AI-09 and AI-11 require the portal-contract lock and a compatibility note before
 3. Use a project-local increasing revision number and at most one pending revision. Reject stale proposals and repeated or conflicting decisions with HTTP 409. Never change a revision's text after proposal. The latest approved revision remains in force until replaced or explicitly cleared. Audit proposal and decision metadata including project, actor, time and version without the text.
 4. Snapshot the approved revision at admission. Use bounded, serialized project guidance below the mandatory rules and organization guidance, separate from untrusted PR evidence. It may add review focus only. Keep the findings schema, changed-line scope, safety checks, retention, enabled flags and budgets under portal control. Include guidance in token reservations and cache identity. Pending and rejected proposals have no effect. Record the applied version on each review including cache hits, and display it in review details.
 
+### 3.8 Review profiles and component overrides (AI-08)
+
+1. Extend the AI-07 proposal, approval, rejection, clear, history and audit paths. An optional project profile selects one curated checklist shared across projects. Start with Web application, REST API, Desktop application, Financial application, Multi-tenant SaaS and Infrastructure as Code. Give each immutable definition a versioned ID. New wording requires a new ID and approval to adopt it. No profile is selected by default.
+2. Allow up to 20 component overrides per revision. Pick an active attributed manifest in this project, optionally replace its default profile and/or add up to 500 characters of instructions. Preserve project context and custom instructions for all files. Reject missing, foreign, duplicate or inactive targets, unknown profiles, empty rules and secrets. Resolve IDs to manifest paths on the server and recheck targets on approval. Removed components stop matching. A rename is a new component.
+3. Use only submitted files remaining after scope filtering. Match project inventory by the closest ancestor manifest directory, case-insensitively on whole segments. Prefer the exact manifest, then a matching ecosystem (npm for JS/TS and Vue, .NET otherwise), then ordinal manifest path. A nearer component without an override shields its files from parent overrides. Unmatched and invalid paths use project defaults. A file receives at most one override. No CLI contract change.
+4. Put scoped guidance below mandatory, organization and project instructions. Send only used profiles and overrides once per group with explicit file assignments. Keep repository paths in the untrusted evidence. Include the effective content and assignment in cache identity and token accounting. Preserve AI-07 prompt and cache behavior when no profiles or overrides are configured.
+5. In Settings & Onboarding, show the selected checklists and component instructions for proposals, active versions and history. Show effective project and component guidance with file counts on review details to AI triage users. Preserve the result across rescans and cache hits without persisting diffs or file lists. Claim migrations, openapi-client and route:/projects.
+
 ## 4. Data Model (claim `migrations`)
+
+AI-08 adds a nullable versioned profile ID and component rule snapshots to each guidance revision, plus nullable counts for the project default and ordered rules on `ai_reviews`. Existing revisions and reviews require no backfill.
 
 AI-07 adds `project_ai_review_guidance` keyed by project and version with cascade on project deletion, a unique pending row per project, the seven fields, status, proposer and decision identities and timestamps. Add nullable `ai_reviews.GuidanceVersion` for pre-existing reviews and projects without guidance.
 
@@ -312,6 +322,7 @@ Both endpoints check the key's `ScopedProjectId` as `POST /api/v1/projects/{slug
 
 ### Project settings & reviews (`AI-01`, `AI-04`, `AI-07`)
 
+* AI-08 includes available profiles and component choices with project guidance. Proposals accept a project profile and component rules. `GET /api/v1/ai-reviews/{reviewId}/guidance` requires AI triage access and returns the effective guidance for the recorded revision.
 * `GET /api/v1/projects/{id}/ai-review/guidance` returns the active revision, pending proposal and recent history. `POST` proposes against the last seen version (zero initially). Both require AI review triage access.
 * `POST /api/v1/projects/{id}/ai-review/guidance/{version}/decision` requires AppSec authority and accepts only an explicit approve or reject decision. Return 404 for missing projects or revisions and validation problems for invalid input.
 
@@ -427,7 +438,13 @@ All tests use mocked HTTP handlers; no test calls a real LLM or Azure DevOps end
 26. Inspect mock provider messages. Only current approved guidance from the selected project is sent, separate from the diff. Pending changes preserve cache hits. Approval changes cache identity and reservations, old review versions remain stable, and the CLI config excludes guidance.
 27. Verify the settings and review detail screens, role gates, visible pending and active text, history, validation and approval actions.
 
-AI-08 through AI-12 remain planned with their acceptance scenarios in §2.
+`AI-08`:
+
+28. Propose, approve, replace and clear profiles and component rules through the existing role gates. Verify validation, pending isolation, audit metadata, immutable history and a profile-only proposal.
+29. Inspect a mixed PR with nested, shared-directory and unmatched paths. Each file gets only the appropriate checklist and instructions. Unused guidance stays out of the prompt. Changing an effective mapping invalidates the cache. A cache hit preserves the effective selection.
+30. Check the settings preview and historical review details, including role restrictions. Projects without profiles retain AI-07 behavior.
+
+AI-09 through AI-12 remain planned with their acceptance scenarios in §2.
 
 ## 11. Out of Scope / Follow-ups
 
