@@ -15,6 +15,7 @@ import {
 } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { formatDateTime, toNumber } from '@/lib/format'
+import { historyRefreshInterval, retentionValue } from './workspace'
 
 const PAGE_SIZE = 20
 
@@ -51,11 +52,13 @@ export function ReportsHistoryTab() {
   const [busyId, setBusyId] = useState<string | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
-  const [retentionDays, setRetentionDays] = useState(30)
+  const [retentionDraft, setRetentionDraft] = useState<string | null>(null)
   const [settingsFeedback, setSettingsFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
 
   const artifactsQuery = useQuery({
     queryKey: ['reports', 'artifacts', reportType, status, page],
+    staleTime: 0,
+    refetchOnWindowFocus: true,
     queryFn: async () => {
       const { data, error } = await apiClient.GET('/api/v1/reports/artifacts', {
         params: {
@@ -72,10 +75,7 @@ export function ReportsHistoryTab() {
       }
       return data
     },
-    refetchInterval: (query) => {
-      const items = query.state.data?.items ?? []
-      return items.some((a) => a.status === 'Pending' || a.status === 'Running') ? 3000 : false
-    },
+    refetchInterval: (query) => historyRefreshInterval(query.state.data?.items ?? []),
   })
 
   const settingsQuery = useQuery({
@@ -90,14 +90,12 @@ export function ReportsHistoryTab() {
     },
   })
 
-  useEffect(() => {
-    if (settingsQuery.data) {
-      setRetentionDays(toNumber(settingsQuery.data.retentionDays) || 30)
-    }
-  }, [settingsQuery.data])
+  const retentionText = retentionDraft ?? String(settingsQuery.data?.retentionDays ?? '')
+  const days = retentionValue(retentionText)
+  const settingsReady = settingsQuery.isSuccess && !settingsQuery.isFetching
 
   const saveSettings = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (retentionDays: number) => {
       const { data, error } = await apiClient.PUT('/api/v1/reports/settings', {
         body: { retentionDays },
       })
@@ -111,7 +109,8 @@ export function ReportsHistoryTab() {
         kind: 'ok',
         text: `Report retention updated to ${toNumber(saved.retentionDays)} days.`,
       })
-      void queryClient.invalidateQueries({ queryKey: ['reports', 'settings'] })
+      queryClient.setQueryData(['reports', 'settings'], saved)
+      setRetentionDraft(null)
     },
     onError: (err: Error) => {
       setSettingsFeedback({ kind: 'err', text: err.message })
@@ -121,6 +120,10 @@ export function ReportsHistoryTab() {
   const items = artifactsQuery.data?.items ?? []
   const totalCount = toNumber(artifactsQuery.data?.totalCount)
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
+  const pageMissing = artifactsQuery.isSuccess && !artifactsQuery.isFetching && page > totalPages
+  useEffect(() => {
+    if (pageMissing) setPage(totalPages)
+  }, [pageMissing, totalPages])
 
   async function handleDownload(id: string, fileName: string) {
     setBusyId(id)
@@ -233,17 +236,17 @@ export function ReportsHistoryTab() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {artifactsQuery.isPending && (
+              {(artifactsQuery.isPending || pageMissing) && (
                 <TableRow>
                   <TableCell colSpan={8} className="text-muted-foreground">
                     Loading report history…
                   </TableCell>
                 </TableRow>
               )}
-              {!artifactsQuery.isPending && items.length === 0 && (
+              {artifactsQuery.isSuccess && !pageMissing && items.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={8} className="text-muted-foreground">
-                    No generated report artifacts yet. Queue a PDF or snapshot from any tab above.
+                    {status || reportType ? 'No reports match these filters.' : 'No generated report artifacts yet. Queue a PDF or snapshot from any tab above.'}
                   </TableCell>
                 </TableRow>
               )}
@@ -318,10 +321,10 @@ export function ReportsHistoryTab() {
             </TableBody>
           </Table>
 
-          {totalPages > 1 && (
+          {(totalPages > 1 || page > 1) && !pageMissing && !artifactsQuery.isPending && (
             <div className="flex items-center justify-between border-t pt-3 text-xs text-muted-foreground">
               <span>
-                Page {page} of {totalPages} ({totalCount} total)
+                Page {page}{artifactsQuery.data && ` of ${totalPages} (${totalCount} total)`}
               </span>
               <div className="flex gap-2">
                 <Button
@@ -369,16 +372,21 @@ export function ReportsHistoryTab() {
                   type="number"
                   min={1}
                   max={365}
-                  value={retentionDays}
-                  onChange={(e) => setRetentionDays(Math.max(1, Math.min(365, Number(e.target.value) || 30)))}
+                  value={retentionText}
+                  disabled={!settingsReady || saveSettings.isPending}
+                  aria-invalid={retentionDraft !== null && days === null}
+                  onChange={(e) => {
+                    setRetentionDraft(e.target.value)
+                    setSettingsFeedback(null)
+                  }}
                   className="w-36"
                 />
               </div>
               <Button
                 type="button"
                 size="sm"
-                disabled={saveSettings.isPending}
-                onClick={() => saveSettings.mutate()}
+                disabled={!settingsReady || saveSettings.isPending || days === null || days === Number(settingsQuery.data?.retentionDays)}
+                onClick={() => days !== null && saveSettings.mutate(days)}
               >
                 {saveSettings.isPending ? 'Saving…' : 'Save Retention TTL'}
               </Button>
@@ -388,6 +396,15 @@ export function ReportsHistoryTab() {
                 </span>
               )}
             </div>
+            {settingsQuery.isError && (
+              <div role="alert" className="flex items-center gap-2 text-sm text-destructive">
+                Could not load retention settings. {settingsQuery.error.message}
+                <Button size="sm" variant="outline" onClick={() => void settingsQuery.refetch()}>Retry settings</Button>
+              </div>
+            )}
+            {retentionDraft !== null && days === null && (
+              <p role="alert" className="text-sm text-destructive">Enter a whole number from 1 to 365.</p>
+            )}
             {settingsFeedback && (
               <div
                 role={settingsFeedback.kind === 'err' ? 'alert' : 'status'}
