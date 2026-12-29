@@ -6,6 +6,8 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using TrombaPortal.Infrastructure.Entities;
@@ -363,6 +365,111 @@ public sealed class AiReviewTriageTests(WebApplicationFactory<Program> root) : I
         Assert.Equal(1, afterPush6.Precision.FalsePositiveCount);
         Assert.Equal(0.0, afterPush6.Precision.PrecisionRate);
         Assert.Equal("model-v1", Assert.Single(afterPush6.Precision.ByModel).Model);
+        Assert.Empty(afterPush6.Precision.FalsePositivePatterns);
+    }
+
+    private AiReviewFinding AddFinding(Guid projectId, string? pr, string status = "Open", int ageDays = 1)
+    {
+        var date = DateTimeOffset.UtcNow.AddDays(-ageDays);
+        var review = new AiReview
+        {
+            ProjectId = projectId, RequestedAt = date, Status = "Completed", Model = "first-model",
+            PullRequestId = pr, PullRequestKey = pr == null ? "branch:feature" : $"AzureDevOps:repo:{pr}"
+        };
+        var finding = new AiReviewFinding
+        {
+            ProjectId = projectId, FirstReviewId = review.Id, LastReviewId = review.Id, CreatedAt = date,
+            PullRequestKey = review.PullRequestKey, Category = "CodeSecurity", CweId = "CWE-79",
+            TriageStatus = status, ValidationOutcome = status is "Confirmed" or "FalsePositive" ? status : "Unknown"
+        };
+        _db.AddRange(review, finding);
+        return finding;
+    }
+
+    [Fact]
+    public async Task ValidationSurvivesRemediationAndReopeningAndCanBeCorrected()
+    {
+        const string url = "/api/v1/ai-reviews/findings";
+        var finding = AddFinding(_projectId, "1");
+        await _db.SaveChangesAsync();
+        var path = $"{url}/{finding.Id}";
+        async Task<AiReviewPrecisionSummary> Change(string status, string expected, string? outcome = null)
+        {
+            var response = await _dev.PatchAsJsonAsync(path, new TriageAiReviewFindingRequest(status, "reviewed", outcome));
+            response.EnsureSuccessStatusCode();
+            var item = await response.Content.ReadFromJsonAsync<AiReviewFindingQueueItem>();
+            Assert.Equal(status, item!.TriageStatus);
+            Assert.Equal(expected, item.ValidationOutcome);
+            var queue = await _dev.GetFromJsonAsync<AiReviewFindingsQueueResponse>(url);
+            Assert.Equal(expected, Assert.Single(queue!.Items).ValidationOutcome);
+            var summary = queue.Precision;
+            double? rate = expected switch { "Confirmed" => 1, "FalsePositive" => 0, _ => null };
+            Assert.Equal(rate, summary.PrecisionRate);
+            Assert.Equal(rate, Assert.Single(summary.ByProject).PrecisionRate);
+            Assert.Equal(rate, Assert.Single(summary.ByModel).PrecisionRate);
+            return summary;
+        }
+
+        Assert.Equal(1, (await Change("Fixed", "Unknown")).UnknownCount);
+        await Change("Confirmed", "Confirmed");
+        var fixedResult = await Change("Fixed", "Confirmed");
+        Assert.Equal(1, fixedResult.FixedCount);
+        Assert.Equal(1, fixedResult.ConfirmedCount);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _dev.PostAsync(path + "/work-item", null)).StatusCode);
+        Assert.Equal(1, (await Change("Open", "Confirmed")).OpenCount);
+        await Change("FalsePositive", "FalsePositive");
+        await Change("Open", "Unknown");
+        await Change("Fixed", "Confirmed", "Confirmed");
+        await Change("Fixed", "Unknown", "Unknown");
+        var audits = await _db.AuditLogs.Where(a => a.Action == "AiReviewFinding.Triaged").ToListAsync();
+        Assert.Contains(audits, a =>
+        {
+            using var details = JsonDocument.Parse(a.DetailsJson!);
+            return details.RootElement.GetProperty("previousOutcome").GetString() == "Confirmed" &&
+                details.RootElement.GetProperty("newOutcome").GetString() == "FalsePositive";
+        });
+        foreach (var request in new[] { new TriageAiReviewFindingRequest("Confirmed", null, "Unknown"),
+            new("Fixed", null, "FalsePositive"), new("Open", null, "Invalid"), new("FalsePositive", null, "Confirmed") })
+            Assert.Equal(HttpStatusCode.BadRequest, (await _dev.PatchAsJsonAsync(path, request)).StatusCode);
+        Assert.Equal(audits.Count, await _db.AuditLogs.CountAsync(a => a.Action == "AiReviewFinding.Triaged"));
+    }
+
+    [Fact]
+    public async Task PatternsRequireDistinctPrsInOneProjectAndWindowAndNeverChangeGuidance()
+    {
+        const string url = "/api/v1/ai-reviews/findings";
+        AddFinding(_projectId, "1", "FalsePositive");
+        AddFinding(_projectId, "1", "FalsePositive");
+        AddFinding(_projectId, null, "FalsePositive");
+        AddFinding(_secondProjectId, "2", "FalsePositive");
+        var later = AddFinding(_projectId, "3", "FalsePositive", 45);
+        AddFinding(_projectId, "4", "FalsePositive").CweId = null;
+        AddFinding(_projectId, "5", "FalsePositive").Category = "DependencyRisk";
+        await _db.SaveChangesAsync();
+        async Task<AiReviewFalsePositivePattern[]> Patterns(string query) =>
+            (await _dev.GetFromJsonAsync<AiReviewFindingsQueueResponse>(url + query))!.Precision.FalsePositivePatterns;
+        Assert.Empty(await Patterns("?days=30"));
+        Assert.Empty(await Patterns($"?days=90&projectId={_secondProjectId}"));
+        var pattern = Assert.Single(await Patterns("?days=90&status=Open"));
+        Assert.Equal(new AiReviewFalsePositivePattern(_projectId, "Triage Project", "CodeSecurity", "CWE-79", 3, 2), pattern);
+        (await _dev.PatchAsJsonAsync($"{url}/{later.Id}", new TriageAiReviewFindingRequest("Confirmed"))).EnsureSuccessStatusCode();
+        Assert.Empty(await Patterns("?days=90"));
+        Assert.Empty(await _db.Set<ProjectAiReviewGuidance>().ToListAsync());
+    }
+
+    [Fact]
+    public async Task MigrationPreservesOnlyExplicitHistoricalVerdicts()
+    {
+        foreach (var status in new[] { "Open", "Fixed", "RiskAccepted", "Confirmed", "FalsePositive" })
+            AddFinding(_projectId, status, status);
+        await _db.SaveChangesAsync();
+        var migrator = _db.GetService<IMigrator>();
+        await migrator.MigrateAsync("20261229143048_AddAiReviewCoverage");
+        await migrator.MigrateAsync();
+        var rows = await _db.Set<AiReviewFinding>().AsNoTracking().ToListAsync();
+        Assert.Equal(5, rows.Count);
+        foreach (var row in rows)
+            Assert.Equal(row.TriageStatus is "Confirmed" or "FalsePositive" ? row.TriageStatus : "Unknown", row.ValidationOutcome);
     }
 
     private HttpClient MakeClient(string role, string user)

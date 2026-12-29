@@ -143,7 +143,7 @@ AI-09 and AI-11 require the portal-contract lock and a compatibility note before
    * `RequireAiReviewTriage` permits explicit `Dev`, `AppSecAuditor`, `Auditor` and `Admin` roles to read the cross-project queue, precision metrics and retained content, update notes, set `Open`, `Confirmed`, `FalsePositive` or `Fixed`, and queue work items for confirmed findings. License Auditor alone and pipeline keys have no triage access.
    * Only `AppSecAuditor`, `Auditor` and `Admin` may set `RiskAccepted` or edit an existing acceptance, including its note. Check the current stored status atomically with the update. A rejected request returns `403` and writes neither a decision nor an audit entry. Other AppSec and admin privileges do not change.
 3. **Work items:** Creating a work item from an `ai_review_findings` row reuses the existing `AzureDevOpsConnector` / `OutboxMessages` pipeline (`EventType = DomainEventTypes.AiReviewFindingTicket`, `DeduplicationKey = $"ai-finding-ticket:{findingId:N}"`, HTML-encoding untrusted text). `AzureDevOpsConnector.HandleAsync` needs its own branch: it returns silently for event types it does not know, which would mark the message `Sent` without a ticket. The ticket never contains `FlaggedSnippet`, `Explanation` or `SuggestedFix`; it links to the finding in the portal.
-4. **Precision metrics:** Computed from triaged findings (`Confirmed / (Confirmed + FalsePositive)`) per project and per model over a selected window (30/90 days). A finding counts once, however many pushes repeat it, and belongs to the model of its first review, so AppSec can tune prompts and models.
+4. **Precision metrics:** Computed from validation outcomes (§3.10) (`Confirmed / (Confirmed + FalsePositive)`) per project and per model over a selected window (30/90 days). A finding counts once, however many pushes repeat it, and belongs to the model of its first review, so AppSec can tune prompts and models.
 
 ### 3.7 Project guidance (AI-07)
 
@@ -167,7 +167,15 @@ AI-09 and AI-11 require the portal-contract lock and a compatibility note before
 3. Record the portal's final scoped file count separately. Count reviewed files only for completed and cache-hit results, never infer them from findings or a queued request. For skipped and failed reviews show no completed assessment. For pending and legacy data keep unavailable counts unknown. Cache hits reuse findings but keep this submission's counts. Capture omitted added-package entries above the CLI cap of 500 and the included and omitted relevant package context entries under the portal cap of 20. Do not send extra content or change cache identity for reporting.
 4. In project history and details, distinguish all eligible files, scoped exclusions, partial coverage (budget, portal scope or context omissions), unknown coverage, pending and unreviewed results. Show the model, prompt, organization and project guidance versions used. Keep guidance text under existing permissions. Distinguish zero findings from a claim of safety. Include coverage in existing Azure DevOps summaries without creating new threads solely for coverage.
 
+### 3.10 Triage feedback and precision (AI-10)
+
+1. Record a validation outcome separately from the workflow status. New findings start at `Unknown`. Explicit `Confirmed` and `FalsePositive` decisions set the corresponding outcome. Fixing, reopening or accepting risk keeps an existing confirmation. Leaving a false-positive decision withdraws it to unknown unless explicitly confirmed. For `Open`, `Fixed` and `RiskAccepted`, reviewers may independently set or clear confirmation. A note alone preserves validation. Check accepted-risk permissions under the same row lock and audit both values. Keep ticket and PR comment rules tied to triage status.
+2. Count the latest outcome of each unique finding created in the selected window, once under the first review's model. Exclude unknown outcomes from precision, show their count, and report no rate if none are validated. Workflow counts can overlap validation counts. Pushes and cache hits never change validation.
+3. For the same project and window, show up to ten recurring false-positive patterns by distinct PR count. Require two or more distinct PR keys in one project with the same category and CWE (or advisory ID when CWE is absent). Skip branch-only reviews and findings without either identifier. Show aggregate counts and offer an editable project guidance suggestion. Never use free-form model output, notes, paths or snippets in a draft. Only an explicit AI-07 proposal and approval can change future guidance. No automated suppression, reclassification or provider call.
+
 ## 4. Data Model (claim `migrations`)
+
+AI-10 adds `ValidationOutcome varchar(24) not null default 'Unknown'` to `ai_review_findings`. Backfill only explicitly confirmed or false-positive decisions. Earlier fixed, open and accepted findings lack an unambiguous verdict.
 
 AI-09 adds nullable integer counts to `ai_reviews` for the seven CLI coverage fields in §3.9, `FilesIncluded`, `ContextEntriesIncluded` and `ContextEntriesOmitted`. Derive `FilesExcluded`, `FilesReviewed` and `CoverageStatus` when reading a review. The settings row tracks `OrgGuidanceVersion`, initially 1 for existing guidance and 0 otherwise. Advance it only on a change to the text. Record the version on each new review, using 0 for no guidance and leaving historical versions unknown.
 
@@ -271,6 +279,7 @@ Tables:
   * `FlaggedSnippet text null` (content)
   * `ContentExpiresAt timestamptz null` (set exactly while content is stored)
   * `TriageStatus varchar(24) not null default 'Open'` (`Open | Confirmed | FalsePositive | RiskAccepted | Fixed`)
+  * `ValidationOutcome varchar(24) not null default 'Unknown'` (`Unknown | Confirmed | FalsePositive`)
   * `TriageNote varchar(1000) null`
   * `TriagedBy varchar(200) null`
   * `TriagedAt timestamptz null`
@@ -339,8 +348,8 @@ Both endpoints check the key's `ScopedProjectId` as `POST /api/v1/projects/{slug
 * `PUT /api/v1/projects/{id}/ai-review/settings` (`RequireAdmin`): updates per-project opt-in, scope mode, snippet opt-in, quotas, repository binding and PR comment settings.
 * `GET /api/v1/projects/{id}/ai-reviews?page=1&pageSize=20` (`RequireDev`): paginated list of PR reviews for the project.
 * `GET /api/v1/ai-reviews/{reviewId}` (`RequireDev`): review details + the findings it reported, ordered, with `hasContent`. `explanation`, `suggestedFix` and `flaggedSnippet` are filled according to §3.1.5.
-* `GET /api/v1/ai-reviews/findings?projectId=&status=&severity=&category=&page=1&pageSize=25` (`RequireAiReviewTriage`): cross-project AI review triage queue + precision summary (`AI-04`).
-* `PATCH /api/v1/ai-reviews/findings/{findingId}` (`RequireAiReviewTriage`): updates `triageStatus` and `triageNote` subject to §3.6.2 (`AI-06`).
+* `GET /api/v1/ai-reviews/findings?projectId=&status=&severity=&category=&confidence=&days=&page=1&pageSize=25` (`RequireAiReviewTriage`): cross-project AI review triage queue with validation outcomes, precision and recurring patterns (§3.10).
+* `PATCH /api/v1/ai-reviews/findings/{findingId}` (`RequireAiReviewTriage`): updates `triageStatus`, `triageNote` and optional `validationOutcome` subject to §3.6.2 and §3.10. Reject contradictory or invalid values with 400.
 * `POST /api/v1/ai-reviews/findings/{findingId}/work-item` (`RequireAiReviewTriage`): queues an Azure DevOps Work Item via Outbox for a `Confirmed` finding (`409` if already linked; `AI-04`).
 
 ### Azure DevOps integration extension (`AI-03`)
@@ -370,7 +379,7 @@ Both endpoints check the key's `ScopedProjectId` as `POST /api/v1/projects/{slug
 * **AI review guidance (AI-07)** appears separately in Settings & Onboarding for AI triage users. Show the effective version, the full pending replacement, recent versions and the actions permitted by §3.7. Review details identify the revision used.
 * **`/ai-reviews` AI Review Triage Queue (`AI-04`, `AI-06`, `RequireAiReviewTriage`, main nav):**
   * Cross-project filterable list of AI findings (filter by project, triage status, severity, category, confidence).
-  * Precision metrics header (`Confirmed`, `False Positive`, precision %, reviews run).
+  * Precision metrics header with confirmed and false-positive validation outcomes, unknown count, precision %, reviews run and recurring patterns. Reviewers can preview a check from a pattern, append it to an editable copy of current guidance and submit it via §3.7.
   * Inline triage actions (`Confirmed`, `FalsePositive`, `RiskAccepted`, `Fixed`, note) and **Create Work Item** button on confirmed findings. Developers can filter by accepted risk, but both the queue and project detail show an accepted decision and its note as read-only and omit risk acceptance from editable choices.
 * Page tours updated for `/admin`, `/projects`, and `/ai-reviews` (`UX-01`).
 
@@ -459,7 +468,12 @@ All tests use mocked HTTP handlers; no test calls a real LLM or Azure DevOps end
 32. Test old clients, old portals, historic rows, cache reuse with different omissions, truncated context, portal scope changes, guidance revisions and malformed reports.
 33. Verify partial and unreviewed results in the UI and existing PR comments. Include a partial review with zero findings.
 
-AI-10 through AI-12 remain planned with their acceptance scenarios in §2.
+`AI-10`:
+
+34. Confirm, fix and reopen a finding without losing precision. Reclassify it, correct a historical unknown, and verify total, project and model precision. Check invalid combinations, accepted-risk protection, audit and repeat pushes.
+35. Verify the migration leaves ambiguous outcomes unknown. Verify recurring patterns respect the window, project and PR boundary. Drafting a suggestion preserves active guidance and requires explicit proposal and approval.
+
+AI-11 and AI-12 remain planned with their acceptance scenarios in §2.
 
 ## 11. Out of Scope / Follow-ups
 
@@ -471,7 +485,9 @@ AI-10 through AI-12 remain planned with their acceptance scenarios in §2.
 
 ## 12. As Built
 
-AI-09 implements §3.9. The embedded CLI sends aggregate counts to supporting portals. Project history, details and existing Azure DevOps summaries distinguish partial coverage from a full review. Coverage measures the inputs included in a successful result. Historical reviews retain unknown counts where evidence is missing. AI-10 through AI-12 remain planned.
+AI-10 implements §3.10. The migration preserves explicit verdicts and leaves ambiguous outcomes unknown. The queue and project detail share validation controls. The suggestion link selects a fixed template or validated CWE number. Adding it to a draft keeps the active fields, profile and component rules. If the combined text exceeds the limit, the reviewer must edit the instructions manually. AI-11 and AI-12 remain planned.
+
+AI-09 implements §3.9. The embedded CLI sends aggregate counts to supporting portals. Project history, details and existing Azure DevOps summaries distinguish partial coverage from a full review. Coverage measures the inputs included in a successful result. Historical reviews retain unknown counts where evidence is missing.
 
 AI-08 implements §3.8 with six built-in checklists and up to 20 component rules. The portal matches included files against its active manifest inventory. The provider receives one-based file numbers for each effective group and no manifest metadata in the guidance. Review details reconstruct the applied selection from the recorded revision and counts. Profiles and overrides follow the existing approval workflow.
 

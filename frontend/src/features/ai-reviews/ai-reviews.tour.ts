@@ -7,8 +7,8 @@ export const aiReviewsTour: Tour = {
       id: 'ai-reviews.precision',
       title: 'Precision metrics',
       shows: 'Confirmed findings, false positives, precision rate and reviews run across the selected 30-day or 90-day window, grouped by project and first-review model.',
-      read: 'A finding counts once even if multiple pushes reported it, and is attributed to the model that first reported it.',
-      act: 'Switch between 30 and 90 days to evaluate model and guidance quality over time.',
+      read: 'Each finding counts once under its first model. Fixed or reopened confirmations still count. Unknown outcomes are excluded.',
+      act: 'Compare 30 and 90 days. If false positives recur across PRs, review a suggested check and propose project guidance for approval.',
     },
     {
       id: 'ai-reviews.filters',
@@ -22,7 +22,7 @@ export const aiReviewsTour: Tour = {
       title: 'Findings queue',
       shows: 'Each deduplicated pull request finding with its repository, PR link, sighting count, stored content (when retained), triage controls and work item status.',
       read: 'Triaging a finding as False positive or Risk accepted keeps that decision across future pushes and excludes it from PR comments.',
-      act: 'Add a note, save your decision and create a work item once confirmed. Only AppSec Auditors, Auditors and Admins can accept risk or revise an accepted decision.',
+      act: 'Check validation separately when fixing or reopening a finding. Save your decision before creating a work item. Only AppSec Auditors, Auditors and Admins can accept risk or revise an accepted decision.',
     },
   ],
 }

@@ -16,6 +16,7 @@ import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { formatDateTime, toNumber } from '@/lib/format'
 import { Link } from '@/lib/router'
+import { suggestionKey } from './triage-feedback'
 
 const PAGE_SIZE = 25
 
@@ -138,7 +139,7 @@ export function AiReviewTriagePage() {
               <CardTitle className="text-2xl">{formatPrecision(precision?.precisionRate)}</CardTitle>
             </CardHeader>
             <CardContent className="text-xs text-muted-foreground">
-              Confirmed / (Confirmed + False positive)
+              Confirmed / (Confirmed + False positive). {precision?.unknownCount ?? '—'} unknown excluded.
             </CardContent>
           </Card>
           <Card>
@@ -147,7 +148,7 @@ export function AiReviewTriagePage() {
               <CardTitle className="text-2xl">{precision ? toNumber(precision.confirmedCount) : '—'}</CardTitle>
             </CardHeader>
             <CardContent className="text-xs text-muted-foreground">
-              Verified issues eligible for work items
+              Includes confirmed issues later fixed or reopened
             </CardContent>
           </Card>
           <Card>
@@ -156,7 +157,7 @@ export function AiReviewTriagePage() {
               <CardTitle className="text-2xl">{precision ? toNumber(precision.falsePositiveCount) : '—'}</CardTitle>
             </CardHeader>
             <CardContent className="text-xs text-muted-foreground">
-              Suppressed from PR comment summaries
+              Excluded from PR comment summaries
             </CardContent>
           </Card>
           <Card>
@@ -243,6 +244,34 @@ export function AiReviewTriagePage() {
               </CardContent>
             </Card>
           </div>
+        )}
+        {precision && precision.falsePositivePatterns.length > 0 && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-sm">Recurring false positives</CardTitle>
+              <CardDescription>
+                These patterns appeared in at least two pull requests in the same project.
+                Review the evidence before proposing guidance. Suggestions require approval and never suppress findings.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="divide-y">
+              {precision.falsePositivePatterns.map(pattern => (
+                <div key={[pattern.projectId, pattern.category, pattern.identifier].join(':')}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                  <div>
+                    <p className="font-medium">{pattern.projectName} · {pattern.identifier}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {pattern.category} · {pattern.findings} findings across {pattern.pullRequests} PRs
+                    </p>
+                  </div>
+                  <Link className="text-primary hover:underline"
+                    to={`/projects/${pattern.projectId}?tab=settings&reviewCheck=${suggestionKey(pattern)}`}>
+                    Review guidance suggestion
+                  </Link>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
         )}
       </section>
 
@@ -415,6 +444,7 @@ export function AiReviewTriagePage() {
               <AiReviewTriageControls
                 findingId={item.id}
                 triageStatus={item.triageStatus}
+                validationOutcome={item.validationOutcome}
                 triageNote={item.triageNote}
                 triagedBy={item.triagedBy}
                 triagedAt={item.triagedAt}

@@ -154,8 +154,18 @@ No Azure DevOps PAT is needed for review submission.
 1. As a `Dev`, `AppSecAuditor`, `Auditor` or `Admin`, open **AI Review Triage** (`/ai-reviews`) or any project review detail page (`/projects/{projectId}/ai-reviews/{reviewId}`). These roles can triage findings across all projects in the company. A user with only the `LicenseAuditor` role can see review metadata on project pages.
 2. Filter the queue by project, triage status, severity, category, or confidence. Each finding is deduplicated per pull request across pushes and appears once in the queue with its sighting count.
 3. Confirm a finding, mark it as a false positive or fixed, or reopen it. Add an optional note of up to 1,000 characters. Only an `AppSecAuditor`, `Auditor` or `Admin` can accept risk or change an accepted finding, including its note. Developers can filter for **Risk accepted** and read the decision. Decisions persist across pushes on the same PR. PR comment summaries omit false positives and accepted risks.
-4. Track model and project quality in the **Precision metrics** header (`Confirmed / (Confirmed + False positive)` over the last 30 or 90 days). Each finding counts once and is attributed to the model of its first review.
-5. Once a finding is `Confirmed`, select **Create Work Item** (`POST /api/v1/ai-reviews/findings/{findingId}/work-item`) to enqueue an idempotent `AiReviewFindingTicket` outbox message (`409` if already queued or linked). Outbox delivery creates the Azure DevOps work item with metadata and a portal deep-link only — `FlaggedSnippet`, `Explanation`, and `SuggestedFix` are never copied into tickets.
+4. Check **Validation** when you save a decision. Confirming an issue or marking it as a false positive sets its validation outcome. Fixing, reopening or accepting risk keeps a confirmation. Withdrawing a false positive resets validation to **Unknown** unless you confirm the issue. For open, fixed and accepted findings, you can correct the validation outcome independently. The same risk acceptance restrictions apply.
+5. Once the triage status is `Confirmed`, select **Create Work Item** (`POST /api/v1/ai-reviews/findings/{findingId}/work-item`) to enqueue an idempotent `AiReviewFindingTicket` outbox message (`409` if already queued or linked). Outbox delivery creates the Azure DevOps work item with metadata and a portal deep-link only — `FlaggedSnippet`, `Explanation`, and `SuggestedFix` are never copied into tickets.
+
+### Read precision and recurring false positives
+
+Precision is the number of confirmed issues divided by the total confirmed and false-positive findings. Select 30 or 90 days to include findings first reported in that window. The project filter applies to the metrics. The other queue filters only change the findings list. Every finding counts once under the first review’s model, even after repeat pushes or cache hits.
+
+For example, one confirmed issue that has since been fixed and two false positives give 33% precision. Unknown outcomes are excluded. A dash means no finding in the window has been validated. On upgrade, only existing **Confirmed** and **False positive** decisions establish an outcome. You can validate an older fixed issue without reopening it. Workflow counts can overlap validation counts.
+
+**Recurring false positives** shows up to ten patterns with the most distinct pull requests. At least two PRs in a project must have false positives with the same category and CWE, or the same advisory ID if no CWE is present. Branch-only reviews do not qualify. Review the matching project’s false positives before deciding whether more context would help.
+
+Select **Review guidance suggestion** to preview a check in project settings. **Add to editable draft** appends the suggested check to the current instructions and keeps the other fields, profile and component rules. Edit the draft and select **Submit proposal**. Only an AppSec Auditor, Auditor or Admin can approve the change. Until then the current guidance remains active. Suggestions never hide findings or copy notes or snippets into a prompt.
 
 ## Read results and manage retention
 

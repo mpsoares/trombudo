@@ -8,6 +8,7 @@ import { Select } from '@/components/ui/select'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { formatDateTime } from '@/lib/format'
+import { validationFor } from './triage-feedback'
 
 export const TRIAGE_STATUSES = ['Open', 'Confirmed', 'FalsePositive', 'RiskAccepted', 'Fixed'] as const
 export type TriageStatus = (typeof TRIAGE_STATUSES)[number]
@@ -88,6 +89,7 @@ export function WorkItemBadge({
 export function AiReviewTriageControls({
   findingId,
   triageStatus,
+  validationOutcome,
   triageNote,
   triagedBy,
   triagedAt,
@@ -97,6 +99,7 @@ export function AiReviewTriageControls({
 }: {
   findingId: string
   triageStatus?: string | null
+  validationOutcome?: string | null
   triageNote?: string | null
   triagedBy?: string | null
   triagedAt?: string | null
@@ -107,6 +110,7 @@ export function AiReviewTriageControls({
   const queryClient = useQueryClient()
   const { canDecideAppSec } = useAuth()
   const [status, setStatus] = useState<string>(triageStatus || 'Open')
+  const [validation, setValidation] = useState<string>()
   const [note, setNote] = useState<string>(triageNote ?? '')
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
 
@@ -116,8 +120,9 @@ export function AiReviewTriageControls({
 
   useEffect(() => {
     setStatus(triageStatus || 'Open')
+    setValidation(undefined)
     setNote(triageNote ?? '')
-  }, [findingId, triageStatus, triageNote, canDecideAppSec])
+  }, [findingId, triageStatus, validationOutcome, triageNote, canDecideAppSec])
 
   function refreshFindings() {
     void queryClient.invalidateQueries({ queryKey: ['ai-review-findings'] })
@@ -128,7 +133,7 @@ export function AiReviewTriageControls({
     mutationFn: async () => {
       const { data, error, response } = await apiClient.PATCH('/api/v1/ai-reviews/findings/{findingId}', {
         params: { path: { findingId } },
-        body: { triageStatus: status, triageNote: note.trim() || null },
+        body: { triageStatus: status, triageNote: note.trim() || null, validationOutcome: validation },
       })
       if (error || !data) {
         if (response.status === 403) refreshFindings()
@@ -167,13 +172,15 @@ export function AiReviewTriageControls({
   const readOnly = effectiveStatus === 'RiskAccepted' && !canDecideAppSec
   const choices = TRIAGE_STATUSES.filter((value) => canDecideAppSec || value !== 'RiskAccepted')
   const canCreateWorkItem = effectiveStatus === 'Confirmed' && !workItemId && workItemStatus === 'None'
-  const dirty = status !== effectiveStatus || note.trim() !== (triageNote ?? '').trim()
+  const outcome = validation ?? validationFor(status, validationOutcome)
+  const dirty = status !== effectiveStatus || outcome !== validationOutcome || note.trim() !== (triageNote ?? '').trim()
 
   return (
     <div className="space-y-2 border-t pt-3">
       <div className="flex flex-wrap items-center gap-2">
         {readOnly ? (
           <div className="min-w-0 flex-1 text-sm">
+            <p className="text-xs">Validation: {outcome}</p>
             {triageNote && <p className="whitespace-pre-wrap break-words">{triageNote}</p>}
             <p className="text-xs text-muted-foreground">Only an AppSec Auditor, Auditor or Admin can change this risk acceptance or its note.</p>
           </div>
@@ -184,6 +191,7 @@ export function AiReviewTriageControls({
               value={status}
               onChange={(e) => {
                 setStatus(e.target.value)
+                setValidation(undefined)
                 setFeedback(null)
               }}
               className="h-8 w-40 text-xs"
@@ -194,6 +202,23 @@ export function AiReviewTriageControls({
                 </option>
               ))}
             </Select>
+            <label className="flex items-center gap-2 text-xs">
+              Validation
+              <Select
+                aria-label="Validation outcome"
+                value={outcome}
+                disabled={status === 'Confirmed' || status === 'FalsePositive'}
+                onChange={event => {
+                  setValidation(event.target.value)
+                  setFeedback(null)
+                }}
+                className="h-8 w-36 text-xs"
+              >
+                <option value="Unknown">Unknown</option>
+                <option value="Confirmed">Confirmed</option>
+                {status === 'FalsePositive' && <option value="FalsePositive">False positive</option>}
+              </Select>
+            </label>
             <Input
               aria-label="Triage note"
               value={note}

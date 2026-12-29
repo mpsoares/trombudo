@@ -139,9 +139,25 @@ internal static class ReviewTriage
         var now = DateTimeOffset.UtcNow;
         var actor = ReviewText.Cap(user.Identity?.Name ?? "reviewer", 200);
         var previousStatus = finding.TriageStatus;
+        var previousOutcome = finding.ValidationOutcome;
+        // Status-only clients can record a verdict or change the workflow without losing a confirmation.
+        var outcome = body.ValidationOutcome ?? body.TriageStatus switch
+        {
+            "Confirmed" or "FalsePositive" => body.TriageStatus,
+            _ => previousOutcome == "Confirmed" ? "Confirmed" : "Unknown"
+        };
+        var validOutcome = body.TriageStatus is "Confirmed" or "FalsePositive"
+            ? outcome == body.TriageStatus
+            : outcome is "Confirmed" or "Unknown";
+        if (!validOutcome)
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["validationOutcome"] = ["Validation must match Confirmed or FalsePositive decisions. Other statuses allow Confirmed or Unknown."]
+            });
         var note = string.IsNullOrWhiteSpace(body.TriageNote) ? null : body.TriageNote.Trim();
 
         finding.TriageStatus = body.TriageStatus;
+        finding.ValidationOutcome = outcome;
         finding.TriageNote = note;
         finding.TriagedBy = actor;
         finding.TriagedAt = now;
@@ -158,6 +174,8 @@ internal static class ReviewTriage
                 finding.ProjectId,
                 previousStatus,
                 newStatus = finding.TriageStatus,
+                previousOutcome,
+                newOutcome = finding.ValidationOutcome,
                 note = note == null ? null : ReviewText.Scrub(note)
             }),
             Timestamp = now
@@ -343,6 +361,7 @@ internal static class ReviewTriage
                 f.EndLine,
                 f.Title,
                 f.TriageStatus,
+                f.ValidationOutcome,
                 f.TriageNote,
                 f.TriagedBy,
                 f.TriagedAt,
@@ -386,12 +405,16 @@ internal static class ReviewTriage
                              ProjectName = proj.Name,
                              ProjectSlug = proj.Slug,
                              firstReview.Model,
-                             f.TriageStatus
+                             f.TriageStatus,
+                             f.ValidationOutcome,
+                             f.Category,
+                             Identifier = f.CweId ?? f.RelatedAdvisoryId,
+                             PrKey = firstReview.PullRequestId == null ? null : f.PullRequestKey
                          }).ToListAsync(ct);
 
         var open = raw.Count(x => x.TriageStatus == "Open");
-        var confirmed = raw.Count(x => x.TriageStatus == "Confirmed");
-        var falsePositive = raw.Count(x => x.TriageStatus == "FalsePositive");
+        var confirmed = raw.Count(x => x.ValidationOutcome == "Confirmed");
+        var falsePositive = raw.Count(x => x.ValidationOutcome == "FalsePositive");
         var riskAccepted = raw.Count(x => x.TriageStatus == "RiskAccepted");
         var fixedCount = raw.Count(x => x.TriageStatus == "Fixed");
 
@@ -401,8 +424,8 @@ internal static class ReviewTriage
             .GroupBy(x => new { x.ProjectId, x.ProjectName, x.ProjectSlug })
             .Select(g =>
             {
-                var c = g.Count(x => x.TriageStatus == "Confirmed");
-                var fp = g.Count(x => x.TriageStatus == "FalsePositive");
+                var c = g.Count(x => x.ValidationOutcome == "Confirmed");
+                var fp = g.Count(x => x.ValidationOutcome == "FalsePositive");
                 return new AiReviewPrecisionProjectBucket(g.Key.ProjectId, g.Key.ProjectName, g.Key.ProjectSlug, c, fp, Rate(c, fp));
             })
             .OrderByDescending(b => b.Confirmed + b.FalsePositive)
@@ -413,13 +436,23 @@ internal static class ReviewTriage
             .GroupBy(x => x.Model)
             .Select(g =>
             {
-                var c = g.Count(x => x.TriageStatus == "Confirmed");
-                var fp = g.Count(x => x.TriageStatus == "FalsePositive");
+                var c = g.Count(x => x.ValidationOutcome == "Confirmed");
+                var fp = g.Count(x => x.ValidationOutcome == "FalsePositive");
                 return new AiReviewPrecisionModelBucket(g.Key, c, fp, Rate(c, fp));
             })
             .OrderByDescending(b => b.Confirmed + b.FalsePositive)
             .ThenBy(b => b.Model, StringComparer.OrdinalIgnoreCase)
             .ToArray();
+
+        var patterns = raw
+            .Where(x => x.ValidationOutcome == "FalsePositive" && x.PrKey != null && !string.IsNullOrWhiteSpace(x.Identifier))
+            .GroupBy(x => new { x.ProjectId, x.ProjectName, x.Category, x.Identifier })
+            .Select(g => new AiReviewFalsePositivePattern(g.Key.ProjectId, g.Key.ProjectName, g.Key.Category,
+                g.Key.Identifier!, g.Count(), g.Select(x => x.PrKey).Distinct().Count()))
+            .Where(p => p.PullRequests >= 2)
+            .OrderByDescending(p => p.PullRequests).ThenByDescending(p => p.Findings)
+            .ThenBy(p => p.ProjectId).ThenBy(p => p.Category, StringComparer.Ordinal).ThenBy(p => p.Identifier, StringComparer.Ordinal)
+            .Take(10).ToArray();
 
         return new AiReviewPrecisionSummary(
             windowDays,
@@ -428,10 +461,12 @@ internal static class ReviewTriage
             open,
             confirmed,
             falsePositive,
+            raw.Count - confirmed - falsePositive,
             riskAccepted,
             fixedCount,
             Rate(confirmed, falsePositive),
             byProject,
-            byModel);
+            byModel,
+            patterns);
     }
 }

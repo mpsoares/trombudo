@@ -26,7 +26,7 @@ public sealed record SubmitPrReviewResponse(Guid ReviewId, string Status, string
 public sealed record ReviewPage(int Page, int PageSize, int Total, AiReview[] Items);
 public sealed record ReviewDetail(AiReview Review, ReviewFindingResponse[] Findings);
 public sealed record ReviewFindingResponse(AiReviewFinding Finding, bool HasContent, bool InLatestReview, string WorkItemStatus = "None");
-public sealed record TriageAiReviewFindingRequest(string TriageStatus, string? TriageNote = null);
+public sealed record TriageAiReviewFindingRequest(string TriageStatus, string? TriageNote = null, string? ValidationOutcome = null);
 public sealed record QueueAiReviewWorkItemResponse(Guid FindingId, Guid OutboxMessageId, string Status);
 
 public sealed record AiReviewFindingQueueItem(
@@ -51,6 +51,7 @@ public sealed record AiReviewFindingQueueItem(
     int EndLine,
     string Title,
     string TriageStatus,
+    string ValidationOutcome,
     string? TriageNote,
     string? TriagedBy,
     DateTimeOffset? TriagedAt,
@@ -80,6 +81,9 @@ public sealed record AiReviewPrecisionModelBucket(
     int FalsePositive,
     double? PrecisionRate);
 
+public sealed record AiReviewFalsePositivePattern(
+    Guid ProjectId, string ProjectName, string Category, string Identifier, int Findings, int PullRequests);
+
 public sealed record AiReviewPrecisionSummary(
     int WindowDays,
     int ReviewsCount,
@@ -87,11 +91,13 @@ public sealed record AiReviewPrecisionSummary(
     int OpenCount,
     int ConfirmedCount,
     int FalsePositiveCount,
+    int UnknownCount,
     int RiskAcceptedCount,
     int FixedCount,
     double? PrecisionRate,
     AiReviewPrecisionProjectBucket[] ByProject,
-    AiReviewPrecisionModelBucket[] ByModel);
+    AiReviewPrecisionModelBucket[] ByModel,
+    AiReviewFalsePositivePattern[] FalsePositivePatterns);
 
 public sealed record AiReviewFindingsQueueResponse(
     int Page,
