@@ -2,6 +2,8 @@
 
 A project holds a repository's scan history, current package inventory (SBOM) and findings. Use the **slug** in CI and the **project ID** in workspace URLs and management API calls. A product group collects related projects for reporting and filtering.
 
+Project selectors in API keys, Azure DevOps, AI review triage, license management, suppressions, reports and SLA screens load every page of active projects. Use the slug to tell projects with the same name apart. If a page fails to load, choose **Retry projects**. A project that disappears from a refreshed list is marked unavailable so you can select another scope.
+
 ## Onboard a repository
 
 1. Open **Projects** (`/projects`) as an Admin. If you want a group, choose **Product Groups** and create it with a unique slug, name and optional description.

@@ -8,14 +8,6 @@
 | :--- | :--- | :--- |
 | `migrations` (`TrombaDbContextModelSnapshot.cs`) | — | — |
 | `openapi-client` (`frontend/src/api/schema.d.ts`) | — | — |
-| `route:/admin` | `codex` | `BUG-03` / `feat/bug-03-project-selection` |
-| `route:/admin/integrations` | `codex` | `BUG-03` / `feat/bug-03-project-selection` |
-| `route:/ai-reviews` | `codex` | `BUG-03` / `feat/bug-03-project-selection` |
-| `route:/licenses` | `codex` | `BUG-03` / `feat/bug-03-project-selection` |
-| `route:/reports` | `codex` | `BUG-03` / `feat/bug-03-project-selection` |
-| `route:/sla` | `codex` | `BUG-03` / `feat/bug-03-project-selection` |
-| `route:/settings/sla` | `codex` | `BUG-03` / `feat/bug-03-project-selection` |
-| `route:/suppressions` | `codex` | `BUG-03` / `feat/bug-03-project-selection` |
 | `cli-flags` (`cli/`: `ArgParser`, `CliApp`, options, env vars) | — | — |
 | `portal-contract` (`cli/` `PortalClient` + backend scan/policy/reachability DTOs) | — | — |
 | `report-schema` (`cli/`: JSON/SARIF schema and models) | — | — |
@@ -73,7 +65,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 
 | ID | Status | Scope | Branch | Owner | Spec / Ref | Done When |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **BUG-03** | `[~]` | `[frontend]` `[docs]` | `feat/bug-03-project-selection` | `codex` | `project-selection-and-approvals.md` | Complete project choices and reliable license review actions and pagination |
+| **BUG-03** | `[x]` | `[frontend]` `[docs]` | `feat/bug-03-project-selection` | `codex` | `project-selection-and-approvals.md` | Complete project choices and reliable license review actions and pagination |
 | **P4-10** | `[x]` | `[backend]` `[frontend]` | `feat/p4-10-watchlist` | `gemini` | `watchlist.md` | Rules, the `WatchlistSync` job over NVD, EUVD and KEV, `/watchlist` and work items as specified |
 | **WL-01** | `[x]` | `[backend]` `[frontend]` | `feat/wl-01-watchlist-enrichment` | `gemini` | `watchlist-enrichment.md` | Watchlist rules support optional local `Vendor`, `Product`, and `VersionScope` refinements, NVD CPE & EUVD version extraction, and dropping provably out-of-scope versions |
 | **AUTH-03** | `[x]` | `[backend]` `[frontend]` | `feat/auth-03-auditor-roles` | `claude` | `auditor-roles.md` | License and AppSec auditors decide only in their area, and nobody but an Admin approves their own suppression |

@@ -44,6 +44,10 @@ Every license list, report and SBOM export uses the identified license. The proj
 - for these versions only, or for all versions, future ones included. Another version with a different license than the ones you chose still waits;
 - by pattern, with **Decide by pattern**, for example to approve `nuget:DevExpress.*`.
 
+After editing a package or license search, press **Search** and wait for the results before selecting or deciding on packages. Check the project slug in the filter and confirmation dialog, especially when projects share a name.
+
+If a review conflicts with a more recent change, close the dialog and check the refreshed list before deciding again. For a pattern, choose **Preview** again to check the new matches. After a policy change, reopening **Package approvals** refreshes the permission results. If a removal empties the final page, the list returns to the last available page.
+
 Rules:
 
 - A decision applies to all projects or to one. A project's decision comes before one for all projects. In the same scope a denial comes before an approval.

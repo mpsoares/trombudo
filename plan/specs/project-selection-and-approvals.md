@@ -1,6 +1,6 @@
 # Project selection and package approvals (`BUG-03`)
 
-Status: planned
+Status: built
 Scope: `[frontend]` `[docs]`
 Depends on: `BUG-02`
 Locks: `route:/admin`, `route:/admin/integrations`, `route:/ai-reviews`, `route:/licenses`, `route:/reports`, `route:/sla`, `route:/settings/sla`, `route:/suppressions`
@@ -25,3 +25,9 @@ Allow shared project lookup code and its callers, license review screens, regres
 ## 4. Acceptance tests
 
 Check a portfolio over 200 with duplicate names, interrupted loading and retry. Exercise unsent searches, delayed queue changes, decision conflicts and last-page removal in a browser using controlled responses. Run the frontend suite, type check and production build.
+
+## 5. As Built
+
+- The project selectors share the paged loader and the `projects` cache prefix, including Reports and SLA. A failed page has a retry action. The forms identify removed choices and duplicate names by availability and slug.
+- Approval actions require applied search text and current results. A policy edit invalidates cached permissions. On HTTP 409 a list review requires reopening and a pattern requires a new preview.
+- The policy, inventory, queue and decisions lists recover the last available page. The underlying API, role checks and project defaults are unchanged.
