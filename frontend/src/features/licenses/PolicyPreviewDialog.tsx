@@ -61,6 +61,7 @@ export function PolicyPreviewDialog({ draft, onClose, onSaved }: {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['license-policies'] })
+      void queryClient.invalidateQueries({ queryKey: ['package-approvals'] })
       void queryClient.invalidateQueries({ queryKey: ['audit-logs'] })
       onSaved()
     },

@@ -1,3 +1,4 @@
+import { usePageRecovery } from './use-page-recovery'
 import { ProjectLookupError, ProjectOptions, useProjectOptions } from '@/lib/use-project-options'
 import { Fragment, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -229,6 +230,7 @@ export function LicenseInventory() {
   const summary = summaryQuery.data
   const obligations = summary?.obligations ?? []
   const meanings = new Map(obligations.map((o) => [o.id, o.meaning]))
+  const recovering = usePageRecovery(page, setPage, PAGE_SIZE, inventoryQuery.data?.totalCount)
   const items = inventoryQuery.data?.items ?? []
   const totalCount = toNumber(inventoryQuery.data?.totalCount)
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
@@ -432,7 +434,7 @@ export function LicenseInventory() {
 
         <CardContent data-tour="licenses.inventory-table">
           <ProjectLookupError query={projectsQuery} />
-          {inventoryQuery.isPending ? (
+          {inventoryQuery.isPending || recovering ? (
             <p className="py-10 text-center text-sm text-muted-foreground">Loading license inventory…</p>
           ) : inventoryQuery.isError ? (
             <div className="rounded-md border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">

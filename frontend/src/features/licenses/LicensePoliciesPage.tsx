@@ -1,3 +1,4 @@
+import { usePageRecovery } from './use-page-recovery'
 import { ProjectLookupError, ProjectOptions, projectUnavailable, useProjectOptions } from '@/lib/use-project-options'
 import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { useState } from 'react'
@@ -63,6 +64,7 @@ export function LicensePoliciesPage() {
   const projectsQuery = useProjectOptions(createOpen)
 
   const missingProject = projectUnavailable(projectsQuery, newProjectId)
+  const recovering = usePageRecovery(page, setPage, PAGE_SIZE, policiesQuery.data?.totalCount)
   const items = policiesQuery.data?.items ?? []
   const totalCount = toNumber(policiesQuery.data?.totalCount)
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
@@ -145,7 +147,7 @@ export function LicensePoliciesPage() {
         </CardHeader>
 
         <CardContent data-tour="licenses.policy-table">
-          {policiesQuery.isPending ? (
+          {policiesQuery.isPending || recovering ? (
             <p className="py-10 text-center text-sm text-muted-foreground">
               Loading license policies…
             </p>
