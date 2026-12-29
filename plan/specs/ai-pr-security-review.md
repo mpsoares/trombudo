@@ -1,8 +1,8 @@
-# AI-Assisted PR Security Review (`AI-01`..`AI-06`)
+# AI-Assisted PR Security Review (`AI-01`..`AI-12`)
 
-Status: built
+Status: partial
 Scope: `[backend]` `[frontend]` `[cli]` `[docs]`
-Depends on: `BG-01` (`plan/specs/background-jobs.md`), `MONO-COMP` (`plan/specs/monorepo-components.md`), `AUTH-03` (`plan/specs/auditor-roles.md`), `AI-PR-REVIEW`, `AI-PR-CONTENT`, `AI-DEV-TRIAGE`, `CLI-REL-HERE`
+Depends on: `BG-01` (`plan/specs/background-jobs.md`), `MONO-COMP` (`plan/specs/monorepo-components.md`), `AUTH-03` (`plan/specs/auditor-roles.md`), `AI-PR-REVIEW`, `AI-PR-CONTENT`, `AI-DEV-TRIAGE`, `AI-PROJECT-GUIDANCE`, `CLI-REL-HERE`
 Locks: `migrations`, `openapi-client`, `portal-contract`, `cli-flags`, `route:/admin`, `route:/projects`, `route:/ai-reviews` (claimed per task as built)
 Contract impact: yes: adds `POST /api/v1/projects/{slug}/pr-reviews` and `GET /api/v1/projects/{slug}/pr-reviews/config` to `contracts/README.md` and requires a contract note `contracts/YYYY-MM-DD-ai-pr-security-review.md`.
 
@@ -25,6 +25,17 @@ Provide an opt-in, cost-controlled, AI-assisted security review for pull request
 * **`AI-06` (`[backend]` `[frontend]` `[docs]`):** Developer access to AI triage and retained content across the company. Extends AI-04 and AI-05. Includes the API authorization policies, navigation, shared UI permissions, generated API client, tests and guides. Locks `route:/ai-reviews`, `route:/projects` and `openapi-client`. No pipeline contract changes.
 
 **Build order:** `AI-01`, then `AI-02` and `AI-05`, then `AI-03` and `AI-04` one after the other (both change `BackgroundJobs.sql`).
+
+### Project context and review quality roadmap
+
+* **AI-07** (`[backend]` `[frontend]` `[docs]`) adds project guidance after AI-06. Claim migrations, openapi-client and route:/projects. No pipeline contract change.
+* **AI-08** (`[backend]` `[frontend]` `[docs]`) adds reusable security review profiles and component overrides after AI-07. Select profiles explicitly, resolve matching components deterministically and show the effective guidance. Preserve approval and cache rules. Test mixed-component PRs and unmatched paths.
+* **AI-09** (`[backend]` `[frontend]` `[cli]` `[docs]`) reports review coverage. Show eligible, excluded, submitted and reviewed files, budget omissions, omitted context and applied guidance versions. Distinguish partial coverage from a clean result. Test a mixed PR, a skipped review and old clients with unknown counts.
+* **AI-10** (`[backend]` `[frontend]` `[docs]`) separates validation from remediation. Preserve confirmed outcomes after a fix, deduplicate pushes and identify recurring false-positive patterns for human review. Suggestions require AI-07 approval and never silently suppress findings. Test fixed, reopened and reclassified findings and unknown historic outcomes.
+* **AI-11** (`[cli]` `[backend]` `[frontend]` `[docs]`) adds opt-in bounded enclosing methods, class declarations and relevant security helpers. Restrict paths, scrub secrets, treat context as untrusted evidence, include it in cost and cache inputs and report omissions via AI-09. Test exclusions, oversized contexts and findings restricted to changed lines.
+* **AI-12** (`[backend]` `[frontend]` `[docs]`) compares models against a versioned, labeled, approved evaluation set using equivalent inputs. Report precision, recall, latency, failures and token cost separately from live traffic. Verify reproducible scoring with known expected results and no automatic use of retained code.
+
+AI-09 and AI-11 require the portal-contract lock and a compatibility note before changing the pipeline contract. Split portal and CLI work or hold the shared lock for both.
 
 ### Boundaries
 
@@ -61,7 +72,7 @@ Provide an opt-in, cost-controlled, AI-assisted security review for pull request
 
 ### 3.3 Usage Limits, Quotas & Caching
 
-1. **Result cache:** The portal computes `DiffSha256` itself over the received files (sorted by path, after its own redaction); the client sends no hash. `CacheKey` is the SHA-256 of `DiffSha256`, `BaseUrl`, `Model`, `Temperature`, `MaxOutputTokens`, `PromptVersion`, `CustomOrgGuidance`, the project's `ScopeMode` and the injected SCA context, so a new CVE or changed guidance leads to a new review. Before checking rate/token quotas, the portal looks for a `Completed` review with the same `(ProjectId, CacheKey)`. On a hit:
+1. **Result cache:** The portal computes `DiffSha256` itself over the received files (sorted by path, after its own redaction); the client sends no hash. `CacheKey` is the SHA-256 of `DiffSha256`, `BaseUrl`, `Model`, `Temperature`, `MaxOutputTokens`, `PromptVersion`, `CustomOrgGuidance`, the approved project guidance and version (§3.7), the project's `ScopeMode` and the injected SCA context, so a new CVE or changed guidance leads to a new review. Before checking rate/token quotas, the portal looks for a `Completed` review with the same `(ProjectId, CacheKey)`. On a hit:
    * No LLM call is made (`InputTokens = 0`, `OutputTokens = 0`, `WasCacheHit = true`).
    * A new `ai_reviews` row with `Status = CachedHit` records `PullRequestId` / `CommitSha` for traceability, and the hit is logged to `ai_usage_logs`. The findings go through the matching of 3.4.6 like those of a new review. On the same PR this adds only sightings. On another PR new finding rows start `Open`, with a copy of the content only if it is still stored and allowed, keeping its original `ContentExpiresAt`.
    * Cached hits do not consume daily review limits or monthly token quotas.
@@ -134,7 +145,16 @@ Provide an opt-in, cost-controlled, AI-assisted security review for pull request
 3. **Work items:** Creating a work item from an `ai_review_findings` row reuses the existing `AzureDevOpsConnector` / `OutboxMessages` pipeline (`EventType = DomainEventTypes.AiReviewFindingTicket`, `DeduplicationKey = $"ai-finding-ticket:{findingId:N}"`, HTML-encoding untrusted text). `AzureDevOpsConnector.HandleAsync` needs its own branch: it returns silently for event types it does not know, which would mark the message `Sent` without a ticket. The ticket never contains `FlaggedSnippet`, `Explanation` or `SuggestedFix`; it links to the finding in the portal.
 4. **Precision metrics:** Computed from triaged findings (`Confirmed / (Confirmed + FalsePositive)`) per project and per model over a selected window (30/90 days). A finding counts once, however many pushes repeat it, and belongs to the model of its first review, so AppSec can tune prompts and models.
 
+### 3.7 Project guidance (AI-07)
+
+1. Add **AI review guidance** under project Settings & Onboarding, separate from Admin-only operational settings. Users with `RequireAiReviewTriage` can read active and pending guidance, see recent versions and propose a full replacement. Only `RequireAppSecAuditor` can explicitly approve or reject a pending version. License Auditor alone and pipeline keys have no access. Keep the usual password-change requirement.
+2. Provide optional plain-text purpose, technology stack, architecture, authentication, sensitive data categories and exposure (500 characters each), plus custom review instructions (2,000). Trim, reject invalid control characters, detected secrets, oversized fields and unchanged proposals. Allow an explicit clear through the same approval path. Warn that revisions persist for the project's lifetime and approved guidance goes to the provider. Keep credentials, personal records and code out.
+3. Use a project-local increasing revision number and at most one pending revision. Reject stale proposals and repeated or conflicting decisions with HTTP 409. Never change a revision's text after proposal. The latest approved revision remains in force until replaced or explicitly cleared. Audit proposal and decision metadata including project, actor, time and version without the text.
+4. Snapshot the approved revision at admission. Use bounded, serialized project guidance below the mandatory rules and organization guidance, separate from untrusted PR evidence. It may add review focus only. Keep the findings schema, changed-line scope, safety checks, retention, enabled flags and budgets under portal control. Include guidance in token reservations and cache identity. Pending and rejected proposals have no effect. Record the applied version on each review including cache hits, and display it in review details.
+
 ## 4. Data Model (claim `migrations`)
+
+AI-07 adds `project_ai_review_guidance` keyed by project and version with cascade on project deletion, a unique pending row per project, the seven fields, status, proposer and decision identities and timestamps. Add nullable `ai_reviews.GuidanceVersion` for pre-existing reviews and projects without guidance.
 
 EF migration `AddAiPrSecurityReview` (`AI-01`) for the tables below.
 
@@ -290,7 +310,10 @@ Both endpoints check the key's `ScopedProjectId` as `POST /api/v1/projects/{slug
 * `GET /api/v1/admin/ai-review/usage?days=30` (`RequireAdmin`): returns global month-to-date tokens vs cap, cache hit rate, estimated spend, per-project breakdown, and daily trend (`AI-05`).
 * `POST /api/v1/admin/ai-review/purge-snippets` (`RequireAdmin`): immediately nulls all stored finding content (`Explanation`, `SuggestedFix`, `FlaggedSnippet`; returns count purged; audited).
 
-### Project settings & reviews (`AI-01`, `AI-04`)
+### Project settings & reviews (`AI-01`, `AI-04`, `AI-07`)
+
+* `GET /api/v1/projects/{id}/ai-review/guidance` returns the active revision, pending proposal and recent history. `POST` proposes against the last seen version (zero initially). Both require AI review triage access.
+* `POST /api/v1/projects/{id}/ai-review/guidance/{version}/decision` requires AppSec authority and accepts only an explicit approve or reject decision. Return 404 for missing projects or revisions and validation problems for invalid input.
 
 * `GET /api/v1/projects/{id}/ai-review/settings` (`RequireDev`): effective project settings (including global `enabled` and `snippetRetentionMode` ceiling).
 * `PUT /api/v1/projects/{id}/ai-review/settings` (`RequireAdmin`): updates per-project opt-in, scope mode, snippet opt-in, quotas, repository binding and PR comment settings.
@@ -324,6 +347,7 @@ Both endpoints check the key's `ScopedProjectId` as `POST /api/v1/projects/{slug
 * **Project page — AI Reviews tab & Settings section (`AI-05`, `RequireDev` view / `RequireAdmin` settings):**
   * Settings drawer/card: opt-in toggle, scope mode (`AllProdChanges` vs `HotspotsAndDepsOnly`), opt-in snippet storage (disabled with tooltip when global ceiling is `MetadataOnly`), daily/monthly quotas, and Azure DevOps repository binding and PR comment toggles (`AI-03`).
   * Review list: PR #, branch, commit, status badge (`Completed`, `CachedHit`, `Skipped`, `Failed`), findings count, tokens used, PR comment delivery badge, and click-through detail view showing findings, those no longer in the latest review marked as such, and for authorized reviewers (§3.1.5) the stored explanation, fix and flagged hunk.
+* **AI review guidance (AI-07)** appears separately in Settings & Onboarding for AI triage users. Show the effective version, the full pending replacement, recent versions and the actions permitted by §3.7. Review details identify the revision used.
 * **`/ai-reviews` AI Review Triage Queue (`AI-04`, `AI-06`, `RequireAiReviewTriage`, main nav):**
   * Cross-project filterable list of AI findings (filter by project, triage status, severity, category, confidence).
   * Precision metrics header (`Confirmed`, `False Positive`, precision %, reviews run).
@@ -336,6 +360,7 @@ Both endpoints check the key's `ScopedProjectId` as `POST /api/v1/projects/{slug
   * `AiReviewSettings.Updated` (records changed fields, never `ApiKey`)
   * `AiReviewSettings.ContentPurged` (count purged)
   * `ProjectAiReviewSettings.Updated`
+  * `ProjectAiReviewGuidance.Proposed`, `ProjectAiReviewGuidance.Approved` and `ProjectAiReviewGuidance.Rejected` (project, actor, time and revision, with no guidance text)
   * `AiReviewFinding.Triaged` (previous & new status, note)
   * `AiReviewFinding.WorkItemQueued`
 * **Secrets never returned or logged:** `ApiKeyProtected`, `PrCommentPersonalAccessToken`, raw PR diff contents and model text must never appear in structured logs, OpenTelemetry traces, outbox payloads, or `job_runs.ErrorMessage`. No HTTP response contains keys, tokens or raw diffs; stored finding content is returned only as 3.1.5 allows.
@@ -396,16 +421,25 @@ All tests use mocked HTTP handlers; no test calls a real LLM or Azure DevOps end
 23. Dev cannot accept risk, reopen an accepted finding or rewrite its note, even with a stale page. AppSecAuditor, Auditor and Admin retain those rights. Test the API and both UI views.
 24. LicenseAuditor alone remains limited to project metadata. An explicit additional Dev role permits AI triage. Neither API keys nor this change confer general AppSec rights.
 
+`AI-07`:
+
+25. A Dev can propose and inspect guidance without changing operational settings or approving. AppSec Auditor, Auditor and Admin can decide. Exercise denied roles, stale revisions, simultaneous submissions, rejection, replacement, clearing, validation and metadata-only audit.
+26. Inspect mock provider messages. Only current approved guidance from the selected project is sent, separate from the diff. Pending changes preserve cache hits. Approval changes cache identity and reservations, old review versions remain stable, and the CLI config excludes guidance.
+27. Verify the settings and review detail screens, role gates, visible pending and active text, history, validation and approval actions.
+
+AI-08 through AI-12 remain planned with their acceptance scenarios in §2.
+
 ## 11. Out of Scope / Follow-ups
 
 **Delivery of `AI-02`:** `tromba ai-review` reaches pipelines through CLI releases from this repository (`CLI-REL-HERE`, task `CLI-11`). `AI-02` can be built before `CLI-11`, but nobody can install it until then.
 
 * GitHub and GitLab PR comment posters implementing `IPullRequestCommentPoster`.
-* Learning loop: surfacing top org `FalsePositive` patterns to suggest additions to `CustomOrgGuidance`.
 * Optional CLI synchronous wait mode (`--wait`) with local SARIF export for teams without Portal PR comment access.
 * Multi-model routing (e.g., cheap fast model for initial triage, stronger model for High/Critical verification).
 
 ## 12. As Built
+
+AI-07 implements §3.7. Proposals use the latest revision number as their base, including rejected revisions. The portal shows the ten latest revisions plus the active version even if older. Removal is an approved empty revision. The provider receives only the seven approved fields as JSON before the untrusted evidence. Projects without guidance keep their original cache identity. AI-08 through AI-12 remain planned.
 
 `AI-01` implements the portal engine, settings, pipeline and review read APIs, metering, retention, recovery and cleanup. The generated portal API client includes these contracts.
 

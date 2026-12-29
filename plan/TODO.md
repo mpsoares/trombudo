@@ -57,7 +57,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `plan/specs/decision-register.md` — A reason for license policies, and the export of all license and package decisions (`GOV-10`).
 * `plan/specs/auditor-roles.md` — Separate roles for license and security decisions, and no approval of one's own suppression (`AUTH-03`).
 * `plan/specs/cli-upload-parity.md` — The CLI uses the portal's VEX kinds and uploads package digests (`CLI-02`).
-* `plan/specs/ai-pr-security-review.md` — Opt-in AI-assisted PR security review, usage limits, Azure DevOps PR comments, developer and AppSec triage (`AI-01`..`AI-06`).
+* `plan/specs/ai-pr-security-review.md` — AI PR reviews, triage, project guidance, context and quality measurement (`AI-01`..`AI-12`).
 * `plan/specs/_TEMPLATE.md` — Template for new specs.
 
 ## Active & Next Tasks
@@ -79,6 +79,12 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **AI-04** | `[x]` | `[backend]` `[frontend]` | `feat/ai-04-appsec-triage` | `gemini` | `ai-pr-security-review.md` | Cross-project `/ai-reviews` AppSec triage queue, precision metrics and Azure DevOps work item creation from confirmed findings. After `AI-05` |
 | **AI-06** | `[x]` | `[backend]` `[frontend]` `[docs]` | `feat/ai-06-developer-triage` | `codex` | `ai-pr-security-review.md` | Developer AI review triage across projects with AppSec-only risk acceptance |
 | **AI-05** | `[x]` | `[backend]` `[frontend]` | `feat/ai-05-review-ui` | `codex` | `ai-pr-security-review.md` | Admin AI Review page with usage, and the project AI Reviews tab and settings. After `AI-01` |
+| **AI-07** | `[x]` | `[backend]` `[frontend]` `[docs]` | `feat/ai-07-project-guidance` | `codex` | `ai-pr-security-review.md` | Project context and custom review instructions with versioned proposals and AppSec approval |
+| **AI-08** | `[ ]` | `[backend]` `[frontend]` `[docs]` | — | — | `ai-pr-security-review.md` | Reusable review profiles and component overrides |
+| **AI-09** | `[ ]` | `[backend]` `[frontend]` `[cli]` `[docs]` | — | — | `ai-pr-security-review.md` | Review coverage and transparency |
+| **AI-10** | `[ ]` | `[backend]` `[frontend]` `[docs]` | — | — | `ai-pr-security-review.md` | Triage feedback and precision independent of remediation |
+| **AI-11** | `[ ]` | `[backend]` `[frontend]` `[cli]` `[docs]` | — | — | `ai-pr-security-review.md` | Intelligent code context collection within privacy and cost limits |
+| **AI-12** | `[ ]` | `[backend]` `[frontend]` `[docs]` | — | — | `ai-pr-security-review.md` | Model benchmarking and review effectiveness |
 
 ## Completed Milestones (Summary)
 

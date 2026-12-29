@@ -1,6 +1,6 @@
 # AI-assisted pull request review
 
-Both the installation and the project start with reviews off. An Admin can enable the API for selected projects. The provider receives changed lines, nearby context, paths, organization guidance and up to 20 relevant package and advisory entries. Check the provider's data policy before enabling it. Redaction catches common credential patterns and can miss secrets. Review results are advisory and have no effect on scan findings or build gates.
+Both the installation and the project start with reviews off. An Admin can enable the API for selected projects. The provider receives changed lines, nearby context, paths, organization guidance, approved project guidance and up to 20 relevant package and advisory entries. Check the provider's data policy before enabling it. Redaction catches common credential patterns and can miss secrets. Review results are advisory and have no effect on scan findings or build gates.
 
 Install a `cli-v<version>` CLI release (starting from `cli-v0.40.0`) from `https://github.com/mpsoares/trombudo/releases`, or run directly from `cli/` in this checkout.
 
@@ -12,6 +12,19 @@ Install a `cli-v<version>` CLI release (starting from `cli-v0.40.0`) from `https
 4. Open **AI Reviews** in the project or follow a pipeline link to `/projects/{projectId}/ai-reviews/{reviewId}`. Select a review to check locations, severity, confidence and the PR comment delivery badge (`Not requested`, `Queued`, `Delivered`, or `Failed`). **Not in latest review** means a subsequent successful review of this PR did not report the finding. Verify the fix in source.
 
 To clear retained content across all projects, save **Metadata only** first, then choose **Purge all stored code and explanations now** and confirm. The purge also removes suggested fixes and shows how many findings were affected.
+
+## Add project guidance
+
+Open **Settings & Onboarding → AI review guidance** in the project. Developers, AppSec Auditors, Auditors and Admins can read and propose guidance across company projects. The provider, opt-in, quotas and retention controls remain Admin-only.
+
+1. Choose **Propose guidance**. Describe the application purpose, technology stack, architecture, authentication, sensitive data categories and exposure. Use up to 500 characters per field. Each field is optional.
+2. In **Custom review instructions**, describe the checks that matter to your project in up to 2,000 characters. For a billing service, for example, you could write “Check that every export verifies tenant membership. Flag changes that allow a user to export records for a different tenant.”
+3. Choose **Submit proposal**. One proposal can wait for approval at a time. An AppSec Auditor, Auditor or Admin can compare it with the active version and choose **Approve** or **Reject**. Approval replaces all fields. Rejection leaves the active version in place. If someone else submitted a change first, review it before resubmitting.
+4. Open **Recent versions** for the last ten proposals and their decisions. To stop sending project guidance, choose **Propose removal** and have the removal approved. The project keeps its version history, including rejected proposals, until project deletion.
+
+**Keep credentials, personal records and source code out of these fields.** The portal rejects some common credential patterns. Guidance is configuration and persists independently of snippet retention and purges. The AI provider receives the approved text with future review requests. The CLI configuration, audit events and PR comments do not include a copy of the guidance.
+
+Mandatory review rules and organization guidance take priority. Guidance can direct the model's attention but cannot change portal permissions, retention, review scope or CI gates. Review details show the revision selected at submission, including on cache hits. An approved change or removal starts a fresh cache entry. Queued work keeps the revision it started with. Pending and rejected proposals have no effect on token reservations or cache reuse.
 
 ## Read usage
 
