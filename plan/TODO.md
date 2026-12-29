@@ -6,9 +6,8 @@
 
 | Lock | Owner | Task / Branch |
 | :--- | :--- | :--- |
-| `migrations` (`TrombaDbContextModelSnapshot.cs`) | `codex` | `AI-08` / `feat/ai-08-review-profiles` |
-| `openapi-client` (`frontend/src/api/schema.d.ts`) | `codex` | `AI-08` / `feat/ai-08-review-profiles` |
-| `route:/projects` | `codex` | `AI-08` / `feat/ai-08-review-profiles` |
+| `migrations` (`TrombaDbContextModelSnapshot.cs`) | — | — |
+| `openapi-client` (`frontend/src/api/schema.d.ts`) | — | — |
 | `cli-flags` (`cli/`: `ArgParser`, `CliApp`, options, env vars) | — | — |
 | `portal-contract` (`cli/` `PortalClient` + backend scan/policy/reachability DTOs) | — | — |
 | `report-schema` (`cli/`: JSON/SARIF schema and models) | — | — |
@@ -80,7 +79,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **AI-04** | `[x]` | `[backend]` `[frontend]` | `feat/ai-04-appsec-triage` | `gemini` | `ai-pr-security-review.md` | Cross-project `/ai-reviews` AppSec triage queue, precision metrics and Azure DevOps work item creation from confirmed findings. After `AI-05` |
 | **AI-06** | `[x]` | `[backend]` `[frontend]` `[docs]` | `feat/ai-06-developer-triage` | `codex` | `ai-pr-security-review.md` | Developer AI review triage across projects with AppSec-only risk acceptance |
 | **AI-05** | `[x]` | `[backend]` `[frontend]` | `feat/ai-05-review-ui` | `codex` | `ai-pr-security-review.md` | Admin AI Review page with usage, and the project AI Reviews tab and settings. After `AI-01` |
-| **AI-08** | `[~]` | `[backend]` `[frontend]` `[docs]` | `feat/ai-08-review-profiles` | `codex` | `ai-pr-security-review.md` | Reusable review profiles and component overrides |
+| **AI-08** | `[x]` | `[backend]` `[frontend]` `[docs]` | `feat/ai-08-review-profiles` | `codex` | `ai-pr-security-review.md` | Reusable review profiles and component overrides |
 | **AI-09** | `[ ]` | `[backend]` `[frontend]` `[cli]` `[docs]` | — | — | `ai-pr-security-review.md` | Review coverage and transparency |
 | **AI-10** | `[ ]` | `[backend]` `[frontend]` `[docs]` | — | — | `ai-pr-security-review.md` | Triage feedback and precision independent of remediation |
 | **AI-11** | `[ ]` | `[backend]` `[frontend]` `[cli]` `[docs]` | — | — | `ai-pr-security-review.md` | Intelligent code context collection within privacy and cost limits |

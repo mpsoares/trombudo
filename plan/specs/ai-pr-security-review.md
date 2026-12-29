@@ -456,7 +456,9 @@ AI-09 through AI-12 remain planned with their acceptance scenarios in §2.
 
 ## 12. As Built
 
-AI-07 implements §3.7. Proposals use the latest revision number as their base, including rejected revisions. The portal shows the ten latest revisions plus the active version even if older. Removal is an approved empty revision. The provider receives only the seven approved fields as JSON before the untrusted evidence. Projects without guidance keep their original cache identity. AI-08 through AI-12 remain planned.
+AI-08 implements §3.8 with six built-in checklists and up to 20 component rules. The portal matches included files against its active manifest inventory. The provider receives one-based file numbers for each effective group and no manifest metadata in the guidance. Review details reconstruct the applied selection from the recorded revision and counts. Profiles and overrides follow the existing approval workflow. AI-09 through AI-12 remain planned.
+
+AI-07 implements §3.7. Proposals use the latest revision number as their base, including rejected revisions. The portal shows the ten latest revisions plus the active version even if older. Removal is an approved empty revision. The provider receives the seven approved fields as JSON before the untrusted evidence. Projects without guidance keep their original cache identity.
 
 `AI-01` implements the portal engine, settings, pipeline and review read APIs, metering, retention, recovery and cleanup. The generated portal API client includes these contracts.
 

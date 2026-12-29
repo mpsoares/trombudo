@@ -26,6 +26,26 @@ Open **Settings & Onboarding → AI review guidance** in the project. Developers
 
 Mandatory review rules and organization guidance take priority. Guidance can direct the model's attention but cannot change portal permissions, retention, review scope or CI gates. Review details show the revision selected at submission, including on cache hits. An approved change or removal starts a fresh cache entry. Queued work keeps the revision it started with. Pending and rejected proposals have no effect on token reservations or cache reuse.
 
+### Choose review profiles and component overrides
+
+In **Propose guidance**, select an optional **Project review profile**. Each built-in profile adds a checklist to the existing security review. There is no default selection. You can use a profile on its own or combine it with your project context and custom instructions.
+
+| Profile | Focus |
+| --- | --- |
+| Web application | Output encoding, cross-site requests, session cookies and redirects |
+| REST API | Object and operation authorization, input binding, data exposure and limits |
+| Desktop application | Local credentials, files, updates and privilege boundaries |
+| Financial application | Transaction authorization, currency, duplicates and audit integrity |
+| Multi-tenant SaaS | Tenant identity, data access, caches, background jobs and exports |
+| Infrastructure as Code | Exposure, permissions, secrets, encryption and deployment identities |
+
+For a mixed project, choose **REST API** as the default. Under **Add component override**, select `client/package.json` and choose **Web application**. Add instructions such as “Check tenant membership before offering a download.” Only files matched to that manifest get the web checklist and local instructions. Project context and project-wide instructions still apply to every reviewed file.
+
+- Use up to 20 active component manifests from the project's inventory. If none are available, first upload a scan with components. Each override needs a profile or instructions of up to 500 characters. Leave the component profile at **Use project default** to add instructions without changing the checklist.
+- The portal uses the closest active manifest directory in its latest inventory. At the same level it prefers the exact manifest, then npm for JS, TS and Vue files or a non-npm manifest for other files, then path order. A nested component without an override uses the project default. Unmatched files also use that default. Keep the inventory current when adding or moving components.
+- Submit and approve as for any guidance change. Removing a component from inventory stops its override from matching. A renamed manifest needs a new override. To remove an override, edit the guidance, choose **Remove override** and submit the replacement. **Propose removal** clears all project guidance after approval.
+- On the review detail page, expand **Project guidance** to see the applied checklists, instructions and counts of included files. These reflect the selection at submission, including for cache hits. Counts do not measure how thoroughly the model examined each file. Older reviews may have project text without component counts.
+
 ## Read usage
 
 **Review usage** and `GET /api/v1/admin/ai-review/usage?days=30` show actual recorded tokens for the current UTC month. The cap also accounts for in-flight reservations when accepting requests. The trend covers 1–90 UTC days including today, independently of the monthly totals. Connection tests and deleted projects share a row. Cache hit rate divides hits by logged reviews, including failures and excluding tests and quota denials. Missing prices can make estimates incomplete. A dash means no estimate or rate is available.
