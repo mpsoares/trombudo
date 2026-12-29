@@ -156,6 +156,7 @@ internal static class IngestionReadEndpoints
             .ThenByDescending(p => p.LastScanAt.HasValue)
             .ThenByDescending(p => p.LastScanAt)
             .ThenBy(p => p.Name)
+            .ThenBy(p => p.Slug)
             .Skip((currentPage - 1) * currentPageSize)
             .Take(currentPageSize)
             .ToListAsync(ct);

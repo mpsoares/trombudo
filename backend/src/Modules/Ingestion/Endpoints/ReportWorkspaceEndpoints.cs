@@ -237,7 +237,7 @@ public static class ReportWorkspaceEndpoints
         await db.SaveChangesAsync(ct);
         notifier?.NotifyQueued();
 
-        return Results.Accepted($"/api/v1/reports/artifacts/{artifact.Id}", ToResponse(artifact));
+        return Results.Accepted($"/api/v1/reports/artifacts/{artifact.Id}", ToResponse(artifact, DateTimeOffset.UtcNow));
     }
 
     private static async Task<IResult> ListArtifactsAsync(
@@ -271,9 +271,14 @@ public static class ReportWorkspaceEndpoints
             var normalized = ReportTypes.Normalize(reportType);
             if (normalized is not null) query = query.Where(a => a.ReportType == normalized);
         }
+        // Use the same cutoff for filtering, counts and display. Only cleanup changes stored status.
+        var now = DateTimeOffset.UtcNow;
         if (!string.IsNullOrWhiteSpace(status))
         {
-            query = query.Where(a => a.Status == status.Trim());
+            var requested = status.Trim();
+            query = requested == ReportArtifactStatuses.Expired
+                ? query.Where(a => a.Status == ReportArtifactStatuses.Expired || a.ExpiresAtUtc <= now)
+                : query.Where(a => a.Status == requested && a.ExpiresAtUtc > now);
         }
         if (projectId.HasValue)
         {
@@ -283,12 +288,13 @@ public static class ReportWorkspaceEndpoints
         var total = await query.CountAsync(ct);
         var items = await query
             .OrderByDescending(a => a.CreatedAtUtc)
+            .ThenBy(a => a.Id)
             .Skip((number - 1) * size)
             .Take(size)
             .ToListAsync(ct);
 
         return Results.Ok(new ReportArtifactPageResponse(
-            items.Select(ToResponse).ToList(),
+            items.Select(a => ToResponse(a, now)).ToList(),
             number,
             size,
             total));
@@ -311,7 +317,7 @@ public static class ReportWorkspaceEndpoints
             return Forbidden("You are not authorized to view this report artifact.");
         }
 
-        return Results.Ok(ToResponse(artifact));
+        return Results.Ok(ToResponse(artifact, DateTimeOffset.UtcNow));
     }
 
     private static async Task<IResult> DownloadArtifactAsync(
@@ -476,7 +482,7 @@ public static class ReportWorkspaceEndpoints
         IncludeTest: request.IncludeTest,
         IncludeExcluded: request.IncludeExcluded);
 
-    private static ReportArtifactResponse ToResponse(ReportArtifact a) => new(
+    private static ReportArtifactResponse ToResponse(ReportArtifact a, DateTimeOffset now) => new(
         a.Id,
         a.ReportType,
         a.Format,
@@ -485,7 +491,7 @@ public static class ReportWorkspaceEndpoints
         a.ScopeJson,
         a.SourceRevision,
         a.AssessmentId,
-        a.Status,
+        a.ExpiresAtUtc <= now ? ReportArtifactStatuses.Expired : a.Status,
         a.FileName,
         a.FileSizeBytes,
         a.ErrorMessage,
