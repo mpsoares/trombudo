@@ -160,6 +160,13 @@ AI-09 and AI-11 require the portal-contract lock and a compatibility note before
 4. Put scoped guidance below mandatory, organization and project instructions. Send only used profiles and overrides once per group with explicit file assignments. Keep repository paths in the untrusted evidence. Include the effective content and assignment in cache identity and token accounting. Preserve AI-07 prompt and cache behavior when no profiles or overrides are configured.
 5. In Settings & Onboarding, show the selected checklists and component instructions for proposals, active versions and history. Show effective project and component guidance with file counts on review details to AI triage users. Preserve the result across rescans and cache hits without persisting diffs or file lists. Claim migrations, openapi-client and route:/projects.
 
+### 3.9 Review coverage and transparency (AI-09)
+
+1. Claim the shared portal-contract, migrations, openapi-client and route:/projects locks. Count each changed file once from the committed Git diff. Report changed, unavailable (no usable patch or unsafe path), filtered artifacts, non-production, outside CLI scope, eligible before budget, skipped by budget and submitted files. Counts are aggregate only. Never include excluded paths, code or credentials. CLI output summarizes selection and preserves advisory exit codes.
+2. Preflight advertises `supportsReviewCoverage`. Accept an optional `coverage` object on the pipeline POST. If supplied, reject missing, negative, inconsistent or overflowing totals. Eligible equals submitted plus skipped by budget. Changed equals eligible plus the four pre-budget exclusions. New clients may submit an empty list with coverage to a supporting server for a zero-cost skipped review. Old clients and portals keep their original empty-list behavior.
+3. Record the portal's final scoped file count separately. Count reviewed files only for completed and cache-hit results, never infer them from findings or a queued request. For skipped and failed reviews show no completed assessment. For pending and legacy data keep unavailable counts unknown. Cache hits reuse findings but keep this submission's counts. Capture omitted added-package entries above the CLI cap of 500 and the included and omitted relevant package context entries under the portal cap of 20. Do not send extra content or change cache identity for reporting.
+4. In project history and details, distinguish all eligible files, scoped exclusions, partial coverage (budget, portal scope or context omissions), unknown coverage, pending and unreviewed results. Show the model, prompt, organization and project guidance versions used. Keep guidance text under existing permissions. Distinguish zero findings from a claim of safety. Include coverage in existing Azure DevOps summaries without creating new threads solely for coverage.
+
 ## 4. Data Model (claim `migrations`)
 
 AI-08 adds a nullable versioned profile ID and component rule snapshots to each guidance revision, plus nullable counts for the project default and ordered rules on `ai_reviews`. Existing revisions and reviews require no backfill.
@@ -444,7 +451,13 @@ All tests use mocked HTTP handlers; no test calls a real LLM or Azure DevOps end
 29. Inspect a mixed PR with nested, shared-directory and unmatched paths. Each file gets only the appropriate checklist and instructions. Unused guidance stays out of the prompt. Changing an effective mapping invalidates the cache. A cache hit preserves the effective selection.
 30. Check the settings preview and historical review details, including role restrictions. Projects without profiles retain AI-07 behavior.
 
-AI-09 through AI-12 remain planned with their acceptance scenarios in §2.
+`AI-09`:
+
+31. Test a mixed Git PR, including exclusions, scope and budget omissions. Validate count identities and verify excluded content stays local. A skipped review has zero reviewed files and no provider usage.
+32. Test old clients, old portals, historic rows, cache reuse with different omissions, truncated context, portal scope changes, guidance revisions and malformed reports.
+33. Verify partial and unreviewed results in the UI and existing PR comments. Include a partial review with zero findings.
+
+AI-10 through AI-12 remain planned with their acceptance scenarios in §2.
 
 ## 11. Out of Scope / Follow-ups
 
