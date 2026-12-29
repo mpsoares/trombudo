@@ -43,11 +43,11 @@ internal static class ReviewEndpoints
             .RequireAuthorization(AuthPolicies.RequireDev).Produces<ReviewDetail>().ProducesProblem(404).WithName("GetAiReview");
 
         var triage = endpoints.MapGroup("/api/v1/ai-reviews/findings").WithTags("AI reviews")
-            .RequireAuthorization(AuthPolicies.RequireAppSecAuditor);
+            .RequireAuthorization(AuthPolicies.RequireAiReviewTriage);
         triage.MapGet("", ReviewTriage.ListQueueAsync)
             .Produces<AiReviewFindingsQueueResponse>().WithName("ListAiReviewFindings");
         triage.MapPatch("/{findingId:guid}", ReviewTriage.TriageAsync)
-            .Produces<AiReviewFindingQueueItem>().ProducesValidationProblem().ProducesProblem(404).WithName("TriageAiReviewFinding");
+            .Produces<AiReviewFindingQueueItem>().ProducesValidationProblem().ProducesProblem(403).ProducesProblem(404).WithName("TriageAiReviewFinding");
         triage.MapPost("/{findingId:guid}/work-item", ReviewTriage.QueueWorkItemAsync)
             .Produces<QueueAiReviewWorkItemResponse>(202).ProducesProblem(400).ProducesProblem(404).ProducesProblem(409)
             .WithName("QueueAiReviewFindingWorkItem");
@@ -196,7 +196,7 @@ internal static class ReviewEndpoints
         var review = await db.Set<AiReview>().FindAsync([reviewId], ct);
         if (review == null) return Results.Problem(statusCode: 404);
         await ReviewPrComments.PopulateStatusesAsync(db, [review], ct);
-        var privileged = (await auth.AuthorizeAsync(user, AuthPolicies.RequireAppSecAuditor)).Succeeded;
+        var canReadContent = (await auth.AuthorizeAsync(user, AuthPolicies.RequireAiReviewTriage)).Succeeded;
         var allowed = (await Global(db, ct)).SnippetRetentionMode == "FlaggedSnippets" &&
             await db.Set<ProjectAiReviewSettings>().AnyAsync(p => p.ProjectId == review.ProjectId && p.StoreFlaggedSnippets, ct);
         var latest = await db.Set<AiReview>().Where(r => r.ProjectId == review.ProjectId && r.PullRequestKey == review.PullRequestKey &&
@@ -206,7 +206,7 @@ internal static class ReviewEndpoints
         return Results.Ok(new ReviewDetail(review, reported.Select(f =>
         {
             var hasContent = allowed && f.ContentExpiresAt > DateTimeOffset.UtcNow;
-            if (!privileged || !hasContent) ReviewFindings.Clear(f);
+            if (!canReadContent || !hasContent) ReviewFindings.Clear(f);
             return new ReviewFindingResponse(f, hasContent, f.LastReviewId == latest, workItemStatuses.GetValueOrDefault(f.Id, "None"));
         }).ToArray()));
     }

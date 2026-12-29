@@ -81,7 +81,7 @@ public sealed class AiReviewWorkerTests(WebApplicationFactory<Program> root) : A
             using var client = Client(role);
             var json = await client.GetStringAsync($"/api/v1/ai-reviews/{id}");
             Assert.Contains("\"hasContent\":true", json);
-            Assert.Equal(role != AuthRoles.Dev && role != AuthRoles.LicenseAuditor, json.Contains(Quote));
+            Assert.Equal(role != AuthRoles.LicenseAuditor, json.Contains(Quote));
         }
         await Submit(Request(pr: "2"), HttpStatusCode.OK);
         var copy = await Db.Set<AiReviewFinding>().AsNoTracking().SingleAsync(f => f.Id != row.Id);
@@ -90,8 +90,19 @@ public sealed class AiReviewWorkerTests(WebApplicationFactory<Program> root) : A
         await Db.Set<AiReviewFinding>().Where(f => f.Id == row.Id)
             .ExecuteUpdateAsync(s => s.SetProperty(f => f.ContentExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1)));
         var cleanup = new ReviewFindings(Db);
+        using var dev = Client(AuthRoles.Dev);
+        Assert.DoesNotContain(Quote, await dev.GetStringAsync($"/api/v1/ai-reviews/{id}"));
+        var queue = await dev.GetFromJsonAsync<AiReviewFindingsQueueResponse>("/api/v1/ai-reviews/findings");
+        var expired = queue!.Items.Single(f => f.Id == row.Id);
+        Assert.False(expired.HasContent);
+        Assert.Null(expired.FlaggedSnippet);
+        Assert.Null(expired.Explanation);
+        Assert.Null(expired.SuggestedFix);
         Assert.Equal(1, await cleanup.PurgeAsync(false, default));
         (await Admin.PutAsJsonAsync(ProjectUrl, new UpdateProjectAiReviewSettings(true))).EnsureSuccessStatusCode();
+        var disabled = await dev.GetFromJsonAsync<AiReviewFindingsQueueResponse>("/api/v1/ai-reviews/findings");
+        Assert.All(disabled!.Items, item => Assert.False(item.HasContent));
+        Assert.DoesNotContain(Quote, await dev.GetStringAsync($"/api/v1/ai-reviews/{copy.FirstReviewId}"));
         Assert.Equal(1, await cleanup.PurgeAsync(false, default));
         Assert.False(await Db.Set<AiReviewFinding>().AnyAsync(f => f.Explanation != null || f.SuggestedFix != null ||
             f.FlaggedSnippet != null || f.ContentExpiresAt != null));
