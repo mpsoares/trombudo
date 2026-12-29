@@ -111,6 +111,55 @@ public sealed class AiReviewBenchmarkTests(WebApplicationFactory<Program> root) 
     }
 
     [Fact]
+    public async Task MissingLabelsCannotSilentlyBecomeACleanCase()
+    {
+        var unlabeled = new { caseId = "demo", title = "Example", filePath = "A.cs", diffHunks = "@@ -1 +1 @@\n+Example();" };
+        var response = await Admin.PostAsJsonAsync($"{BenchUrl}/sets", new { name = "Missing labels", cases = new[] { unlabeled } });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var noLabels = SampleSet("Null labels") with { Cases = [SampleSet().Cases[0] with { ExpectedFindings = null! }] };
+        Assert.Equal(HttpStatusCode.BadRequest, (await Admin.PostAsJsonAsync($"{BenchUrl}/sets", noLabels)).StatusCode);
+        Assert.Empty(await Db.Set<AiBenchmarkSet>().ToListAsync());
+    }
+
+    [Theory]
+    [InlineData("src/example.cs", 15, 1, 0, 0)]
+    [InlineData("src/Example.cs", 900, 0, 1, 1)]
+    [InlineData("src/Example.cs", 25, 1, 0, 0)]
+    [InlineData("src/Example.cs", 26, 0, 1, 1)]
+    [InlineData("src/Example.cs", null, 0, 0, 0)]
+    public async Task ScoresOriginalPredictionsAndSeparatesFailures(string path, int? line, int tp, int fp, int fn)
+    {
+        await Enable();
+        const string file = "src/Example.cs";
+        var proposal = new ProposeBenchmarkSetRequest("Comparison", null,
+            [new("example", "Example", file, "@@ -15 +15 @@\n-Previous();\n+Current();",
+                [new(file, 15, 15, "CodeSecurity")])]);
+        var response = await Admin.PostAsJsonAsync($"{BenchUrl}/sets", proposal);
+        var set = (await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<BenchmarkSetDetail>())!;
+        (await Admin.PostAsJsonAsync($"{BenchUrl}/sets/{set.Id}/decision", new DecideBenchmarkSetRequest("Approve"))).EnsureSuccessStatusCode();
+        Respond = _ => Task.FromResult(Answer(line == null ? "invalid" : JsonSerializer.Serialize(new
+        {
+            findings = new[] { new { filePath = path, startLine = line, title = "Example", category = "CodeSecurity" } }
+        })));
+        var start = await Admin.PostAsJsonAsync($"{BenchUrl}/runs", new StartBenchmarkRunRequest(set.Id, [new("demo")]));
+        var run = await WaitRun((await start.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<BenchmarkRunSummary>())!.Id);
+        var result = Assert.Single(run.Results);
+        var score = Assert.Single(run.Run.Scores);
+        Assert.Equal(line == null ? "Failed" : "Succeeded", result.Outcome);
+        Assert.Equal((tp, fp, fn), (result.TruePositives, result.FalsePositives, result.FalseNegatives));
+        Assert.Equal((tp, fp, fn), (score.TruePositives, score.FalsePositives, score.FalseNegatives));
+        Assert.Equal(line == null ? 1d : 0d, score.FailureRate);
+        if (line == null)
+        {
+            var stored = await Db.Set<AiBenchmarkResult>().SingleAsync(r => r.RunId == run.Run.Id);
+            Assert.Equal(0, stored.FalseNegatives);
+            stored.FalseNegatives = 1; // Historical failed runs stored the number of expected labels.
+            await Db.SaveChangesAsync();
+            Assert.Equal(0, Assert.Single((await WaitRun(run.Run.Id)).Results).FalseNegatives);
+        }
+    }
+
+    [Fact]
     public async Task ComparesModelsWithEquivalentInputsScoresAccuratelyAndIsolatesFromLiveTraffic()
     {
         // Seed a retained live finding with distinct secret-like text to guarantee benchmark never pulls retained code.
@@ -192,6 +241,13 @@ public sealed class AiReviewBenchmarkTests(WebApplicationFactory<Program> root) 
         var completed = await WaitRun(queued.Id);
 
         Assert.Equal(4, Calls.Count); // 2 models x 2 cases
+        var messages = Calls.Select(body =>
+        {
+            using var request = JsonDocument.Parse(body);
+            return request.RootElement.GetProperty("messages").GetRawText();
+        }).GroupBy(text => text).ToArray();
+        Assert.Equal(2, messages.Length);
+        Assert.All(messages, group => Assert.Equal(2, group.Count()));
         Assert.Equal(set.CasesSha256, completed.Run.CasesSha256);
         Assert.Equal(4, completed.Results.Length);
 

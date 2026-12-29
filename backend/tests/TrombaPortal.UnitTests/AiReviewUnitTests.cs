@@ -102,6 +102,16 @@ public sealed class AiReviewUnitTests
         Assert.Equal(expected, ReviewCodeContextPolicy.IsAllowedPath(path, kind));
     }
 
+    [Theory]
+    [InlineData(0, 1, 0.0)]
+    [InlineData(1, 0, 0.0)]
+    [InlineData(0, 0, null)]
+    public void F1DistinguishesCompleteMissesFromNoLabelsOrPredictions(int fp, int fn, double? expected)
+    {
+        var result = new AiBenchmarkResult { Outcome = "Succeeded", FalsePositives = fp, FalseNegatives = fn };
+        Assert.Equal(expected, BenchmarkScoring.AggregateModel("demo", [result]).F1Score);
+    }
+
     [Fact]
     public void BenchmarkScoringIsDeterministicAndReproducible()
     {

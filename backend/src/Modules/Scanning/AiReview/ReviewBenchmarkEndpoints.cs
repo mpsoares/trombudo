@@ -238,7 +238,8 @@ internal static class ReviewBenchmarkEndpoints
             .ToListAsync(ct);
         var dtoResults = results.Select(r => new BenchmarkCaseResultDto(
             r.Model, r.CaseId, r.Outcome, r.ErrorReason, r.ExpectedCount, r.PredictedCount,
-            r.TruePositives, r.FalsePositives, r.FalseNegatives, r.LatencyMs,
+            // Older runs counted every expected finding as missed on a provider failure.
+            r.TruePositives, r.FalsePositives, r.Outcome == "Succeeded" ? r.FalseNegatives : 0, r.LatencyMs,
             r.InputTokens, r.OutputTokens, r.EstimatedCostUsd)).ToArray();
         return Results.Ok(new BenchmarkRunDetail(ToRunSummary(run, results), dtoResults));
     }
