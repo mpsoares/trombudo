@@ -93,6 +93,6 @@ internal static class ReviewFilter
         var eligible = files.Count + skipped;
         var coverage = new PrReviewCoverage(candidates.Count + unavailable + filtered + nonProduction,
             unavailable, filtered, nonProduction, candidates.Count - eligible, eligible, added.Count - packages.Length);
-        return new(head, skipped, packages, files.ToArray(), coverage);
+        return new(head, skipped, packages, files.ToArray(), coverage, []);
     }
 }

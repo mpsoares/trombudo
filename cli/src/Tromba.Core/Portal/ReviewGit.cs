@@ -4,7 +4,7 @@ using System.Text;
 namespace Tromba.Portal;
 
 internal sealed record ReviewChanges(string Head, int Skipped, PrReviewPackage[] Packages, PrReviewFile[] Files,
-    PrReviewCoverage Coverage);
+    PrReviewCoverage Coverage, PrReviewCodeContext[] CodeContext);
 
 /// <summary>Read committed objects only. Never run diff drivers or expose Git's output to the build log.</summary>
 internal sealed class ReviewGit(string root, CancellationToken ct)
@@ -74,16 +74,17 @@ internal sealed class ReviewGit(string root, CancellationToken ct)
         var patch = await Git("diff", "--raw", "-z", "--patch", "--unified=5", "--find-renames", "--no-abbrev", "--no-color",
             "--no-ext-diff", "--no-textconv", "--ignore-submodules=all", targetSha + "..." + head, "--").ConfigureAwait(false)
             ?? throw new PrReviewException("Git could not read the PR diff");
-        if (patch.Length == 0) return new(head, 0, [], [], new(0, 0, 0, 0, 0, 0, 0));
+        if (patch.Length == 0) return new(head, 0, [], [], new(0, 0, 0, 0, 0, 0, 0), []);
         var separator = patch.IndexOf("\0\0", StringComparison.Ordinal);
         if (separator <= 0) throw new PrReviewException("unexpected Git diff format");
         var records = patch[..separator].Split('\0');
         var patches = patch[(separator + 2)..].Split("\ndiff --git ", StringSplitOptions.None);
         var record = 0;
 
-        var tree = await Git("ls-tree", "-r", "-z", "--name-only", head).ConfigureAwait(false)
+        var tree = await Git("ls-tree", "-r", "-z", head).ConfigureAwait(false)
             ?? throw new PrReviewException("Git could not list project manifests");
-        var scope = new ReviewComponents(root, tree.Split('\0'), config.ComponentOverrides);
+        var headBlobs = ParseTreeBlobs(tree);
+        var scope = new ReviewComponents(root, headBlobs.Keys, config.ComponentOverrides);
         var candidates = new List<(string Path, string? Kind, string Hunks)>();
         var added = new HashSet<PrReviewPackage>();
         var changed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -120,13 +121,39 @@ internal sealed class ReviewGit(string root, CancellationToken ct)
             }
         }
         if (record != records.Length) throw new PrReviewException("inconsistent Git diff paths");
-        return ReviewFilter.Select(head, config, candidates, added, changed, manifests, unavailable, filtered, nonProduction);
+        var selected = ReviewFilter.Select(head, config, candidates, added, changed, manifests, unavailable, filtered, nonProduction);
+        if (!config.CodeContextEnabled || selected.Files.Length == 0)
+            return selected;
+
+        var (codeContext, omitted) = await ReviewCodeContextCollector.CollectAsync(
+            selected.Files, config, headBlobs, scope, BlobAsync, ct).ConfigureAwait(false);
+        return selected with
+        {
+            Coverage = selected.Coverage with { CodeContextOmitted = omitted },
+            CodeContext = codeContext
+        };
     }
+
+    private static Dictionary<string, string> ParseTreeBlobs(string tree)
+    {
+        var blobs = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entry in tree.Split('\0', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var tab = entry.IndexOf('\t');
+            if (tab <= 0) continue;
+            var meta = entry[..tab].Split(' ');
+            if (meta.Length >= 3 && meta[1] == "blob")
+                blobs[entry[(tab + 1)..]] = meta[2];
+        }
+        return blobs;
+    }
+
+    private Task<string?> BlobAsync(string blob) =>
+        blob.All(c => c == '0') ? Task.FromResult<string?>(null) : Git("cat-file", "blob", blob);
 
     private async Task<PrReviewPackage[]> Packages(string path, string blob)
     {
-        if (blob.All(c => c == '0')) return [];
-        var text = await Git("cat-file", "blob", blob).ConfigureAwait(false);
+        var text = await BlobAsync(blob).ConfigureAwait(false);
         return text == null ? [] : ReviewPackages.Read(path, text);
     }
 }
