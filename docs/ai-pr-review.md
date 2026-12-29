@@ -180,6 +180,15 @@ For example, one confirmed issue that has since been fixed and two false positiv
 
 Select **Review guidance suggestion** to preview a check in project settings. **Add to editable draft** appends the suggested check to the current instructions and keeps the other fields, profile and component rules. Edit the draft and select **Submit proposal**. Only an AppSec Auditor, Auditor or Admin can approve the change. Until then the current guidance remains active. Suggestions never hide findings or copy notes or snippets into a prompt.
 
+## Benchmark models against labeled evaluation sets
+
+Open **AI Review Triage** (`/ai-reviews`) and switch to the **Model benchmarks** tab to compare candidate models on equivalent inputs without affecting live review metrics or token budgets.
+
+1. **Propose a labeled evaluation set:** Any `Dev`, `AppSecAuditor`, `Auditor` or `Admin` can propose a named set containing 1–50 labeled cases (positive cases with expected `filePath`, line range, `category`, and optional `cweId`, plus clean negative cases with `expectedFindings: []` to measure false positives). Use **Load synthetic starter template** for an immediate OWASP/CWE starting point. Proposals are immutable once submitted, reject unredacted secrets and disallowed paths, and never import retained PR snippets automatically.
+2. **Approve the set:** Only an `AppSecAuditor`, `Auditor` or `Admin` can explicitly **Approve** or **Reject** a pending version. Proposing an existing name creates the next version once no pending version exists.
+3. **Run a model comparison:** An `Admin` selects an **Approved** evaluation set and lists 1–5 models (with optional per-million input/output USD pricing). Every model receives identical prompts built through the same prompt builder and `ReviewOutput` parser used for live reviews, using the configured global provider endpoint and encrypted key.
+4. **Read results:** Predicted findings are scored deterministically 1-to-1 against expected findings within a 10-line proximity tolerance. The scorecard reports **Precision**, **Recall**, **F1**, **Avg / P95 Latency**, **Failure rate**, **Tokens**, and **Estimated cost** per model, with an expandable per-case breakdown. Benchmark runs persist only in `ai_benchmark_runs` / `ai_benchmark_results` and never write to `ai_reviews`, `ai_review_findings`, or `ai_usage_logs`.
+
 ## Read results and manage retention
 
 Use `GET /api/v1/projects/{id}/ai-reviews?page=1&pageSize=20` and `GET /api/v1/ai-reviews/{reviewId}`. The detail response pairs each finding with `hasContent` and `inLatestReview`. A missing finding on a later push keeps its triage state. A newer report can replace the title and content of a shared finding. Earlier sightings preserve the original lines, severity and confidence.
