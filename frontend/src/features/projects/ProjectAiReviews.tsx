@@ -63,6 +63,9 @@ function CoverageDetails({ review }: { review: Review }) {
           : <p>CLI exclusions · {review.filesUnavailable} unavailable or unsafe · {review.filesFiltered} filtered · {review.filesNonProduction} non-production · {review.filesOutOfScope} outside scope</p>}
         <p>Outside portal scope · {outsidePortalScope ?? 'Unknown'}</p>
         <p>Package context · {review.contextEntriesIncluded ?? 'Unknown'} selected · {review.contextEntriesOmitted ?? 'Unknown'} omitted by portal · {review.addedPackagesOmitted ?? 'Unknown'} omitted by CLI limit</p>
+        {(review.codeContextEntriesIncluded != null || review.codeContextEntriesOmitted != null) && (
+          <p>Code context · {review.codeContextEntriesIncluded ?? 0} snippets ({toNumber(review.codeContextBytes).toLocaleString()} bytes) included · {review.codeContextEntriesOmitted ?? 0} omitted</p>
+        )}
         <p>Prompt {review.promptVersion || 'unknown'} · Organization guidance {organization}</p>
       </div>
       <p role="status">{resultText(review)}</p>

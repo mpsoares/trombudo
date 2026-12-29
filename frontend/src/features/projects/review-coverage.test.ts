@@ -9,6 +9,8 @@ test('partial and scoped zero-finding reviews explain their limits', () => {
   assert.match(resultText(review), /omitted/)
   assert.match(resultText({ ...review, coverageStatus: 'Scoped' }), /Excluded files/)
   assert.equal(coverageLabel({ coverageStatus: 'Complete' }), 'All changed files')
+  const omittedContext = { ...review, filesEligible: 1, filesReviewed: 1, codeContextEntriesIncluded: 1, codeContextEntriesOmitted: 2 }
+  assert.match(resultText(omittedContext), /code context/)
 })
 
 test('old counts stay unknown and unfinished reviews have no findings result', () => {

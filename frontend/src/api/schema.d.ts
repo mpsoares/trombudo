@@ -2701,6 +2701,12 @@ export interface components {
             /** Format: int32 */
             contextEntriesOmitted?: null | number | string;
             /** Format: int32 */
+            codeContextEntriesIncluded?: null | number | string;
+            /** Format: int32 */
+            codeContextEntriesOmitted?: null | number | string;
+            /** Format: int32 */
+            codeContextBytes?: null | number | string;
+            /** Format: int32 */
             filesExcluded?: null | number | string;
             /** Format: int32 */
             filesReviewed?: null | number | string;
@@ -2904,6 +2910,11 @@ export interface components {
             temperature: null | number | string;
             customOrgGuidance: null | string;
             hasApiKey: boolean;
+            allowCodeContext: boolean;
+            /** Format: int32 */
+            maxContextBytes: number | string;
+            /** Format: int32 */
+            maxContextEntries: number | string;
         };
         ApiKeyListItem: {
             /** Format: uuid */
@@ -4698,6 +4709,8 @@ export interface components {
             maxInlineComments: number | string;
             globalEnabled: boolean;
             snippetRetentionMode: string;
+            includeCodeContext: boolean;
+            globalAllowCodeContext: boolean;
         };
         ProjectAssessment: {
             status: null | components["schemas"]["AssessmentStatus"];
@@ -5173,6 +5186,16 @@ export interface components {
             temporaryPassword: null | string;
             emailError: null | string;
         };
+        ReviewCodeContext: {
+            path: string;
+            kind: string;
+            /** Format: int32 */
+            startLine: number | string;
+            /** Format: int32 */
+            endLine: number | string;
+            content: string;
+            symbol?: null | string;
+        };
         ReviewComponentChoice: {
             /** Format: uuid */
             id: string;
@@ -5203,6 +5226,18 @@ export interface components {
             vulnerablePackages: components["schemas"]["VulnerablePackage"][];
             /** @default true */
             supportsReviewCoverage: boolean;
+            /** @default false */
+            codeContextEnabled: boolean;
+            /**
+             * Format: int32
+             * @default 16384
+             */
+            maxContextBytes: number | string;
+            /**
+             * Format: int32
+             * @default 10
+             */
+            maxContextEntries: number | string;
         };
         ReviewCoverageInput: {
             /** Format: int32 */
@@ -5219,6 +5254,8 @@ export interface components {
             filesEligible: null | number | string;
             /** Format: int32 */
             addedPackagesOmitted: null | number | string;
+            /** Format: int32 */
+            codeContextOmitted?: null | number | string;
         };
         ReviewDetail: {
             review: components["schemas"]["AiReview"];
@@ -5798,6 +5835,7 @@ export interface components {
             filesSkippedByBudget: number | string;
             addedPackages?: null | components["schemas"]["ReviewPackage"][];
             coverage?: null | components["schemas"]["ReviewCoverageInput"];
+            codeContext?: null | components["schemas"]["ReviewCodeContext"][];
         };
         SubmitPrReviewResponse: {
             /** Format: uuid */
@@ -6003,6 +6041,18 @@ export interface components {
             apiKey?: null | string;
             /** @default false */
             clearApiKey: boolean;
+            /** @default false */
+            allowCodeContext: boolean;
+            /**
+             * Format: int32
+             * @default 16384
+             */
+            maxContextBytes: number | string;
+            /**
+             * Format: int32
+             * @default 10
+             */
+            maxContextEntries: number | string;
         };
         UpdateCraCaseDetailsRequest: {
             /** Format: int32 */
@@ -6065,6 +6115,8 @@ export interface components {
              * @default 5
              */
             maxInlineComments: number | string;
+            /** @default false */
+            includeCodeContext: boolean;
         };
         UpdateProjectGroupRequest: {
             name: string;

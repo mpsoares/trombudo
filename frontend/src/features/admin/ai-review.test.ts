@@ -8,6 +8,7 @@ const saved: components['schemas']['AiReviewSettingsResponse'] = {
   authHeaderName: 'Authorization', outputTokenParameter: 'max_tokens', temperature: 0,
   snippetRetentionMode: 'MetadataOnly', snippetRetentionDays: 30, apiVersionQuery: 'v1',
   monthlyTokenLimit: 2000000, maxFilesPerReview: 15, maxDiffBytes: 40960, maxOutputTokens: 4000,
+  allowCodeContext: false, maxContextBytes: 16384, maxContextEntries: 10,
   inputCostPerMillionUsd: null, outputCostPerMillionUsd: null, customOrgGuidance: null,
 }
 
@@ -23,10 +24,14 @@ test('saving the existing provider preserves its key and omits response fields',
   const fields = form()
   fields.set('apiKey', '')
   fields.set('temperature', '')
+  fields.set('allowCodeContext', 'on')
   fields.delete('apiVersionQuery')
   const draft = providerDraft(saved, fields)
   assert.equal(draft.apiKey, null)
   assert.equal(draft.clearApiKey, false)
+  assert.equal(draft.allowCodeContext, true)
+  assert.equal(draft.maxContextBytes, '16384')
+  assert.equal(draft.maxContextEntries, '10')
   assert.equal('hasApiKey' in draft, false)
   const probe = probeDraft(saved, draft)
   assert.equal(probe.temperature, null)

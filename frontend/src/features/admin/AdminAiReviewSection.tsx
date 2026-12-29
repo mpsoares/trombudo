@@ -19,6 +19,8 @@ const limits = [
   ['maxDiffBytes', 'Maximum diff bytes', 1048576],
   ['maxFilesPerReview', 'Files per review', 500],
   ['maxOutputTokens', 'Output tokens per review', 128000],
+  ['maxContextBytes', 'Maximum code context bytes', 262144],
+  ['maxContextEntries', 'Code context snippets per review', 50],
   ['inputCostPerMillionUsd', 'USD per 1M input tokens', 999999.9999],
   ['outputCostPerMillionUsd', 'USD per 1M output tokens', 999999.9999],
 ] as const
@@ -165,6 +167,15 @@ function SettingsForm({ saved }: { saved: Settings }) {
               <Field id="snippetRetentionDays" label="Flagged content retention (days)">
                 <Input id="snippetRetentionDays" name="snippetRetentionDays" type="number" required min={1} max={365} defaultValue={saved.snippetRetentionDays} />
               </Field>
+            </div>
+            <div className="space-y-1 border-t pt-4">
+              <label className="flex items-center gap-2 font-medium">
+                <input type="checkbox" name="allowCodeContext" defaultChecked={saved.allowCodeContext} />
+                Allow opt-in intelligent code context
+              </label>
+              <p className="text-xs text-muted-foreground">
+                When a project also opts in, the CLI may include bounded enclosing methods, class headers and referenced security helpers from committed production files. Context is scrubbed, treated as untrusted evidence, never stored in the portal database, and counts toward token limits.
+              </p>
             </div>
             <PurgeContent />
           </CardContent>
