@@ -1,8 +1,8 @@
-# AI-Assisted PR Security Review (`AI-01`..`AI-05`)
+# AI-Assisted PR Security Review (`AI-01`..`AI-06`)
 
 Status: built
-Scope: `[backend]` `[frontend]` `[cli]`
-Depends on: `BG-01` (`plan/specs/background-jobs.md`), `MONO-COMP` (`plan/specs/monorepo-components.md`), `AUTH-03` (`plan/specs/auditor-roles.md`), `AI-PR-REVIEW`, `AI-PR-CONTENT`, `CLI-REL-HERE`
+Scope: `[backend]` `[frontend]` `[cli]` `[docs]`
+Depends on: `BG-01` (`plan/specs/background-jobs.md`), `MONO-COMP` (`plan/specs/monorepo-components.md`), `AUTH-03` (`plan/specs/auditor-roles.md`), `AI-PR-REVIEW`, `AI-PR-CONTENT`, `AI-DEV-TRIAGE`, `CLI-REL-HERE`
 Locks: `migrations`, `openapi-client`, `portal-contract`, `cli-flags`, `route:/admin`, `route:/projects`, `route:/ai-reviews` (claimed per task as built)
 Contract impact: yes: adds `POST /api/v1/projects/{slug}/pr-reviews` and `GET /api/v1/projects/{slug}/pr-reviews/config` to `contracts/README.md` and requires a contract note `contracts/YYYY-MM-DD-ai-pr-security-review.md`.
 
@@ -10,7 +10,7 @@ Contract impact: yes: adds `POST /api/v1/projects/{slug}/pr-reviews` and `GET /a
 
 ## 1. Objective
 
-Provide an opt-in, cost-controlled, AI-assisted security review for pull requests routed through Tromba Portal. The CLI sends bounded, secret-scrubbed PR code diffs to the portal; the portal meters usage, enriches the prompt with Tromba's project vulnerability/dependency context, calls a tenant-configured generic OpenAI-compatible LLM endpoint asynchronously in memory, stores findings (with opt-in short-lived retention of flagged hunks and explanations), posts non-spammy review comments back to Azure DevOps via the Outbox, and gives AppSec auditors a triage queue with precision metrics.
+Provide an opt-in, cost-controlled, AI-assisted security review for pull requests routed through Tromba Portal. The CLI sends bounded, secret-scrubbed PR code diffs to the portal; the portal meters usage, enriches the prompt with Tromba's project vulnerability/dependency context, calls a tenant-configured generic OpenAI-compatible LLM endpoint asynchronously in memory, stores findings (with opt-in short-lived retention of flagged hunks and explanations), posts non-spammy review comments back to Azure DevOps via the Outbox, and gives developers and AppSec reviewers a triage queue with precision metrics.
 
 ## 2. Scope
 
@@ -21,6 +21,8 @@ Provide an opt-in, cost-controlled, AI-assisted security review for pull request
 * **`AI-03` (`[backend]` `[frontend]`):** Portal PR comments — `IPullRequestCommentPoster` abstraction, Azure DevOps Git PR Threads delivery via `OutboxMessages` (updatable summary comment + capped inline threads + portal deep-links), repository binding, optional separate PR-comment PAT (`vso.code_write`), and dead-letter visibility. Needs `AI-01`, and the project settings card of `AI-05`.
 * **`AI-04` (`[backend]` `[frontend]`):** AppSec review queue & work items — cross-project `/ai-reviews` triage queue (`Confirmed`, `FalsePositive`, `RiskAccepted`, `Fixed`), precision metrics per project/model, and one-click Azure DevOps work item creation from confirmed findings via Outbox. Needs `AI-01`, and the review detail view of `AI-05`.
 * **`AI-05` (`[backend]` `[frontend]`):** Portal UI — Admin AI Review settings page, usage endpoint and panel, project **AI Reviews** tab and project settings. Needs `AI-01`.
+
+* **`AI-06` (`[backend]` `[frontend]` `[docs]`):** Developer access to AI triage and retained content across the company. Extends AI-04 and AI-05. Includes the API authorization policies, navigation, shared UI permissions, generated API client, tests and guides. Locks `route:/ai-reviews`, `route:/projects` and `openapi-client`. No pipeline contract changes.
 
 **Build order:** `AI-01`, then `AI-02` and `AI-05`, then `AI-03` and `AI-04` one after the other (both change `BackgroundJobs.sql`).
 
@@ -40,7 +42,7 @@ Provide an opt-in, cost-controlled, AI-assisted security review for pull request
    * `FlaggedSnippets` (opt-in): raw full diffs still never touch PostgreSQL. When **both** global `SnippetRetentionMode == FlaggedSnippets` and project `StoreFlaggedSnippets == true`, each finding also stores its *content*: `Explanation`, `SuggestedFix` and the flagged hunk (`FlaggedSnippet`, capped at 4,096 bytes).
 3. **Titles carry no code:** the prompt forbids quoting code in `title`. The portal also replaces a title with a generic one (the CWE ID, or the category without one) when it contains 20 or more consecutive characters of the submitted diff, whitespace ignored. This holds in every mode.
 4. **Automatic content purge:** Stored content gets `ContentExpiresAt = CompletedAt + SnippetRetentionDays` (1–365 days, default 30). `AiReviewCleanup` nulls expired `Explanation`, `SuggestedFix` and `FlaggedSnippet` values while keeping finding metadata and triage history. After global `SnippetRetentionMode` goes back to `MetadataOnly`, or `StoreFlaggedSnippets` is switched off on a project, no new content is stored and the next `AiReviewCleanup` run purges the affected content without waiting for the TTL. An Admin can purge at once.
-5. **Who reads content:** `Explanation`, `SuggestedFix` and `FlaggedSnippet` are returned only to `AppSecAuditor`, `Auditor` and `Admin`. Everybody else with `RequireDev` gets the metadata and `hasContent`.
+5. **Who reads content:** `Explanation`, `SuggestedFix` and `FlaggedSnippet` are available across all projects to `Dev`, `AppSecAuditor`, `Auditor` and `Admin` while global and project retention allow it and the content has not expired. A `LicenseAuditor` without one of those roles gets only metadata and `hasContent` in project reviews.
 6. **No secret leakage:** The CLI scrubs high-confidence secret patterns (AWS/Azure/GitHub/JWT/private-key/generic bearer/connection-string tokens) before upload, replacing matches with `[REDACTED_SECRET]`. The portal applies its own copy of the patterns to the received diff before prompting and to model text before storing or posting it, since it cannot trust the client. The portal never logs request diff bodies, prompt contents, LLM responses, or API keys.
 
 ### 3.2 Generic OpenAI-Compatible Provider & SSRF Guard
@@ -123,12 +125,12 @@ Provide an opt-in, cost-controlled, AI-assisted security review for pull request
 6. **Credentials & PAT scope:** Uses the project's (or global fallback's) enabled `ProjectAzureDevOpsIntegration`. Reads `PrCommentPersonalAccessToken` (requires `vso.code_write`) if configured; otherwise falls back to `PersonalAccessToken`. Both are Data Protection encrypted, bound to the organization URL, and require an HTTPS `OrganizationUrl` (`A7`). Changing the organization URL requires both tokens again, as it does today for the one that exists. Missing config/PAT moves the outbox message to `DeadLetter` (`PermanentOutboxException`).
 7. **Delivery status:** `prCommentStatus` is not stored. It is read from the outbox row with the review's `DeduplicationKey`: no row = `NotRequested`, `Pending`/`Processing` = `Queued`, `Sent` = `Delivered`, `DeadLetter` = `Failed`. So it stays right after a manual retry.
 
-### 3.6 AppSec Triage & Work Items (`AI-04`)
+### 3.6 AI Review Triage & Work Items (`AI-04`, `AI-06`)
 
 1. **Triage states:** `Open` (default) → `Confirmed | FalsePositive | RiskAccepted | Fixed`.
 2. **Permissions (`AUTH-03`):**
-   * `Dev` may read project reviews and finding metadata, not their content (3.1.5).
-   * `AppSecAuditor`, `Auditor`, and `Admin` (`RequireAppSecAuditor`) may view the cross-project `/ai-reviews` triage queue, update `TriageStatus` / `TriageNote`, and create Azure DevOps Work Items from confirmed findings.
+   * `RequireAiReviewTriage` permits explicit `Dev`, `AppSecAuditor`, `Auditor` and `Admin` roles to read the cross-project queue, precision metrics and retained content, update notes, set `Open`, `Confirmed`, `FalsePositive` or `Fixed`, and queue work items for confirmed findings. License Auditor alone and pipeline keys have no triage access.
+   * Only `AppSecAuditor`, `Auditor` and `Admin` may set `RiskAccepted` or edit an existing acceptance, including its note. Check the current stored status atomically with the update. A rejected request returns `403` and writes neither a decision nor an audit entry. Other AppSec and admin privileges do not change.
 3. **Work items:** Creating a work item from an `ai_review_findings` row reuses the existing `AzureDevOpsConnector` / `OutboxMessages` pipeline (`EventType = DomainEventTypes.AiReviewFindingTicket`, `DeduplicationKey = $"ai-finding-ticket:{findingId:N}"`, HTML-encoding untrusted text). `AzureDevOpsConnector.HandleAsync` needs its own branch: it returns silently for event types it does not know, which would mark the message `Sent` without a ticket. The ticket never contains `FlaggedSnippet`, `Explanation` or `SuggestedFix`; it links to the finding in the portal.
 4. **Precision metrics:** Computed from triaged findings (`Confirmed / (Confirmed + FalsePositive)`) per project and per model over a selected window (30/90 days). A finding counts once, however many pushes repeat it, and belongs to the model of its first review, so AppSec can tune prompts and models.
 
@@ -293,10 +295,10 @@ Both endpoints check the key's `ScopedProjectId` as `POST /api/v1/projects/{slug
 * `GET /api/v1/projects/{id}/ai-review/settings` (`RequireDev`): effective project settings (including global `enabled` and `snippetRetentionMode` ceiling).
 * `PUT /api/v1/projects/{id}/ai-review/settings` (`RequireAdmin`): updates per-project opt-in, scope mode, snippet opt-in, quotas, repository binding and PR comment settings.
 * `GET /api/v1/projects/{id}/ai-reviews?page=1&pageSize=20` (`RequireDev`): paginated list of PR reviews for the project.
-* `GET /api/v1/ai-reviews/{reviewId}` (`RequireDev`): review details + the findings it reported, ordered, with `hasContent`. `explanation`, `suggestedFix` and `flaggedSnippet` are filled only for `AppSecAuditor`, `Auditor` and `Admin`, while stored and not expired.
-* `GET /api/v1/ai-reviews/findings?projectId=&status=&severity=&category=&page=1&pageSize=25` (`RequireAppSecAuditor`): cross-project AppSec triage queue + precision summary (`AI-04`).
-* `PATCH /api/v1/ai-reviews/findings/{findingId}` (`RequireAppSecAuditor`): updates `triageStatus` and `triageNote` (`AI-04`).
-* `POST /api/v1/ai-reviews/findings/{findingId}/work-item` (`RequireAppSecAuditor`): queues an Azure DevOps Work Item via Outbox for a `Confirmed` finding (`409` if already linked; `AI-04`).
+* `GET /api/v1/ai-reviews/{reviewId}` (`RequireDev`): review details + the findings it reported, ordered, with `hasContent`. `explanation`, `suggestedFix` and `flaggedSnippet` are filled according to §3.1.5.
+* `GET /api/v1/ai-reviews/findings?projectId=&status=&severity=&category=&page=1&pageSize=25` (`RequireAiReviewTriage`): cross-project AI review triage queue + precision summary (`AI-04`).
+* `PATCH /api/v1/ai-reviews/findings/{findingId}` (`RequireAiReviewTriage`): updates `triageStatus` and `triageNote` subject to §3.6.2 (`AI-06`).
+* `POST /api/v1/ai-reviews/findings/{findingId}/work-item` (`RequireAiReviewTriage`): queues an Azure DevOps Work Item via Outbox for a `Confirmed` finding (`409` if already linked; `AI-04`).
 
 ### Azure DevOps integration extension (`AI-03`)
 
@@ -321,11 +323,11 @@ Both endpoints check the key's `ScopedProjectId` as `POST /api/v1/projects/{slug
   * Usage summary panel: month-to-date token progress bar, estimated spend, cache hit rate, and per-project usage table.
 * **Project page — AI Reviews tab & Settings section (`AI-05`, `RequireDev` view / `RequireAdmin` settings):**
   * Settings drawer/card: opt-in toggle, scope mode (`AllProdChanges` vs `HotspotsAndDepsOnly`), opt-in snippet storage (disabled with tooltip when global ceiling is `MetadataOnly`), daily/monthly quotas, and Azure DevOps repository binding and PR comment toggles (`AI-03`).
-  * Review list: PR #, branch, commit, status badge (`Completed`, `CachedHit`, `Skipped`, `Failed`), findings count, tokens used, PR comment delivery badge, and click-through detail view showing findings, those no longer in the latest review marked as such, and for AppSec roles the stored explanation, fix and flagged hunk.
-* **`/ai-reviews` AppSec Triage Queue (`AI-04`, `RequireAppSecAuditor`, main nav):**
+  * Review list: PR #, branch, commit, status badge (`Completed`, `CachedHit`, `Skipped`, `Failed`), findings count, tokens used, PR comment delivery badge, and click-through detail view showing findings, those no longer in the latest review marked as such, and for authorized reviewers (§3.1.5) the stored explanation, fix and flagged hunk.
+* **`/ai-reviews` AI Review Triage Queue (`AI-04`, `AI-06`, `RequireAiReviewTriage`, main nav):**
   * Cross-project filterable list of AI findings (filter by project, triage status, severity, category, confidence).
   * Precision metrics header (`Confirmed`, `False Positive`, precision %, reviews run).
-  * Inline triage actions (`Confirmed`, `FalsePositive`, `RiskAccepted`, `Fixed`, note) and **Create Work Item** button on confirmed findings.
+  * Inline triage actions (`Confirmed`, `FalsePositive`, `RiskAccepted`, `Fixed`, note) and **Create Work Item** button on confirmed findings. Developers can filter by accepted risk, but both the queue and project detail show an accepted decision and its note as read-only and omit risk acceptance from editable choices.
 * Page tours updated for `/admin`, `/projects`, and `/ai-reviews` (`UX-01`).
 
 ## 8. Audit, Security & Observability
@@ -357,7 +359,7 @@ All tests use mocked HTTP handlers; no test calls a real LLM or Azure DevOps end
 1. Global and project AI review default to `false`; submitting a PR review when either is disabled returns `403` (`ai_review_disabled`) and makes zero outbound HTTP calls.
 2. `ApiKey` is persisted encrypted with `dp:v1:`, never returned in `GET /api/v1/admin/ai-review/settings`, and omitted from audit logs. Changing `BaseUrl` without a new key returns `400`, and test-connection never sends the stored key to another `BaseUrl`.
 3. SSRF guard rejects `http://` (when `AllowPrivateEndpoints=false`), rejects `169.254.169.254` unconditionally (also as an IPv4-mapped IPv6 address), rejects `http://` to a public address even with `AllowPrivateEndpoints=true`, connects to the address it checked, and disables HTTP redirects.
-4. In `MetadataOnly` mode, a model response that quotes a 20-character or longer piece of the diff in every text field leaves no diff text in any table: `Explanation`, `SuggestedFix` and `FlaggedSnippet` are `null` and the title is replaced. In `FlaggedSnippets` mode (with project opt-in), content is stored with `ContentExpiresAt`, and `AiReviewCleanup` nulls it when it expires or is no longer allowed. `Dev` and `LicenseAuditor` never get content from the API.
+4. In `MetadataOnly` mode, a model response that quotes a 20-character or longer piece of the diff in every text field leaves no diff text in any table: `Explanation`, `SuggestedFix` and `FlaggedSnippet` are `null` and the title is replaced. In `FlaggedSnippets` mode (with project opt-in), content is stored with `ContentExpiresAt`, and `AiReviewCleanup` nulls it when it expires or is no longer allowed. `Dev` gets retained content under §3.1.5. `LicenseAuditor` alone never gets content.
 5. The same diff with unchanged settings and SCA context returns `200 CachedHit` with 0 tokens, zero LLM calls, and does not count towards quotas. A new open CVE in the context, changed guidance or another model causes a new review.
 6. Exceeding global monthly tokens, project monthly tokens, or project daily reviews returns `429` (`ai_review_quota_exceeded`) and logs `Outcome = QuotaExceeded`. Parallel requests cannot exceed a cap together.
 7. Worker injects open project CVEs/added packages into the prompt, wraps diffs in per-request random delimiters, parses strict JSON findings, and gracefully marks malformed LLM output `Failed` (`invalid_model_output`), cut-off output `output_truncated` and a timeout `provider_timeout`.
@@ -381,12 +383,18 @@ All tests use mocked HTTP handlers; no test calls a real LLM or Azure DevOps end
 
 `AI-04` (`AiReviewTriageTests`):
 
-19. `Dev` cannot access `/api/v1/ai-reviews/findings` triage mutations (`403`); `AppSecAuditor` can triage findings (`Confirmed`, `FalsePositive`, etc.), view precision metrics, and queue a work item via Outbox (idempotent, `409` on duplicate) that is really created on delivery.
+19. `Dev` and `AppSecAuditor` can triage findings (`Confirmed`, `FalsePositive`, etc.), view precision metrics, and queue a work item via Outbox (idempotent, `409` on duplicate) that is really created on delivery.
 20. A finding reported by five pushes counts once in the queue and in precision, and a `FalsePositive` stays one on the next push.
 
 `AI-05`:
 
 21. Frontend passes `npm run typecheck`, `npm test`, and `npm run build` after regenerating `frontend/src/api/schema.d.ts`. The Admin page asks for the key again when the Base URL changes.
+
+`AI-06`:
+
+22. Dev can inspect retained content across projects, see precision, triage and reopen findings, add notes and queue a confirmed ticket. Retention and expiry apply to the queue and review details.
+23. Dev cannot accept risk, reopen an accepted finding or rewrite its note, even with a stale page. AppSecAuditor, Auditor and Admin retain those rights. Test the API and both UI views.
+24. LicenseAuditor alone remains limited to project metadata. An explicit additional Dev role permits AI triage. Neither API keys nor this change confer general AppSec rights.
 
 ## 11. Out of Scope / Follow-ups
 
@@ -407,6 +415,8 @@ All tests use mocked HTTP handlers; no test calls a real LLM or Azure DevOps end
 
 `AI-03` adds portal-driven Azure DevOps PR comment delivery via the Outbox: EF migration `AddAzureDevOpsPrCommentPat` adds `PrCommentPersonalAccessToken` (`text`, Data Protection encrypted, optional with fallback to `PersonalAccessToken`, requiring re-entry or explicit clear on organization URL change); `BackgroundJobs.sql` routes `AiPrReviewCompleted` to `AzureDevOpsPrComment` with an upgraded drop-column guard; `ReviewPrComments` enqueues comments atomically on `Completed`, `CachedHit`, and `Failed` reviews (including startup recovery) only when matching the bound repository and derives live `prCommentStatus` (`NotRequested | Queued | Delivered | Failed`) from `outbox_messages`; `IPullRequestCommentPoster` / `AzureDevOpsPrCommentPoster` renders the PR's newest finished review, updates its own `<!-- tromba-ai-review -->` summary in place, caps and deduplicates High-confidence inline threads (`<!-- tromba-ai-finding:<id> -->`), excludes `FalsePositive`/`RiskAccepted`, and sanitizes untrusted model text via `PrCommentSanitizer`. Regenerated `frontend/src/api/schema.d.ts` (+6 lines), updated `ProjectAiReviews.tsx`, `ProjectAiReviewSettings.tsx`, `AzureDevOpsCard.tsx`, tours, and `docs/ai-pr-review.md`. Verified by `PrCommentSanitizerTests` + `AiReviewUnitTests` + `ObservabilityTests` (26/26), `AzureDevOpsPrCommentTests` + `AiReviewEndpointTests` + `AiReviewWorkerTests` + `BackgroundJobsTests` (19/19), and frontend `typecheck`, `test` (36/36), and `build`.
 
-`AI-04` adds the cross-project AppSec triage queue (`/ai-reviews`), precision metrics, and Azure DevOps work item creation for confirmed findings: `ReviewTriage` exposes `GET /api/v1/ai-reviews/findings` (paginated, filterable by project/status/severity/category/confidence, with 30/90-day precision metrics counting each deduplicated finding once under its first review's model), `PATCH /api/v1/ai-reviews/findings/{findingId}` (audited as `AiReviewFinding.Triaged`), and `POST /api/v1/ai-reviews/findings/{findingId}/work-item` (`RequireAppSecAuditor`, requiring `Confirmed` status, idempotent `409` on duplicates, audited as `AiReviewFinding.WorkItemQueued`); `BackgroundJobs.sql` routes `AiReviewFindingTicket` to `AzureDevOps` with an upgraded drop-column guard; `AzureDevOpsConnector` creates the work item with HTML-encoded metadata and a portal link only (never copying `FlaggedSnippet`, `Explanation`, or `SuggestedFix`) and records `AiReviewFinding.WorkItemCreated`. Regenerated `frontend/src/api/schema.d.ts` (+283 lines), added `/ai-reviews` (`AiReviewTriagePage.tsx`, `AiReviewTriageControls.tsx`, `ai-reviews.tour.ts`), wired inline triage and work-item controls into `ProjectAiReviews.tsx`, and updated `docs/ai-pr-review.md` and `plan/ARCHITECTURE.md`. Verified by `PrCommentSanitizerTests` + `AiReviewUnitTests` + `ObservabilityTests` (26/26), `AiReviewTriageTests` + `AzureDevOpsPrCommentTests` + `AiReviewEndpointTests` + `AiReviewWorkerTests` + `BackgroundJobsTests` (21/21), and frontend `typecheck`, `test` (36/36), and `build`.
+`AI-04` introduced the cross-project AI review triage queue (`/ai-reviews`), precision metrics, and Azure DevOps work item creation for confirmed findings: `ReviewTriage` exposes `GET /api/v1/ai-reviews/findings` (paginated, filterable by project/status/severity/category/confidence, with 30/90-day precision metrics counting each deduplicated finding once under its first review's model), `PATCH /api/v1/ai-reviews/findings/{findingId}` (audited as `AiReviewFinding.Triaged`), and `POST /api/v1/ai-reviews/findings/{findingId}/work-item` (authorization updated by `AI-06`, requiring `Confirmed` status, idempotent `409` on duplicates, audited as `AiReviewFinding.WorkItemQueued`); `BackgroundJobs.sql` routes `AiReviewFindingTicket` to `AzureDevOps` with an upgraded drop-column guard; `AzureDevOpsConnector` creates the work item with HTML-encoded metadata and a portal link only (never copying `FlaggedSnippet`, `Explanation`, or `SuggestedFix`) and records `AiReviewFinding.WorkItemCreated`. Regenerated `frontend/src/api/schema.d.ts` (+283 lines), added `/ai-reviews` (`AiReviewTriagePage.tsx`, `AiReviewTriageControls.tsx`, `ai-reviews.tour.ts`), wired inline triage and work-item controls into `ProjectAiReviews.tsx`, and updated `docs/ai-pr-review.md` and `plan/ARCHITECTURE.md`. Verified by `PrCommentSanitizerTests` + `AiReviewUnitTests` + `ObservabilityTests` (26/26), `AiReviewTriageTests` + `AzureDevOpsPrCommentTests` + `AiReviewEndpointTests` + `AiReviewWorkerTests` + `BackgroundJobsTests` (21/21), and frontend `typecheck`, `test` (36/36), and `build`.
+
+`AI-06` adds `RequireAiReviewTriage` for the queue, retained content, triage and confirmed work items. It includes explicit Dev claims and keeps the existing password change requirement. The API locks the finding before checking its current status and any requested change. Only AppSec Auditors, Auditors and Admins may accept risk or revise an accepted decision or note. A forbidden update returns `403` and leaves the finding and audit history unchanged. The queue and project detail use the same controls and show accepted findings as read-only to developers. Retention settings and the pipeline contract are unchanged.
 
 Sightings preserve lines, severity and confidence. The title and triage belong to the shared finding. If a later report replaces its content for a different cache key, the older review no longer returns that content. This also applies when replaying a cached result. See [the operator guide](../../docs/ai-pr-review.md) for configured limits.

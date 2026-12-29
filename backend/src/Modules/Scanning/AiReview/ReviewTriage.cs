@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
+using TrombaPortal.Infrastructure.Security;
 
 namespace TrombaPortal.Modules.Scanning.Reviews;
 
@@ -98,6 +99,13 @@ internal static class ReviewTriage
         return Results.Ok(new AiReviewFindingsQueueResponse(number, size, total, items, precision));
     }
 
+    // Keep the permission check and write on the same row version, including when a stale
+    // developer tab submits while an auditor is accepting risk.
+    private static Task<AiReviewFinding?> LockFindingAsync(TrombaDbContext db, Guid id, CancellationToken ct) =>
+        db.Set<AiReviewFinding>()
+            .FromSql($"""SELECT * FROM ai_review_findings WHERE "Id" = {id} FOR UPDATE""")
+            .SingleOrDefaultAsync(ct);
+
     public static async Task<IResult> TriageAsync(
         Guid findingId,
         TriageAiReviewFindingRequest body,
@@ -121,11 +129,15 @@ internal static class ReviewTriage
             });
         }
 
-        var finding = await db.Set<AiReviewFinding>().FindAsync([findingId], ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var finding = await LockFindingAsync(db, findingId, ct);
         if (finding is null) return Results.Problem(statusCode: 404, title: "AI review finding not found");
+        if (!user.CanDecideAppSec() && (finding.TriageStatus == "RiskAccepted" || body.TriageStatus == "RiskAccepted"))
+            return Results.Problem(statusCode: 403, title: "Risk acceptance requires an AppSec Auditor, Auditor or Admin.",
+                detail: "Your changes were not saved. Only an AppSec Auditor, Auditor or Admin can accept risk or edit an accepted finding.");
 
         var now = DateTimeOffset.UtcNow;
-        var actor = ReviewText.Cap(user.Identity?.Name ?? "auditor", 200);
+        var actor = ReviewText.Cap(user.Identity?.Name ?? "reviewer", 200);
         var previousStatus = finding.TriageStatus;
         var note = string.IsNullOrWhiteSpace(body.TriageNote) ? null : body.TriageNote.Trim();
 
@@ -152,6 +164,7 @@ internal static class ReviewTriage
         });
 
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
 
         var item = (await BuildQueueItemsAsync(db, [finding], now, ct)).Single();
         return Results.Ok(item);
@@ -163,7 +176,8 @@ internal static class ReviewTriage
         TrombaDbContext db,
         CancellationToken ct)
     {
-        var finding = await db.Set<AiReviewFinding>().AsNoTracking().SingleOrDefaultAsync(f => f.Id == findingId, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var finding = await LockFindingAsync(db, findingId, ct);
         if (finding is null) return Results.Problem(statusCode: 404, title: "AI review finding not found");
 
         if (finding.TriageStatus != "Confirmed")
@@ -201,7 +215,7 @@ internal static class ReviewTriage
         }
 
         var now = DateTimeOffset.UtcNow;
-        var actor = ReviewText.Cap(user.Identity?.Name ?? "auditor", 200);
+        var actor = ReviewText.Cap(user.Identity?.Name ?? "reviewer", 200);
         var outboxId = Guid.NewGuid();
 
         db.OutboxMessages.Add(new OutboxMessage
@@ -244,6 +258,7 @@ internal static class ReviewTriage
                 extensions: new Dictionary<string, object?> { ["code"] = "work_item_already_exists" });
         }
 
+        await tx.CommitAsync(ct);
         return Results.Accepted(value: new QueueAiReviewWorkItemResponse(finding.Id, outboxId, "Queued"));
     }
 

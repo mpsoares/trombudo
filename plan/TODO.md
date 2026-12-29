@@ -57,7 +57,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `plan/specs/decision-register.md` — A reason for license policies, and the export of all license and package decisions (`GOV-10`).
 * `plan/specs/auditor-roles.md` — Separate roles for license and security decisions, and no approval of one's own suppression (`AUTH-03`).
 * `plan/specs/cli-upload-parity.md` — The CLI uses the portal's VEX kinds and uploads package digests (`CLI-02`).
-* `plan/specs/ai-pr-security-review.md` — Opt-in AI-assisted PR security review via a generic OpenAI-compatible endpoint, usage limits, Azure DevOps PR comments via Outbox, and AppSec triage (`AI-01`..`AI-05`).
+* `plan/specs/ai-pr-security-review.md` — Opt-in AI-assisted PR security review, usage limits, Azure DevOps PR comments, developer and AppSec triage (`AI-01`..`AI-06`).
 * `plan/specs/_TEMPLATE.md` — Template for new specs.
 
 ## Active & Next Tasks
@@ -77,6 +77,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **CLI-11** | `[x]` | `[cli]` `[infra]` `[docs]` | `feat/cli-11-cli-releases` | `gemini` | `cli-embedding.md` §7 | A tag in this repository publishes the CLI, `tromba update` and the install guides point here, and no portal image is built by a CLI tag |
 | **AI-03** | `[x]` | `[backend]` `[frontend]` | `feat/ai-03-ado-pr-comments` | `gemini` | `ai-pr-security-review.md` | Portal posts updatable Azure DevOps PR summary and capped inline threads via Outbox behind `IPullRequestCommentPoster`, only in the bound repository. After `AI-05` |
 | **AI-04** | `[x]` | `[backend]` `[frontend]` | `feat/ai-04-appsec-triage` | `gemini` | `ai-pr-security-review.md` | Cross-project `/ai-reviews` AppSec triage queue, precision metrics and Azure DevOps work item creation from confirmed findings. After `AI-05` |
+| **AI-06** | `[x]` | `[backend]` `[frontend]` `[docs]` | `feat/ai-06-developer-triage` | `codex` | `ai-pr-security-review.md` | Developer AI review triage across projects with AppSec-only risk acceptance |
 | **AI-05** | `[x]` | `[backend]` `[frontend]` | `feat/ai-05-review-ui` | `codex` | `ai-pr-security-review.md` | Admin AI Review page with usage, and the project AI Reviews tab and settings. After `AI-01` |
 
 ## Completed Milestones (Summary)

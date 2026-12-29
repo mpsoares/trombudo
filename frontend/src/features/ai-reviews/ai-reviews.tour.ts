@@ -1,7 +1,7 @@
 import type { Tour } from '@/features/tour/tour-types'
 
 export const aiReviewsTour: Tour = {
-  about: 'Cross-project AppSec triage queue for advisory AI pull request review findings, precision tracking and Azure DevOps work items.',
+  about: 'Review AI findings across projects, track precision and create Azure DevOps work items.',
   steps: [
     {
       id: 'ai-reviews.precision',
@@ -22,7 +22,7 @@ export const aiReviewsTour: Tour = {
       title: 'Findings queue',
       shows: 'Each deduplicated pull request finding with its repository, PR link, sighting count, stored content (when retained), triage controls and work item status.',
       read: 'Triaging a finding as False positive or Risk accepted keeps that decision across future pushes and excludes it from PR comments.',
-      act: 'Review the finding, save a triage decision with an optional note, and create an Azure DevOps work item once confirmed.',
+      act: 'Add a note, save your decision and create a work item once confirmed. Only AppSec Auditors, Auditors and Admins can accept risk or revise an accepted decision.',
     },
   ],
 }

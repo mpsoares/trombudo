@@ -99,6 +99,10 @@ public static class AuthExtensions
                 policy.RequireAuthenticatedUser()
                     .RequireRole(AuthRoles.LicenseAuditor, AuthRoles.Auditor, AuthRoles.Admin)
                     .AddRequirements(new PasswordChangeCompletedRequirement()))
+            .AddPolicy(AuthPolicies.RequireAiReviewTriage, policy =>
+                policy.RequireAuthenticatedUser()
+                    .RequireRole(AuthRoles.Dev, AuthRoles.AppSecAuditor, AuthRoles.Auditor, AuthRoles.Admin)
+                    .AddRequirements(new PasswordChangeCompletedRequirement()))
             .AddPolicy(AuthPolicies.RequireAppSecAuditor, policy =>
                 policy.RequireAuthenticatedUser()
                     .RequireRole(AuthRoles.AppSecAuditor, AuthRoles.Auditor, AuthRoles.Admin)

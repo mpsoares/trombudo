@@ -96,9 +96,9 @@ export function ProjectAiReviews({ projectId, reviewId }: { projectId: string; r
 }
 
 function ReviewDetail({ projectId, reviewId }: { projectId: string; reviewId: string }) {
-  const { canDecideAppSec } = useAuth()
+  const { canTriageAiReviews } = useAuth()
   const detail = useQuery({
-    queryKey: ['ai-review-detail', projectId, reviewId, canDecideAppSec],
+    queryKey: ['ai-review-detail', projectId, reviewId, canTriageAiReviews],
     gcTime: 0,
     retry: false,
     queryFn: async ({ signal }) => {
@@ -114,7 +114,7 @@ function ReviewDetail({ projectId, reviewId }: { projectId: string; reviewId: st
       (active(query.state.data?.review)
         || pendingComments(query.state.data?.review)
         || query.state.data?.findings.some(item => item.workItemStatus === 'Queued')) ? 5000 :
-      canDecideAppSec && query.state.data?.findings.some(item => item.hasContent) ? 30_000 : false,
+      canTriageAiReviews && query.state.data?.findings.some(item => item.hasContent) ? 30_000 : false,
   })
   const review = detail.data?.review
   return (
@@ -144,7 +144,7 @@ function ReviewDetail({ projectId, reviewId }: { projectId: string; reviewId: st
                 <Badge variant={triageBadgeVariant(finding.triageStatus)}>{triageLabel(finding.triageStatus)}</Badge>
                 <span>{finding.category} · {finding.confidence} confidence</span>
                 {!inLatestReview && <Badge variant="outline">Not in latest review</Badge>}
-                {!canDecideAppSec && (
+                {!canTriageAiReviews && (
                   <WorkItemBadge workItemId={finding.workItemId} workItemUrl={finding.workItemUrl} workItemStatus={workItemStatus} />
                 )}
               </div>
@@ -153,13 +153,13 @@ function ReviewDetail({ projectId, reviewId }: { projectId: string; reviewId: st
             </CardHeader>
             <CardContent className="space-y-3">
               <p>{[finding.cweId, finding.relatedPackage, finding.relatedAdvisoryId].filter(Boolean).join(' · ')}</p>
-              {canDecideAppSec && hasContent && finding.contentExpiresAt && Date.parse(finding.contentExpiresAt) > Date.now() ? <>
+              {canTriageAiReviews && hasContent && finding.contentExpiresAt && Date.parse(finding.contentExpiresAt) > Date.now() ? <>
                 {finding.explanation && <p className="whitespace-pre-wrap">{finding.explanation}</p>}
                 {finding.suggestedFix && <p className="whitespace-pre-wrap"><strong>Suggested fix</strong> {finding.suggestedFix}</p>}
                 {finding.flaggedSnippet && <pre className="overflow-auto rounded-md bg-muted p-3 text-xs"><code>{finding.flaggedSnippet}</code></pre>}
                 <p className="text-xs text-muted-foreground">Content expires {formatDateTime(finding.contentExpiresAt)}</p>
-              </> : <p className="text-xs text-muted-foreground">{hasContent && !canDecideAppSec ? 'Stored content is restricted to AppSec reviewers and Admins.' : 'Only metadata is available.'}</p>}
-              {canDecideAppSec && finding.id && (
+              </> : <p className="text-xs text-muted-foreground">{hasContent && !canTriageAiReviews ? 'Stored content requires the Dev, AppSec Auditor, Auditor or Admin role.' : 'Only metadata is available.'}</p>}
+              {canTriageAiReviews && finding.id && (
                 <AiReviewTriageControls
                   findingId={finding.id}
                   triageStatus={finding.triageStatus}

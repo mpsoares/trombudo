@@ -36,7 +36,7 @@ export function AiReviewTriagePage() {
 
   const projectsQuery = useQuery({
     queryKey: ['projects', 'selector'],
-    enabled: auth.canDecideAppSec,
+    enabled: auth.canTriageAiReviews,
     queryFn: async () => {
       const { data, error } = await apiClient.GET('/api/v1/projects', {
         params: { query: { page: 1, pageSize: 200 } },
@@ -47,8 +47,8 @@ export function AiReviewTriagePage() {
   })
 
   const queueQuery = useQuery({
-    queryKey: ['ai-review-findings', projectId, status, severity, category, confidence, windowDays, page],
-    enabled: auth.canDecideAppSec,
+    queryKey: ['ai-review-findings', auth.canTriageAiReviews, projectId, status, severity, category, confidence, windowDays, page],
+    enabled: auth.canTriageAiReviews,
     gcTime: 0,
     queryFn: async ({ signal }) => {
       const { data, error } = await apiClient.GET('/api/v1/ai-reviews/findings', {
@@ -70,17 +70,20 @@ export function AiReviewTriagePage() {
       if (error || !data) throw new Error(extractErrorMessage(error, 'Could not load AI review triage queue.'))
       return data
     },
-    refetchInterval: (query) =>
-      query.state.data?.items.some((item) => item.workItemStatus === 'Queued') ? 5000 : false,
+    refetchInterval: (query) => {
+      const items = query.state.data?.items
+      if (items?.some((item) => item.workItemStatus === 'Queued')) return 5000
+      return items?.some((item) => item.hasContent) ? 30_000 : false
+    },
   })
 
-  if (!auth.canDecideAppSec) {
+  if (!auth.canTriageAiReviews) {
     return (
       <Card>
         <CardHeader>
           <CardTitle className="text-base">AI Review Triage</CardTitle>
           <CardDescription>
-            Cross-project AI review triage and precision metrics are restricted to AppSec Auditors, Auditors and Admins.
+            AI review triage and precision metrics require the Dev, AppSec Auditor, Auditor or Admin role.
           </CardDescription>
         </CardHeader>
       </Card>

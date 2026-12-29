@@ -11,9 +11,9 @@ export const ROLE_LABELS: Record<UserRole, string> = {
 }
 
 export const ROLE_HELP: Record<UserRole, string> = {
-  Dev: 'Sees projects, findings and reports, and requests suppressions.',
-  LicenseAuditor: 'Also decides on license policies, package approvals and license suppressions.',
-  AppSecAuditor: 'Also decides on vulnerability suppressions, compliance cases, SLA policies, watchlist matches and upgrade campaigns.',
+  Dev: 'Sees projects, findings and reports, requests suppressions and triages AI findings with retained content across all projects.',
+  LicenseAuditor: 'Decides on license policies, package approvals and license suppressions. AI review access is limited to metadata.',
+  AppSecAuditor: 'Triages AI findings, accepts risk and decides on vulnerability suppressions, compliance cases, SLA policies, watchlist matches and upgrade campaigns.',
   Auditor: 'Does the work of a License Auditor and an AppSec Auditor, and decides on suppressions of whole packages.',
   Admin: 'Can do everything, including users, settings and integrations.',
 }
@@ -23,6 +23,7 @@ type TargetType = 'Cve' | 'Package' | 'License'
 export interface Areas {
   canDecideLicenses: boolean
   canDecideAppSec: boolean
+  canTriageAiReviews: boolean
   isAnyAuditor: boolean
   isAdmin: boolean
 }
@@ -33,7 +34,8 @@ export function areasOf(roles: readonly string[]): Areas {
   const both = isAdmin || has('Auditor')
   const canDecideLicenses = both || has('LicenseAuditor')
   const canDecideAppSec = both || has('AppSecAuditor')
-  return { canDecideLicenses, canDecideAppSec, isAnyAuditor: canDecideLicenses || canDecideAppSec, isAdmin }
+  const canTriageAiReviews = canDecideAppSec || has('Dev')
+  return { canDecideLicenses, canDecideAppSec, canTriageAiReviews, isAnyAuditor: canDecideLicenses || canDecideAppSec, isAdmin }
 }
 
 /** A package suppression hides vulnerability and license findings, so it needs both areas. */

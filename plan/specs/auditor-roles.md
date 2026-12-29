@@ -40,7 +40,7 @@ License decisions are a legal judgment, and suppressing a vulnerability is a sec
    | `Auditor` | yes | yes | – |
    | `Admin` | yes | yes | yes |
 
-2. Every role can do what `Dev` can.
+2. Every role has the baseline `RequireDev` permissions. AI triage and retained AI content have a separate policy that excludes `LicenseAuditor` alone (see [AI-06](ai-pr-security-review.md)).
 3. A principal with several role claims, which Entra ID can send, has the areas of all of them.
 4. The API decides. The frontend only hides what would be refused.
 
@@ -185,7 +185,7 @@ Loading, empty and error states do not change.
 * No new audit actions. `Suppression.Created`, `Suppression.Approved` and `Suppression.Updated` get `selfApproved: true` when an `Admin` approved their own request (3.3). `Suppression.Created` always has it, because the author approves.
 * The change of a user's role is already audited. It applies on the user's next request, because the session reads the role again each time.
 * No new secrets, metrics or log fields.
-* **Not a secrecy boundary:** `GET /api/v1/reports/executive` and all findings are readable by every `Dev` today. The limits in 3.5 separate duties; they do not hide vulnerabilities from a `LicenseAuditor`. Only CRA cases and signals are confidential.
+* **Not a secrecy boundary:** `GET /api/v1/reports/executive` and all findings are readable by every `Dev` today. The limits in 3.5 separate duties; they do not hide vulnerabilities from a `LicenseAuditor`. CRA cases and signals are confidential. AI review content follows the separate retention and access rules in [AI-06](ai-pr-security-review.md).
 
 ### 8.1 Decisions
 

@@ -43,6 +43,7 @@ public static class AuthPolicies
     public const string RequireDev = "RequireDev";
     public const string RequireLicenseAuditor = "RequireLicenseAuditor";
     public const string RequireAppSecAuditor = "RequireAppSecAuditor";
+    public const string RequireAiReviewTriage = "RequireAiReviewTriage";
 
     /// <summary>For endpoints that check the area themselves, with <see cref="AuditorAreas"/>.</summary>
     public const string RequireAnyAuditor = "RequireAnyAuditor";

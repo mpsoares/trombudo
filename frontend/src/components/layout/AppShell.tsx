@@ -46,6 +46,7 @@ interface NavItem {
   icon: typeof FolderGit2
   /** Only shown to those who decide on security, or to any auditor. */
   area?: 'appsec' | 'any'
+  aiTriageOnly?: boolean
   adminOnly?: boolean
   /** Only shown when the server accepts local sign-in (AUTH_MODE Local or Hybrid). */
   localAuthOnly?: boolean
@@ -87,7 +88,7 @@ const POSTURE_NAV: NavItem[] = [
     to: '/ai-reviews',
     match: (r) => r.page === 'ai-reviews',
     icon: ShieldCheck,
-    area: 'appsec',
+    aiTriageOnly: true,
   },
   {
     label: 'Reports Center',
@@ -223,6 +224,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [route.page])
 
   const isVisible = (item: NavItem) =>
+    (!item.aiTriageOnly || auth.canTriageAiReviews) &&
     (!item.area || (item.area === 'appsec' ? auth.canDecideAppSec : auth.isAnyAuditor)) &&
     (!item.adminOnly || auth.isAdmin) &&
     (!item.localAuthOnly || auth.config?.localLoginEnabled === true)
