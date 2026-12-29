@@ -9,6 +9,7 @@ import { Field } from '@/features/licenses/package-approval-ui'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { formatDateTime } from '@/lib/format'
+import { ProfileEditor, ProfileText, RevisionProfiles, type ProfileSelection } from './ReviewProfiles'
 
 type Revision = components['schemas']['ProjectAiReviewGuidance']
 type Fields = components['schemas']['ReviewGuidanceFields']
@@ -24,10 +25,11 @@ const fields = [
   ['instructions', 'Custom review instructions', 'Example: Check that every export respects tenant boundaries.'],
 ] as const satisfies readonly [keyof Fields, string, string][]
 
-const hasText = (revision?: Revision | null) => fields.some(([key]) => revision?.[key])
+const hasText = (revision?: Fields | null) => fields.some(([key]) => revision?.[key])
+const hasGuidance = (revision?: Revision | null) => !!(hasText(revision) || revision?.profileId || revision?.componentRules?.length)
 
-function RevisionText({ revision }: { revision: Revision }) {
-  if (!hasText(revision)) return <p className="text-sm">Remove all project guidance.</p>
+function GuidanceText({ revision }: { revision: Fields }) {
+  if (!hasText(revision)) return null
   return (
     <dl className="grid gap-3 text-sm sm:grid-cols-2">
       {fields.map(([key, label]) => revision[key] && (
@@ -40,10 +42,52 @@ function RevisionText({ revision }: { revision: Revision }) {
   )
 }
 
+function RevisionText({ revision, catalog }: { revision: Revision; catalog: components['schemas']['ReviewGuidanceState'] }) {
+  if (!hasGuidance(revision)) return <p className="text-sm">Remove all project guidance.</p>
+  return <>
+    <GuidanceText revision={revision} />
+    <RevisionProfiles revision={revision} catalog={catalog} />
+  </>
+}
+
+export function AppliedGuidance({ reviewId, version }: { reviewId: string; version: number | string }) {
+  const [open, setOpen] = useState(false)
+  const query = useQuery({
+    queryKey: ['applied-ai-guidance', reviewId],
+    enabled: open,
+    gcTime: 0,
+    queryFn: async ({ signal }) => {
+      const { data, error } = await apiClient.GET('/api/v1/ai-reviews/{reviewId}/guidance', {
+        params: { path: { reviewId } }, signal, cache: 'no-store',
+      })
+      if (!data) throw new Error(extractErrorMessage(error, 'Could not load applied guidance.'))
+      return data
+    },
+  })
+  return (
+    <details className="space-y-3" onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary className="cursor-pointer font-medium">Project guidance v{version}</summary>
+      {open && query.isPending && <p role="status">Loading guidance…</p>}
+      {query.isError && <p role="alert" className="text-destructive">{query.error.message}</p>}
+      {query.data && <>
+        <GuidanceText revision={query.data.fields} />
+        {!hasText(query.data.fields) && !query.data.groups.length && <p>No additional project guidance.</p>}
+        {query.data.groups.map(group => (
+          <div className="space-y-1 border-l-2 pl-3" key={group.componentPath ?? ''}>
+            <p className="break-all font-medium">{group.componentPath ?? 'Project default'} · {group.fileCount} {Number(group.fileCount) === 1 ? 'file' : 'files'}</p>
+            <ProfileText profile={group.profile} />
+            {group.instructions && <p className="whitespace-pre-wrap break-words">{group.instructions}</p>}
+          </div>
+        ))}
+      </>}
+    </details>
+  )
+}
+
 export function ProjectAiGuidance({ projectId }: { projectId: string }) {
   const { canDecideAppSec } = useAuth()
   const path = { id: projectId }
-  const [editing, setEditing] = useState<{ base: number; source: Revision | null } | null>(null)
+  const [editing, setEditing] = useState<{ base: number; source: Revision | null; selection: ProfileSelection } | null>(null)
   const query = useQuery({
     queryKey: ['project-ai-guidance', projectId],
     gcTime: 0,
@@ -79,7 +123,7 @@ export function ProjectAiGuidance({ projectId }: { projectId: string }) {
     const form = new FormData(event.currentTarget)
     const values: Fields = {}
     for (const [key] of fields) values[key] = String(form.get(key) ?? '').trim() || null
-    save.mutate({ baseVersion: editing.base, fields: values, clear: false })
+    save.mutate({ baseVersion: editing.base, fields: values, clear: false, ...editing.selection })
   }
 
   return (
@@ -101,7 +145,7 @@ export function ProjectAiGuidance({ projectId }: { projectId: string }) {
                 <Badge variant="secondary">Active v{active.version}</Badge>
                 Approved by {active.decidedBy} · {formatDateTime(active.decidedAt)}
               </div>
-              {hasText(active) ? <RevisionText revision={active} /> : <p className="text-sm">Project guidance cleared.</p>}
+              {hasGuidance(active) ? <RevisionText revision={active} catalog={query.data} /> : <p className="text-sm">Project guidance cleared.</p>}
             </section>
           ) : <p className="text-sm text-muted-foreground">No project guidance has been approved.</p>}
           {pending && (
@@ -110,7 +154,7 @@ export function ProjectAiGuidance({ projectId }: { projectId: string }) {
                 <Badge>Pending v{pending.version}</Badge>
                 Proposed by {pending.proposedBy} · {formatDateTime(pending.proposedAt)}
               </div>
-              <RevisionText revision={pending} />
+              <RevisionText revision={pending} catalog={query.data} />
               {canDecideAppSec ? <>
                 <p className="text-xs text-muted-foreground">Approval replaces the entire active version. Check for sensitive information before approving.</p>
                 <div className="flex gap-2">
@@ -126,7 +170,8 @@ export function ProjectAiGuidance({ projectId }: { projectId: string }) {
           )}
           {editing ? (
             <form onSubmit={propose} className="space-y-4 border-t pt-4">
-              <p className="text-sm">All fields are optional. Revisions stay in the project history. Keep credentials, personal records and source code out.</p>
+              <p className="text-sm">Choose a profile, add context or set a component override. Keep credentials, personal records and code out of the project history.</p>
+              <ProfileEditor catalog={query.data} value={editing.selection} onChange={selection => setEditing({ ...editing, selection })} />
               <div className="grid gap-4 sm:grid-cols-2">
                 {fields.map(([key, label, placeholder]) => {
                   const instructions = key === 'instructions'
@@ -149,10 +194,16 @@ export function ProjectAiGuidance({ projectId }: { projectId: string }) {
             </form>
           ) : !pending && (
             <div className="flex flex-wrap gap-2">
-              <Button type="button" disabled={save.isPending} onClick={() => { save.reset(); setEditing({ base: latest, source: active ?? null }) }}>
+              <Button type="button" disabled={save.isPending} onClick={() => {
+                save.reset()
+                setEditing({ base: latest, source: active ?? null, selection: {
+                  profileId: active?.profileId,
+                  componentRules: active?.componentRules?.map(({ componentId, profileId, instructions }) => ({ componentId, profileId, instructions })),
+                } })
+              }}>
                 Propose guidance
               </Button>
-              {hasText(active) && <Button type="button" variant="outline" disabled={save.isPending}
+              {hasGuidance(active) && <Button type="button" variant="outline" disabled={save.isPending}
                 onClick={() => save.mutate({ baseVersion: latest, fields: null, clear: true })}>Propose removal</Button>}
             </div>
           )}
@@ -167,7 +218,7 @@ export function ProjectAiGuidance({ projectId }: { projectId: string }) {
                   <p className="text-xs text-muted-foreground">Proposed by {item.proposedBy}
                     {item.decidedBy && <> · {item.status} by {item.decidedBy} · {formatDateTime(item.decidedAt)}</>}
                   </p>
-                  <RevisionText revision={item} />
+                  <RevisionText revision={item} catalog={query.data!} />
                 </details>
               ))}
             </details>

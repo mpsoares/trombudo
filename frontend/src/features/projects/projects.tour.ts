@@ -152,9 +152,9 @@ export const projectDetailTour: Tour = {
     {
       id: 'project.ai-guidance',
       title: 'AI review guidance',
-      shows: 'The current project context, pending proposal and recent versions.',
+      shows: 'Project context, review profiles, component overrides, pending changes and recent versions.',
       read: 'Only approved guidance goes to the provider. Mandatory rules and organization guidance take precedence.',
-      act: 'Describe the application and security checks. An AppSec Auditor, Auditor or Admin can approve the proposal for future reviews.',
+      act: 'Select a default checklist and add instructions for specific manifests. An AppSec Auditor, Auditor or Admin can approve the proposal for future reviews.',
     },
     {
       id: 'project.sla-setting',
