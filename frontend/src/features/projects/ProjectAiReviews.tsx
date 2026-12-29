@@ -212,6 +212,7 @@ function ReviewDetail({ projectId, reviewId }: { projectId: string; reviewId: st
                 <AiReviewTriageControls
                   findingId={finding.id}
                   triageStatus={finding.triageStatus}
+                  validationOutcome={finding.validationOutcome}
                   triageNote={finding.triageNote}
                   triagedBy={finding.triagedBy}
                   triagedAt={finding.triagedAt}

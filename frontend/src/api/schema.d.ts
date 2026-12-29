@@ -2725,6 +2725,17 @@ export interface components {
             completedAt?: null | string;
             prCommentStatus?: string;
         };
+        AiReviewFalsePositivePattern: {
+            /** Format: uuid */
+            projectId: string;
+            projectName: string;
+            category: string;
+            identifier: string;
+            /** Format: int32 */
+            findings: number | string;
+            /** Format: int32 */
+            pullRequests: number | string;
+        };
         AiReviewFinding: {
             /** Format: uuid */
             id?: string;
@@ -2753,6 +2764,7 @@ export interface components {
             /** Format: date-time */
             contentExpiresAt?: null | string;
             triageStatus?: string;
+            validationOutcome?: string;
             triageNote?: null | string;
             triagedBy?: null | string;
             /** Format: date-time */
@@ -2790,6 +2802,7 @@ export interface components {
             endLine: number | string;
             title: string;
             triageStatus: string;
+            validationOutcome: string;
             triageNote: null | string;
             triagedBy: null | string;
             /** Format: date-time */
@@ -2854,6 +2867,8 @@ export interface components {
             /** Format: int32 */
             falsePositiveCount: number | string;
             /** Format: int32 */
+            unknownCount: number | string;
+            /** Format: int32 */
             riskAcceptedCount: number | string;
             /** Format: int32 */
             fixedCount: number | string;
@@ -2861,6 +2876,7 @@ export interface components {
             precisionRate: null | number | string;
             byProject: components["schemas"]["AiReviewPrecisionProjectBucket"][];
             byModel: components["schemas"]["AiReviewPrecisionModelBucket"][];
+            falsePositivePatterns: components["schemas"]["AiReviewFalsePositivePattern"][];
         };
         AiReviewSettingsResponse: {
             enabled: boolean;
@@ -5920,6 +5936,7 @@ export interface components {
         TriageAiReviewFindingRequest: {
             triageStatus: string;
             triageNote?: null | string;
+            validationOutcome?: null | string;
         };
         /**
          * @default Default

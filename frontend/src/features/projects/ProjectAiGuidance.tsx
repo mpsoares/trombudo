@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import type { components } from '@/api/schema'
 import { Badge } from '@/components/ui/badge'
@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Textarea } from '@/components/ui/textarea'
 import { Field } from '@/features/licenses/package-approval-ui'
+import { suggestedInstruction } from '@/features/ai-reviews/triage-feedback'
+import { useUrlParam } from '@/lib/router'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { formatDateTime } from '@/lib/format'
@@ -87,7 +89,10 @@ export function AppliedGuidance({ reviewId, version }: { reviewId: string; versi
 export function ProjectAiGuidance({ projectId }: { projectId: string }) {
   const { canDecideAppSec } = useAuth()
   const path = { id: projectId }
-  const [editing, setEditing] = useState<{ base: number; source: Revision | null; selection: ProfileSelection } | null>(null)
+  const [editing, setEditing] = useState<{ base: number; source: Fields | null; selection: ProfileSelection } | null>(null)
+  const [check, setCheck] = useUrlParam('reviewCheck')
+  const suggestion = suggestedInstruction(check)
+  const suggestionPanel = useRef<HTMLDivElement>(null)
   const query = useQuery({
     queryKey: ['project-ai-guidance', projectId],
     gcTime: 0,
@@ -99,6 +104,10 @@ export function ProjectAiGuidance({ projectId }: { projectId: string }) {
   })
   const { active, pending, recent = [] } = query.data ?? {}
   const latest = Number(recent[0]?.version ?? 0)
+  const combined = [active?.instructions, suggestion].filter(Boolean).join('\n\n')
+  useEffect(() => {
+    if (suggestion && query.isSuccess) suggestionPanel.current?.scrollIntoView({ block: 'center' })
+  }, [suggestion, query.isSuccess])
   const save = useMutation({
     gcTime: 0,
     mutationFn: async (change: Proposal | { version: number; decision: 'Approve' | 'Reject' }) => {
@@ -112,10 +121,23 @@ export function ProjectAiGuidance({ projectId }: { projectId: string }) {
       return data.status
     },
     onSuccess: async () => {
+      if (suggestion) setCheck(null)
       setEditing(null)
       await query.refetch()
     },
   })
+
+  function startProposal(withSuggestion: boolean) {
+    save.reset()
+    setEditing({
+      base: latest,
+      source: withSuggestion ? { ...active, instructions: combined } : active ?? null,
+      selection: {
+        profileId: active?.profileId,
+        componentRules: active?.componentRules?.map(({ componentId, profileId, instructions }) => ({ componentId, profileId, instructions })),
+      },
+    })
+  }
 
   function propose(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -168,6 +190,18 @@ export function ProjectAiGuidance({ projectId }: { projectId: string }) {
               </> : <p className="text-xs text-muted-foreground">Awaiting an AppSec Auditor, Auditor or Admin decision.</p>}
             </section>
           )}
+          {suggestion && !editing && (
+            <div ref={suggestionPanel} className="space-y-2 rounded-md border bg-muted/30 p-4 text-sm">
+              <p className="font-medium">Suggested check from triage</p>
+              <p>{suggestion}</p>
+              {pending ? <p>Wait for the pending decision before proposing another change.</p> :
+                combined.length > 2000 ? <p>Adding this check would exceed 2,000 characters. Edit the existing instructions manually.</p> :
+                <Button type="button" size="sm" disabled={save.isPending} onClick={() => startProposal(true)}>
+                  Add to editable draft
+                </Button>}
+              <Button type="button" variant="ghost" size="sm" onClick={() => setCheck(null)}>Dismiss</Button>
+            </div>
+          )}
           {editing ? (
             <form onSubmit={propose} className="space-y-4 border-t pt-4">
               <p className="text-sm">Choose a profile, add context or set a component override. Keep credentials, personal records and code out of the project history.</p>
@@ -194,13 +228,7 @@ export function ProjectAiGuidance({ projectId }: { projectId: string }) {
             </form>
           ) : !pending && (
             <div className="flex flex-wrap gap-2">
-              <Button type="button" disabled={save.isPending} onClick={() => {
-                save.reset()
-                setEditing({ base: latest, source: active ?? null, selection: {
-                  profileId: active?.profileId,
-                  componentRules: active?.componentRules?.map(({ componentId, profileId, instructions }) => ({ componentId, profileId, instructions })),
-                } })
-              }}>
+              <Button type="button" disabled={save.isPending} onClick={() => startProposal(false)}>
                 Propose guidance
               </Button>
               {hasGuidance(active) && <Button type="button" variant="outline" disabled={save.isPending}
