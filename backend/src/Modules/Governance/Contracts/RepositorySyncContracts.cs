@@ -10,10 +10,11 @@ public sealed record RepositorySyncRequest(string? Branch, bool Submit, IReadOnl
 public sealed record RepositorySyncRule(
     string? TargetType,
     string? TargetValue,
-    string? ReasonType,
     string? Justification,
     DateTimeOffset? ExpiresAt,
-    string? Author = null);
+    string? Author = null,
+    string? ReasonType = null,
+    string? Kind = null);
 
 /// <param name="TargetValue">What a request for the rule names. It can be another ID of the same advisory.</param>
 public sealed record RepositorySyncRuleState(string TargetValue, RepositoryRuleState State);

@@ -46,8 +46,18 @@ internal static class RepositorySyncEndpoint
                 return Invalid($"rules[{i}].targetValue", "Must have 1 to 300 characters.");
             if (string.IsNullOrWhiteSpace(rule.Justification) || rule.Justification.Trim().Length > 2000)
                 return Invalid($"rules[{i}].justification", "Must have 1 to 2000 characters.");
-            if (!SuppressionTaxonomy.TryParseReasonType(rule.ReasonType, out var reason))
+            var reason = SuppressionReasonType.Temporary;
+            var hasReason = !string.IsNullOrWhiteSpace(rule.ReasonType);
+            if (hasReason && !SuppressionTaxonomy.TryParseReasonType(rule.ReasonType, out reason))
                 return Invalid($"rules[{i}].reasonType", "Must be one of: FalsePositive, NotExploitable, Mitigated, Temporary.");
+            if (!string.IsNullOrWhiteSpace(rule.Kind))
+            {
+                if (!SuppressionTaxonomy.TryParseVexKind(rule.Kind, out var fromKind))
+                    return Invalid($"rules[{i}].kind", "Must be one of: false-positive, not-affected, mitigated, risk-accepted.");
+                if (hasReason && reason != fromKind)
+                    return Invalid($"rules[{i}].kind", "Kind and reasonType must agree.");
+                reason = fromKind;
+            }
             if (rule.ExpiresAt is not { } expires || expires <= now) return Invalid($"rules[{i}].expiresAt", "Must be in the future.");
             rules.Add(new(targetType, rule.TargetValue.Trim(), reason, rule.Justification.Trim(), expires.ToUniversalTime(), rule.Author));
         }
