@@ -1,3 +1,4 @@
+import { ProjectLookupError, ProjectOptions, useProjectOptions } from '@/lib/use-project-options'
 import { Fragment, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight, FileText, Search } from 'lucide-react'
@@ -187,16 +188,7 @@ export function LicenseInventory() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [textTarget, setTextTarget] = useState<{ title: string; sha256: string } | null>(null)
 
-  const projectsQuery = useQuery({
-    queryKey: ['projects', 'selector'],
-    queryFn: async () => {
-      const { data, error } = await apiClient.GET('/api/v1/projects', {
-        params: { query: { page: 1, pageSize: 200 } },
-      })
-      if (error || !data) throw new Error(extractErrorMessage(error, 'Failed to load projects'))
-      return data.items
-    },
-  })
+  const projectsQuery = useProjectOptions()
 
   const summaryQuery = useQuery({
     queryKey: ['license-inventory', 'summary', projectId],
@@ -398,11 +390,7 @@ export function LicenseInventory() {
               onChange={(e) => filter(() => setProjectId(e.target.value))}
             >
               <option value="">All projects</option>
-              {(projectsQuery.data ?? []).map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
+              <ProjectOptions query={projectsQuery} selected={projectId} />
             </Select>
 
             <Select
@@ -443,6 +431,7 @@ export function LicenseInventory() {
         </CardHeader>
 
         <CardContent data-tour="licenses.inventory-table">
+          <ProjectLookupError query={projectsQuery} />
           {inventoryQuery.isPending ? (
             <p className="py-10 text-center text-sm text-muted-foreground">Loading license inventory…</p>
           ) : inventoryQuery.isError ? (

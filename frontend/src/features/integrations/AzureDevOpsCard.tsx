@@ -1,3 +1,4 @@
+import { ProjectLookupError, ProjectOptions, projectUnavailable, useProjectOptions } from '@/lib/use-project-options'
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, Ticket } from 'lucide-react'
@@ -44,20 +45,9 @@ export function AzureDevOpsCard() {
   const [epssThreshold, setEpssThreshold] = useState('0.7')
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
 
-  const projectsQuery = useQuery({
-    queryKey: ['projects', 'selector'],
-    enabled: auth.isAdmin,
-    queryFn: async () => {
-      const { data, error } = await apiClient.GET('/api/v1/projects', {
-        params: { query: { page: 1, pageSize: 200 } },
-      })
-      if (error || !data) {
-        throw new Error(extractErrorMessage(error, 'Failed to load projects'))
-      }
-      return data.items
-    },
-  })
+  const projectsQuery = useProjectOptions(auth.isAdmin)
 
+  const missingProject = projectUnavailable(projectsQuery, selectedProjectId)
   const azdoQuery = useQuery({
     queryKey: ['integrations', 'azure-devops'],
     enabled: auth.isAdmin,
@@ -175,14 +165,11 @@ export function AzureDevOpsCard() {
           className="sm:w-72"
         >
           <option value="">Global Default (all projects)</option>
-          {(projectsQuery.data ?? []).map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name} ({p.slug})
-            </option>
-          ))}
+          <ProjectOptions query={projectsQuery} selected={selectedProjectId} />
         </Select>
       </CardHeader>
       <CardContent>
+        <ProjectLookupError query={projectsQuery} />
         {azdoQuery.isError && (
           <div className="mb-4 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
             {azdoQuery.error instanceof Error ? azdoQuery.error.message : 'Failed to load Azure DevOps settings'}
@@ -192,7 +179,7 @@ export function AzureDevOpsCard() {
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault()
-            saveMutation.mutate()
+            if (!missingProject) saveMutation.mutate()
           }}
         >
           <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
@@ -404,7 +391,7 @@ export function AzureDevOpsCard() {
             </div>
           )}
 
-          <Button type="submit" disabled={saveMutation.isPending}>
+          <Button type="submit" disabled={missingProject || saveMutation.isPending}>
             {saveMutation.isPending ? 'Saving…' : 'Save Azure DevOps Config'}
           </Button>
         </form>

@@ -15,7 +15,9 @@ import { useAuth } from '@/lib/auth-context'
 import { formatDateTime, toNumber } from '@/lib/format'
 import { useUrlParam } from '@/lib/router'
 import { cn } from '@/lib/utils'
-import { ErrorBox, Field, Pager, SampleList, plural, selectorText, statusBadgeClass, useProjectOptions } from './package-approval-ui'
+import { ErrorBox, Field, Pager, SampleList, plural, selectorText, statusBadgeClass } from './package-approval-ui'
+import { ProjectLookupError, ProjectOptions, projectUnavailable, useProjectOptions } from '@/lib/use-project-options'
+import { projectLabel } from '@/lib/project-options'
 
 type Item = components['schemas']['PackageApprovalItem']
 type Status = components['schemas']['PackageAuditStatus']
@@ -85,7 +87,7 @@ export function PackageApprovals() {
   const total = toNumber(queue.data?.totalCount)
   const selected = items.filter((i) => selectedIds.has(i.packageId))
   const allSelected = items.length > 0 && selected.length === items.length
-  const stale = queue.isPlaceholderData
+  const stale = queue.isPlaceholderData || projectUnavailable(projects, projectId)
 
   return (
     <div className="space-y-6">
@@ -153,9 +155,10 @@ export function PackageApprovals() {
             </Select>
             <Select aria-label="Filter by project" value={projectId} onChange={(e) => change(() => setProjectId(e.target.value))}>
               <option value="">All projects</option>
-              {(projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              <ProjectOptions query={projects} selected={projectId} />
             </Select>
           </form>
+          <ProjectLookupError query={projects} />
         </CardHeader>
 
         <CardContent data-tour="licenses.approval-table">
@@ -360,11 +363,11 @@ function ReviewDialog({ selection, onClose, onReviewed }: { selection: Selection
           </Select>
         </Field>
         {projectId && (projectLocked
-          ? <p className="text-sm">Applies only to {project?.name ?? 'the project in the filter'}.</p>
+          ? <p className="text-sm">Applies only to {project ? projectLabel(project) : 'the project in the filter'}.</p>
           : (
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={onlyProject} onChange={(e) => setOnlyProject(e.target.checked)} />
-              Only for {project?.name ?? 'the project in the filter'}
+              Only for {project ? projectLabel(project) : 'the project in the filter'}
             </label>
           ))}
         <Field id="review-notes" label="Notes">
@@ -419,6 +422,7 @@ function PatternDialog({ onClose }: { onClose: () => void }) {
   const impact = preview.data
   const matched = toNumber(impact?.matched)
   const approving = form.decision === 'Approved'
+  const missingProject = projectUnavailable(projects, form.projectId)
   const nothingToApprove = Boolean(impact) && approving && matched === 0
 
   return (
@@ -428,6 +432,7 @@ function PatternDialog({ onClose }: { onClose: () => void }) {
         className="space-y-4"
         onSubmit={(e) => {
           e.preventDefault()
+          if (missingProject || nothingToApprove || preview.isPending || save.isPending) return
           if (impact) save.mutate()
           else preview.mutate()
         }}
@@ -458,10 +463,11 @@ function PatternDialog({ onClose }: { onClose: () => void }) {
           <Field id="pattern-project" label="Project">
             <Select id="pattern-project" value={form.projectId} onChange={(e) => set({ projectId: e.target.value })}>
               <option value="">All projects</option>
-              {(projects.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              <ProjectOptions query={projects} selected={form.projectId} />
             </Select>
           </Field>
         </div>
+        <ProjectLookupError query={projects} />
         <Field id="pattern-notes" label="Notes">
           <Textarea id="pattern-notes" maxLength={2000} value={form.notes} onChange={(e) => set({ notes: e.target.value })} />
         </Field>
@@ -488,7 +494,7 @@ function PatternDialog({ onClose }: { onClose: () => void }) {
         {save.isError && <ErrorBox error={save.error} />}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant={impact && !approving ? 'destructive' : 'default'} disabled={preview.isPending || save.isPending || nothingToApprove}>
+          <Button type="submit" variant={impact && !approving ? 'destructive' : 'default'} disabled={missingProject || preview.isPending || save.isPending || nothingToApprove}>
             {impact ? (save.isPending ? 'Saving…' : approving ? 'Approve' : 'Deny') : preview.isPending ? 'Checking…' : 'Preview'}
           </Button>
         </div>

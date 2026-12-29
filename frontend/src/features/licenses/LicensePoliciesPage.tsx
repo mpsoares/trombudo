@@ -1,3 +1,4 @@
+import { ProjectLookupError, ProjectOptions, projectUnavailable, useProjectOptions } from '@/lib/use-project-options'
 import { ReferenceLinks } from '@/components/ReferenceLinks'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -59,20 +60,9 @@ export function LicensePoliciesPage() {
     },
   })
 
-  const projectsQuery = useQuery({
-    queryKey: ['projects', 'selector'],
-    enabled: createOpen,
-    queryFn: async () => {
-      const { data, error } = await apiClient.GET('/api/v1/projects', {
-        params: { query: { page: 1, pageSize: 200 } },
-      })
-      if (error || !data) {
-        throw new Error(extractErrorMessage(error, 'Failed to load projects'))
-      }
-      return data.items
-    },
-  })
+  const projectsQuery = useProjectOptions(createOpen)
 
+  const missingProject = projectUnavailable(projectsQuery, newProjectId)
   const items = policiesQuery.data?.items ?? []
   const totalCount = toNumber(policiesQuery.data?.totalCount)
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
@@ -316,6 +306,7 @@ export function LicensePoliciesPage() {
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault()
+            if (missingProject) return
             if (!newSpdxId.trim()) {
               setFormError('SPDX ID is required.')
               return
@@ -357,12 +348,9 @@ export function LicensePoliciesPage() {
               onChange={(e) => setNewProjectId(e.target.value)}
             >
               <option value="">Global (all projects)</option>
-              {(projectsQuery.data ?? []).map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} ({p.slug})
-                </option>
-              ))}
+              <ProjectOptions query={projectsQuery} selected={newProjectId} />
             </Select>
+            <ProjectLookupError query={projectsQuery} />
           </div>
 
           <div className="space-y-1.5">
@@ -394,7 +382,7 @@ export function LicensePoliciesPage() {
             <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit">Preview impact</Button>
+            <Button type="submit" disabled={missingProject}>Preview impact</Button>
           </div>
         </form>
       </Dialog>

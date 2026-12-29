@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { formatDateOnly, formatDateTime, formatDurationHours } from '@/lib/format'
 import { Link } from '@/lib/router'
-import { useSlaProjects } from './useSlaProjects'
+import { ProjectLookupError, useProjectOptions } from '@/lib/use-project-options'
 
 type Status = components['schemas']['SlaStatus']
 type Day = components['schemas']['SlaDay']
@@ -59,7 +59,7 @@ function Trend({ days, choose }: { days: Day[]; choose: (status: Status, day: st
 }
 
 export function SlaPage() {
-  const projects = useSlaProjects()
+  const projects = useProjectOptions()
   const [range, setRange] = useState('30d')
   const [from, setFrom] = useState(() => new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10))
   const [to, setTo] = useState(today)
@@ -122,7 +122,7 @@ export function SlaPage() {
         </div>
         {invalid && <p role="alert">Choose a valid date range ending today or earlier.</p>}
         {search && !project && <p>Select a matching project or clear the search.</p>}
-        {projects.error && <p role="alert">{projects.error.message}</p>}
+        <ProjectLookupError query={projects} />
       </div>
       {query.isLoading && <p>Loading SLA history…</p>}
       {query.error && <p role="alert" className="text-destructive">{query.error.message}</p>}

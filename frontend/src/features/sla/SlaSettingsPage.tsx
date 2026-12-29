@@ -1,4 +1,4 @@
-import { useSlaProjects } from './useSlaProjects'
+import { ProjectLookupError, ProjectOptions, projectUnavailable, useProjectOptions } from '@/lib/use-project-options'
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { components } from '@/api/schema'
@@ -36,10 +36,11 @@ export function SlaSettingsPage() {
   const [draft, setDraft] = useState<{ base: View; changes: Edit[] }>()
   const tier = tiers.find(t => t === scope)
   const project = scope === 'project'
-  const projects = useSlaProjects(project)
+  const projects = useProjectOptions(project)
+  const missingProject = project && projectUnavailable(projects, projectId)
   const queryKey = ['sla-policies', scope, project ? projectId : null]
   const policy = useQuery({
-    queryKey, enabled: !project || !!projectId,
+    queryKey, enabled: !project || (!!projectId && !missingProject),
     queryFn: async () => {
       const { data, error } = await apiClient.GET(endpoint, {
         params: { query: { tier, projectId: project ? projectId : undefined } },
@@ -85,13 +86,13 @@ export function SlaSettingsPage() {
           {project && <Select aria-label="Project" className="max-w-sm" disabled={!!draft} value={projectId}
             onChange={e => { save.reset(); setProjectId(e.target.value) }}>
             <option value="">Select a project</option>
-            {projects.data?.map(p => <option key={p.id} value={p.id}>{p.name} · {p.slug}</option>)}
+            <ProjectOptions query={projects} selected={projectId} />
           </Select>}
         </div>
-        {project && projects.error && <p role="alert">{projects.error.message}</p>}
+        {project && <ProjectLookupError query={projects} />}
         {policy.isLoading && <p>Loading rules…</p>}
         {policy.error && <p role="alert">{policy.error.message}</p>}
-        {view && <form data-tour="sla-settings.rules" className="space-y-4" onSubmit={e => { e.preventDefault(); if (draft) save.mutate(draft) }}>
+        {view && <form data-tour="sla-settings.rules" className="space-y-4" onSubmit={e => { e.preventDefault(); if (draft && !missingProject) save.mutate(draft) }}>
           <p className="text-sm text-muted-foreground">
             Enter total hours (24 hours = 1 day). A warning at 80% means one fifth of the window remains.
             Unreachable findings follow the same deadline unless you choose an exception.
@@ -99,7 +100,7 @@ export function SlaSettingsPage() {
           {tier && <p className="text-sm text-muted-foreground">
             Choose Inherit to use the organization default for that condition.
           </p>}
-          <fieldset disabled={!canDecideAppSec || save.isPending} className="min-w-0 divide-y rounded-lg border">
+          <fieldset disabled={!canDecideAppSec || missingProject || save.isPending} className="min-w-0 divide-y rounded-lg border">
             {view.rules.map(row => {
               const change = draft?.changes.find(e => e.condition === row.condition)
               const edit = change ?? editFor(row)
@@ -162,7 +163,7 @@ export function SlaSettingsPage() {
             })}
           </fieldset>
           {canDecideAppSec && <div className="flex flex-wrap items-center gap-3">
-            <Button type="submit" disabled={!draft || save.isPending}>Save rules</Button>
+            <Button type="submit" disabled={!draft || missingProject || save.isPending}>Save rules</Button>
             {draft && <Button type="button" variant="outline" disabled={save.isPending}
               onClick={() => { save.reset(); setDraft(undefined); void policy.refetch() }}>Discard and reload</Button>}
             {save.isSuccess && <span role="status" className="text-sm">Rules saved</span>}

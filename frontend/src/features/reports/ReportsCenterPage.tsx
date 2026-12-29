@@ -22,7 +22,7 @@ import { Select } from '@/components/ui/select'
 import { useCompanyProfile } from '@/features/admin/company-profile'
 import { ExecutiveDigestCard } from '@/features/integrations/ExecutiveDigestCard'
 import { ReportsHistoryTab } from '@/features/reports/ReportsHistoryTab'
-import { loadReportProjects } from './workspace'
+import { ProjectLookupError, useProjectOptions } from '@/lib/use-project-options'
 import {
   apiClient,
   downloadAuthenticatedPostReport,
@@ -110,17 +110,7 @@ export function ReportsCenterPage() {
     },
   })
 
-  const projectsQuery = useQuery({
-    queryKey: ['projects', 'report-options'],
-    queryFn: ({ signal }) => loadReportProjects(async (page) => {
-      const { data, error } = await apiClient.GET('/api/v1/projects', {
-        params: { query: { page, pageSize: 200 } },
-        signal,
-      })
-      if (error || !data) throw new Error(extractErrorMessage(error, 'Failed to load projects'))
-      return data
-    }),
-  })
+  const projectsQuery = useProjectOptions()
 
   const projects = projectsQuery.data ?? []
   const projectPlaceholder = projectsQuery.isPending ? 'Loading projects…'
@@ -261,12 +251,7 @@ export function ReportsCenterPage() {
         })}
       </nav>
 
-      {showProjects && projectsQuery.isError && (
-        <div role="alert" className="flex items-center gap-2 text-sm text-destructive">
-          Could not load projects. {projectsQuery.error.message}
-          <Button size="sm" variant="outline" onClick={() => void projectsQuery.refetch()}>Retry projects</Button>
-        </div>
-      )}
+      {showProjects && <ProjectLookupError query={projectsQuery} />}
       {showGroups && groupsQuery.isError && (
         <div role="alert" className="flex items-center gap-2 text-sm text-destructive">
           Could not load groups. {groupsQuery.error.message}
