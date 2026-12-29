@@ -184,8 +184,8 @@ public static class BenchmarkScoring
 
         double? precision = tp + fp == 0 ? null : (double)tp / (tp + fp);
         double? recall = tp + fn == 0 ? null : (double)tp / (tp + fn);
-        double? f1 = precision == null || recall == null ? null
-            : precision + recall == 0 ? 0.0 : 2.0 * precision.Value * recall.Value / (precision.Value + recall.Value);
+        var f1Denominator = 2 * tp + fp + fn;
+        double? f1 = f1Denominator == 0 ? null : 2.0 * tp / f1Denominator;
 
         var latencies = rows.Select(r => r.LatencyMs).Order().ToArray();
         var avgLatency = latencies.Length == 0 ? 0 : (long)Math.Round(latencies.Average());
@@ -299,7 +299,9 @@ public static class BenchmarkScoring
                 addedPackages = item.AddedPackages;
             }
 
-            var expected = item.ExpectedFindings ?? [];
+            var expected = item.ExpectedFindings;
+            if (expected == null)
+                return (null, "cases", $"Case '{id}' requires expectedFindings. Use [] for a clean case.");
             if (expected.Length > 10)
                 return (null, "cases", $"Case '{id}' may declare at most 10 expected findings.");
 

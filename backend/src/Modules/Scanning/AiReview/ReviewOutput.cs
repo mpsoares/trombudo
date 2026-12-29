@@ -38,7 +38,7 @@ internal static class ReviewOutput
         return trimmed;
     }
 
-    public static List<AiReviewFinding> Parse(string content, ReviewPrompt prompt)
+    public static List<AiReviewFinding> Parse(string content, ReviewPrompt prompt, bool benchmark = false)
     {
         using var doc = JsonDocument.Parse(UnwrapFences(content));
         if (doc.RootElement.ValueKind != JsonValueKind.Object ||
@@ -47,13 +47,14 @@ internal static class ReviewOutput
         var compact = ReviewText.Compact(string.Join('\n',
             prompt.Files.Select(f => f.DiffHunks).Concat(prompt.CodeContext.Select(c => c.Content))));
         var strictChangedLines = prompt.CodeContext.Length > 0;
+        var pathComparison = benchmark ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var result = new List<AiReviewFinding>();
         foreach (var item in array.EnumerateArray().Take(25))
         {
             var f = item.Deserialize<ModelFinding>(JsonSerializerOptions.Web);
             if (f == null || string.IsNullOrWhiteSpace(f.Title) || string.IsNullOrWhiteSpace(f.FilePath))
                 throw new JsonException();
-            var file = prompt.Files.FirstOrDefault(x => x.Path == f.FilePath);
+            var file = prompt.Files.FirstOrDefault(x => x.Path.Equals(f.FilePath, pathComparison));
             if (file == null) continue;
             var hunks = Hunks(file.DiffHunks).ToArray();
             var rawEnd = f.EndLine ?? f.StartLine;
@@ -69,12 +70,15 @@ internal static class ReviewOutput
             {
                 hunk = hunks.MinBy(h => Math.Abs((long)f.StartLine - Math.Clamp(f.StartLine, h.Start, h.End)))!;
             }
-            var start = Math.Clamp(f.StartLine, hunk.Start, hunk.End);
+            // A benchmark scores the model's actual location. Clamping a distant prediction
+            // to a nearby hunk can turn a miss into a match. Live reviews keep their anchors.
+            if (benchmark && (f.StartLine < 1 || rawEnd < f.StartLine)) throw new JsonException();
+            var start = benchmark ? f.StartLine : Math.Clamp(f.StartLine, hunk.Start, hunk.End);
             var category = f.Category == "DependencyRisk" ? f.Category : "CodeSecurity";
             var cwe = f.CweId != null && Regex.IsMatch(f.CweId, @"\ACWE-[0-9]{1,6}\z") ? f.CweId : null;
             result.Add(new AiReviewFinding
             {
-                FilePath = file.Path, StartLine = start, EndLine = Math.Clamp(rawEnd, start, hunk.End),
+                FilePath = file.Path, StartLine = start, EndLine = benchmark ? rawEnd : Math.Clamp(rawEnd, start, hunk.End),
                 Title = ReviewText.Title(f.Title, compact, cwe ?? category),
                 Category = category, CweId = cwe,
                 Severity = f.Severity is "Critical" or "High" or "Medium" or "Low" ? f.Severity : "Info",

@@ -114,7 +114,8 @@ internal sealed class AiBenchmarkWorker(
             await db.SaveChangesAsync(ct);
         }
 
-        // Evaluate every model against the exact same ordered evaluation cases.
+        // Build once per case so the random delimiter is identical across models in this run.
+        var cases = item.Cases.Select(c => (Test: c, Prompt: ReviewPrompt.CreateForBenchmark(item.ProviderBaseSettings, c))).ToArray();
         // Benchmark traffic stays completely separate from ai_reviews and ai_usage_logs.
         foreach (var modelSpec in item.Models)
         {
@@ -133,24 +134,23 @@ internal sealed class AiBenchmarkWorker(
                 OutputCostPerMillionUsd = modelSpec.OutputCostPerMillionUsd ?? item.ProviderBaseSettings.OutputCostPerMillionUsd
             };
 
-            foreach (var testCase in item.Cases)
+            foreach (var (testCase, prompt) in cases)
             {
                 ct.ThrowIfCancellationRequested();
-                var prompt = ReviewPrompt.CreateForBenchmark(modelSettings, testCase);
                 var result = await provider.SendAsync(modelSettings, prompt.System, prompt.Message, probe: false,
                     ct, recordLiveMetrics: false);
 
                 List<AiReviewFinding> predicted = [];
                 if (result.Error == null)
                 {
-                    try { predicted = ReviewOutput.Parse(result.Content!, prompt); }
+                    try { predicted = ReviewOutput.Parse(result.Content!, prompt, benchmark: true); }
                     catch (JsonException) { result = result with { Error = "invalid_model_output" }; }
                 }
 
                 var expectedCount = testCase.ExpectedFindings.Length;
                 var (tp, fp, fn) = result.Error == null
                     ? BenchmarkScoring.ScoreCase(testCase.ExpectedFindings, predicted)
-                    : (0, 0, expectedCount);
+                    : (0, 0, 0);
 
                 var row = new AiBenchmarkResult
                 {

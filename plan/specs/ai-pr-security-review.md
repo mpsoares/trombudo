@@ -193,6 +193,21 @@ AI-09 and AI-11 require the portal-contract lock and a compatibility note before
 4. **Reproducible deterministic scoring:** Per case, match predicted findings 1-to-1 greedily against expected findings on `(FilePath ignoring case, Category, optional CweId ignoring case)` within a 10-line proximity tolerance, ordered deterministically by `(distance, expectedIndex, predictedIndex)`. Record `TruePositives`, `FalsePositives`, `FalseNegatives`, `LatencyMs`, `InputTokens`, `OutputTokens`, `EstimatedCostUsd`, and `Outcome`/`ErrorReason`. Aggregate per model: `Precision`, `Recall`, `F1Score`, `AvgLatencyMs`, `P95LatencyMs`, `FailureRate`, `TotalTokens`, and `EstimatedCostUsd`.
 5. **Isolated from live traffic:** Benchmark runs execute in a separate bounded in-memory worker (`AiBenchmarkWorker`, startup reconciliation marks stale `Queued`/`Running` runs `Failed` with `worker_restarted`) and persist exclusively to `ai_benchmark_runs` and `ai_benchmark_results`. They never write to `ai_reviews`, `ai_review_findings`, `ai_usage_logs`, or live precision metrics. Audit `AiBenchmarkSet.Proposed`, `AiBenchmarkSet.Approved`, `AiBenchmarkSet.Rejected`, and `AiBenchmarkRun.Started` with metadata only (never case code or credentials).
 
+### Benchmark regression sprint (BUG-01)
+
+Scope is limited to the benchmark worker, scoring and input validation, the shared parser's benchmark mode, the AI reviews tab and their tests and documentation. No changes to live review behavior, roles, schemas or pipeline contracts.
+
+1. Each case must send identical messages to every model within one run. Generate a fresh delimiter for each case and run.
+2. Match case paths ignoring case before filtering predictions. Preserve the submitted-file restriction.
+3. Use the predicted line range for the ten-line scoring tolerance. Keep the existing context overlap filter.
+4. Report F1 as zero on a complete miss or only false positives. Show no F1 when TP, FP and FN are all zero.
+5. Require explicit labels, including an empty array for a clean case.
+6. Exclude failed calls from per-case match counts consistently with model totals.
+7. Reject malformed model price rows instead of ignoring extra columns.
+8. Display positive sub-cent costs at the six-decimal precision stored by the API.
+9. Show the failure rate and label the case fraction accurately.
+10. Keep expanded case results in sync through the final polling cycle.
+
 ## 4. Data Model (claim `migrations`)
 
 AI-12 adds `ai_benchmark_sets` (`Id`, `Name`, `NameKey`, `Version`, `Description`, `Status`, `CasesJson`, `CasesSha256`, `ProposedBy`, `ProposedAt`, `DecidedBy`, `DecidedAt`; unique `(NameKey, Version)` and partial unique pending index per `NameKey`), `ai_benchmark_runs` (`Id`, `BenchmarkSetId`, `SetName`, `SetVersion`, `CasesSha256`, `PromptVersion`, `Status`, `ModelsJson`, `CreatedBy`, `CreatedAt`, `CompletedAt`, `ErrorMessage`), and `ai_benchmark_results` (`Id`, `RunId`, `Model`, `CaseId`, `Outcome`, `ErrorReason`, `ExpectedCount`, `PredictedCount`, `TruePositives`, `FalsePositives`, `FalseNegatives`, `LatencyMs`, `InputTokens`, `OutputTokens`, `EstimatedCostUsd`; unique `(RunId, Model, CaseId)`). No live review or usage tables are modified.
@@ -524,6 +539,8 @@ All tests use mocked HTTP handlers; no test calls a real LLM or Azure DevOps end
 * Multi-model routing (e.g., cheap fast model for initial triage, stronger model for High/Critical verification).
 
 ## 12. As Built
+
+BUG-01 covers the ten benchmark regressions listed after §3.12. Benchmarks preserve predicted coordinates for scoring and use case-insensitive file matching. Invalid line ranges fail the case. Live review anchoring and path matching stay unchanged. Failed calls have no match counts in the UI, including historical failures. Existing successful results are not rescored. The shared prompt is built once per case within a run.
 
 AI-12 implements §3.12 across backend, frontend, and docs. EF migration `AddAiReviewBenchmarks` adds `ai_benchmark_sets`, `ai_benchmark_runs`, and `ai_benchmark_results`. Evaluation sets follow an explicit proposal (`RequireAiReviewTriage`) and approval (`RequireAppSecAuditor`) lifecycle with immutable versioned `CasesJson`, canonical `CasesSha256`, secret/path validation, and zero automatic use of retained `ai_review_findings`. Admins launch multi-model comparison runs (`POST /api/v1/ai-reviews/benchmarks/runs`) executed by an isolated `AiBenchmarkWorker` (reconciling interrupted runs as `worker_restarted` on startup) using `ReviewPrompt.CreateForBenchmark`, `ReviewProvider` (without writing `ai_usage_logs` or live metrics), `ReviewOutput.Parse`, and deterministic 1-to-1 greedy scoring (`BenchmarkScoring`). The `/ai-reviews` **Model benchmarks** tab exposes set management (with an optional synthetic starter template), Admin run launching, side-by-side model scorecards, and per-case breakdowns. Verified with `AiReviewUnitTests` (31/31), `AiReviewBenchmarkTests` (3/3), frontend `typecheck`/`test` (43/43)/`build`, and a live Kilo.ai (`google/gemini-2.5-flash`) end-to-end benchmark run (`2/2` cases, `Precision=100%`, `Recall=100%`, `0` live usage tokens).
 

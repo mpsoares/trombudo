@@ -184,10 +184,19 @@ Select **Review guidance suggestion** to preview a check in project settings. **
 
 Open **AI Review Triage** (`/ai-reviews`) and switch to the **Model benchmarks** tab to compare candidate models on equivalent inputs without affecting live review metrics or token budgets.
 
-1. **Propose a labeled evaluation set:** Any `Dev`, `AppSecAuditor`, `Auditor` or `Admin` can propose a named set containing 1–50 labeled cases (positive cases with expected `filePath`, line range, `category`, and optional `cweId`, plus clean negative cases with `expectedFindings: []` to measure false positives). Use **Load synthetic starter template** for an immediate OWASP/CWE starting point. Proposals are immutable once submitted, reject unredacted secrets and disallowed paths, and never import retained PR snippets automatically.
+1. **Propose a labeled evaluation set:** Any `Dev`, `AppSecAuditor`, `Auditor` or `Admin` can propose a named set containing 1–50 labeled cases (positive cases with expected `filePath`, line range, `category`, and optional `cweId`, plus clean negative cases with `expectedFindings: []` to measure false positives). Every case must include an `expectedFindings` array. Use **Load synthetic starter template** for an immediate OWASP/CWE starting point. Proposals are immutable once submitted, reject unredacted secrets and disallowed paths, and never import retained PR snippets automatically.
 2. **Approve the set:** Only an `AppSecAuditor`, `Auditor` or `Admin` can explicitly **Approve** or **Reject** a pending version. Proposing an existing name creates the next version once no pending version exists.
-3. **Run a model comparison:** An `Admin` selects an **Approved** evaluation set and lists 1–5 models (with optional per-million input/output USD pricing). Every model receives identical prompts built through the same prompt builder and `ReviewOutput` parser used for live reviews, using the configured global provider endpoint and encrypted key.
+3. **Run a model comparison:** An `Admin` selects an **Approved** evaluation set and lists 1–5 models (with optional per-million input/output USD pricing). Enter one model per line with up to two optional prices, for example `model-a,0.30,2.50`. Use a decimal point and separate columns with commas. Each case uses identical system and user messages across all models in the run, with a fresh delimiter for each case. The portal uses the configured provider and encrypted key.
 4. **Read results:** Predicted findings are scored deterministically 1-to-1 against expected findings within a 10-line proximity tolerance. The scorecard reports **Precision**, **Recall**, **F1**, **Avg / P95 Latency**, **Failure rate**, **Tokens**, and **Estimated cost** per model, with an expandable per-case breakdown. Benchmark runs persist only in `ai_benchmark_runs` / `ai_benchmark_results` and never write to `ai_reviews`, `ai_review_findings`, or `ai_usage_logs`.
+
+**How to interpret the scorecard**
+
+- The scorer compares paths without regard to capitalization and measures the distance from the model’s original line range. A prediction more than ten lines away cannot match a label merely because the portal could move it to the nearest diff hunk. Live PR comment locations are unchanged.
+- Only successful cases contribute to true positives, false positives and false negatives. An unsuccessful provider call counts toward the failure rate. The breakdown shows a dash for its match counts. The case fraction is successful calls divided by all finished calls.
+- F1 is zero if there were misses or false positives and no matches. A dash means there were neither predictions nor expected findings among successful cases.
+- Expanded results refresh until their final case arrives. Estimates below one cent use six decimal places, so small positive costs stay visible.
+
+Previously recorded matches retain their original scores. Start a new run to compare models with the corrected location matching.
 
 ## Read results and manage retention
 
