@@ -51,6 +51,27 @@ internal sealed class ProjectAiReviewSettingsConfiguration : IEntityTypeConfigur
     }
 }
 
+internal sealed class ProjectAiReviewGuidanceConfiguration : IEntityTypeConfiguration<ProjectAiReviewGuidance>
+{
+    public void Configure(EntityTypeBuilder<ProjectAiReviewGuidance> b)
+    {
+        b.ToTable("project_ai_review_guidance");
+        b.HasKey(x => new { x.ProjectId, x.Version });
+        b.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(x => x.ProjectId).IsUnique().HasFilter("\"Status\" = 'Pending'");
+        b.Property(x => x.Status).HasMaxLength(16).IsConcurrencyToken();
+        b.Property(x => x.Purpose).HasMaxLength(500);
+        b.Property(x => x.TechnologyStack).HasMaxLength(500);
+        b.Property(x => x.Architecture).HasMaxLength(500);
+        b.Property(x => x.Authentication).HasMaxLength(500);
+        b.Property(x => x.DataSensitivity).HasMaxLength(500);
+        b.Property(x => x.Exposure).HasMaxLength(500);
+        b.Property(x => x.Instructions).HasMaxLength(2000);
+        b.Property(x => x.ProposedBy).HasMaxLength(200);
+        b.Property(x => x.DecidedBy).HasMaxLength(200);
+    }
+}
+
 internal sealed class AiReviewConfiguration : IEntityTypeConfiguration<AiReview>
 {
     public void Configure(EntityTypeBuilder<AiReview> b)

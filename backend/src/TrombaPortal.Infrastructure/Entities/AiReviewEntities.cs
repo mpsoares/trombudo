@@ -43,6 +43,24 @@ public sealed class ProjectAiReviewSettings
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
+public sealed class ProjectAiReviewGuidance
+{
+    public Guid ProjectId { get; set; }
+    public int Version { get; set; }
+    public string Status { get; set; } = "Pending";
+    public string? Purpose { get; set; }
+    public string? TechnologyStack { get; set; }
+    public string? Architecture { get; set; }
+    public string? Authentication { get; set; }
+    public string? DataSensitivity { get; set; }
+    public string? Exposure { get; set; }
+    public string? Instructions { get; set; }
+    public string ProposedBy { get; set; } = "";
+    public DateTimeOffset ProposedAt { get; set; }
+    public string? DecidedBy { get; set; }
+    public DateTimeOffset? DecidedAt { get; set; }
+}
+
 public sealed class AiReview
 {
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -59,6 +77,7 @@ public sealed class AiReview
     public string CacheKey { get; set; } = "";
     public string Model { get; set; } = "";
     public string PromptVersion { get; set; } = "";
+    public int? GuidanceVersion { get; set; }
     public string Status { get; set; } = "";
     public string? SkipOrErrorReason { get; set; }
     public int FilesSubmitted { get; set; } = 0;

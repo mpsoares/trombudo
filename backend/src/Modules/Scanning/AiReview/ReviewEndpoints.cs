@@ -11,7 +11,7 @@ using TrombaPortal.Infrastructure.Security;
 
 namespace TrombaPortal.Modules.Scanning.Reviews;
 
-internal static class ReviewEndpoints
+internal static partial class ReviewEndpoints
 {
     internal static void MapAiReviews(this IEndpointRouteBuilder endpoints)
     {
@@ -33,6 +33,13 @@ internal static class ReviewEndpoints
         admin.MapPost("/purge-snippets", Purge).WithName("PurgeAiReviewSnippets");
 
         var projects = endpoints.MapGroup("/api/v1/projects/{id:guid}").WithTags("AI reviews");
+        var guidance = projects.MapGroup("/ai-review/guidance").RequireAuthorization(AuthPolicies.RequireAiReviewTriage);
+        guidance.MapGet("", GetGuidance).Produces<ReviewGuidanceState>().ProducesProblem(404).WithName("GetReviewGuidance");
+        guidance.MapPost("", ProposeGuidance).Produces<ProjectAiReviewGuidance>().ProducesValidationProblem()
+            .ProducesProblem(404).ProducesProblem(409).WithName("ProposeReviewGuidance");
+        guidance.MapPost("/{version:int}/decision", DecideGuidance).RequireAuthorization(AuthPolicies.RequireAppSecAuditor)
+            .Produces<ProjectAiReviewGuidance>().ProducesValidationProblem().ProducesProblem(403)
+            .ProducesProblem(404).ProducesProblem(409).WithName("DecideReviewGuidance");
         projects.MapGet("/ai-review/settings", GetProject).RequireAuthorization(AuthPolicies.RequireDev)
             .Produces<ProjectAiReviewSettingsResponse>().ProducesProblem(404).WithName("GetProjectAiReviewSettings");
         projects.MapPut("/ai-review/settings", SaveProject).RequireAuthorization(AuthPolicies.RequireAdmin)
@@ -67,7 +74,8 @@ internal static class ReviewEndpoints
         AiReviewOptions.ValidHeader(header) && version is not { Length: > 40 } && version?.Any(char.IsControl) != true &&
         parameter is "max_tokens" or "max_completion_tokens" && temperature is not (< 0 or > 2);
 
-    private static string Actor(ClaimsPrincipal user) => ReviewText.Cap(user.Identity?.Name ?? "admin", 200);
+    private static string Actor(ClaimsPrincipal user) =>
+        ReviewText.Cap(user.Identity?.Name ?? user.FindFirstValue(ClaimTypes.NameIdentifier) ?? "unknown", 200);
 
     private static void Audit(TrombaDbContext db, ClaimsPrincipal user, string action, string id, object details) =>
         db.Add(new AuditLog
