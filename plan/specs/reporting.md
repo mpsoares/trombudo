@@ -4,6 +4,15 @@ Status: built
 Owner: backend / frontend / worker
 Scope: Dedicated `/reports` section with CLI-level report parity, normalized `ReportModel`, and async generation/cleanup jobs integrated with `BG-01`.
 
+## Bug sprint 2 (`BUG-02`)
+
+- Report selectors must reach every active project, distinguish failed lookups from empty lists and identify unavailable selections. All finding severities must be selectable.
+- History must page consistently, recover when filters shrink the last page, and reflect download expiry before storage cleanup. Reads must leave cleanup work intact.
+- Admins must be able to edit a loaded retention value and save only whole days from 1 through 365. A failed read must never substitute a writable default.
+- Verify with tied sort keys and expired artifacts in PostgreSQL, plus a browser portfolio beyond one page, failed requests, history changes and retention edits.
+
+## Original scope
+
 **Baseline (2026-12-18):** `/reports` already exists (`ReportsCenterPage`, any signed-in role) over synchronous endpoints in `ComplianceReportEndpoints` (`RequireDev`): `GET /api/v1/reports/sbom/{projectId}` (`cyclonedx-json`, `spdx-json`, `csv`), `.../third-party-notices/{projectId}` (`html`, `markdown`), `.../executive` (`html`, `markdown`, `json`), `.../findings/export` (`csv`, `sarif`, `json`) and `.../suppressions/register` (`html`, `csv`). There is no `ReportModel`, no PDF, no stored `ReportArtifacts`, and no `ReportGenerator` / `ReportCleanup` job. `REP-01` extends this surface; it does not replace it, and the existing endpoints must keep working.
 
 **Wiring `ReportGenerator` / `ReportCleanup` into `BG-01`:**
