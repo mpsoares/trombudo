@@ -82,4 +82,23 @@ public sealed class AiReviewUnitTests
         Assert.Same(old[2], matches[next[2]]);
         Assert.Empty(ReviewFindings.Match([At(80), At(90)], old));
     }
+
+    [Theory]
+    [InlineData("src/Controllers/OrdersController.cs", "EnclosingMethod", true)]
+    [InlineData("src/Security/AuthHelper.cs", "SecurityHelper", true)]
+    [InlineData("../secret.cs", "SecurityHelper", false)]
+    [InlineData("/etc/passwd", "SecurityHelper", false)]
+    [InlineData("src\\Auth.cs", "SecurityHelper", false)]
+    [InlineData(".env", "SecurityHelper", false)]
+    [InlineData("config/.env.production", "SecurityHelper", false)]
+    [InlineData("certs/signing.pem", "SecurityHelper", false)]
+    [InlineData("docs/auth.md", "SecurityHelper", false)]
+    [InlineData("tests/AuthHelper.cs", "SecurityHelper", false)]
+    [InlineData("src/auth.spec.ts", "SecurityHelper", false)]
+    [InlineData("src/AuthTests.cs", "SecurityHelper", false)]
+    [InlineData("node_modules/pkg/auth.js", "SecurityHelper", false)]
+    public void CodeContextPathPolicyRestrictsSensitiveAndHelperTestPaths(string path, string kind, bool expected)
+    {
+        Assert.Equal(expected, ReviewCodeContextPolicy.IsAllowedPath(path, kind));
+    }
 }

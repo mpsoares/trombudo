@@ -394,6 +394,8 @@ public sealed class AzureDevOpsPrCommentPoster(
             sb.AppendLine($"Outside portal scope: {Count(review.FilesSubmitted - review.FilesIncluded)}.");
         if (review.ContextEntriesOmitted > 0 || review.AddedPackagesOmitted > 0)
             sb.AppendLine($"Package context entries omitted: {Count(review.ContextEntriesOmitted)} · Added packages omitted by CLI: {Count(review.AddedPackagesOmitted)}.");
+        if (review.CodeContextEntriesIncluded > 0 || review.CodeContextEntriesOmitted > 0)
+            sb.AppendLine($"Code context snippets: {Count(review.CodeContextEntriesIncluded)} included · {Count(review.CodeContextEntriesOmitted)} omitted.");
     }
 
     private static string BuildFailedSummary(AiReview review, string? publicUrl)

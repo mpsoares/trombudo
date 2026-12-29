@@ -43,6 +43,7 @@ function ProjectForm({ id, saved }: { id: string; saved: Settings }) {
   const client = useQueryClient()
   const [comments, setComments] = useState(saved.postPrComments)
   const metadataOnly = saved.snippetRetentionMode !== 'FlaggedSnippets'
+  const contextDisallowed = !saved.globalAllowCodeContext
   const save = useMutation({
     mutationFn: async (body: components['schemas']['UpdateProjectAiReviewSettings']) => {
       const { data, error } = await apiClient.PUT(endpoint, { params: { path: { id } }, body })
@@ -60,6 +61,7 @@ function ProjectForm({ id, saved }: { id: string; saved: Settings }) {
       enabled: fields.has('enabled'),
       scopeMode: text('scopeMode')!,
       storeFlaggedSnippets: metadataOnly ? saved.storeFlaggedSnippets : fields.has('storeFlaggedSnippets'),
+      includeCodeContext: contextDisallowed ? saved.includeCodeContext : fields.has('includeCodeContext'),
       dailyReviewLimit: text('dailyReviewLimit')!,
       monthlyTokenLimit: text('monthlyTokenLimit'),
       postPrComments: comments,
@@ -96,6 +98,11 @@ function ProjectForm({ id, saved }: { id: string; saved: Settings }) {
           Store flagged snippets, explanations and suggested fixes
         </label>
         {metadataOnly && <p className="text-xs text-muted-foreground">Global retention allows metadata only. {saved.storeFlaggedSnippets && 'The saved opt-in will resume if this changes.'}</p>}
+        <label className="flex items-center gap-2" title={contextDisallowed ? 'Global privacy settings currently disable code context.' : undefined}>
+          <input type="checkbox" name="includeCodeContext" disabled={contextDisallowed} defaultChecked={saved.includeCodeContext} />
+          Include bounded code context (enclosing methods, class headers and referenced security helpers)
+        </label>
+        {contextDisallowed && <p className="text-xs text-muted-foreground">Global privacy settings disable code context. {saved.includeCodeContext && 'The saved opt-in will resume if this changes.'}</p>}
         <div className="space-y-3 border-t pt-4">
           <h4 className="font-semibold">Azure DevOps PR comments</h4>
           <p className="text-muted-foreground">Comments are delivered via the Outbox only when the submitted repository matches the bound Azure DevOps project and repository ID. Configure the Azure DevOps connection and Code (Read &amp; write) PAT under <Link className="text-primary hover:underline" to="/admin/integrations">Admin → Integrations</Link>.</p>

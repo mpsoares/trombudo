@@ -26,6 +26,9 @@ internal sealed class AiReviewSettingsConfiguration : IEntityTypeConfiguration<A
         b.Property(x => x.MaxDiffBytes).HasDefaultValue(40960);
         b.Property(x => x.MaxFilesPerReview).HasDefaultValue(15);
         b.Property(x => x.MaxOutputTokens).HasDefaultValue(4000);
+        b.Property(x => x.AllowCodeContext).HasDefaultValue(false);
+        b.Property(x => x.MaxContextBytes).HasDefaultValue(16384);
+        b.Property(x => x.MaxContextEntries).HasDefaultValue(10);
         b.Property(x => x.OutputTokenParameter).HasMaxLength(32).HasDefaultValue("max_tokens");
         b.Property(x => x.Temperature).HasPrecision(3, 2).HasDefaultValue(0m).ValueGeneratedNever();
         b.Property(x => x.CustomOrgGuidance).HasMaxLength(2000);
@@ -44,6 +47,7 @@ internal sealed class ProjectAiReviewSettingsConfiguration : IEntityTypeConfigur
         b.Property(x => x.Enabled).HasDefaultValue(false);
         b.Property(x => x.ScopeMode).HasMaxLength(32).HasDefaultValue("AllProdChanges");
         b.Property(x => x.StoreFlaggedSnippets).HasDefaultValue(false);
+        b.Property(x => x.IncludeCodeContext).HasDefaultValue(false);
         b.Property(x => x.DailyReviewLimit).HasDefaultValue(20);
         b.Property(x => x.PostPrComments).HasDefaultValue(false);
         b.Property(x => x.AzureRepositoryProject).HasMaxLength(200);

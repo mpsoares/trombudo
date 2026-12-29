@@ -25,6 +25,7 @@ internal sealed class ReviewAdmission(TrombaDbContext db, ReviewQueue queue, Rev
         var global = await db.Set<AiReviewSettings>().AsNoTracking().SingleOrDefaultAsync(s => s.Id == 1, ct) ?? new();
         var project = await db.Set<ProjectAiReviewSettings>().FindAsync([id.Value], ct) ?? new() { ProjectId = id.Value };
         var enabled = global.Enabled && project.Enabled;
+        var codeContextEnabled = global.AllowCodeContext && project.IncludeCodeContext;
         if (request == null)
         {
             var overrides = await db.ProjectComponents.Where(c => c.ProjectId == id &&
@@ -36,18 +37,23 @@ internal sealed class ReviewAdmission(TrombaDbContext db, ReviewQueue queue, Rev
                 .OrderBy(p => p.Ecosystem).ThenBy(p => p.Name).ToListAsync(ct);
             return Results.Ok(new ReviewConfig(enabled, project.ScopeMode, global.MaxDiffBytes, global.MaxFilesPerReview,
                 overrides.Select(x => new ReviewOverride(x.Path, x.ClassificationOverride!.Value.ToString())).ToArray(),
-                packages.Select(p => new VulnerablePackage(p.Ecosystem, p.Name)).ToArray()));
+                packages.Select(p => new VulnerablePackage(p.Ecosystem, p.Name)).ToArray(),
+                SupportsReviewCoverage: true,
+                CodeContextEnabled: codeContextEnabled,
+                MaxContextBytes: global.MaxContextBytes,
+                MaxContextEntries: global.MaxContextEntries));
         }
         if (!enabled)
         {
             ReviewMetrics.Request("disabled");
             return Problem(403, "ai_review_disabled");
         }
-        if (Validate(request, global) is { } invalid) return invalid;
+        if (Validate(request, global, codeContextEnabled) is { } invalid) return invalid;
         if (request.Files.Length == 0 && request.Coverage == null && project.ScopeMode == "AllProdChanges")
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["files"] = ["Submit at least one file."] });
         var prompt = await ReviewPrompt.CreateAsync(db, global, project, request, ct);
         var now = DateTimeOffset.UtcNow;
+        var hasCodeContextTelemetry = request.CodeContext != null || request.Coverage?.CodeContextOmitted != null;
         var review = new AiReview
         {
             ProjectId = id.Value, Provider = request.Provider, PullRequestId = request.PullRequestId,
@@ -63,6 +69,11 @@ internal sealed class ReviewAdmission(TrombaDbContext db, ReviewQueue queue, Rev
             FilesNonProduction = request.Coverage?.FilesNonProduction, FilesOutOfScope = request.Coverage?.FilesOutOfScope,
             FilesIncluded = prompt.Files.Length, AddedPackagesOmitted = request.Coverage?.AddedPackagesOmitted,
             ContextEntriesIncluded = prompt.Context.Length, ContextEntriesOmitted = prompt.ContextEntriesOmitted,
+            CodeContextEntriesIncluded = hasCodeContextTelemetry ? prompt.CodeContext.Length : null,
+            CodeContextEntriesOmitted = hasCodeContextTelemetry
+                ? (request.Coverage?.CodeContextOmitted ?? 0) + prompt.CodeContextOmittedByPortal
+                : null,
+            CodeContextBytes = hasCodeContextTelemetry ? prompt.CodeContextBytes : null,
             OrgGuidanceVersion = string.IsNullOrEmpty(global.CustomOrgGuidance) ? 0 : global.OrgGuidanceVersion,
             DiffBytes = request.Files.Sum(f => Encoding.UTF8.GetByteCount(f.DiffHunks))
         };
@@ -142,11 +153,12 @@ internal sealed class ReviewAdmission(TrombaDbContext db, ReviewQueue queue, Rev
     private static IResult Problem(int status, string code) =>
         Results.Problem(statusCode: status, title: code, extensions: new Dictionary<string, object?> { ["code"] = code });
 
-    private static IResult? Validate(SubmitPrReviewRequest r, AiReviewSettings g)
+    private static IResult? Validate(SubmitPrReviewRequest r, AiReviewSettings g, bool codeContextEnabled)
     {
         static bool Text(string? value, int max) => !string.IsNullOrWhiteSpace(value) && value.Length <= max &&
             !value.Any(char.IsControl) && ReviewText.Scrub(value) == value;
-        static IResult Bad(string field) => Results.ValidationProblem(new Dictionary<string, string[]> { [field] = ["Invalid value or limit exceeded."] });
+        static IResult Bad(string field, string reason = "Invalid value or limit exceeded.") =>
+            Results.ValidationProblem(new Dictionary<string, string[]> { [field] = [reason] });
         if (r.Provider is not ("Unknown" or "AzureDevOps" or "GitHub")) return Bad("provider");
         if (!Text(r.SourceBranch, 256) || !Text(r.TargetBranch, 256) || !Text(r.CommitSha, 64) ||
             r.FilesSkippedByBudget < 0 || r.PullRequestId != null && (!Text(r.PullRequestId, 64) || r.PullRequestId.Contains(':')) ||
@@ -161,6 +173,26 @@ internal sealed class ReviewAdmission(TrombaDbContext db, ReviewQueue queue, Rev
         if (r.AddedPackages is { Length: > 500 } || r.AddedPackages?.Any(p =>
                 p == null || !Text(p.Name, 200) || !Text(p.Ecosystem, 64) || !Text(p.Version, 128)) == true)
             return Bad("addedPackages");
+        if (r.CodeContext is { Length: > 0 })
+        {
+            if (!codeContextEnabled) return Bad("codeContext", "Code context is not enabled for this project.");
+            if (r.CodeContext.Length > g.MaxContextEntries) return Bad("codeContext");
+            var submittedPaths = r.Files.Select(f => f.Path).ToHashSet(StringComparer.Ordinal);
+            long totalBytes = 0;
+            foreach (var c in r.CodeContext)
+            {
+                if (c == null || !Text(c.Path, 500) || !ReviewCodeContextPolicy.IsAllowedPath(c.Path, c.Kind) ||
+                    c.Kind is not ("EnclosingMethod" or "ClassDeclaration" or "SecurityHelper") ||
+                    c.StartLine < 1 || c.EndLine < c.StartLine ||
+                    string.IsNullOrWhiteSpace(c.Content) || c.Content.Contains('\0') ||
+                    (c.Symbol != null && !Text(c.Symbol, 200)))
+                    return Bad("codeContext");
+                if (c.Kind is "EnclosingMethod" or "ClassDeclaration" && !submittedPaths.Contains(c.Path))
+                    return Bad("codeContext");
+                totalBytes += Encoding.UTF8.GetByteCount(c.Content);
+                if (totalBytes > g.MaxContextBytes) return Bad("codeContext");
+            }
+        }
         return null;
     }
 }

@@ -138,15 +138,15 @@ export const projectDetailTour: Tour = {
     {
       id: 'project.ai-detail',
       title: 'Review findings',
-      shows: 'File counts, exclusions, budget and package context omissions, guidance versions and finding locations.',
+      shows: 'File counts, exclusions, budget, package context and code context omissions, guidance versions and finding locations.',
       read: 'Missing from the latest review does not prove a fix. Developers, AppSec Auditors, Auditors and Admins can inspect retained content until it expires.',
-      act: 'Check coverage before interpreting zero findings. Review omitted changes separately and verify flagged lines against the source.',
+      act: 'Check coverage before interpreting zero findings. Review omitted changes or context separately and verify flagged lines against the source.',
     },
     {
       id: 'project.ai-settings',
       title: 'Review settings',
-      shows: 'Project consent, change scope, daily and monthly limits and repository binding.',
-      read: 'Opting in allows the configured provider to receive code. Keeping snippets requires global permission.',
+      shows: 'Project consent, change scope, opt-in code context, daily and monthly limits and repository binding.',
+      read: 'Opting in allows the configured provider to receive code. Keeping snippets or including code context requires global permission.',
       act: 'Review the privacy settings and agree on limits before enabling this project.',
     },
     {

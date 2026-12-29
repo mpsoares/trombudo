@@ -6,22 +6,27 @@ public sealed record ReviewPackage(string Ecosystem, string Name, string Version
 public sealed record VulnerablePackage(string Ecosystem, string Name);
 public sealed record ReviewOverride(string Path, string Classification);
 public sealed record ReviewConfig(bool Enabled, string ScopeMode, int MaxDiffBytes, int MaxFilesPerReview,
-    ReviewOverride[] ComponentOverrides, VulnerablePackage[] VulnerablePackages, bool SupportsReviewCoverage = true);
+    ReviewOverride[] ComponentOverrides, VulnerablePackage[] VulnerablePackages, bool SupportsReviewCoverage = true,
+    bool CodeContextEnabled = false, int MaxContextBytes = 16384, int MaxContextEntries = 10);
 
 public sealed record ReviewCoverageInput(int? FilesChanged, int? FilesUnavailable, int? FilesFiltered,
-    int? FilesNonProduction, int? FilesOutOfScope, int? FilesEligible, int? AddedPackagesOmitted)
+    int? FilesNonProduction, int? FilesOutOfScope, int? FilesEligible, int? AddedPackagesOmitted,
+    int? CodeContextOmitted = null)
 {
     public bool IsValid(int submitted, int skipped) =>
         FilesChanged is >= 0 && FilesUnavailable is >= 0 && FilesFiltered is >= 0 && FilesNonProduction is >= 0 &&
         FilesOutOfScope is >= 0 && FilesEligible is >= 0 && AddedPackagesOmitted is >= 0 &&
+        CodeContextOmitted is null or >= 0 &&
         FilesEligible == (long)submitted + skipped &&
         FilesChanged == (long)FilesEligible + FilesUnavailable + FilesFiltered + FilesNonProduction + FilesOutOfScope;
 }
 
+public sealed record ReviewCodeContext(string Path, string Kind, int StartLine, int EndLine, string Content, string? Symbol = null);
 public sealed record ReviewFile(string Path, string PriorityBucket, string DiffHunks, string? ComponentKind = null);
 public sealed record SubmitPrReviewRequest(string Provider, string SourceBranch, string TargetBranch, string CommitSha,
     ReviewFile[] Files, string? PullRequestId = null, string? RepositoryId = null, string? RepositoryName = null,
-    int FilesSkippedByBudget = 0, ReviewPackage[]? AddedPackages = null, ReviewCoverageInput? Coverage = null);
+    int FilesSkippedByBudget = 0, ReviewPackage[]? AddedPackages = null, ReviewCoverageInput? Coverage = null,
+    ReviewCodeContext[]? CodeContext = null);
 public sealed record SubmitPrReviewResponse(Guid ReviewId, string Status, string ReviewUrl, string[] Warnings, int? FindingsCount = null);
 public sealed record ReviewPage(int Page, int PageSize, int Total, AiReview[] Items);
 public sealed record ReviewDetail(AiReview Review, ReviewFindingResponse[] Findings);
@@ -128,7 +133,10 @@ public sealed record UpdateAiReviewSettings(
     decimal? Temperature = 0,
     string? CustomOrgGuidance = null,
     string? ApiKey = null,
-    bool ClearApiKey = false);
+    bool ClearApiKey = false,
+    bool AllowCodeContext = false,
+    int MaxContextBytes = 16384,
+    int MaxContextEntries = 10);
 
 public sealed record AiReviewSettingsResponse(
     bool Enabled,
@@ -147,7 +155,10 @@ public sealed record AiReviewSettingsResponse(
     string OutputTokenParameter,
     decimal? Temperature,
     string? CustomOrgGuidance,
-    bool HasApiKey)
+    bool HasApiKey,
+    bool AllowCodeContext,
+    int MaxContextBytes,
+    int MaxContextEntries)
 {
     internal static AiReviewSettingsResponse From(AiReviewSettings s) => new(
         s.Enabled,
@@ -166,7 +177,10 @@ public sealed record AiReviewSettingsResponse(
         s.OutputTokenParameter,
         s.Temperature,
         s.CustomOrgGuidance,
-        s.ApiKeyProtected != null);
+        s.ApiKeyProtected != null,
+        s.AllowCodeContext,
+        s.MaxContextBytes,
+        s.MaxContextEntries);
 }
 
 public sealed record UpdateProjectAiReviewSettings(
@@ -179,7 +193,8 @@ public sealed record UpdateProjectAiReviewSettings(
     string? AzureRepositoryProject = null,
     string? AzureRepositoryId = null,
     string MinInlineCommentSeverity = "High",
-    int MaxInlineComments = 5);
+    int MaxInlineComments = 5,
+    bool IncludeCodeContext = false);
 
 public sealed record ProjectAiReviewSettingsResponse(
     bool Enabled,
@@ -192,7 +207,8 @@ public sealed record ProjectAiReviewSettingsResponse(
     string? AzureRepositoryId,
     string MinInlineCommentSeverity,
     int MaxInlineComments,
-    bool GlobalEnabled, string SnippetRetentionMode)
+    bool GlobalEnabled, string SnippetRetentionMode,
+    bool IncludeCodeContext, bool GlobalAllowCodeContext)
 {
     internal static ProjectAiReviewSettingsResponse From(ProjectAiReviewSettings s, AiReviewSettings global) => new(
         s.Enabled,
@@ -205,5 +221,6 @@ public sealed record ProjectAiReviewSettingsResponse(
         s.AzureRepositoryId,
         s.MinInlineCommentSeverity,
         s.MaxInlineComments,
-        global.Enabled, global.SnippetRetentionMode);
+        global.Enabled, global.SnippetRetentionMode,
+        s.IncludeCodeContext, global.AllowCodeContext);
 }

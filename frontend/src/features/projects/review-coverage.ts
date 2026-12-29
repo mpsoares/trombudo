@@ -28,7 +28,7 @@ export function resultText(review: Review): string {
   if (review.status === 'Failed') return 'Review failed. No completed assessment is available.'
   if (!hasReviewResult(review)) return 'Waiting for results…'
   if (Number(review.findingsCount) > 0) return review.findingsCount + ' findings · ' + review.highOrCriticalCount + ' high or critical'
-  if (review.coverageStatus === 'Partial') return 'No findings reported. Some files or package context were omitted.'
+  if (review.coverageStatus === 'Partial') return 'No findings reported. Some files, package context or code context were omitted.'
   if (review.coverageStatus === 'Scoped') return 'No findings reported in the eligible files. Excluded files were not reviewed.'
   if (review.coverageStatus !== 'Complete') return 'No findings reported. Full coverage cannot be verified.'
   return 'No findings reported in the reviewed changes.'

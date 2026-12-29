@@ -1,6 +1,6 @@
 # AI-assisted pull request review
 
-Both the installation and the project start with reviews off. An Admin can enable the API for selected projects. The provider receives changed lines, nearby context, paths, organization guidance, approved project guidance and up to 20 relevant package and advisory entries. Check the provider's data policy before enabling it. Redaction catches common credential patterns and can miss secrets. Review results are advisory and have no effect on scan findings or build gates.
+Both the installation and the project start with reviews off. An Admin can enable the API for selected projects. The provider receives changed lines, nearby context, paths, organization guidance, approved project guidance, up to 20 relevant package and advisory entries, and—only when separately opted in—bounded code context snippets. Check the provider's data policy before enabling it. Redaction catches common credential patterns and can miss secrets. Review results are advisory and have no effect on scan findings or build gates.
 
 Install a `cli-v<version>` CLI release (starting from `cli-v0.40.0`) from `https://github.com/mpsoares/trombudo/releases`, or run directly from `cli/` in this checkout.
 
@@ -63,7 +63,20 @@ The CLI counts files in the committed Git diff. Each file is counted once. Unava
 
 For example, if six files changed, three were excluded by the CLI and one exceeded the budget, the portal can review at most two of three eligible files. Check the omitted changes separately before relying on the result.
 
-The CLI reports added packages beyond its 500-entry limit. The portal reports how many relevant package and advisory entries it selected and how many exceeded its 20-entry limit. These counts describe separate stages. A partial review can cover every eligible file and still lack package context. The portal retains aggregate counts without collecting excluded paths.
+The CLI reports added packages beyond its 500-entry limit. The portal reports how many relevant package and advisory entries it selected and how many exceeded its 20-entry limit. When intelligent code context is enabled, the portal also reports how many code context snippets (and bytes) were included and how many were omitted by caps or portal scope filtering. These counts describe separate stages. A partial review can cover every eligible file and still lack package or code context. The portal retains aggregate counts without collecting excluded paths or storing raw context snippets.
+
+## Enable intelligent code context
+
+By default, the CLI sends only unified diff hunks (`--unified=5`). An Admin can optionally allow bounded code context so the model can see surrounding authorization attributes, method bodies, and referenced security helpers without sending the entire repository.
+
+1. In **Admin Console → AI Review**, enable **Allow opt-in intelligent code context** under **Privacy & retention**. Under **Budgets & limits**, tune **Maximum code context bytes** (default `16,384`, max `262,144`) and **Code context snippets per review** (default `10`, max `50`), then save.
+2. In the project's **Settings & Onboarding → AI Reviews**, enable **Include bounded code context** and save. Both global and project toggles must be enabled before the CLI collects or uploads code context.
+3. When enabled, `tromba ai-review` reads committed Git `HEAD` blobs only (never uncommitted worktree files) and collects up to the configured limits in priority order:
+   * **Enclosing methods** (`EnclosingMethod`): enclosing method/function blocks (including leading attributes/decorators) for changed hunks not already fully contained in the diff.
+   * **Class declarations** (`ClassDeclaration`): enclosing type headers (attributes, base types, fields and DI constructor signatures, capped at 30 lines).
+   * **Security helpers** (`SecurityHelper`): production source files whose paths match security helper keywords (such as auth, policy, guard, sanitizer, validator, crypto, session, tenant, middleware) and that are referenced by the diff or enclosing methods.
+4. Excluded artifacts (`.env*`, private keys, docs, lockfiles, binaries, minified/generated files, `.git/`) and test/dev-only paths are never collected or accepted. Both the CLI and portal scrub secret patterns before budgeting and prompting.
+5. Code context is wrapped inside the same per-request random untrusted delimiter as the diff, counted in token reservations and cache keys, never persisted in PostgreSQL or logs, and never allowed to expand findings beyond changed diff hunks (findings on helper files or outside submitted diff hunks are discarded). Any omitted context entries surface as **Partial coverage** in project review details and existing Azure DevOps PR summary comments without naming excluded paths.
 
 Details show the prompt version and organization guidance revision. Existing organization guidance starts at version 1 when the portal is upgraded. Only changes to the guidance text advance the counter. Earlier review rows keep unknown values. Project guidance has its own approval history and version.
 
