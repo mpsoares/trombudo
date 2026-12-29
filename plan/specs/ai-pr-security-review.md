@@ -4,7 +4,7 @@ Status: partial
 Scope: `[backend]` `[frontend]` `[cli]` `[docs]`
 Depends on: `BG-01` (`plan/specs/background-jobs.md`), `MONO-COMP` (`plan/specs/monorepo-components.md`), `AUTH-03` (`plan/specs/auditor-roles.md`), `AI-PR-REVIEW`, `AI-PR-CONTENT`, `AI-DEV-TRIAGE`, `AI-PROJECT-GUIDANCE`, `CLI-REL-HERE`
 Locks: `migrations`, `openapi-client`, `portal-contract`, `cli-flags`, `route:/admin`, `route:/projects`, `route:/ai-reviews` (claimed per task as built)
-Contract impact: yes: adds `POST /api/v1/projects/{slug}/pr-reviews` and `GET /api/v1/projects/{slug}/pr-reviews/config` to `contracts/README.md` and requires a contract note `contracts/YYYY-MM-DD-ai-pr-security-review.md`.
+Contract impact: yes: adds `POST /api/v1/projects/{slug}/pr-reviews` and `GET /api/v1/projects/{slug}/pr-reviews/config` to `contracts/README.md` with [the initial contract](../../contracts/2026-12-28-ai-pr-security-review.md) and [coverage extensions](../../contracts/2026-12-29-ai-review-coverage.md).
 
 **Baseline (2026-12-28, `main` at `eb02aae`):** Tromba Portal performs SCA (SBOMs, vulnerabilities, licenses, package health, watchlists, CRA) and stores no proprietary source code. PR scans compare findings (`ING-06`, `plan/specs/scan-comparison.md`), but the portal does not analyze source code diffs or post PR comments. The CLI does post them: `tromba ado pr-comment` (`cli/src/Tromba.Core/Ci/AzureDevOps.cs`) creates or updates one PR thread per key, finds it by a hidden marker and edits only comments of its own identity. `AzureDevOpsConnector` (`backend/src/Modules/Integrations/Services/AzureDevOpsConnector.cs`) creates Work Items via `OutboxMessages` using a Data Protection encrypted PAT (`AzureDevOpsCredentials.cs`, `dp:v1:` prefix, HTTPS-only URLs per `A7`). `outbox_messages.Destination` and `IdempotencyKey` are generated columns in `BackgroundJobs.sql`: a producer sets only `EventType` and `DeduplicationKey`, and an unknown event type becomes `Unsupported` and is dead-lettered. Background loops and advisory locks are managed by `PortalJobs.cs` (`backend/src/TrombaPortal.Api/PortalJobs.cs`) with next free advisory lock key `728391057` (`plan/specs/background-jobs.md` §3.1). Roles split license and security triage via `RequireAppSecAuditor` (`AUTH-03`).
 
@@ -160,7 +160,16 @@ AI-09 and AI-11 require the portal-contract lock and a compatibility note before
 4. Put scoped guidance below mandatory, organization and project instructions. Send only used profiles and overrides once per group with explicit file assignments. Keep repository paths in the untrusted evidence. Include the effective content and assignment in cache identity and token accounting. Preserve AI-07 prompt and cache behavior when no profiles or overrides are configured.
 5. In Settings & Onboarding, show the selected checklists and component instructions for proposals, active versions and history. Show effective project and component guidance with file counts on review details to AI triage users. Preserve the result across rescans and cache hits without persisting diffs or file lists. Claim migrations, openapi-client and route:/projects.
 
+### 3.9 Review coverage and transparency (AI-09)
+
+1. Claim the shared portal-contract, migrations, openapi-client and route:/projects locks. Count each changed file once from the committed Git diff. Report changed, unavailable (no usable patch or unsafe path), filtered artifacts, non-production, outside CLI scope, eligible before budget, skipped by budget and submitted files. Counts are aggregate only. Never include excluded paths, code or credentials. CLI output summarizes selection and preserves advisory exit codes.
+2. Preflight advertises `supportsReviewCoverage`. Accept an optional `coverage` object on the pipeline POST. If supplied, reject missing, negative, inconsistent or overflowing totals. Eligible equals submitted plus skipped by budget. Changed equals eligible plus the four pre-budget exclusions. New clients may submit an empty list with coverage to a supporting server for a zero-cost skipped review. Old clients and portals keep their original empty-list behavior.
+3. Record the portal's final scoped file count separately. Count reviewed files only for completed and cache-hit results, never infer them from findings or a queued request. For skipped and failed reviews show no completed assessment. For pending and legacy data keep unavailable counts unknown. Cache hits reuse findings but keep this submission's counts. Capture omitted added-package entries above the CLI cap of 500 and the included and omitted relevant package context entries under the portal cap of 20. Do not send extra content or change cache identity for reporting.
+4. In project history and details, distinguish all eligible files, scoped exclusions, partial coverage (budget, portal scope or context omissions), unknown coverage, pending and unreviewed results. Show the model, prompt, organization and project guidance versions used. Keep guidance text under existing permissions. Distinguish zero findings from a claim of safety. Include coverage in existing Azure DevOps summaries without creating new threads solely for coverage.
+
 ## 4. Data Model (claim `migrations`)
+
+AI-09 adds nullable integer counts to `ai_reviews` for the seven CLI coverage fields in §3.9, `FilesIncluded`, `ContextEntriesIncluded` and `ContextEntriesOmitted`. Derive `FilesExcluded`, `FilesReviewed` and `CoverageStatus` when reading a review. The settings row tracks `OrgGuidanceVersion`, initially 1 for existing guidance and 0 otherwise. Advance it only on a change to the text. Record the version on each new review, using 0 for no guidance and leaving historical versions unknown.
 
 AI-08 adds a nullable versioned profile ID and component rule snapshots to each guidance revision, plus nullable counts for the project default and ordered rules on `ai_reviews`. Existing revisions and reviews require no backfill.
 
@@ -301,12 +310,12 @@ Tables:
 
 Both endpoints check the key's `ScopedProjectId` as `POST /api/v1/projects/{slug}/reachability` does: a key of another project gets `403`.
 
-* `GET /api/v1/projects/{slug}/pr-reviews/config` (`RequirePipeline`): `200 OK` with `enabled` (global and project combined), `scopeMode`, `maxDiffBytes`, `maxFilesPerReview`, `componentOverrides[]` (`path`, `classification`; only portal overrides) and `vulnerablePackages[]` (`ecosystem`, `name`; packages with open vulnerability findings). `404` on an unknown slug.
+* `GET /api/v1/projects/{slug}/pr-reviews/config` (`RequirePipeline`): `200 OK` with `enabled` (global and project combined), `supportsReviewCoverage`, `scopeMode`, `maxDiffBytes`, `maxFilesPerReview`, `componentOverrides[]` (`path`, `classification`; only portal overrides) and `vulnerablePackages[]` (`ecosystem`, `name`; packages with open vulnerability findings). `404` on an unknown slug.
 * `POST /api/v1/projects/{slug}/pr-reviews` (`RequirePipeline`):
-  * Request (`SubmitPrReviewRequest`): `provider` (`AzureDevOps | GitHub | Unknown`), `pullRequestId?`, `repositoryId?`, `repositoryName?`, `sourceBranch`, `targetBranch`, `commitSha`, `filesSkippedByBudget`, `addedPackages[]?` (`ecosystem`, `name`, `version`), `files[]` (`path`, `componentKind?`, `priorityBucket` (`ScaLinked | SecurityHotspot | General`), `diffHunks`).
+  * Request (`SubmitPrReviewRequest`): `provider` (`AzureDevOps | GitHub | Unknown`), `pullRequestId?`, `repositoryId?`, `repositoryName?`, `sourceBranch`, `targetBranch`, `commitSha`, `filesSkippedByBudget`, `coverage?` (§3.9), `addedPackages[]?` (`ecosystem`, `name`, `version`), `files[]` (`path`, `componentKind?`, `priorityBucket` (`ScaLinked | SecurityHotspot | General`), `diffHunks`).
   * Responses:
     * `202 Accepted` (`SubmitPrReviewResponse`: `reviewId`, `status` = `Queued`, `reviewUrl`, `warnings[]`) when enqueued.
-    * `200 OK` (`SubmitPrReviewResponse`: `reviewId`, `status` = `CachedHit`, `findingsCount`, `reviewUrl`) on a cache hit, or `status` = `Skipped` when `HotspotsAndDepsOnly` finds no qualifying files.
+    * `200 OK` (`SubmitPrReviewResponse`: `reviewId`, `status` = `CachedHit`, `findingsCount`, `reviewUrl`) on a cache hit, or `status` = `Skipped` when `HotspotsAndDepsOnly` finds no qualifying files or an upload with coverage contains no files in either scope.
     * `400 ValidationProblem` on invalid fields or diff exceeding `MaxDiffBytes` / `MaxFilesPerReview`.
     * `403 ProblemDetails` (`code: "ai_review_disabled"`) when global or project AI review is disabled.
     * `404 ProblemDetails` on unknown project slug (never creates projects implicitly, `PROJ-CREATE`).
@@ -357,7 +366,7 @@ Both endpoints check the key's `ScopedProjectId` as `POST /api/v1/projects/{slug
   * Usage summary panel: month-to-date token progress bar, estimated spend, cache hit rate, and per-project usage table.
 * **Project page — AI Reviews tab & Settings section (`AI-05`, `RequireDev` view / `RequireAdmin` settings):**
   * Settings drawer/card: opt-in toggle, scope mode (`AllProdChanges` vs `HotspotsAndDepsOnly`), opt-in snippet storage (disabled with tooltip when global ceiling is `MetadataOnly`), daily/monthly quotas, and Azure DevOps repository binding and PR comment toggles (`AI-03`).
-  * Review list: PR #, branch, commit, status badge (`Completed`, `CachedHit`, `Skipped`, `Failed`), findings count, tokens used, PR comment delivery badge, and click-through detail view showing findings, those no longer in the latest review marked as such, and for authorized reviewers (§3.1.5) the stored explanation, fix and flagged hunk.
+  * Review list: PR #, branch, commit, status badge (`Completed`, `CachedHit`, `Skipped`, `Failed`), coverage and reviewed file counts (§3.9), findings count, tokens used, PR comment delivery badge, and click-through detail view showing findings, those no longer in the latest review marked as such, and for authorized reviewers (§3.1.5) the stored explanation, fix and flagged hunk.
 * **AI review guidance (AI-07)** appears separately in Settings & Onboarding for AI triage users. Show the effective version, the full pending replacement, recent versions and the actions permitted by §3.7. Review details identify the revision used.
 * **`/ai-reviews` AI Review Triage Queue (`AI-04`, `AI-06`, `RequireAiReviewTriage`, main nav):**
   * Cross-project filterable list of AI findings (filter by project, triage status, severity, category, confidence).
@@ -412,7 +421,7 @@ All tests use mocked HTTP handlers; no test calls a real LLM or Azure DevOps end
 `AI-03` (`AzureDevOpsPrCommentTests`):
 
 14. Completed review with `PostPrComments = true` enqueues one `AzureDevOpsPrComment` outbox message, also on a database upgraded from the old `Destination` rule. First delivery creates a summary thread with `<!-- tromba-ai-review -->` plus up to `MaxInlineComments` High-confidence inline threads; second delivery on a new commit, with reworded titles, updates the summary in place and adds no second thread for a known finding.
-15. Zero findings on a PR with no prior Tromba thread posts no comment; after a previous Tromba thread the summary says that this review has no findings and names skipped files. A failed review updates an existing thread.
+15. Zero findings on a PR with no prior Tromba thread posts no comment; after a previous Tromba thread the summary says that this review has no findings and reports omission counts without naming excluded files. A failed review updates an existing thread.
 16. A request that names a repository other than the bound one posts nothing and returns a warning. `PostPrComments` without a binding is a `400`.
 17. Model text with HTML, a link, an image, a mention and a forged Tromba marker is posted as inert text. Comments of other identities are never edited.
 18. A dead-lettered comment shows `prCommentStatus = Failed`, and `Delivered` after a successful retry.
@@ -444,7 +453,13 @@ All tests use mocked HTTP handlers; no test calls a real LLM or Azure DevOps end
 29. Inspect a mixed PR with nested, shared-directory and unmatched paths. Each file gets only the appropriate checklist and instructions. Unused guidance stays out of the prompt. Changing an effective mapping invalidates the cache. A cache hit preserves the effective selection.
 30. Check the settings preview and historical review details, including role restrictions. Projects without profiles retain AI-07 behavior.
 
-AI-09 through AI-12 remain planned with their acceptance scenarios in §2.
+`AI-09`:
+
+31. Test a mixed Git PR, including exclusions, scope and budget omissions. Validate count identities and verify excluded content stays local. A skipped review has zero reviewed files and no provider usage.
+32. Test old clients, old portals, historic rows, cache reuse with different omissions, truncated context, portal scope changes, guidance revisions and malformed reports.
+33. Verify partial and unreviewed results in the UI and existing PR comments. Include a partial review with zero findings.
+
+AI-10 through AI-12 remain planned with their acceptance scenarios in §2.
 
 ## 11. Out of Scope / Follow-ups
 
@@ -456,7 +471,9 @@ AI-09 through AI-12 remain planned with their acceptance scenarios in §2.
 
 ## 12. As Built
 
-AI-08 implements §3.8 with six built-in checklists and up to 20 component rules. The portal matches included files against its active manifest inventory. The provider receives one-based file numbers for each effective group and no manifest metadata in the guidance. Review details reconstruct the applied selection from the recorded revision and counts. Profiles and overrides follow the existing approval workflow. AI-09 through AI-12 remain planned.
+AI-09 implements §3.9. The embedded CLI sends aggregate counts to supporting portals. Project history, details and existing Azure DevOps summaries distinguish partial coverage from a full review. Coverage measures the inputs included in a successful result. Historical reviews retain unknown counts where evidence is missing. AI-10 through AI-12 remain planned.
+
+AI-08 implements §3.8 with six built-in checklists and up to 20 component rules. The portal matches included files against its active manifest inventory. The provider receives one-based file numbers for each effective group and no manifest metadata in the guidance. Review details reconstruct the applied selection from the recorded revision and counts. Profiles and overrides follow the existing approval workflow.
 
 AI-07 implements §3.7. Proposals use the latest revision number as their base, including rejected revisions. The portal shows the ten latest revisions plus the active version even if older. Removal is an approved empty revision. The provider receives the seven approved fields as JSON before the untrusted evidence. Projects without guidance keep their original cache identity.
 

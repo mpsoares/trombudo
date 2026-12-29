@@ -131,16 +131,16 @@ export const projectDetailTour: Tour = {
     {
       id: 'project.ai-reviews',
       title: 'AI Reviews',
-      shows: 'Advisory pull request reviews, their status, findings, token usage and Azure DevOps PR comment delivery.',
+      shows: 'Advisory pull request reviews, coverage, findings, token usage and Azure DevOps PR comment delivery.',
       read: 'A cache hit reuses an earlier result and consumes no tokens.',
       act: 'Select a pull request or local review to inspect the findings for that commit.',
     },
     {
       id: 'project.ai-detail',
       title: 'Review findings',
-      shows: 'Locations, severity and confidence for the selected review.',
+      shows: 'File counts, exclusions, budget and package context omissions, guidance versions and finding locations.',
       read: 'Missing from the latest review does not prove a fix. Developers, AppSec Auditors, Auditors and Admins can inspect retained content until it expires.',
-      act: 'Check the flagged lines against the source before acting on a suggestion.',
+      act: 'Check coverage before interpreting zero findings. Review omitted changes separately and verify flagged lines against the source.',
     },
     {
       id: 'project.ai-settings',

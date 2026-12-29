@@ -29,6 +29,7 @@ internal sealed class AiReviewSettingsConfiguration : IEntityTypeConfiguration<A
         b.Property(x => x.OutputTokenParameter).HasMaxLength(32).HasDefaultValue("max_tokens");
         b.Property(x => x.Temperature).HasPrecision(3, 2).HasDefaultValue(0m).ValueGeneratedNever();
         b.Property(x => x.CustomOrgGuidance).HasMaxLength(2000);
+        b.Property(x => x.OrgGuidanceVersion).HasDefaultValue(0);
         b.Property(x => x.UpdatedBy).HasMaxLength(200);
     }
 }

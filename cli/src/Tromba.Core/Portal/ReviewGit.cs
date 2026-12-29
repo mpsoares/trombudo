@@ -3,7 +3,8 @@ using System.Text;
 
 namespace Tromba.Portal;
 
-internal sealed record ReviewChanges(string Head, int Skipped, PrReviewPackage[] Packages, PrReviewFile[] Files);
+internal sealed record ReviewChanges(string Head, int Skipped, PrReviewPackage[] Packages, PrReviewFile[] Files,
+    PrReviewCoverage Coverage);
 
 /// <summary>Read committed objects only. Never run diff drivers or expose Git's output to the build log.</summary>
 internal sealed class ReviewGit(string root, CancellationToken ct)
@@ -73,7 +74,7 @@ internal sealed class ReviewGit(string root, CancellationToken ct)
         var patch = await Git("diff", "--raw", "-z", "--patch", "--unified=5", "--find-renames", "--no-abbrev", "--no-color",
             "--no-ext-diff", "--no-textconv", "--ignore-submodules=all", targetSha + "..." + head, "--").ConfigureAwait(false)
             ?? throw new PrReviewException("Git could not read the PR diff");
-        if (patch.Length == 0) return new(head, 0, [], []);
+        if (patch.Length == 0) return new(head, 0, [], [], new(0, 0, 0, 0, 0, 0, 0));
         var separator = patch.IndexOf("\0\0", StringComparison.Ordinal);
         if (separator <= 0) throw new PrReviewException("unexpected Git diff format");
         var records = patch[..separator].Split('\0');
@@ -87,6 +88,7 @@ internal sealed class ReviewGit(string root, CancellationToken ct)
         var added = new HashSet<PrReviewPackage>();
         var changed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var manifests = new HashSet<string>(StringComparer.Ordinal);
+        int unavailable = 0, filtered = 0, nonProduction = 0;
         for (var i = 0; i < patches.Length; i++)
         {
             ct.ThrowIfCancellationRequested();
@@ -98,8 +100,13 @@ internal sealed class ReviewGit(string root, CancellationToken ct)
             var section = patches[i];
             var start = section.IndexOf("\n@@ ", StringComparison.Ordinal);
             if (start < 0 || path.Length > 500 || path.Any(char.IsControl) || path.Contains('\uFFFD') ||
-                section.Contains('\0') || section.Contains('\uFFFD') ||
-                ReviewFilter.Exclude(path) || ReviewFilter.Scrub(path) != path || !scope.Include(path, out var kind)) continue;
+                section.Contains('\0') || section.Contains('\uFFFD') || ReviewFilter.Scrub(path) != path)
+            {
+                unavailable++;
+                continue;
+            }
+            if (ReviewFilter.Exclude(path)) { filtered++; continue; }
+            if (!scope.Include(path, out var kind)) { nonProduction++; continue; }
             var hunks = section[(start + 1)..].TrimEnd('\n') + "\n";
             candidates.Add((path, kind, ReviewFilter.CleanHunks(hunks)));
             if (ReviewPackages.IsManifest(path))
@@ -113,7 +120,7 @@ internal sealed class ReviewGit(string root, CancellationToken ct)
             }
         }
         if (record != records.Length) throw new PrReviewException("inconsistent Git diff paths");
-        return ReviewFilter.Select(head, config, candidates, added, changed, manifests);
+        return ReviewFilter.Select(head, config, candidates, added, changed, manifests, unavailable, filtered, nonProduction);
     }
 
     private async Task<PrReviewPackage[]> Packages(string path, string blob)

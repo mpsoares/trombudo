@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using Tromba.Scanning;
 
@@ -7,12 +8,15 @@ namespace Tromba.Portal;
 internal sealed record PrReviewOverride(string Path, string Classification);
 internal sealed record PrVulnerablePackage(string Ecosystem, string Name);
 internal sealed record PrReviewConfig(bool Enabled, string ScopeMode, int MaxDiffBytes, int MaxFilesPerReview,
-    PrReviewOverride[] ComponentOverrides, PrVulnerablePackage[] VulnerablePackages);
+    PrReviewOverride[] ComponentOverrides, PrVulnerablePackage[] VulnerablePackages, bool SupportsReviewCoverage = false);
+internal sealed record PrReviewCoverage(int FilesChanged, int FilesUnavailable, int FilesFiltered, int FilesNonProduction,
+    int FilesOutOfScope, int FilesEligible, int AddedPackagesOmitted);
 internal sealed record PrReviewPackage(string Ecosystem, string Name, string Version);
 internal sealed record PrReviewFile(string Path, string? ComponentKind, string PriorityBucket, string DiffHunks);
 internal sealed record PrReviewUpload(string Provider, string? PullRequestId, string? RepositoryId, string? RepositoryName,
     string SourceBranch, string TargetBranch, string CommitSha, int FilesSkippedByBudget,
-    PrReviewPackage[] AddedPackages, PrReviewFile[] Files);
+    PrReviewPackage[] AddedPackages, PrReviewFile[] Files,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PrReviewCoverage? Coverage);
 internal sealed record PrReviewAnswer(string? Status, Guid? ReviewId, string[]? Warnings);
 public sealed class PrReviewException(string message) : Exception(message);
 
@@ -81,16 +85,22 @@ public static partial class PortalClient
                 throw new PrReviewException("unsafe PR metadata, no code sent");
         var git = new ReviewGit(portal.RepoRoot!, ct);
         var changes = await git.CollectAsync(target, opts.PortalDefaultBranch == null ? azureSource : null, config).ConfigureAwait(false);
-        if (changes.Files.Length == 0 && (config.ScopeMode != "HotspotsAndDepsOnly" || changes.Skipped > 0))
+        if (!config.SupportsReviewCoverage && changes.Files.Length == 0 &&
+            (config.ScopeMode != "HotspotsAndDepsOnly" || changes.Skipped > 0))
             throw new PrReviewException(changes.Skipped > 0 ? "no files fit the review budget" : "no eligible changes, no code sent");
 
         var upload = new PrReviewUpload(pr != null || Env("TF_BUILD") != null ? "AzureDevOps" : "Unknown",
             pr, repositoryId, repositoryName, source, target,
-            commit ?? azureSource ?? changes.Head, changes.Skipped, changes.Packages, changes.Files);
+            commit ?? azureSource ?? changes.Head, changes.Skipped, changes.Files.Length == 0 ? [] : changes.Packages,
+            changes.Files, config.SupportsReviewCoverage ? changes.Coverage : null);
         var answer = await Send(PortalJsonContext.Default.PrReviewAnswer, upload).ConfigureAwait(false);
         if (answer.Status is not ("Queued" or "CachedHit" or "Skipped"))
             throw new PrReviewException("unexpected review status from the portal");
         var warning = answer.Warnings is { Length: > 0 } ? " Portal returned a warning. Check the project's repository binding." : "";
-        return $"AI review {answer.ReviewId} {answer.Status}: {changes.Files.Length} file(s), {changes.Skipped} skipped by budget.{warning}";
+        var c = changes.Coverage;
+        return $"AI review {answer.ReviewId} {answer.Status}: {c.FilesChanged} changed, {c.FilesChanged - c.FilesEligible} excluded " +
+            $"({c.FilesUnavailable} unavailable, {c.FilesFiltered} filtered, {c.FilesNonProduction} non-production, {c.FilesOutOfScope} outside scope), " +
+            $"{c.FilesEligible} eligible, {changes.Files.Length} submitted, {changes.Skipped} skipped by budget. " +
+            $"Added packages omitted by limit: {c.AddedPackagesOmitted}.{warning}";
     }
 }

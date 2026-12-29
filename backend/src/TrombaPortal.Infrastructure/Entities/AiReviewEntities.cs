@@ -23,6 +23,7 @@ public sealed class AiReviewSettings
     public string OutputTokenParameter { get; set; } = "max_tokens";
     public decimal? Temperature { get; set; } = 0;
     public string? CustomOrgGuidance { get; set; }
+    public int OrgGuidanceVersion { get; set; }
     public string UpdatedBy { get; set; } = "";
     public DateTimeOffset UpdatedAt { get; set; }
 }
@@ -83,6 +84,7 @@ public sealed class AiReview
     public string Model { get; set; } = "";
     public string PromptVersion { get; set; } = "";
     public int? GuidanceVersion { get; set; }
+    public int? OrgGuidanceVersion { get; set; }
     // Index zero is the project default. Remaining entries follow the immutable revision's rule order.
     [JsonIgnore]
     public int[]? GuidanceCounts { get; set; }
@@ -90,6 +92,39 @@ public sealed class AiReview
     public string? SkipOrErrorReason { get; set; }
     public int FilesSubmitted { get; set; } = 0;
     public int FilesSkippedByBudget { get; set; } = 0;
+    public int? FilesChanged { get; set; }
+    public int? FilesUnavailable { get; set; }
+    public int? FilesFiltered { get; set; }
+    public int? FilesNonProduction { get; set; }
+    public int? FilesOutOfScope { get; set; }
+    public int? FilesEligible { get; set; }
+    public int? FilesIncluded { get; set; }
+    public int? AddedPackagesOmitted { get; set; }
+    public int? ContextEntriesIncluded { get; set; }
+    public int? ContextEntriesOmitted { get; set; }
+
+    [NotMapped]
+    public int? FilesExcluded => FilesChanged - FilesEligible;
+
+    [NotMapped]
+    public int? FilesReviewed => Status switch
+    {
+        "Completed" or "CachedHit" => FilesIncluded,
+        "Skipped" or "Failed" => 0,
+        _ => null
+    };
+
+    [NotMapped]
+    public string CoverageStatus => Status switch
+    {
+        "Queued" or "Running" => "Pending",
+        "Skipped" or "Failed" => "NotReviewed",
+        _ when FilesSkippedByBudget > 0 || FilesIncluded < FilesSubmitted ||
+            AddedPackagesOmitted > 0 || ContextEntriesOmitted > 0 => "Partial",
+        _ when FilesEligible == null || FilesReviewed == null => "Unknown",
+        _ when FilesExcluded > 0 => "Scoped",
+        _ => "Complete"
+    };
     public int DiffBytes { get; set; } = 0;
     public int InputTokens { get; set; } = 0;
     public int OutputTokens { get; set; } = 0;

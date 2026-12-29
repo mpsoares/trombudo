@@ -2672,12 +2672,39 @@ export interface components {
             promptVersion?: string;
             /** Format: int32 */
             guidanceVersion?: null | number | string;
+            /** Format: int32 */
+            orgGuidanceVersion?: null | number | string;
             status?: string;
             skipOrErrorReason?: null | string;
             /** Format: int32 */
             filesSubmitted?: number | string;
             /** Format: int32 */
             filesSkippedByBudget?: number | string;
+            /** Format: int32 */
+            filesChanged?: null | number | string;
+            /** Format: int32 */
+            filesUnavailable?: null | number | string;
+            /** Format: int32 */
+            filesFiltered?: null | number | string;
+            /** Format: int32 */
+            filesNonProduction?: null | number | string;
+            /** Format: int32 */
+            filesOutOfScope?: null | number | string;
+            /** Format: int32 */
+            filesEligible?: null | number | string;
+            /** Format: int32 */
+            filesIncluded?: null | number | string;
+            /** Format: int32 */
+            addedPackagesOmitted?: null | number | string;
+            /** Format: int32 */
+            contextEntriesIncluded?: null | number | string;
+            /** Format: int32 */
+            contextEntriesOmitted?: null | number | string;
+            /** Format: int32 */
+            filesExcluded?: null | number | string;
+            /** Format: int32 */
+            filesReviewed?: null | number | string;
+            coverageStatus?: null | string;
             /** Format: int32 */
             diffBytes?: number | string;
             /** Format: int32 */
@@ -5158,6 +5185,24 @@ export interface components {
             maxFilesPerReview: number | string;
             componentOverrides: components["schemas"]["ReviewOverride"][];
             vulnerablePackages: components["schemas"]["VulnerablePackage"][];
+            /** @default true */
+            supportsReviewCoverage: boolean;
+        };
+        ReviewCoverageInput: {
+            /** Format: int32 */
+            filesChanged: null | number | string;
+            /** Format: int32 */
+            filesUnavailable: null | number | string;
+            /** Format: int32 */
+            filesFiltered: null | number | string;
+            /** Format: int32 */
+            filesNonProduction: null | number | string;
+            /** Format: int32 */
+            filesOutOfScope: null | number | string;
+            /** Format: int32 */
+            filesEligible: null | number | string;
+            /** Format: int32 */
+            addedPackagesOmitted: null | number | string;
         };
         ReviewDetail: {
             review: components["schemas"]["AiReview"];
@@ -5736,6 +5781,7 @@ export interface components {
              */
             filesSkippedByBudget: number | string;
             addedPackages?: null | components["schemas"]["ReviewPackage"][];
+            coverage?: null | components["schemas"]["ReviewCoverageInput"];
         };
         SubmitPrReviewResponse: {
             /** Format: uuid */

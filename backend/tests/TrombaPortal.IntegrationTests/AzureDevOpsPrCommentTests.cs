@@ -224,6 +224,8 @@ public sealed class AzureDevOpsPrCommentTests(WebApplicationFactory<Program> roo
         await DispatchOutboxAsync();
         var summary = Assert.Single(_ado.Threads, t => t.Comments[0].Content.StartsWith(AzureDevOpsPrCommentPoster.SummaryMarker, StringComparison.Ordinal));
         Assert.Contains("No findings in the review of `cccc3333`", summary.Comments[0].Content);
+        Assert.Contains("Partial coverage", summary.Comments[0].Content);
+        Assert.Contains("Eligible: unknown", summary.Comments[0].Content);
         Assert.Contains("Files skipped by budget: 3", summary.Comments[0].Content);
 
         // Push 4 on PR #100 fails => updates existing summary thread.
@@ -232,6 +234,8 @@ public sealed class AzureDevOpsPrCommentTests(WebApplicationFactory<Program> roo
         await WaitForReviewAsync(failed.ReviewId, "Failed");
         await DispatchOutboxAsync();
         Assert.Contains("review of `dddd4444` failed", summary.Comments[0].Content);
+        Assert.Contains("No completed review", summary.Comments[0].Content);
+        Assert.Contains("Files reviewed: 0", summary.Comments[0].Content);
         Assert.Contains("invalid\\_model\\_output", summary.Comments[0].Content);
     }
 

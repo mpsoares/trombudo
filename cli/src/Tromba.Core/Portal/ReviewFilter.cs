@@ -60,7 +60,7 @@ internal static class ReviewFilter
 
     internal static ReviewChanges Select(string head, PrReviewConfig config,
         List<(string Path, string? Kind, string Hunks)> candidates, HashSet<PrReviewPackage> added,
-        HashSet<string> changed, HashSet<string> manifests)
+        HashSet<string> changed, HashSet<string> manifests, int unavailable, int filtered, int nonProduction)
     {
         changed.UnionWith(config.VulnerablePackages.Select(p => p.Name));
         var ranked = candidates.Select(c =>
@@ -90,6 +90,9 @@ internal static class ReviewFilter
 
         var packages = added.OrderBy(p => p.Ecosystem, StringComparer.Ordinal).ThenBy(p => p.Name, StringComparer.Ordinal)
             .ThenBy(p => p.Version, StringComparer.Ordinal).Take(500).ToArray();
-        return new(head, skipped, packages, files.ToArray());
+        var eligible = files.Count + skipped;
+        var coverage = new PrReviewCoverage(candidates.Count + unavailable + filtered + nonProduction,
+            unavailable, filtered, nonProduction, candidates.Count - eligible, eligible, added.Count - packages.Length);
+        return new(head, skipped, packages, files.ToArray(), coverage);
     }
 }
