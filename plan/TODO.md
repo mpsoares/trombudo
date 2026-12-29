@@ -8,7 +8,6 @@
 | :--- | :--- | :--- |
 | `migrations` (`TrombaDbContextModelSnapshot.cs`) | — | — |
 | `openapi-client` (`frontend/src/api/schema.d.ts`) | — | — |
-| `route:/reports` | `codex` | `BUG-02` / `feat/bug-02-report-workspace` |
 | `cli-flags` (`cli/`: `ArgParser`, `CliApp`, options, env vars) | — | — |
 | `portal-contract` (`cli/` `PortalClient` + backend scan/policy/reachability DTOs) | — | — |
 | `report-schema` (`cli/`: JSON/SARIF schema and models) | — | — |
@@ -65,7 +64,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 
 | ID | Status | Scope | Branch | Owner | Spec / Ref | Done When |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **BUG-02** | `[~]` | `[backend]` `[frontend]` `[docs]` | `feat/bug-02-report-workspace` | `codex` | `reporting.md` | Correct report scope selection, artifact history and retention editing |
+| **BUG-02** | `[x]` | `[backend]` `[frontend]` `[docs]` | `feat/bug-02-report-workspace` | `codex` | `reporting.md` | Correct report scope selection, artifact history and retention editing |
 | **P4-10** | `[x]` | `[backend]` `[frontend]` | `feat/p4-10-watchlist` | `gemini` | `watchlist.md` | Rules, the `WatchlistSync` job over NVD, EUVD and KEV, `/watchlist` and work items as specified |
 | **WL-01** | `[x]` | `[backend]` `[frontend]` | `feat/wl-01-watchlist-enrichment` | `gemini` | `watchlist-enrichment.md` | Watchlist rules support optional local `Vendor`, `Product`, and `VersionScope` refinements, NVD CPE & EUVD version extraction, and dropping provably out-of-scope versions |
 | **AUTH-03** | `[x]` | `[backend]` `[frontend]` | `feat/auth-03-auditor-roles` | `claude` | `auditor-roles.md` | License and AppSec auditors decide only in their area, and nobody but an Admin approves their own suppression |

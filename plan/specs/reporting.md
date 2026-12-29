@@ -77,6 +77,8 @@ Table: `ReportArtifacts`
 
 ## 8. As Built (`REP-01`)
 
+- **Bug sprint 2 (`BUG-02`)** — Report selectors load all active projects, offer retries and block missing selections. Technical reports support `Unknown` severity. Tied project and history rows use slug and artifact ID respectively as final sort keys. History recovers from shrinking results and uses the download expiry cutoff for lists, filters and detail. Cleanup still owns file deletion and stored expiry. Admin retention editing requires a successful read and a changed whole-day value within range.
+
 - **Normalized `ReportModel` & renderers:** `ReportModelBuilder` produces a single normalized `ReportModel` feeding HTML, pure-.NET PDF 1.4 (`ReportPdfRenderer`, zero Chromium container dependency), JSON, CSV (with formula neutralization), SARIF 2.1.0, CycloneDX 1.6 (`REP-08`), SPDX 2.3, SPDX 3.0.1 (`REP-07`, `plan/specs/spdx3-export.md`), and `NOTICE.txt`. All existing synchronous `ComplianceReportEndpoints` remain intact and working.
 - **Storage & data model:** EF Core migration `AddReportArtifacts` adds `report_artifacts` and `report_settings` (single-row Admin retention TTL, default 30 days). Artifact files are stored on disk under `Reports:StorageDirectory` (`/var/lib/tromba/reports` via Docker volume `tromba_reports`) with path-traversal protection.
 - **Background jobs (`BG-01`):** `ReportGenerator` (advisory lock `728391049`) and `ReportCleanup` (advisory lock `728391050`) are wired into `PortalJobs` / `PortalWorker`, exposed in `GET /api/v1/admin/jobs`, write `JobRuns`, and are manually triggerable via `POST /api/v1/admin/jobs/{jobName}/run` (and Admin Console → Operations). `ReportCleanup` deletes storage files idempotently before marking DB rows `Expired`.
