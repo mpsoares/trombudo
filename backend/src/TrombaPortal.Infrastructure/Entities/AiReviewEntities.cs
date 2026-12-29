@@ -161,6 +161,7 @@ public sealed class AiReviewFinding
     public string? FlaggedSnippet { get; set; }
     public DateTimeOffset? ContentExpiresAt { get; set; }
     public string TriageStatus { get; set; } = "Open";
+    public string ValidationOutcome { get; set; } = "Unknown";
     public string? TriageNote { get; set; }
     public string? TriagedBy { get; set; }
     public DateTimeOffset? TriagedAt { get; set; }

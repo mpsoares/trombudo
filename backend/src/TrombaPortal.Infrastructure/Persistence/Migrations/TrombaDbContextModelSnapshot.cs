@@ -314,6 +314,13 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("ValidationOutcome")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasDefaultValue("Unknown");
+
                     b.Property<string>("WorkItemId")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");

@@ -137,6 +137,7 @@ internal sealed class AiReviewFindingConfiguration : IEntityTypeConfiguration<Ai
         b.Property(x => x.FilePath).HasMaxLength(500);
         b.Property(x => x.Title).HasMaxLength(200);
         b.Property(x => x.TriageStatus).HasMaxLength(24).HasDefaultValue("Open");
+        b.Property(x => x.ValidationOutcome).HasMaxLength(24).HasDefaultValue("Unknown");
         b.Property(x => x.TriageNote).HasMaxLength(1000);
         b.Property(x => x.TriagedBy).HasMaxLength(200);
         b.Property(x => x.WorkItemId).HasMaxLength(64);
