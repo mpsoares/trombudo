@@ -111,6 +111,7 @@ public sealed class AiReviewCliTests : IDisposable
         var run = await Run();
         Assert.Equal(0, run.Exit);
         Assert.Contains("Queued", run.Output);
+        Assert.Null(Upload()["coverage"]); // Older portal did not advertise coverage.
         var upload = Upload();
         Assert.Equal("AzureDevOps", (string?)upload["provider"]);
         Assert.Equal("repo-id", (string?)upload["repositoryId"]);
@@ -155,6 +156,7 @@ public sealed class AiReviewCliTests : IDisposable
     public async Task RestrictedScopeRecordsEmptyReviewWithoutGeneralCode()
     {
         Begin();
+        _config["supportsReviewCoverage"] = true;
         Write("plain.cs", "ordinary");
         Commit();
         _config["scopeMode"] = "HotspotsAndDepsOnly";
@@ -162,7 +164,74 @@ public sealed class AiReviewCliTests : IDisposable
             MockHttpHandler.Json("""{"status":"Skipped","warnings":[]}""");
         Assert.Contains("Skipped", (await Run()).Output);
         Assert.Empty(Upload()["files"]!.AsArray());
+        Assert.Equal(1, (int)Upload()["coverage"]!["filesOutOfScope"]!);
+        Assert.Equal(0, (int)Upload()["coverage"]!["filesEligible"]!);
         Assert.DoesNotContain("ordinary", _requests.Last().Body);
+    }
+
+    [Fact]
+    public async Task MixedChangesReportCountsWithoutExcludedContent()
+    {
+        Begin();
+        Write("README.md", "excluded documentation");
+        Write("binary.dat", "binary\0data");
+        Write("tests/Test.cs", "test content");
+        Write("plain.cs", "ordinary");
+        Write("first.cs", "CheckAuthorization();");
+        Write("second.cs", "CheckAuthorization();");
+        Commit();
+        _config["supportsReviewCoverage"] = true;
+        _config["scopeMode"] = "HotspotsAndDepsOnly";
+        _config["maxFilesPerReview"] = 1;
+        var result = await Run();
+        Assert.Empty(result.Error);
+        Assert.Contains("6 changed, 4 excluded", result.Output);
+        Assert.Contains("2 eligible, 1 submitted, 1 skipped by budget", result.Output);
+        var report = Upload()["coverage"]!;
+        Assert.Equal(6, (int)report["filesChanged"]!);
+        Assert.Equal(2, (int)report["filesEligible"]!);
+        foreach (var reason in new[] { "filesUnavailable", "filesFiltered", "filesNonProduction", "filesOutOfScope" })
+            Assert.Equal(1, (int)report[reason]!);
+        Assert.Equal(0, (int)report["addedPackagesOmitted"]!);
+        foreach (var hidden in new[] { "README.md", "binary.dat", "tests/Test.cs", "ordinary", "second.cs" })
+            Assert.DoesNotContain(hidden, _requests.Last().Body + result.Output);
+    }
+
+    [Fact]
+    public async Task NoFilesFitReportsOnlyCountsWhenPortalSupportsIt()
+    {
+        Begin();
+        Write("package.json", """{"dependencies":{"unsubmitted":"1.0"}}""");
+        Commit();
+        _config["maxDiffBytes"] = 1;
+        Assert.Contains("no files fit", (await Run()).Error);
+        Assert.Single(_requests);
+        _requests.Clear();
+        _config["supportsReviewCoverage"] = true;
+        _response = r => r.Method == HttpMethod.Get ? MockHttpHandler.Json(_config.ToJsonString()) :
+            MockHttpHandler.Json("""{"status":"Skipped","warnings":[]}""");
+        var result = await Run();
+        Assert.Contains("Skipped", result.Output);
+        var upload = Upload();
+        Assert.Empty(upload["files"]!.AsArray());
+        Assert.Empty(upload["addedPackages"]!.AsArray());
+        Assert.Equal(1, (int)upload["coverage"]!["filesEligible"]!);
+        Assert.Equal(1, (int)upload["filesSkippedByBudget"]!);
+        Assert.DoesNotContain("unsubmitted", _requests.Last().Body);
+    }
+
+    [Fact]
+    public async Task ReportsTruncatedAddedPackageContext()
+    {
+        Begin();
+        var packages = string.Join(",", Enumerable.Range(1, 502).Select(n => $"\"pkg{n}\":\"1.0\""));
+        Write("package.json", "{\"dependencies\":{" + packages + "}}");
+        Commit();
+        _config["supportsReviewCoverage"] = true;
+        await Run();
+        var upload = Upload();
+        Assert.Equal(500, upload["addedPackages"]!.AsArray().Count);
+        Assert.Equal(2, (int)upload["coverage"]!["addedPackagesOmitted"]!);
     }
 
     [Fact]
