@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Tromba.Cli;
 using Tromba.Config;
+using Tromba.Inventory;
 using Tromba.Model;
 using Tromba.Portal;
 using Tromba.Scanning;
@@ -32,6 +33,53 @@ public sealed class PortalComponentPayloadTests
         IsDev = isDev,
         IsTestProject = isTestProject,
     };
+
+    [Fact]
+    public void Upload_merges_valid_lockfile_hashes_per_version_and_omits_missing_hashes()
+    {
+        using var repo = new PortalSuppressionTests.Repo("lodash", "4.17.20");
+        var context = PortalContext.Resolve(new ScanOptions { PortalUrl = "https://portal.test", ApiKey = "test-key" }, repo.Root, null, _ => null, [])!;
+        var first = Occ("npm", "lodash", "4.17.20", "a/package.json");
+        var second = Occ("npm", "lodash", "4.17.20", "b/package.json");
+        var other = Occ("npm", "lodash", "4.17.21", "c/package.json");
+        var sha256 = "sha256-" + Convert.ToBase64String(new byte[32]);
+        var sha512 = "sha512-" + Convert.ToBase64String(Enumerable.Repeat((byte)0xab, 64).ToArray());
+        first.Hashes = PackageHashes.FromSri(sha256);
+        second.Hashes = PackageHashes.FromSri($"{sha256} sha384-invalid {sha512}");
+        other.Hashes = PackageHashes.FromSri("sha512-AAAA");
+
+        var payload = PortalClient.BuildUploadRequest(context, [first, second, other], [], null, null, null, TestSupport.FixedNow);
+        var packages = JsonSerializer.SerializeToElement(payload, PortalJsonContext.Default.PortalScanUploadRequest).GetProperty("packages");
+        var hashes = packages[0].GetProperty("hashes");
+        Assert.Equal(2, hashes.GetArrayLength());
+        Assert.Equal("SHA-512", hashes[0].GetProperty("algorithm").GetString());
+        Assert.Equal(string.Concat(Enumerable.Repeat("ab", 64)), hashes[0].GetProperty("content").GetString());
+        Assert.Equal("SHA-256", hashes[1].GetProperty("algorithm").GetString());
+        Assert.Equal(new string('0', 64), hashes[1].GetProperty("content").GetString());
+        Assert.False(packages[1].TryGetProperty("hashes", out _));
+    }
+
+    [Fact]
+    public void Upload_selects_eight_hashes_in_the_same_order_regardless_of_discovery_order()
+    {
+        using var repo = new PortalSuppressionTests.Repo("lodash", "4.17.20");
+        var context = PortalContext.Resolve(new ScanOptions { PortalUrl = "https://portal.test", ApiKey = "test-key" }, repo.Root, null, _ => null, [])!;
+        var occurrences = Enumerable.Range(0, 20).Select(i =>
+        {
+            var occurrence = Occ("npm", "lodash", "4.17.20", $"app{i}/package.json");
+            var bits = new[] { 1, 256, 384, 512 }[i % 4];
+            var bytes = Enumerable.Repeat((byte)i, bits == 1 ? 20 : bits / 8).ToArray();
+            occurrence.Hashes = PackageHashes.FromSri($"sha{bits}-{Convert.ToBase64String(bytes)}");
+            return occurrence;
+        }).ToArray();
+
+        IReadOnlyList<ComponentHash> Upload(PackageOccurrence[] packages) =>
+            Assert.Single(PortalClient.BuildUploadRequest(context, packages, [], null, null, null, TestSupport.FixedNow).Packages).Hashes!;
+
+        var selected = Upload(occurrences);
+        Assert.Equal([3, 7, 11, 15, 19, 2, 6, 10], selected.Select(h => Convert.ToInt32(h.Content[..2], 16)));
+        Assert.Equal(selected, Upload(occurrences.Reverse().ToArray()));
+    }
 
     [Fact]
     public void BuildUploadRequest_FromRootAndSubfolder_SendsComponentsSolutionsWorkspaceAndSlug()

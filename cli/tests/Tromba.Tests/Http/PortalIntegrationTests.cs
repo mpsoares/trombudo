@@ -208,6 +208,7 @@ public sealed class PortalIntegrationTests
                               "targetType": "Cve",
                               "targetValue": "CVE-2021-23337",
                               "reasonType": "Mitigated",
+                              "vexKind": "mitigated",
                               "justification": "Global mitigation",
                               "expiresAt": "2026-12-31T00:00:00Z",
                               "scope": "Global"
@@ -217,6 +218,7 @@ public sealed class PortalIntegrationTests
                               "targetType": "Cve",
                               "targetValue": "GHSA-67hx-6x53-jw92",
                               "reasonType": "NotExploitable",
+                              "vexKind": "not-affected",
                               "justification": "Global babel suppression",
                               "expiresAt": "2026-12-31T00:00:00Z",
                               "scope": "Global"

@@ -39,7 +39,8 @@ public sealed record PortalSuppressionRule(
     string ReasonType,
     string Justification,
     DateTimeOffset ExpiresAt,
-    string Scope);
+    string Scope,
+    string? VexKind = null);
 
 public sealed record PortalScanComponent(
     string Path,
@@ -66,7 +67,8 @@ public sealed record PortalScanPackage(
     bool IsTestProject = false,
     IReadOnlyList<PortalScanPackageComponent>? Components = null,
     bool Excluded = false,
-    string? ExcludedBy = null);
+    string? ExcludedBy = null,
+    IReadOnlyList<ComponentHash>? Hashes = null);
 
 /// <summary>
 /// Static reachability verdict for one finding (report schema 1.4.0 <c>reachability</c>). Information only: the portal
@@ -100,7 +102,7 @@ public sealed record PortalScanFinding(
 public sealed record PortalLocalSuppression(
     string TargetType,
     string TargetValue,
-    string ReasonType,
+    string Kind,
     string Justification,
     DateTimeOffset ExpiresAt,
     string? Author = null);
@@ -814,7 +816,7 @@ public static partial class PortalClient
             if (string.IsNullOrWhiteSpace(target) || sup.ExpiresAt <= now) continue;
 
             var expiresDate = sup.ExpiresAt.UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            var kind = MapReasonToKind(sup.ReasonType);
+            var kind = VexKind(sup.VexKind);
 
             if (string.Equals(sup.TargetType, "Cve", StringComparison.OrdinalIgnoreCase))
             {
@@ -902,7 +904,7 @@ public static partial class PortalClient
             StringComparer.OrdinalIgnoreCase);
 
         // Deduplicate SBOM packages; direct wins over transitive if a package appears in both roles.
-        var packageMap = new Dictionary<(string Eco, string Name, string Ver), (bool IsTransitive, string? License, Dictionary<string, (bool IsTransitive, bool? IsDev)> ComponentLinks)>();
+        var packageMap = new Dictionary<(string Eco, string Name, string Ver), PackageSummary>();
         foreach (var occ in occurrences)
         {
             var eco = occ.Ecosystem.Trim().ToLowerInvariant();
@@ -919,12 +921,12 @@ public static partial class PortalClient
 
             if (!packageMap.TryGetValue(key, out var existing))
             {
-                existing = (isTransitive, lic, new Dictionary<string, (bool IsTransitive, bool? IsDev)>(StringComparer.OrdinalIgnoreCase));
+                existing = new PackageSummary();
+                packageMap.Add(key, existing);
             }
-            else
-            {
-                existing = (existing.IsTransitive && isTransitive, existing.License ?? lic, existing.ComponentLinks);
-            }
+            existing.IsTransitive &= isTransitive;
+            existing.License ??= lic;
+            if (occ.Hashes is { Count: > 0 }) (existing.Hashes ??= []).UnionWith(occ.Hashes);
 
             if (discovery.TryGetComponentPath(occ, out var compPath))
             {
@@ -944,8 +946,6 @@ public static partial class PortalClient
                     existing.ComponentLinks[compPath] = (isTransitive, occ.IsDev);
                 }
             }
-
-            packageMap[key] = existing;
         }
 
         var packages = packageMap
@@ -980,7 +980,8 @@ public static partial class PortalClient
                     IsTestProject: isTestProject,
                     Components: compLinks.Count > 0 ? compLinks : null,
                     Excluded: excludedBy.ContainsKey(kvp.Key),
-                    ExcludedBy: excludedBy.GetValueOrDefault(kvp.Key));
+                    ExcludedBy: excludedBy.GetValueOrDefault(kvp.Key),
+                    Hashes: kvp.Value.UploadHashes());
             })
             .ToList();
 
@@ -1188,7 +1189,7 @@ public static partial class PortalClient
             else
             {
                 yield return (new PortalLocalSuppression(id == "*" ? "Package" : "Cve", requested,
-                    MapKindToReason(r.Kind), r.Reason.Trim(), expiresAt, Author(r.Author)), label, null);
+                    VexKind(r.Kind), r.Reason.Trim(), expiresAt, Author(r.Author)), label, null);
             }
         }
 
@@ -1199,7 +1200,7 @@ public static partial class PortalClient
             if (!TryParseFutureExpiry(allow.Expires, now, out var expiresAt)) yield return (null, package, noExpiry);
             else
             {
-                yield return (new PortalLocalSuppression("Package", package, "Temporary",
+                yield return (new PortalLocalSuppression("Package", package, "risk-accepted",
                     string.IsNullOrWhiteSpace(allow.Reason) ? "Local license exception from .tromba/config.yaml" : allow.Reason.Trim(),
                     expiresAt, Author(allow.Author)), package, null);
             }
@@ -1402,15 +1403,19 @@ public static partial class PortalClient
     {
         if (cache is null) return null;
 
+        // A 304 would keep a pre-VEX policy in use indefinitely. Discard its content and validator together.
+        static bool HasKinds(PortalEffectivePolicy policy) =>
+            policy.Suppressions != null && policy.Suppressions.All(s => !string.IsNullOrWhiteSpace(s?.VexKind));
+
         if (cache.TryGet(CacheNamespace, cacheKey, PortalJsonContext.Default.PortalCachedPolicy, out var wrapped)
             && wrapped?.Policy is not null)
         {
-            return wrapped;
+            return HasKinds(wrapped.Policy) ? wrapped : null;
         }
 
         // Backwards compatibility with older cache entries written before ETag wrapping.
         if (cache.TryGet(CacheNamespace, cacheKey, PortalJsonContext.Default.PortalEffectivePolicy, out var legacy)
-            && legacy is not null)
+            && legacy is not null && HasKinds(legacy))
         {
             return new PortalCachedPolicy(null, legacy);
         }
@@ -1500,19 +1505,24 @@ public static partial class PortalClient
         _ => "Unknown",
     };
 
-    private static string MapReasonToKind(string? reasonType) => reasonType?.ToLowerInvariant() switch
+    private static string VexKind(string? kind)
     {
-        "falsepositive" => "false-positive",
-        "notexploitable" => "not-affected",
-        "mitigated" => "mitigated",
-        _ => "risk-accepted",
-    };
+        var value = kind?.Trim().ToLowerInvariant();
+        return value is "false-positive" or "not-affected" or "mitigated" ? value : "risk-accepted";
+    }
 
-    private static string MapKindToReason(string? kind) => kind?.Trim().ToLowerInvariant() switch
+    private sealed class PackageSummary
     {
-        "false-positive" => "FalsePositive",
-        "not-affected" => "NotExploitable",
-        "mitigated" => "Mitigated",
-        _ => "Temporary",
-    };
+        public bool IsTransitive { get; set; } = true;
+        public string? License { get; set; }
+        public Dictionary<string, (bool IsTransitive, bool? IsDev)> ComponentLinks { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public HashSet<ComponentHash>? Hashes { get; set; }
+
+        // PackageHashes already validated these. Prefer the longest digests (SHA-512 through SHA-1)
+        // before applying the portal's per-version storage limit, regardless of lockfile discovery order.
+        public ComponentHash[]? UploadHashes() => Hashes?
+            .OrderByDescending(h => h.Content.Length)
+            .ThenBy(h => h.Content, StringComparer.Ordinal)
+            .Take(8).ToArray();
+    }
 }

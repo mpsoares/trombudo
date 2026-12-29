@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Tromba.Cli;
 using Tromba.Cli.Tui;
 using Tromba.Model;
+using Tromba.Portal;
 using Tromba.Scanning;
 using Xunit;
 
@@ -13,6 +14,33 @@ public sealed class PortalSuppressionTests
 {
     private const string Cve = "CVE-2021-23337";
     private const string Ghsa = "GHSA-35jh-r3h4-6jhm";
+
+    [Theory]
+    [InlineData("mitigated", "mitigated")]
+    [InlineData(null, "risk-accepted")]
+    [InlineData("unrecognized", "risk-accepted")]
+    public void Approved_kind_comes_only_from_vexKind(string? vexKind, string expected)
+    {
+        var now = TestSupport.FixedNow;
+        var rule = new PortalSuppressionRule(Guid.NewGuid(), "Cve", Cve, "FalsePositive", "reviewed", now.AddDays(2), "Project", vexKind);
+        var approved = PortalClient.ApplyPolicy(new ScanOptions(), new PortalEffectivePolicy("demo", null, [], [rule]), now);
+        Assert.Equal(expected, Assert.Single(approved).Kind);
+    }
+
+    [Theory]
+    [InlineData("false-positive")]
+    [InlineData("not-affected")]
+    [InlineData("mitigated")]
+    [InlineData("risk-accepted")]
+    public async Task Scan_requests_the_repository_kind(string kind)
+    {
+        using var repo = new Repo("lodash", "4.17.20");
+        repo.Rules(Rule(Cve) + $"    kind: {kind}\n");
+        var run = await repo.ScanAsync(Policy());
+        var rule = Assert.Single(run.Upload!["localSuppressions"]!.AsArray())!.AsObject();
+        Assert.Equal(kind, (string?)rule["kind"]);
+        Assert.False(rule.ContainsKey("reasonType"));
+    }
 
     [Theory]
     [InlineData("dev@example.test")]
@@ -29,6 +57,7 @@ public sealed class PortalSuppressionTests
         Assert.Contains($"1 suppression rule(s) of the repository are not approved in the portal, so their findings still count: {Cve}", run.Error);
         Assert.False((bool)Assert.Single(run.Upload!["findings"]!.AsArray())!["isSuppressed"]!);
         var request = Assert.Single(run.Upload["localSuppressions"]!.AsArray())!;
+        Assert.Equal("risk-accepted", (string?)request["kind"]);
         Assert.Equal((Cve, author), ((string?)request["targetValue"], (string?)request["author"]));
     }
 
@@ -172,7 +201,7 @@ public sealed class PortalSuppressionTests
         ["licenseRules"] = new JsonArray(),
         ["suppressions"] = new JsonArray([.. approved.Select(a => (JsonNode)new JsonObject
         {
-            ["targetType"] = a.Type, ["targetValue"] = a.Target, ["reasonType"] = "Temporary", ["justification"] = "accepted",
+            ["targetType"] = a.Type, ["targetValue"] = a.Target, ["reasonType"] = "Temporary", ["vexKind"] = "risk-accepted", ["justification"] = "accepted",
             ["expiresAt"] = $"{a.Until}T00:00:00Z", ["scope"] = "Project",
         })]),
     }.ToJsonString();
