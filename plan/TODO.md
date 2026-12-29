@@ -7,7 +7,7 @@
 | Lock | Owner | Task / Branch |
 | :--- | :--- | :--- |
 | `migrations` (`TrombaDbContextModelSnapshot.cs`) | — | — |
-| `openapi-client` (`frontend/src/api/schema.d.ts`) | — | — |
+| `openapi-client` (`frontend/src/api/schema.d.ts`) | `codex` | `CLI-02` / `feat/cli-02-vex-digests` |
 | `cli-flags` (`cli/`: `ArgParser`, `CliApp`, options, env vars) | — | — |
 | `portal-contract` (`cli/` `PortalClient` + backend scan/policy/reachability DTOs) | `codex` | `CLI-02` / `feat/cli-02-vex-digests` |
 | `report-schema` (`cli/`: JSON/SARIF schema and models) | — | — |
