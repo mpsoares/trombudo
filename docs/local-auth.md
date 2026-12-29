@@ -55,7 +55,7 @@ If the email already belongs to a user who is not an Admin, no Admin is created 
 
 Open the portal. Without a session you are sent to `/login` and returned to the page you asked for after signing in. Unknown email, wrong password, a disabled account and a locked account all produce the same message, **Invalid credentials**, so the page does not reveal which accounts exist.
 
-A signed-in user sees **Password** and **Sign out** in the header. An account that must change its password cannot reach anything else until it does. This is enforced by the API, not just the page: every endpoint that needs a role, other than the `/api/v1/auth/*` ones, answers 403 until the password is changed.
+A signed-in user sees **Password**, **E-mails** and **Sign out** in the header. An account that must change its password cannot reach anything else until it does. This is enforced by the API, not just the page: every endpoint that needs a role, other than the `/api/v1/auth/*` ones, answers 403 until the password is changed.
 
 ### What a session is
 
@@ -167,7 +167,7 @@ The OpenAPI document at `/openapi/v1.json` is the authoritative description. Thi
 | `POST /api/v1/auth/change-password` | A signed-in local account | Body `{ "currentPassword", "newPassword" }`. 204 and a fresh cookie. 400 for a wrong current password or a weak or unchanged new one. 429 while locked. |
 | `POST /api/v1/auth/forgot-password` | Anyone | Body `{ "email" }`. Always 202 after one second, also for an unknown address. 400 without an address. 403 for a foreign `Origin`. 404 when links are not available. |
 | `POST /api/v1/auth/set-password` | Anyone with a link | Body `{ "token", "newPassword" }`. 204. 400 for a weak password, or a link that is unknown, used or expired. 403 for a foreign `Origin`. 404 when local sign-in is off. |
-| `GET`, `PUT /api/v1/auth/email-settings` | Signed in | Body of `PUT`: `{ "reviews" }`, true or false. Which [e-mails](email.md#tell-reviewers) the caller gets. 404 without an account, for example with an API key or in `Dev` mode. |
+| `GET`, `PUT /api/v1/auth/email-settings` | Signed in | Body of `PUT`: any of `reviews`, `decisions`, `reports` (true or false). Which [e-mails](email.md#tell-reviewers) the caller gets. 404 without an account, for example with an API key or in `Dev` mode. |
 | `GET /api/v1/admin/users` | Admin | All accounts, without hashes or security stamps. |
 | `POST /api/v1/admin/users` | Admin | Body `{ "email", "displayName", "role", "temporaryPassword"?, "sendLink"? }`. 201 with the user and the generated `temporaryPassword`, if any. With `sendLink`, `emailError` is null when the mail server took the mail. 409 for a duplicate email, or when links are not available. |
 | `PATCH /api/v1/admin/users/{id}` | Admin | Any of `displayName`, `role`, `isActive`. 200 with the user. 409 for the last active Admin. |

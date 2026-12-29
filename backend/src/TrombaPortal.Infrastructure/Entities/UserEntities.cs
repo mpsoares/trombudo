@@ -49,6 +49,12 @@ public sealed class User
     /// <summary>Whether an Auditor or Admin wants e-mail about requests and licenses that wait for a decision.</summary>
     public bool EmailReviews { get; set; } = true;
 
+    /// <summary>Whether the user wants e-mail when their suppression requests are decided.</summary>
+    public bool EmailDecisions { get; set; } = true;
+
+    /// <summary>Whether the user wants e-mail when their reports are ready (after 2 min) or failed.</summary>
+    public bool EmailReports { get; set; } = true;
+
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
 

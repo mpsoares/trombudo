@@ -3512,11 +3512,15 @@ export interface components {
             createdAt: string;
         };
         EmailSettingsRequest: {
-            reviews: null | boolean;
+            reviews?: null | boolean;
+            decisions?: null | boolean;
+            reports?: null | boolean;
         };
         EmailSettingsResponse: {
             emailReady: boolean;
             reviews: boolean;
+            decisions: boolean;
+            reports: boolean;
         };
         /** @enum {unknown} */
         EmailState: "Off" | "Invalid" | "Ready";

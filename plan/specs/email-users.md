@@ -1,6 +1,6 @@
 # E-mail to Reviewers and Requesters (`NTF-03`, `NTF-04`)
 
-Status: partial
+Status: built
 Scope: `[backend]` `[frontend]`
 Depends on: decision `EMAIL-USES`; `NTF-02`, `AUTH-02`, `B3-APP`, `REP-01` (all built)
 Locks: `migrations`, `openapi-client` (each task claims them when it starts)
@@ -165,4 +165,4 @@ Agreed as later steps (`EMAIL-USES`), each with a spec of its own:
 
 ## 12. As Built
 
-`NTF-03` is built (`ReviewEmails`, `UndecidedLicenses`, `ReviewMailTests`). `NTF-04` is not, and `docs/reporting.md` changes with it.
+`NTF-03` and `NTF-04` are built (`ReviewEmails`, `UndecidedLicenses`, `ReviewMailTests`, `RequesterMailTests`).

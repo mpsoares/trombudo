@@ -29,9 +29,11 @@ public sealed record SetPasswordRequest(string? Token, string? NewPassword);
 
 /// <param name="EmailReady">Whether the portal can send e-mail at all.</param>
 /// <param name="Reviews">Requests and licenses that wait for a decision. Only Auditors and Admins get these.</param>
-public sealed record EmailSettingsResponse(bool EmailReady, bool Reviews);
+/// <param name="Decisions">Decisions made by someone else on the user's suppression requests.</param>
+/// <param name="Reports">Reports requested by the user that failed or took more than two minutes to complete.</param>
+public sealed record EmailSettingsResponse(bool EmailReady, bool Reviews, bool Decisions, bool Reports);
 
-public sealed record EmailSettingsRequest(bool? Reviews);
+public sealed record EmailSettingsRequest(bool? Reviews = null, bool? Decisions = null, bool? Reports = null);
 
 public static class AuthEndpoints
 {
@@ -120,20 +122,30 @@ public static class AuthEndpoints
 
     private static async Task<IResult> GetEmailSettingsAsync(ClaimsPrincipal caller, TrombaDbContext db, EmailSettings settings, CancellationToken ct) =>
         await FindAccountAsync(caller, db, ct) is { } user
-            ? Results.Ok(new EmailSettingsResponse(settings.State == EmailState.Ready, user.EmailReviews))
+            ? Results.Ok(new EmailSettingsResponse(settings.State == EmailState.Ready, user.EmailReviews, user.EmailDecisions, user.EmailReports))
             : NoAccount();
 
     private static async Task<IResult> SetEmailSettingsAsync(EmailSettingsRequest request, ClaimsPrincipal caller, TrombaDbContext db,
         LocalAccountService accounts, TimeProvider clock, CancellationToken ct)
     {
         if (await FindAccountAsync(caller, db, ct) is not { } user) return NoAccount();
-        if (request.Reviews is not { } reviews)
-            return Results.ValidationProblem(new Dictionary<string, string[]> { ["reviews"] = ["Choose on or off."] });
-        if (user.EmailReviews == reviews) return Results.NoContent();
+        if (request.Reviews is null && request.Decisions is null && request.Reports is null)
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["settings"] = ["Choose on or off for at least one setting."] });
+
+        var reviews = request.Reviews ?? user.EmailReviews;
+        var decisions = request.Decisions ?? user.EmailDecisions;
+        var reports = request.Reports ?? user.EmailReports;
+        if (user.EmailReviews == reviews && user.EmailDecisions == decisions && user.EmailReports == reports) return Results.NoContent();
 
         accounts.Audit(user.Email, "User.EmailSettingsChanged", user.Id.ToString(), clock.GetUtcNow(),
-            new { before = new { reviews = user.EmailReviews }, after = new { reviews } });
+            new
+            {
+                before = new { reviews = user.EmailReviews, decisions = user.EmailDecisions, reports = user.EmailReports },
+                after = new { reviews, decisions, reports }
+            });
         user.EmailReviews = reviews;
+        user.EmailDecisions = decisions;
+        user.EmailReports = reports;
         await db.SaveChangesAsync(ct);
         return Results.NoContent();
     }

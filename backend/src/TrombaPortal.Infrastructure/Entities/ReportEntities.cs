@@ -30,6 +30,8 @@ public sealed class ReportArtifact
     public DateTimeOffset ExpiresAtUtc { get; set; }
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset? CompletedAtUtc { get; set; }
+    /// <summary>The e-mail to the requester that covers this report's result. Null while none was queued.</summary>
+    public Guid? MailId { get; set; }
 }
 
 public sealed class ReportSettings

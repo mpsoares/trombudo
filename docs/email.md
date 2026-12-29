@@ -1,6 +1,6 @@
 # E-mail
 
-The portal sends links to set a password, see [forgot password](local-auth.md#forgot-password). It also tells reviewers [what waits for their decision](#tell-reviewers). The rest of this page is about the mail server and the reminders: the portal e-mails named contacts when a vulnerability in your software [becomes known to be exploited](cra.md#get-told), and when a legal deadline of the [EU Cyber Resilience Act](cra.md#get-reminded) is near or has passed. Set up the mail server, add contacts and send a test before you need it.
+The portal sends links to set a password, see [forgot password](local-auth.md#forgot-password). It also tells reviewers [what waits for their decision](#tell-reviewers) and tells requesters [when there is a result](#tell-requesters). The rest of this page is about the mail server and the reminders: the portal e-mails named contacts when a vulnerability in your software [becomes known to be exploited](cra.md#get-told), and when a legal deadline of the [EU Cyber Resilience Act](cra.md#get-reminded) is near or has passed. Set up the mail server, add contacts and send a test before you need it.
 
 ## Set up the mail server
 
@@ -58,6 +58,21 @@ Every active License Auditor, AppSec Auditor, Auditor and Admin with an account 
 - The first e-mail after an upgrade, or after e-mail is set up, covers everything that waits already.
 - **To switch them off for yourself,** choose **E-mails** at the top of the portal. If everybody who can decide on one kind of request has done that, `/suppressions` says so to AppSec Auditors, Auditors and Admins.
 - In [Dev mode](local-auth.md#development-mode) nobody signs in with an account, so normally nobody gets these e-mails.
+
+## Tell requesters
+
+Every active user with an account gets an e-mail when a suppression request they made in the portal is decided, or when a report they requested fails or takes more than two minutes to finish.
+
+| E-mail | Sent when | At most |
+| :--- | :--- | :--- |
+| Decisions on my requests | Somebody else approves or rejects one or more of your portal suppression requests | once every 15 minutes |
+| My reports | A report you requested [fails or takes more than two minutes](reporting.md#synchronous-vs-asynchronous-generation) to finish | one per report |
+
+- Decisions made together are counted in one e-mail (how many were approved and how many rejected). Nobody gets an e-mail about a request they decided themselves, or about a request from a repository rule file (`tromba sync` shows those).
+- A report that finishes within two minutes is not e-mailed, because you are still on the page. The e-mail links to `/reports` and never attaches the report or names its title or error message.
+- Like all portal e-mails, these leave out CVEs, packages, licenses, projects, justifications and review comments on purpose.
+- After an upgrade, decisions and reports that already finished before the upgrade are not e-mailed.
+- **To switch either kind off for yourself,** choose **E-mails** at the top of the portal. Every signed-in user with an account has this link.
 
 ## When something goes wrong
 
