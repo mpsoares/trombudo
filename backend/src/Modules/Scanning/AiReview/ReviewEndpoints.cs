@@ -111,6 +111,7 @@ internal static partial class ReviewEndpoints
         if (settings.BaseUrl != null && settings.BaseUrl != url && body.ApiKey == null && !body.ClearApiKey)
             return Invalid("apiKey", "Supply a new key or explicitly clear the previous key when changing the base URL.");
         if (db.Entry(settings).State == EntityState.Detached) db.Add(settings);
+        if (settings.CustomOrgGuidance != body.CustomOrgGuidance) settings.OrgGuidanceVersion++;
         db.Entry(settings).CurrentValues.SetValues(body);
         settings.BaseUrl = url;
         if (body.ClearApiKey) settings.ApiKeyProtected = null;

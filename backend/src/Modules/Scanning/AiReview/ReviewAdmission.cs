@@ -44,7 +44,7 @@ internal sealed class ReviewAdmission(TrombaDbContext db, ReviewQueue queue, Rev
             return Problem(403, "ai_review_disabled");
         }
         if (Validate(request, global) is { } invalid) return invalid;
-        if (request.Files.Length == 0 && project.ScopeMode == "AllProdChanges")
+        if (request.Files.Length == 0 && request.Coverage == null && project.ScopeMode == "AllProdChanges")
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["files"] = ["Submit at least one file."] });
         var prompt = await ReviewPrompt.CreateAsync(db, global, project, request, ct);
         var now = DateTimeOffset.UtcNow;
@@ -58,6 +58,12 @@ internal sealed class ReviewAdmission(TrombaDbContext db, ReviewQueue queue, Rev
             Model = global.Model!, PromptVersion = ReviewPrompt.Version, GuidanceVersion = prompt.GuidanceVersion, RequestedAt = now,
             DiffSha256 = prompt.DiffSha256, CacheKey = prompt.CacheKey, GuidanceCounts = prompt.GuidanceCounts,
             FilesSubmitted = request.Files.Length, FilesSkippedByBudget = request.FilesSkippedByBudget,
+            FilesChanged = request.Coverage?.FilesChanged, FilesEligible = request.Coverage?.FilesEligible,
+            FilesUnavailable = request.Coverage?.FilesUnavailable, FilesFiltered = request.Coverage?.FilesFiltered,
+            FilesNonProduction = request.Coverage?.FilesNonProduction, FilesOutOfScope = request.Coverage?.FilesOutOfScope,
+            FilesIncluded = prompt.Files.Length, AddedPackagesOmitted = request.Coverage?.AddedPackagesOmitted,
+            ContextEntriesIncluded = prompt.Context.Length, ContextEntriesOmitted = prompt.ContextEntriesOmitted,
+            OrgGuidanceVersion = string.IsNullOrEmpty(global.CustomOrgGuidance) ? 0 : global.OrgGuidanceVersion,
             DiffBytes = request.Files.Sum(f => Encoding.UTF8.GetByteCount(f.DiffHunks))
         };
         db.Add(review);
@@ -79,7 +85,9 @@ internal sealed class ReviewAdmission(TrombaDbContext db, ReviewQueue queue, Rev
             return limited ? Problem(429, "ai_review_" + reason) : Results.Ok(Response(0));
         }
 
-        if (prompt.Files.Length == 0) return await Skip("no_security_relevant_changes", false);
+        if (prompt.Files.Length == 0)
+            return await Skip(request.Files.Length == 0 && request.FilesSkippedByBudget > 0
+                ? "no_files_fit_budget" : "no_security_relevant_changes", false);
         var source = await db.Set<AiReview>().Where(r => r.ProjectId == id && r.Status == "Completed" &&
                 r.CacheKey == review.CacheKey).OrderByDescending(r => r.RequestedAt).Select(r => (Guid?)r.Id)
             .FirstOrDefaultAsync(ct);
@@ -149,6 +157,7 @@ internal sealed class ReviewAdmission(TrombaDbContext db, ReviewQueue queue, Rev
                 f.PriorityBucket is not ("General" or "ScaLinked" or "SecurityHotspot")) ||
             r.Files.Select(f => f.Path).Distinct(StringComparer.Ordinal).Count() != r.Files.Length ||
             r.Files.Sum(f => (long)Encoding.UTF8.GetByteCount(f.DiffHunks)) > g.MaxDiffBytes) return Bad("files");
+        if (r.Coverage != null && !r.Coverage.IsValid(r.Files.Length, r.FilesSkippedByBudget)) return Bad("coverage");
         if (r.AddedPackages is { Length: > 500 } || r.AddedPackages?.Any(p =>
                 p == null || !Text(p.Name, 200) || !Text(p.Ecosystem, 64) || !Text(p.Version, 128)) == true)
             return Bad("addedPackages");

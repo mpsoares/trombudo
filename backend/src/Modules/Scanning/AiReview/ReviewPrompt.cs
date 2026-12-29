@@ -13,7 +13,7 @@ internal sealed record PackageContext(string Ecosystem, string Name, string Vers
     string? Advisory = null, bool Kev = false, bool Added = false);
 
 internal sealed record ReviewPrompt(string System, string Message, ReviewFile[] Files, PackageContext[] Context,
-    string DiffSha256, string CacheKey, int? GuidanceVersion, int[]? GuidanceCounts)
+    string DiffSha256, string CacheKey, int? GuidanceVersion, int[]? GuidanceCounts, int ContextEntriesOmitted)
 {
     internal const string Version = "v1";
     public long Reservation(int limit) => (Encoding.UTF8.GetByteCount(System) + Encoding.UTF8.GetByteCount(Message) + 2L) / 3 + limit;
@@ -30,7 +30,7 @@ internal sealed record ReviewPrompt(string System, string Message, ReviewFile[] 
         var files = submitted.Where(x => project.ScopeMode == "AllProdChanges" || x.PriorityBucket != "General").ToArray();
         var diff = files.Select(x => new { x.Path, x.DiffHunks }).ToArray();
         var hash = Hash(submitted.Select(f => new { f.Path, f.DiffHunks }));
-        var context = await ContextAsync(db, project.ProjectId, files, request.AddedPackages ?? [], ct);
+        var (context, omitted) = await ContextAsync(db, project.ProjectId, files, request.AddedPackages ?? [], ct);
         var key = Hash(new
         {
             hash, settings.BaseUrl, settings.Model, settings.Temperature, settings.MaxOutputTokens, Version,
@@ -87,13 +87,13 @@ internal sealed record ReviewPrompt(string System, string Message, ReviewFile[] 
                 message = $"Project guidance: {projectJson}\n{message}";
             }
         }
-        return new(system, message, files, context, hash, key, approved?.Version, counts);
+        return new(system, message, files, context, hash, key, approved?.Version, counts, omitted);
     }
 
-    private static async Task<PackageContext[]> ContextAsync(TrombaDbContext db, Guid id, ReviewFile[] files,
+    private static async Task<(PackageContext[] Context, int Omitted)> ContextAsync(TrombaDbContext db, Guid id, ReviewFile[] files,
         ReviewPackage[] added, CancellationToken ct)
     {
-        if (files.Length == 0) return [];
+        if (files.Length == 0) return ([], 0);
         var issues = await db.Findings.Where(x => x.ProjectId == id && x.Status == FindingStatus.Open &&
                 (x.Type == FindingType.Vulnerability || x.ExternalId == PackagePermission.DeniedPackageExternalId))
             .Select(x => new PackageContext(x.Package.Ecosystem, x.Package.Name, x.Package.Version, x.ExternalId, x.IsKev, false))
@@ -112,14 +112,16 @@ internal sealed record ReviewPrompt(string System, string Message, ReviewFile[] 
                 _ => false
             });
 
-        return issues.Concat(added.Select(a => new PackageContext(a.Ecosystem, a.Name, a.Version, Added: true)))
-            .Concat(inventory).Where(Relevant).Distinct()
+        var relevant = issues.Concat(added.Select(a => new PackageContext(a.Ecosystem, a.Name, a.Version, Added: true)))
+            .Concat(inventory).Where(Relevant).Distinct().ToArray();
+        var selected = relevant
             .OrderByDescending(p => body.Contains(p.Name, StringComparison.OrdinalIgnoreCase))
             .ThenByDescending(p => p.Kev).ThenByDescending(p => p.Added).ThenByDescending(p => p.Advisory != null)
             .ThenBy(p => p.Ecosystem, StringComparer.Ordinal).ThenBy(p => p.Name, StringComparer.Ordinal)
             .ThenBy(p => p.Version, StringComparer.Ordinal).ThenBy(p => p.Advisory, StringComparer.Ordinal)
             .Take(20).Select(p => new PackageContext(ReviewText.Scrub(p.Ecosystem), ReviewText.Scrub(p.Name),
                 ReviewText.Scrub(p.Version), p.Advisory == null ? null : ReviewText.Scrub(p.Advisory), p.Kev, p.Added)).ToArray();
+        return (selected, relevant.Length - selected.Length);
     }
 }
 

@@ -376,6 +376,26 @@ public sealed class AzureDevOpsPrCommentPoster(
         }
     }
 
+    private static void AppendCoverage(StringBuilder sb, AiReview review)
+    {
+        static string Count(int? value) => value?.ToString(CultureInfo.InvariantCulture) ?? "unknown";
+        var label = review.CoverageStatus switch
+        {
+            "Partial" => "Partial coverage",
+            "Scoped" => "All eligible files reviewed within scope",
+            "Complete" => "All changed files reviewed",
+            "NotReviewed" => "No completed review",
+            _ => "Coverage unknown"
+        };
+        sb.AppendLine();
+        sb.AppendLine($"**{label}** · Files reviewed: {Count(review.FilesReviewed)} · Eligible: {Count(review.FilesEligible)} · Excluded before budget: {Count(review.FilesExcluded)}.");
+        sb.AppendLine($"Files submitted: {Count(review.FilesSubmitted)} · Files skipped by budget: {Count(review.FilesSkippedByBudget)}.");
+        if (review.FilesIncluded < review.FilesSubmitted)
+            sb.AppendLine($"Outside portal scope: {Count(review.FilesSubmitted - review.FilesIncluded)}.");
+        if (review.ContextEntriesOmitted > 0 || review.AddedPackagesOmitted > 0)
+            sb.AppendLine($"Package context entries omitted: {Count(review.ContextEntriesOmitted)} · Added packages omitted by CLI: {Count(review.AddedPackagesOmitted)}.");
+    }
+
     private static string BuildFailedSummary(AiReview review, string? publicUrl)
     {
         var sha = ShortSha(review.CommitSha);
@@ -385,6 +405,7 @@ public sealed class AzureDevOpsPrCommentPoster(
         sb.AppendLine("### Tromba AI Security Review");
         sb.AppendLine();
         sb.AppendLine($"The review of `{sha}` failed (`{reason}`). Earlier results may be outdated.");
+        AppendCoverage(sb, review);
         AppendPortalLink(sb, review, publicUrl);
         return CapComment(sb.ToString());
     }
@@ -397,8 +418,7 @@ public sealed class AzureDevOpsPrCommentPoster(
         sb.AppendLine("### Tromba AI Security Review");
         sb.AppendLine();
         sb.AppendLine($"No findings in the review of `{sha}`.");
-        sb.AppendLine();
-        sb.AppendLine($"Files submitted: {review.FilesSubmitted.ToString(CultureInfo.InvariantCulture)} · Files skipped by budget: {review.FilesSkippedByBudget.ToString(CultureInfo.InvariantCulture)}.");
+        AppendCoverage(sb, review);
         sb.AppendLine();
         sb.AppendLine("_Advisory review only; absence of findings does not confirm earlier issues are fixed._");
         AppendPortalLink(sb, review, publicUrl);
@@ -418,8 +438,7 @@ public sealed class AzureDevOpsPrCommentPoster(
         sb.AppendLine("### Tromba AI Security Review");
         sb.AppendLine();
         sb.AppendLine($"Review of `{sha}`: **{findings.Count.ToString(CultureInfo.InvariantCulture)}** finding{(findings.Count == 1 ? "" : "s")} ({string.Join(", ", counts)}).");
-        sb.AppendLine();
-        sb.AppendLine($"Files submitted: {review.FilesSubmitted.ToString(CultureInfo.InvariantCulture)} · Files skipped by budget: {review.FilesSkippedByBudget.ToString(CultureInfo.InvariantCulture)}.");
+        AppendCoverage(sb, review);
         sb.AppendLine();
         sb.AppendLine("| Severity | Confidence | Category | Location | Finding |");
         sb.AppendLine("| :--- | :--- | :--- | :--- | :--- |");

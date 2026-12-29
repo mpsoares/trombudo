@@ -47,6 +47,9 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("AddedPackagesOmitted")
+                        .HasColumnType("integer");
+
                     b.Property<string>("CacheKey")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -59,6 +62,12 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset?>("CompletedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int?>("ContextEntriesIncluded")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("ContextEntriesOmitted")
+                        .HasColumnType("integer");
 
                     b.Property<int>("DiffBytes")
                         .ValueGeneratedOnAdd()
@@ -77,6 +86,24 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasPrecision(10, 6)
                         .HasColumnType("numeric(10,6)");
 
+                    b.Property<int?>("FilesChanged")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("FilesEligible")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("FilesFiltered")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("FilesIncluded")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("FilesNonProduction")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("FilesOutOfScope")
+                        .HasColumnType("integer");
+
                     b.Property<int>("FilesSkippedByBudget")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
@@ -86,6 +113,9 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
                         .HasDefaultValue(0);
+
+                    b.Property<int?>("FilesUnavailable")
+                        .HasColumnType("integer");
 
                     b.Property<int>("FindingsCount")
                         .ValueGeneratedOnAdd()
@@ -112,6 +142,9 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(120)
                         .HasColumnType("character varying(120)");
+
+                    b.Property<int?>("OrgGuidanceVersion")
+                        .HasColumnType("integer");
 
                     b.Property<int>("OutputTokens")
                         .ValueGeneratedOnAdd()
@@ -395,6 +428,11 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bigint")
                         .HasDefaultValue(2000000L);
+
+                    b.Property<int>("OrgGuidanceVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
 
                     b.Property<decimal?>("OutputCostPerMillionUsd")
                         .HasPrecision(10, 4)
