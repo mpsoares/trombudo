@@ -55,6 +55,15 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<int?>("CodeContextBytes")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("CodeContextEntriesIncluded")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("CodeContextEntriesOmitted")
+                        .HasColumnType("integer");
+
                     b.Property<string>("CommitSha")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -381,6 +390,11 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Property<int>("Id")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("AllowCodeContext")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("ApiKeyProtected")
                         .HasColumnType("text");
 
@@ -411,6 +425,16 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Property<decimal?>("InputCostPerMillionUsd")
                         .HasPrecision(10, 4)
                         .HasColumnType("numeric(10,4)");
+
+                    b.Property<int>("MaxContextBytes")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(16384);
+
+                    b.Property<int>("MaxContextEntries")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(10);
 
                     b.Property<int>("MaxDiffBytes")
                         .ValueGeneratedOnAdd()
@@ -1739,6 +1763,11 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(20);
 
                     b.Property<bool>("Enabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("IncludeCodeContext")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);

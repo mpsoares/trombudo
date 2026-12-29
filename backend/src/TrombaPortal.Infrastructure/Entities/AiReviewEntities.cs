@@ -20,6 +20,9 @@ public sealed class AiReviewSettings
     public int MaxDiffBytes { get; set; } = 40960;
     public int MaxFilesPerReview { get; set; } = 15;
     public int MaxOutputTokens { get; set; } = 4000;
+    public bool AllowCodeContext { get; set; } = false;
+    public int MaxContextBytes { get; set; } = 16384;
+    public int MaxContextEntries { get; set; } = 10;
     public string OutputTokenParameter { get; set; } = "max_tokens";
     public decimal? Temperature { get; set; } = 0;
     public string? CustomOrgGuidance { get; set; }
@@ -34,6 +37,7 @@ public sealed class ProjectAiReviewSettings
     public bool Enabled { get; set; } = false;
     public string ScopeMode { get; set; } = "AllProdChanges";
     public bool StoreFlaggedSnippets { get; set; } = false;
+    public bool IncludeCodeContext { get; set; } = false;
     public int DailyReviewLimit { get; set; } = 20;
     public long? MonthlyTokenLimit { get; set; }
     public bool PostPrComments { get; set; } = false;
@@ -102,6 +106,9 @@ public sealed class AiReview
     public int? AddedPackagesOmitted { get; set; }
     public int? ContextEntriesIncluded { get; set; }
     public int? ContextEntriesOmitted { get; set; }
+    public int? CodeContextEntriesIncluded { get; set; }
+    public int? CodeContextEntriesOmitted { get; set; }
+    public int? CodeContextBytes { get; set; }
 
     [NotMapped]
     public int? FilesExcluded => FilesChanged - FilesEligible;
@@ -120,7 +127,8 @@ public sealed class AiReview
         "Queued" or "Running" => "Pending",
         "Skipped" or "Failed" => "NotReviewed",
         _ when FilesSkippedByBudget > 0 || FilesIncluded < FilesSubmitted ||
-            AddedPackagesOmitted > 0 || ContextEntriesOmitted > 0 => "Partial",
+            AddedPackagesOmitted > 0 || ContextEntriesOmitted > 0 ||
+            CodeContextEntriesOmitted > 0 => "Partial",
         _ when FilesEligible == null || FilesReviewed == null => "Unknown",
         _ when FilesExcluded > 0 => "Scoped",
         _ => "Complete"

@@ -104,6 +104,7 @@ internal static partial class ReviewEndpoints
             return Invalid("snippetRetention");
         if (body.MonthlyTokenLimit < 1 || body.MaxDiffBytes is < 1 or > 1048576 ||
             body.MaxFilesPerReview is < 1 or > 500 || body.MaxOutputTokens is < 1 or > 128000 ||
+            body.MaxContextBytes is < 1 or > 262144 || body.MaxContextEntries is < 1 or > 50 ||
             body.InputCostPerMillionUsd is < 0 or > 999999.9999m || body.OutputCostPerMillionUsd is < 0 or > 999999.9999m ||
             body.CustomOrgGuidance is { Length: > 2000 } || body.CustomOrgGuidance?.Contains('\0') == true)
             return Invalid("limits");

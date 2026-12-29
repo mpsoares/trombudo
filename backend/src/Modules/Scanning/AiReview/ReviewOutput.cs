@@ -6,7 +6,7 @@ namespace TrombaPortal.Modules.Scanning.Reviews;
 
 internal static class ReviewOutput
 {
-    private sealed record ModelFinding(string FilePath, int StartLine, int EndLine, string Title,
+    private sealed record ModelFinding(string FilePath, int StartLine, int? EndLine, string Title,
         string? Severity, string? Confidence, string? Category, string? CweId, string? RelatedAdvisoryId,
         string? RelatedPackage, string? Explanation, string? SuggestedFix);
 
@@ -27,13 +27,26 @@ internal static class ReviewOutput
         }
     }
 
+    private static string UnwrapFences(string content)
+    {
+        var trimmed = content.Trim();
+        if (!trimmed.StartsWith("```", StringComparison.Ordinal)) return trimmed;
+        var firstNewline = trimmed.IndexOf('\n');
+        var lastFence = trimmed.LastIndexOf("```", StringComparison.Ordinal);
+        if (firstNewline > 0 && lastFence > firstNewline)
+            return trimmed[(firstNewline + 1)..lastFence].Trim();
+        return trimmed;
+    }
+
     public static List<AiReviewFinding> Parse(string content, ReviewPrompt prompt)
     {
-        using var doc = JsonDocument.Parse(content);
+        using var doc = JsonDocument.Parse(UnwrapFences(content));
         if (doc.RootElement.ValueKind != JsonValueKind.Object ||
             !doc.RootElement.TryGetProperty("findings", out var array) || array.ValueKind != JsonValueKind.Array)
             throw new JsonException();
-        var compact = ReviewText.Compact(string.Join('\n', prompt.Files.Select(f => f.DiffHunks)));
+        var compact = ReviewText.Compact(string.Join('\n',
+            prompt.Files.Select(f => f.DiffHunks).Concat(prompt.CodeContext.Select(c => c.Content))));
+        var strictChangedLines = prompt.CodeContext.Length > 0;
         var result = new List<AiReviewFinding>();
         foreach (var item in array.EnumerateArray().Take(25))
         {
@@ -42,13 +55,26 @@ internal static class ReviewOutput
                 throw new JsonException();
             var file = prompt.Files.FirstOrDefault(x => x.Path == f.FilePath);
             if (file == null) continue;
-            var hunk = Hunks(file.DiffHunks).MinBy(h => Math.Abs((long)f.StartLine - Math.Clamp(f.StartLine, h.Start, h.End)))!;
+            var hunks = Hunks(file.DiffHunks).ToArray();
+            var rawEnd = f.EndLine ?? f.StartLine;
+            Hunk? hunk;
+            if (strictChangedLines)
+            {
+                var findingEnd = Math.Max(f.StartLine, rawEnd);
+                var overlapping = hunks.Where(h => f.StartLine <= h.End && findingEnd >= h.Start).ToArray();
+                if (overlapping.Length == 0) continue;
+                hunk = overlapping.MinBy(h => Math.Abs((long)f.StartLine - Math.Clamp(f.StartLine, h.Start, h.End)))!;
+            }
+            else
+            {
+                hunk = hunks.MinBy(h => Math.Abs((long)f.StartLine - Math.Clamp(f.StartLine, h.Start, h.End)))!;
+            }
             var start = Math.Clamp(f.StartLine, hunk.Start, hunk.End);
             var category = f.Category == "DependencyRisk" ? f.Category : "CodeSecurity";
             var cwe = f.CweId != null && Regex.IsMatch(f.CweId, @"\ACWE-[0-9]{1,6}\z") ? f.CweId : null;
             result.Add(new AiReviewFinding
             {
-                FilePath = file.Path, StartLine = start, EndLine = Math.Clamp(f.EndLine, start, hunk.End),
+                FilePath = file.Path, StartLine = start, EndLine = Math.Clamp(rawEnd, start, hunk.End),
                 Title = ReviewText.Title(f.Title, compact, cwe ?? category),
                 Category = category, CweId = cwe,
                 Severity = f.Severity is "Critical" or "High" or "Medium" or "Low" ? f.Severity : "Info",
