@@ -204,7 +204,7 @@ Scope is limited to the benchmark worker, scoring and input validation, the shar
 5. Require explicit labels, including an empty array for a clean case.
 6. Exclude failed calls from per-case match counts consistently with model totals.
 7. Reject malformed model price rows instead of ignoring extra columns.
-8. Display small positive costs at the precision stored by the API.
+8. Display positive sub-cent costs at the six-decimal precision stored by the API.
 9. Show the failure rate and label the case fraction accurately.
 10. Keep expanded case results in sync through the final polling cycle.
 
@@ -539,6 +539,8 @@ All tests use mocked HTTP handlers; no test calls a real LLM or Azure DevOps end
 * Multi-model routing (e.g., cheap fast model for initial triage, stronger model for High/Critical verification).
 
 ## 12. As Built
+
+BUG-01 covers the ten benchmark regressions listed after §3.12. Benchmarks preserve predicted coordinates for scoring and use case-insensitive file matching. Invalid line ranges fail the case. Live review anchoring and path matching stay unchanged. Failed calls have no match counts in the UI, including historical failures. Existing successful results are not rescored. The shared prompt is built once per case within a run.
 
 AI-12 implements §3.12 across backend, frontend, and docs. EF migration `AddAiReviewBenchmarks` adds `ai_benchmark_sets`, `ai_benchmark_runs`, and `ai_benchmark_results`. Evaluation sets follow an explicit proposal (`RequireAiReviewTriage`) and approval (`RequireAppSecAuditor`) lifecycle with immutable versioned `CasesJson`, canonical `CasesSha256`, secret/path validation, and zero automatic use of retained `ai_review_findings`. Admins launch multi-model comparison runs (`POST /api/v1/ai-reviews/benchmarks/runs`) executed by an isolated `AiBenchmarkWorker` (reconciling interrupted runs as `worker_restarted` on startup) using `ReviewPrompt.CreateForBenchmark`, `ReviewProvider` (without writing `ai_usage_logs` or live metrics), `ReviewOutput.Parse`, and deterministic 1-to-1 greedy scoring (`BenchmarkScoring`). The `/ai-reviews` **Model benchmarks** tab exposes set management (with an optional synthetic starter template), Admin run launching, side-by-side model scorecards, and per-case breakdowns. Verified with `AiReviewUnitTests` (31/31), `AiReviewBenchmarkTests` (3/3), frontend `typecheck`/`test` (43/43)/`build`, and a live Kilo.ai (`google/gemini-2.5-flash`) end-to-end benchmark run (`2/2` cases, `Precision=100%`, `Recall=100%`, `0` live usage tokens).
 
