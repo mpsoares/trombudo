@@ -481,15 +481,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <KeyRound className="h-3.5 w-3.5" />
                   Password
                 </Link>
-                {auth.isAnyAuditor && (
-                  <Link
-                    to="/email-settings"
-                    className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-                  >
-                    <Mail className="h-3.5 w-3.5" />
-                    E-mails
-                  </Link>
-                )}
+                <Link
+                  to="/email-settings"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                >
+                  <Mail className="h-3.5 w-3.5" />
+                  E-mails
+                </Link>
                 <button
                   type="button"
                   className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground"
