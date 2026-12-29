@@ -347,6 +347,7 @@ Both endpoints check the key's `ScopedProjectId` as `POST /api/v1/projects/{slug
 * **Project page — AI Reviews tab & Settings section (`AI-05`, `RequireDev` view / `RequireAdmin` settings):**
   * Settings drawer/card: opt-in toggle, scope mode (`AllProdChanges` vs `HotspotsAndDepsOnly`), opt-in snippet storage (disabled with tooltip when global ceiling is `MetadataOnly`), daily/monthly quotas, and Azure DevOps repository binding and PR comment toggles (`AI-03`).
   * Review list: PR #, branch, commit, status badge (`Completed`, `CachedHit`, `Skipped`, `Failed`), findings count, tokens used, PR comment delivery badge, and click-through detail view showing findings, those no longer in the latest review marked as such, and for authorized reviewers (§3.1.5) the stored explanation, fix and flagged hunk.
+* **AI review guidance (AI-07)** appears separately in Settings & Onboarding for AI triage users. Show the effective version, the full pending replacement, recent versions and the actions permitted by §3.7. Review details identify the revision used.
 * **`/ai-reviews` AI Review Triage Queue (`AI-04`, `AI-06`, `RequireAiReviewTriage`, main nav):**
   * Cross-project filterable list of AI findings (filter by project, triage status, severity, category, confidence).
   * Precision metrics header (`Confirmed`, `False Positive`, precision %, reviews run).
@@ -359,6 +360,7 @@ Both endpoints check the key's `ScopedProjectId` as `POST /api/v1/projects/{slug
   * `AiReviewSettings.Updated` (records changed fields, never `ApiKey`)
   * `AiReviewSettings.ContentPurged` (count purged)
   * `ProjectAiReviewSettings.Updated`
+  * `ProjectAiReviewGuidance.Proposed`, `ProjectAiReviewGuidance.Approved` and `ProjectAiReviewGuidance.Rejected` (project, actor, time and revision, with no guidance text)
   * `AiReviewFinding.Triaged` (previous & new status, note)
   * `AiReviewFinding.WorkItemQueued`
 * **Secrets never returned or logged:** `ApiKeyProtected`, `PrCommentPersonalAccessToken`, raw PR diff contents and model text must never appear in structured logs, OpenTelemetry traces, outbox payloads, or `job_runs.ErrorMessage`. No HTTP response contains keys, tokens or raw diffs; stored finding content is returned only as 3.1.5 allows.
@@ -436,6 +438,8 @@ AI-08 through AI-12 remain planned with their acceptance scenarios in §2.
 * Multi-model routing (e.g., cheap fast model for initial triage, stronger model for High/Critical verification).
 
 ## 12. As Built
+
+AI-07 implements §3.7. Proposals use the latest revision number as their base, including rejected revisions. The portal shows the ten latest revisions plus the active version even if older. Removal is an approved empty revision. The provider receives only the seven approved fields as JSON before the untrusted evidence. Projects without guidance keep their original cache identity. AI-08 through AI-12 remain planned.
 
 `AI-01` implements the portal engine, settings, pipeline and review read APIs, metering, retention, recovery and cleanup. The generated portal API client includes these contracts.
 
