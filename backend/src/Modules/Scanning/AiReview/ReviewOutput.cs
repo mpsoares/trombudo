@@ -38,7 +38,15 @@ internal static class ReviewOutput
         return trimmed;
     }
 
+    /// <summary>Throws only <see cref="JsonException"/> for output that cannot be used.</summary>
     public static List<AiReviewFinding> Parse(string content, ReviewPrompt prompt, bool benchmark = false)
+    {
+        try { return ParseFindings(content, prompt, benchmark); }
+        // An escape such as "\ud800" is valid JSON, but it cannot be read as a string.
+        catch (InvalidOperationException) { throw new JsonException("Invalid text"); }
+    }
+
+    private static List<AiReviewFinding> ParseFindings(string content, ReviewPrompt prompt, bool benchmark)
     {
         using var doc = JsonDocument.Parse(UnwrapFences(content));
         if (doc.RootElement.ValueKind != JsonValueKind.Object ||
