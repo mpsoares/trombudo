@@ -218,6 +218,10 @@ public sealed class Finding
     public DateTimeOffset FirstSeenAt { get; set; }
     public DateTimeOffset LastSeenAt { get; set; }
     public string? WorkItemId { get; set; }
+    public string? WorkItemProvider { get; set; }
+    public long? WorkItemRepositoryId { get; set; }
+    /// <summary>Null when the original destination of an older ticket is not known.</summary>
+    public string? WorkItemUrl { get; set; }
     /// <summary>The advisory's other IDs, from the latest scan that listed this finding. An approved suppression may name any of them.</summary>
     public string[] Aliases { get; set; } = [];
 

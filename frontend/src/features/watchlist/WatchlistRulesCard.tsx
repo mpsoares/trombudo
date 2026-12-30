@@ -14,6 +14,7 @@ import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { formatDateTime, severityBadgeClass, toNumber } from '@/lib/format'
 import { nvdNotice } from '@/lib/reference-links'
+import { useTicketDestination } from '@/lib/use-work-item-destinations'
 import { Link } from '@/lib/router'
 
 type WatchlistRule = components['schemas']['WatchlistRuleResponse']
@@ -82,18 +83,6 @@ export function WatchlistRulesCard() {
       const { data, error } = await apiClient.GET('/api/v1/admin/jobs')
       if (error || !data) {
         throw new Error(extractErrorMessage(error, 'Failed to load job status'))
-      }
-      return data
-    },
-  })
-
-  const azdoQuery = useQuery({
-    queryKey: ['integrations', 'azure-devops'],
-    enabled: auth.isAdmin,
-    queryFn: async () => {
-      const { data, error } = await apiClient.GET('/api/v1/integrations/azure-devops')
-      if (error || !data) {
-        throw new Error(extractErrorMessage(error, 'Failed to load Azure DevOps integrations'))
       }
       return data
     },
@@ -196,7 +185,7 @@ export function WatchlistRulesCard() {
   const rules = rulesQuery.data ?? []
   const enabledCount = rules.filter((r) => r.isEnabled).length
   const watchlistSync = jobsQuery.data?.jobs.find((j) => j.jobName === 'WatchlistSync')
-  const hasEnabledGlobalAzdo = (azdoQuery.data ?? []).some((c) => c.projectId === null && c.enabled)
+  const destination = useTicketDestination()
 
   function openAdd() {
     setEditingRule(null)
@@ -604,21 +593,27 @@ export function WatchlistRulesCard() {
                 onChange={(e) => setForm((f) => ({ ...f, createWorkItem: e.target.checked }))}
                 className="h-4 w-4 rounded border-input"
               />
-              <span>Create an Azure DevOps work item on new matches</span>
+              <span>Create a work item on new matches</span>
             </label>
 
-            {form.createWorkItem && !hasEnabledGlobalAzdo && (
-              <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-950">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-                <span>
-                  No enabled <strong>global</strong> Azure DevOps integration is configured. Work item messages will go
-                  to Outbox Dead Letters until you enable one in{' '}
-                  <Link to="/admin/integrations" className="underline underline-offset-2">
-                    Integrations &amp; System
-                  </Link>
-                  .
-                </span>
-              </div>
+            {form.createWorkItem && destination && (
+              destination.blocked ? (
+                <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-950">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                  <span>
+                    No work item will be created: {destination.blocked} Change this in{' '}
+                    <Link to="/admin/integrations" className="underline underline-offset-2">
+                      Integrations &amp; System
+                    </Link>
+                    .
+                  </span>
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                  Work items go to {destination.name}.
+                  {destination.provider === 'GitHub' && ' Automatic issues for advisories must also be on in the GitHub settings. The two paths below apply to Azure DevOps only.'}
+                </p>
+              )
             )}
 
             <div className="grid gap-3 sm:grid-cols-2">

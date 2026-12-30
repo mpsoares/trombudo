@@ -27,7 +27,7 @@ export const warRoomTour: Tour = {
     {
       id: 'war-room.response',
       title: 'Response',
-      shows: 'How many Azure DevOps work items can be created for this search.',
+      shows: 'How many work items can be created for this search.',
       read: 'Projects without a ticket integration, or where everything is suppressed, are not counted.',
       act: 'Admins can select Review response to see the list, and confirm there. Until then nothing is sent.',
     },

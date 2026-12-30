@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { toNumber } from '@/lib/format'
+import { providerName, workItemLink } from '@/lib/work-items'
 
 type WorkItemDestination = components['schemas']['WorkItemDestination']
 
@@ -25,9 +26,11 @@ function Destination({ destination }: { destination: WorkItemDestination }) {
   return (
     <li className="space-y-1 rounded-md border p-3 text-sm [overflow-wrap:anywhere]">
       <p className="font-medium">
-        {destination.projectName}: 1 {destination.workItemType} for {plural(destination.findingIds.length, 'finding')}
+        {destination.projectName}: 1 {destination.workItemType ?? 'issue'} for {plural(destination.findingIds.length, 'finding')}
       </p>
-      <p className="text-xs text-muted-foreground">{destination.azureProject} · {destination.organizationUrl}</p>
+      <p className="text-xs text-muted-foreground">
+        {destination.repository ?? [destination.azureProject, destination.organizationUrl].filter(Boolean).join(' · ')}
+      </p>
       {paths.length > 0 && <p className="text-xs text-muted-foreground">{paths.join(' · ')}</p>}
     </li>
   )
@@ -60,7 +63,7 @@ export function CreateWorkItemsDialog({ findingIds, onClose, onDone }: {
     mutationFn: async (destinations: WorkItemDestination[]): Promise<CreateWorkItemsResult> => {
       const created: string[] = []
       const failed: string[] = []
-      // One at a time: the portal refuses a second Azure DevOps request while one is running.
+      // One at a time: the portal refuses a second request to the provider while one is running.
       for (const [index, { projectName, findingIds: ids }] of destinations.entries()) {
         setProgress(index + 1)
         try {
@@ -68,7 +71,8 @@ export function CreateWorkItemsDialog({ findingIds, onClose, onDone }: {
           if (error || !data) {
             throw new Error(extractErrorMessage(error, 'Failed to create work item'))
           }
-          created.push(`#${data.workItemId} for ${plural(data.findingIds.length, 'finding')} in ${projectName}`)
+          const { label } = workItemLink({ id: data.workItemId, url: data.workItemUrl, provider: data.workItemProvider })
+          created.push(`${label} for ${plural(data.findingIds.length, 'finding')} in ${projectName}`)
         } catch (err) {
           failed.push(`${projectName}: ${err instanceof Error ? err.message : 'Failed to create work item'}`)
         }
@@ -87,6 +91,7 @@ export function CreateWorkItemsDialog({ findingIds, onClose, onDone }: {
   }, [isCreating, onClose])
 
   const data = preview.data
+  const noun = data?.provider === 'GitHub' ? 'issue' : 'work item'
   const destinations = data?.destinations ?? []
   const readyCount = destinations.reduce((sum, d) => sum + d.findingIds.length, 0)
   const withoutDestination = toNumber(data?.withoutDestinationCount)
@@ -94,7 +99,7 @@ export function CreateWorkItemsDialog({ findingIds, onClose, onDone }: {
   const missing = data ? findingIds.length - readyCount - withoutDestination - alreadyLinked : 0
 
   return (
-    <Dialog open title="Create Azure DevOps work items?" onClose={close}>
+    <Dialog open title={data && data.provider !== 'None' ? `Create ${providerName(data.provider)} ${noun}s?` : 'Create work items?'} onClose={close}>
       <div className="space-y-4">
         {preview.isPending && <p className="text-sm text-muted-foreground">Checking the destination…</p>}
         {preview.isError && (
@@ -106,7 +111,7 @@ export function CreateWorkItemsDialog({ findingIds, onClose, onDone }: {
           <>
             <p className="text-sm">
               {destinations.length > 0
-                ? `This creates ${plural(destinations.length, 'work item')} for ${plural(readyCount, 'finding')}${destinations.length > 1 ? ', one per project' : ''}. You cannot undo this from the portal.`
+                ? `This creates ${plural(destinations.length, noun)} for ${plural(readyCount, 'finding')}${destinations.length > 1 ? ', one per project' : ''}. You cannot undo this from the portal.`
                 : 'There is nothing to create.'}
             </p>
             {destinations.length > 0 && (
@@ -117,10 +122,12 @@ export function CreateWorkItemsDialog({ findingIds, onClose, onDone }: {
               </ul>
             )}
             {withoutDestination > 0 && (
-              <p className="rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 [overflow-wrap:anywhere]">
-                {plural(withoutDestination, 'finding')} skipped: Azure DevOps is not set up or is disabled for{' '}
-                {data.projectsWithoutDestination.join(', ')}. An Admin can change this under Integrations &amp; System.
-              </p>
+              <div className="space-y-1 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 [overflow-wrap:anywhere]">
+                <p>{plural(withoutDestination, 'finding')} skipped. An Admin can change this under Integrations &amp; System.</p>
+                <ul className="max-h-40 list-disc overflow-y-auto pl-4">
+                  {data.blocked.map((project) => <li key={project.projectName}>{project.projectName}: {project.reason}</li>)}
+                </ul>
+              </div>
             )}
             {alreadyLinked > 0 && (
               <p className="text-xs text-muted-foreground">{plural(alreadyLinked, 'finding')} skipped: already linked to a work item.</p>
@@ -137,7 +144,7 @@ export function CreateWorkItemsDialog({ findingIds, onClose, onDone }: {
           <Button type="button" disabled={destinations.length === 0 || isCreating} onClick={() => create.mutate(destinations)}>
             {isCreating
               ? `Creating ${progress} of ${destinations.length}…`
-              : `Create ${plural(destinations.length, 'work item')}`}
+              : `Create ${plural(destinations.length, noun)}`}
           </Button>
         </div>
       </div>

@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
+using TrombaPortal.Modules.Integrations.Services;
 
 namespace TrombaPortal.Modules.Scanning.Reviews;
 
@@ -166,7 +167,9 @@ internal static partial class ReviewEndpoints
     {
         if (!await db.Projects.AnyAsync(p => p.Id == id, ct)) return Results.Problem(statusCode: 404);
         var settings = await db.Set<ProjectAiReviewSettings>().FindAsync([id], ct) ?? new() { ProjectId = id };
-        return Results.Ok(ProjectAiReviewSettingsResponse.From(settings, await Global(db, ct)));
+        var provider = (await IntegrationRouting.CurrentAsync(db, ct)).Provider;
+        var binding = await db.GitHubProjectBindings.AsNoTracking().SingleOrDefaultAsync(b => b.ProjectId == id, ct);
+        return Results.Ok(ProjectAiReviewSettingsResponse.From(settings, await Global(db, ct), provider, binding));
     }
 
     private static async Task<IResult> SaveProject(Guid id, UpdateProjectAiReviewSettings body, ClaimsPrincipal user,
@@ -174,23 +177,41 @@ internal static partial class ReviewEndpoints
     {
         using var lease = await queue.EnterAsync(ct);
         if (!await db.Projects.AnyAsync(p => p.Id == id, ct)) return Results.Problem(statusCode: 404);
+        var provider = (await IntegrationRouting.CurrentAsync(db, ct)).Provider;
         if (body.ScopeMode is not ("AllProdChanges" or "HotspotsAndDepsOnly")) return Invalid("scopeMode");
         if (body.MonthlyTokenLimit < 1 || body.DailyReviewLimit < 1 || body.MaxInlineComments is < 0 or > 100 ||
             body.MinInlineCommentSeverity is not ("Critical" or "High" or "Medium" or "Low" or "Info")) return Invalid("limits");
         if (body.AzureRepositoryId is { Length: > 200 } || body.AzureRepositoryProject is { Length: > 200 } ||
             body.AzureRepositoryId?.Any(char.IsControl) == true || body.AzureRepositoryProject?.Any(char.IsControl) == true ||
-            body.PostPrComments && (string.IsNullOrWhiteSpace(body.AzureRepositoryId) || string.IsNullOrWhiteSpace(body.AzureRepositoryProject)))
+            provider == IntegrationProviders.AzureDevOps && body.PostPrComments
+                && (string.IsNullOrWhiteSpace(body.AzureRepositoryId) || string.IsNullOrWhiteSpace(body.AzureRepositoryProject)))
             return Invalid("azureRepositoryId");
+        if (provider == IntegrationProviders.None && body.PostPrComments)
+            return Invalid("postPrComments", "Select a provider in Integrations first.");
+        var binding = await db.GitHubProjectBindings.SingleOrDefaultAsync(b => b.ProjectId == id, ct);
+        if (provider == IntegrationProviders.GitHub && body.PostPrComments != (binding?.PostPrComments == true))
+        {
+            if (IntegrationRouting.SourceTarget(binding) is not { } target)
+                return Invalid("postPrComments", "Bind a GitHub repository to this project in Integrations first.");
+            binding!.PostPrComments = body.PostPrComments;
+            binding.Revision++;
+            binding.UpdatedBy = Actor(user);
+            binding.UpdatedAt = DateTimeOffset.UtcNow;
+            Audit(db, user, "GitHub.BindingChanged", id.ToString(), new { projectId = id, target.RepositoryId, binding.PostPrComments });
+        }
         var settings = await db.Set<ProjectAiReviewSettings>().FindAsync([id], ct);
         if (settings == null) db.Add(settings = new() { ProjectId = id });
+        var azurePosting = settings.PostPrComments;
         db.Entry(settings).CurrentValues.SetValues(body);
+        // The switch in the request belongs to the selected provider. The one of Azure DevOps survives for switching back.
+        if (provider != IntegrationProviders.AzureDevOps) settings.PostPrComments = azurePosting;
         settings.AzureRepositoryProject = string.IsNullOrWhiteSpace(body.AzureRepositoryProject) ? null : body.AzureRepositoryProject.Trim();
         settings.AzureRepositoryId = string.IsNullOrWhiteSpace(body.AzureRepositoryId) ? null : body.AzureRepositoryId.Trim();
         settings.UpdatedBy = Actor(user);
         settings.UpdatedAt = DateTimeOffset.UtcNow;
         Audit(db, user, "ProjectAiReviewSettings.Updated", id.ToString(), new { changed = Changes(db, settings) });
         await db.SaveChangesAsync(ct);
-        return Results.Ok(ProjectAiReviewSettingsResponse.From(settings, await Global(db, ct)));
+        return Results.Ok(ProjectAiReviewSettingsResponse.From(settings, await Global(db, ct), provider, binding));
     }
 
     private static async Task<IResult> List(Guid id, int? page, int? pageSize, TrombaDbContext db, CancellationToken ct)

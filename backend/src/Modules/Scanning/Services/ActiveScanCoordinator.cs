@@ -61,7 +61,7 @@ public sealed class ActiveScanCoordinator(
             foreach (var (packageId, found) in osvResults.Where(r => r.Value.Count > 0)) knownAdvisories[packageId] = found;
             knownExploited = kevCves;
 
-            var routes = await AzureDevOpsConnector.RoutesAsync(db, ids, ct);
+            var routes = await IntegrationRouting.AutomaticRoutesAsync(db, ids, ct);
             var depsByProject = dependencies.GroupBy(d => d.ProjectId).ToList();
 
             foreach (var projectGroup in depsByProject)
@@ -69,7 +69,7 @@ public sealed class ActiveScanCoordinator(
                 var projectId = projectGroup.Key;
                 var project = await db.Projects.FirstOrDefaultAsync(p => p.Id == projectId, ct);
                 if (project is null || project.IsArchived) continue;
-                var azureRoute = routes[projectId];
+                var route = routes[projectId];
                 var isImportFed = await db.Scans.AnyAsync(s => s.Id == project.BaselineScanId && s.Source == ScanSource.SbomImport, ct);
 
                 projectsScanned++;
@@ -167,8 +167,10 @@ public sealed class ActiveScanCoordinator(
                                     ProjectId = projectId,
                                     PayloadJson = JsonSerializer.Serialize(new
                                     {
-                                        Destination = azureRoute is null ? "Portal" : "AzureDevOps",
-                                        AzureRoute = azureRoute,
+                                        Destination = route?.Provider ?? "Portal",
+                                        AzureRoute = route?.AzureRoute,
+                                        RoutingRevision = route?.Revision,
+                                        RepositoryId = route?.RepositoryId,
                                         FindingId = existing.Id,
                                         ProjectId = projectId,
                                         ProjectSlug = project.Slug,
@@ -241,8 +243,10 @@ public sealed class ActiveScanCoordinator(
                                     ProjectId = projectId,
                                     PayloadJson = JsonSerializer.Serialize(new
                                     {
-                                        Destination = azureRoute is null ? "Portal" : "AzureDevOps",
-                                        AzureRoute = azureRoute,
+                                        Destination = route?.Provider ?? "Portal",
+                                        AzureRoute = route?.AzureRoute,
+                                        RoutingRevision = route?.Revision,
+                                        RepositoryId = route?.RepositoryId,
                                         FindingId = finding.Id,
                                         ProjectId = projectId,
                                         ProjectSlug = project.Slug,

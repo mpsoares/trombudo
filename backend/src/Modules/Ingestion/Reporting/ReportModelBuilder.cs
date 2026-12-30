@@ -243,6 +243,8 @@ public static class ReportModelBuilder
                     f.Reachability,
                     f.ReachabilityLevel,
                     f.WorkItemId,
+                    f.WorkItemProvider,
+                    f.WorkItemUrl,
                     f.FirstSeenAt,
                     f.Aliases
                 })
@@ -303,7 +305,9 @@ public static class ReportModelBuilder
                 sla?.DueAt,
                 f.WorkItemId,
                 f.FirstSeenAt,
-                componentPaths?[f.Id].ToList()));
+                componentPaths?[f.Id].ToList(),
+                f.WorkItemProvider,
+                f.WorkItemUrl));
         }
 
         // License inventory & SBOM items (filtered by scope dependency flags)

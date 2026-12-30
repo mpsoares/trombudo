@@ -62,6 +62,7 @@ public sealed record AiReviewFindingQueueItem(
     DateTimeOffset? TriagedAt,
     string? WorkItemId,
     string? WorkItemUrl,
+    string? WorkItemProvider,
     string WorkItemStatus,
     DateTimeOffset CreatedAt,
     int SightingsCount,
@@ -208,19 +209,22 @@ public sealed record ProjectAiReviewSettingsResponse(
     string MinInlineCommentSeverity,
     int MaxInlineComments,
     bool GlobalEnabled, string SnippetRetentionMode,
-    bool IncludeCodeContext, bool GlobalAllowCodeContext)
+    bool IncludeCodeContext, bool GlobalAllowCodeContext,
+    string Provider, string? GitHubRepository)
 {
-    internal static ProjectAiReviewSettingsResponse From(ProjectAiReviewSettings s, AiReviewSettings global) => new(
+    /// <summary><c>PostPrComments</c> is the switch of the selected provider. GitHub keeps its own, with the repository binding.</summary>
+    internal static ProjectAiReviewSettingsResponse From(ProjectAiReviewSettings s, AiReviewSettings global, string provider, GitHubProjectBinding? binding) => new(
         s.Enabled,
         s.ScopeMode,
         s.StoreFlaggedSnippets,
         s.DailyReviewLimit,
         s.MonthlyTokenLimit,
-        s.PostPrComments,
+        provider == IntegrationProviders.GitHub ? binding?.PostPrComments == true : provider == IntegrationProviders.AzureDevOps && s.PostPrComments,
         s.AzureRepositoryProject,
         s.AzureRepositoryId,
         s.MinInlineCommentSeverity,
         s.MaxInlineComments,
         global.Enabled, global.SnippetRetentionMode,
-        s.IncludeCodeContext, global.AllowCodeContext);
+        s.IncludeCodeContext, global.AllowCodeContext,
+        provider, binding?.RepositoryName);
 }

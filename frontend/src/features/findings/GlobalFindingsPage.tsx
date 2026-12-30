@@ -648,7 +648,7 @@ export function GlobalFindingsPage() {
                         <TableCell className="text-right">
                           <div className="flex flex-wrap gap-1 lg:justify-end">
                             {finding.workItemId ? (
-                              <TicketLink projectId={finding.projectId} workItemId={finding.workItemId} />
+                              <TicketLink projectId={finding.projectId} workItemId={finding.workItemId} workItemUrl={finding.workItemUrl} workItemProvider={finding.workItemProvider} />
                             ) : (
                               finding.status === 'Open' && (
                                 <Button

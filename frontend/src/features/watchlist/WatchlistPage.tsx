@@ -24,6 +24,9 @@ import { useAuth } from '@/lib/auth-context'
 import { formatDateShort, formatDateTime, severityBadgeClass, toNumber } from '@/lib/format'
 import { nvdNotice } from '@/lib/reference-links'
 import { Link } from '@/lib/router'
+import { TicketLink } from '@/features/findings/TicketLink'
+import { useTicketDestination } from '@/lib/use-work-item-destinations'
+import { destinationText, isSafeHttpsUrl, workItemLink } from '@/lib/work-items'
 
 type SystemAdvisory = components['schemas']['SystemAdvisoryResponse']
 type SystemAdvisoryStatus = components['schemas']['SystemAdvisoryStatus']
@@ -57,17 +60,9 @@ function statusLabel(status: SystemAdvisoryStatus): string {
   return status === 'TicketCreated' ? 'Ticket created' : status
 }
 
-function isSafeHttpsUrl(url: string | null | undefined): url is string {
-  if (!url) return false
-  try {
-    return new URL(url).protocol === 'https:'
-  } catch {
-    return false
-  }
-}
-
 export function WatchlistPage() {
   const auth = useAuth()
+  const destination = useTicketDestination()
   const queryClient = useQueryClient()
 
   const [statusFilter, setStatusFilter] = useState<SystemAdvisoryStatus | ''>('')
@@ -172,17 +167,14 @@ export function WatchlistPage() {
         params: { path: { id: advisoryId } },
       })
       if (error || !data) {
-        throw new Error(extractErrorMessage(error, 'Failed to create Azure DevOps work item'))
+        throw new Error(extractErrorMessage(error, 'Failed to create the work item'))
       }
       return data
     },
     onSuccess: (res) => {
       setActionError(null)
-      setNotice(
-        res.alreadyExisted
-          ? `Work item #${res.workItemId} is already linked to this advisory.`
-          : `Created Azure DevOps work item #${res.workItemId}.`,
-      )
+      const { label } = workItemLink({ id: res.workItemId, url: res.workItemUrl, provider: res.workItemProvider })
+      setNotice(res.alreadyExisted ? `Work item ${label} is already linked to this advisory.` : `Created work item ${label}.`)
       return queryClient.invalidateQueries({ queryKey: ['watchlist', 'advisories'] })
     },
     onError: (err: Error) => {
@@ -460,7 +452,8 @@ export function WatchlistPage() {
               )}
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="space-y-2 overflow-x-auto">
+              {destinationText(destination) && <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{destinationText(destination)}</p>}
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -581,24 +574,12 @@ export function WatchlistPage() {
 
                         <TableCell className="align-top text-xs">
                           {item.workItemId ? (
-                            isSafeHttpsUrl(item.workItemUrl) ? (
-                              <a
-                                href={item.workItemUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 font-mono text-primary underline underline-offset-2"
-                              >
-                                #{item.workItemId}
-                                <ExternalLink className="h-3 w-3" />
-                              </a>
-                            ) : (
-                              <span className="font-mono">#{item.workItemId}</span>
-                            )
+                            <TicketLink workItemId={item.workItemId} workItemUrl={item.workItemUrl} workItemProvider={item.workItemProvider} />
                           ) : (
                             <Button
                               size="sm"
                               variant="outline"
-                              disabled={isCreatingTicket}
+                              disabled={isCreatingTicket || Boolean(destination?.blocked)}
                               onClick={() => createWorkItemMutation.mutate(item.id)}
                             >
                               <Ticket className="h-3.5 w-3.5" />

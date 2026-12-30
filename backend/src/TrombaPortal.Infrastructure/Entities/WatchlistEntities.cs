@@ -83,6 +83,8 @@ public sealed class SystemAdvisory
     public string? Notes { get; set; }
     public string? WorkItemId { get; set; }
     public string? WorkItemUrl { get; set; }
+    public string? WorkItemProvider { get; set; }
+    public long? WorkItemRepositoryId { get; set; }
     public Guid? MatchedRuleId { get; set; }
     public string MatchedKeyword { get; set; } = string.Empty;
     public DateTimeOffset FirstSeenAt { get; set; }

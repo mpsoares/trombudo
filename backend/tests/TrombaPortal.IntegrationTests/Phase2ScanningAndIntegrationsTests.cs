@@ -97,6 +97,7 @@ public sealed class Phase2ScanningAndIntegrationsTests(WebApplicationFactory<Pro
             var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
             var now = DateTimeOffset.UtcNow;
 
+            await db.SelectAzureDevOpsAsync();
             db.Projects.Add(new Project
             {
                 Id = projectId,

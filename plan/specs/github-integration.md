@@ -1,6 +1,6 @@
 # GitHub Issues and pull request comments (`GH-01`)
 
-Status: planned
+Status: partial
 Scope: `[backend]` `[frontend]` `[cli]` `[docs]`
 Depends on: A6, A7, AI-PR-REVIEW, AI-PR-CONTENT, AI-DEV-TRIAGE, MONO-01, GH-PROVIDER
 Locks: implementation only, `migrations`, `openapi-client`, `portal-contract`, `cli-flags`, `route:/admin`, `route:/ai-reviews` and affected project routes
@@ -114,4 +114,10 @@ Revisit mixed providers only if a customer needs separate backlog and code hosts
 
 ## 12. As Built
 
-Planned. No runtime changes yet.
+`GH-01` built the portal side. The CLI part of section 5 and acceptance 5 belong to `GH-02`. The check against dedicated GitHub test repositories (acceptance 6) has not been run, because it needs a GitHub App. All automated tests use a fake GitHub server.
+
+* **Routing.** `IntegrationRouting` decides every destination. `WorkItemService` runs manual and queued tickets, `GitHubIssueService` and `GitHubPrCommentPoster` write to GitHub, `ProviderSettingsService` holds the Admin side. One session lock covers all provider writes and settings changes.
+* **Data model additions.** `integration_provider` also has `SettingsRevision` (settings edits must not invalidate queued work, a provider switch must), `CompanyId` (random, part of the markers) and `AutoCreateAdvisoryIssues` (the opt-in for watchlist issues, off by default). `github_deliveries` also has `SubjectIds`, so that overlapping sets of findings find each other's claims.
+* **Endpoints added.** `POST /integrations/github/deliveries/release` gives up a delivery with an unknown result after an Admin looked in GitHub. `GET /work-items/link-bases` also returns the provider and the destination per project, so that every role sees where a ticket goes.
+* **Stricter than specified.** An inline comment is posted once per finding, not once per commit and finding. A delivery with an unknown result blocks a provider switch until it is settled.
+* **Users guide:** `docs/github.md`. **Contract note:** `contracts/2026-12-30-github-pr-reviews.md`.

@@ -22,7 +22,7 @@ export const findingsTour: Tour = {
       title: 'Export and tickets',
       shows: 'Actions for the whole list, or for the findings that you ticked.',
       read: 'Export CSV holds every finding that matches the filters, not only this page. The ticket button appears once you tick a finding.',
-      act: 'Export the list, or make one Azure DevOps ticket per project for the ticked findings. You see what will be created before you confirm.',
+      act: 'Export the list, or make one ticket per project for the ticked findings. You see what will be created before you confirm.',
     },
     {
       id: 'findings.table',

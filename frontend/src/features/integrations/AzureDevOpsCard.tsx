@@ -11,6 +11,7 @@ import { Select } from '@/components/ui/select'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { toNumber } from '@/lib/format'
+import { useIntegrationProvider } from './use-integration-provider'
 
 type FindingSeverity = components['schemas']['FindingSeverity']
 
@@ -25,6 +26,7 @@ function isValidHttpsUrl(raw: string): boolean {
 
 export function AzureDevOpsCard() {
   const auth = useAuth()
+  const provider = useIntegrationProvider()
   const queryClient = useQueryClient()
 
   const [selectedProjectId, setSelectedProjectId] = useState('')
@@ -135,7 +137,8 @@ export function AzureDevOpsCard() {
       setHasPrCommentPat(Boolean(saved.hasPrCommentPat))
       setClearPrCommentPat(false)
       setFeedback({ kind: 'ok', text: 'Azure DevOps settings saved.' })
-      void queryClient.invalidateQueries({ queryKey: ['integrations', 'azure-devops'] })
+      void queryClient.invalidateQueries({ queryKey: ['integrations'] })
+      void queryClient.invalidateQueries({ queryKey: ['work-items'] })
     },
     onError: (err) => {
       setFeedback({
@@ -149,9 +152,10 @@ export function AzureDevOpsCard() {
     <Card data-tour="admin.azure-devops">
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1">
-          <CardTitle className="flex items-center gap-2 text-base">
+          <CardTitle className="flex flex-wrap items-center gap-2 text-base">
             <Ticket className="h-4 w-4 text-primary" />
             Azure DevOps Work Items
+            {provider.data && provider.data.provider !== 'AzureDevOps' && <Badge variant="outline">Not selected, nothing is sent</Badge>}
           </CardTitle>
           <CardDescription>
             Configure global defaults or per-project overrides for manual and automated work item creation.

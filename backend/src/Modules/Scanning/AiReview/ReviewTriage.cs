@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
+using TrombaPortal.Modules.Integrations.Services;
 
 namespace TrombaPortal.Modules.Scanning.Reviews;
 
@@ -35,7 +36,10 @@ internal static class ReviewTriage
 
         if (pendingCheck.Count == 0) return result;
 
-        var keys = pendingCheck.Select(f => WorkItemOutboxKey(f.Id)).ToArray();
+        // A request for an earlier destination does not count, so that the ticket can be requested again for the new one.
+        var suffix = await IntegrationRouting.KeySuffixesAsync(db, [.. pendingCheck.Select(f => f.ProjectId).Distinct()], ct);
+        string Key(AiReviewFinding f) => WorkItemOutboxKey(f.Id) + suffix(f.ProjectId);
+        var keys = pendingCheck.Select(Key).ToArray();
         var rows = await db.Database.SqlQuery<OutboxStatusRow>($"""
             SELECT "DeduplicationKey" AS "Key", "Status" AS "Status"
             FROM outbox_messages
@@ -45,7 +49,7 @@ internal static class ReviewTriage
         var byKey = rows.ToDictionary(r => r.Key, r => r.Status, StringComparer.Ordinal);
         foreach (var f in pendingCheck)
         {
-            result[f.Id] = byKey.TryGetValue(WorkItemOutboxKey(f.Id), out var status)
+            result[f.Id] = byKey.TryGetValue(Key(f), out var status)
                 ? status switch
                 {
                     "Pending" or "Processing" => "Queued",
@@ -203,11 +207,12 @@ internal static class ReviewTriage
             return Results.Problem(
                 statusCode: 400,
                 title: "finding_not_confirmed",
-                detail: "Confirm the finding before creating an Azure DevOps work item.",
+                detail: "Confirm the finding before creating a ticket.",
                 extensions: new Dictionary<string, object?> { ["code"] = "finding_not_confirmed" });
         }
 
-        var key = WorkItemOutboxKey(finding.Id);
+        var (route, blocked) = await IntegrationRouting.ManualRouteAsync(db, finding.ProjectId, ct);
+        var key = WorkItemOutboxKey(finding.Id) + (route is null ? "" : IntegrationRouting.KeySuffix(route));
         if (!string.IsNullOrWhiteSpace(finding.WorkItemId)
             || await db.OutboxMessages.AnyAsync(m => m.DeduplicationKey == key, ct))
         {
@@ -218,18 +223,13 @@ internal static class ReviewTriage
                 extensions: new Dictionary<string, object?> { ["code"] = "work_item_already_exists" });
         }
 
-        var configs = await db.ProjectAzureDevOpsIntegrations.AsNoTracking()
-            .Where(c => c.ProjectId == null || c.ProjectId == finding.ProjectId)
-            .ToListAsync(ct);
-        var activeConfig = configs.FirstOrDefault(c => c.ProjectId == finding.ProjectId)
-            ?? configs.FirstOrDefault(c => c.ProjectId == null);
-        if (activeConfig is not { Enabled: true })
+        if (route is null)
         {
             return Results.Problem(
                 statusCode: 400,
-                title: "azure_devops_not_configured",
-                detail: "Azure DevOps integration is not configured or enabled for this project.",
-                extensions: new Dictionary<string, object?> { ["code"] = "azure_devops_not_configured" });
+                title: "ticket_destination_not_configured",
+                detail: blocked,
+                extensions: new Dictionary<string, object?> { ["code"] = "ticket_destination_not_configured" });
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -242,7 +242,10 @@ internal static class ReviewTriage
             EventType = DomainEventTypes.AiReviewFindingTicket,
             ProjectId = finding.ProjectId,
             DeduplicationKey = key,
-            PayloadJson = JsonSerializer.Serialize(new { findingId = finding.Id, actor }),
+            PayloadJson = JsonSerializer.Serialize(new
+            {
+                findingId = finding.Id, actor, destination = route.Provider, routingRevision = route.Revision, repositoryId = route.RepositoryId
+            }),
             CreatedAt = now,
             NextAttemptAt = now,
             TraceParent = Activity.Current?.Id
@@ -367,6 +370,7 @@ internal static class ReviewTriage
                 f.TriagedAt,
                 f.WorkItemId,
                 f.WorkItemUrl,
+                f.WorkItemProvider,
                 workItemStatuses.GetValueOrDefault(f.Id, "None"),
                 f.CreatedAt,
                 sightings.GetValueOrDefault(f.Id, 1),

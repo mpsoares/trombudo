@@ -5,8 +5,11 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
+import { useGitHubConnection, useGitHubSettings, useIntegrationProvider } from '@/features/integrations/use-integration-provider'
+import { connectionState } from '@/features/integrations/github-settings'
 import { formatDateTime, toNumber } from '@/lib/format'
 import { Link } from '@/lib/router'
+import { providerName } from '@/lib/work-items'
 
 export function SystemDiagnosticsCard() {
   const auth = useAuth()
@@ -67,7 +70,7 @@ export function SystemDiagnosticsCard() {
 
         {d && (
           <>
-            <div className="grid gap-3 rounded-md border bg-muted/20 p-4 text-xs sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-3 rounded-md border bg-muted/20 p-4 text-xs sm:grid-cols-2 lg:grid-cols-5">
               <div className="space-y-1">
                 <p className="text-muted-foreground">Health Probes</p>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -122,6 +125,8 @@ export function SystemDiagnosticsCard() {
                   Inspect in Operations
                 </Link>
               </div>
+
+              <ProviderStatus />
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -153,5 +158,34 @@ export function SystemDiagnosticsCard() {
         )}
       </CardContent>
     </Card>
+  )
+}
+
+const CONNECTION_TEXT = {
+  unconfigured: 'Not connected',
+  checking: 'Checking the connection…',
+  inaccessible: 'Connection failed',
+  suspended: 'Installation suspended',
+  limited: 'Permissions missing',
+  ready: 'Connected',
+}
+
+function ProviderStatus() {
+  const provider = useIntegrationProvider()
+  const settings = useGitHubSettings()
+  const connected = settings.data?.connected === true
+  const connection = useGitHubConnection(connected)
+  const current = provider.data?.provider
+  const state = connectionState(connected, connection)
+  const problem = current === 'GitHub' ? !['ready', 'checking'].includes(state) : current === 'AzureDevOps' && !provider.data?.azureDevOpsConfigured
+  const detail = current === 'GitHub' ? (settings.data ? CONNECTION_TEXT[state] : null)
+    : current === 'AzureDevOps' ? (provider.data?.azureDevOpsConfigured ? 'Configured' : 'Not configured')
+    : 'No tickets or comments are sent'
+  return (
+    <div className="space-y-1">
+      <p className="text-muted-foreground">Ticket provider</p>
+      <p className="font-medium">{provider.isError ? 'Unknown' : current ? providerName(current) : '…'}</p>
+      {current && detail && <p className={problem ? 'text-[11px] text-destructive' : 'text-[11px] text-muted-foreground'}>{detail}</p>}
+    </div>
   )
 }

@@ -67,6 +67,7 @@ public sealed class AzureDevOpsPrCommentTests(WebApplicationFactory<Program> roo
 
         _scope = _app.Services.CreateScope();
         _db = _scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        await _db.SelectAzureDevOpsAsync();
         _admin = _app.CreateClient();
         _admin.DefaultRequestHeaders.Add(AuthHeaders.DevRole, AuthRoles.Admin);
         _admin.DefaultRequestHeaders.Add(AuthHeaders.DevUser, "admin@example.test");

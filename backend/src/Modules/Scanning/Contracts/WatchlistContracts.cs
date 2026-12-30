@@ -73,6 +73,7 @@ public sealed record SystemAdvisoryResponse(
     string? Notes,
     string? WorkItemId,
     string? WorkItemUrl,
+    string? WorkItemProvider,
     Guid? MatchedRuleId,
     string MatchedKeyword,
     DateTimeOffset FirstSeenAt,

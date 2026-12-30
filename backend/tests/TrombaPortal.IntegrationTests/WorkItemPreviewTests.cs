@@ -138,6 +138,7 @@ public sealed class WorkItemPreviewTests(WebApplicationFactory<Program> root)
         using (var scope = app.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            await db.SelectAzureDevOpsAsync();
             db.ProjectAzureDevOpsIntegrations.AddRange(
                 Destination(null, "Global"), Destination(own.ProjectId, "Own Board"), Destination(off.ProjectId, "Off Board", enabled: false));
             (await db.Findings.SingleAsync(f => f.ExternalId == "CVE-2")).WorkItemId = "77";
@@ -187,6 +188,7 @@ public sealed class WorkItemPreviewTests(WebApplicationFactory<Program> root)
         {
             var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
             // Tickets that exist keep their link after the destination is switched off.
+            await db.SelectAzureDevOpsAsync();
             db.ProjectAzureDevOpsIntegrations.AddRange(Destination(null, "Global"), Destination(own.ProjectId, "Own Board", enabled: false));
             await db.SaveChangesAsync();
         }

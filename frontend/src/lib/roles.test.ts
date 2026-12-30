@@ -26,6 +26,10 @@ test('AI triage requires Dev or an AppSec role and grants no additional risk aut
   }
 })
 
+test('only an Admin sets up providers and responds to incidents', () => {
+  assert.deepEqual(USER_ROLES.filter((role) => areasOf([role]).isAdmin), ['Admin'])
+})
+
 test('a specialist queue asks for one type', () => {
   assert.equal(queueTargetType(areasOf(['LicenseAuditor'])), 'License')
   assert.equal(queueTargetType(areasOf(['AppSecAuditor'])), 'Cve')

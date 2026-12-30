@@ -547,7 +547,7 @@ public static class ComplianceReportBuilder
     public static string BuildFindingsCsv(IReadOnlyList<GlobalFindingListItem> findings)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("ProjectSlug,ProjectName,Tier,Group,OwnerTeam,ExternalId,Type,Severity,Status,IsKev,EpssScore,Ecosystem,Package,Version,FixedVersion,OverdueSLA,AgeDays,WorkItemId,FirstSeenAt,LastSeenAt");
+        sb.AppendLine("ProjectSlug,ProjectName,Tier,Group,OwnerTeam,ExternalId,Type,Severity,Status,IsKev,EpssScore,Ecosystem,Package,Version,FixedVersion,OverdueSLA,AgeDays,WorkItemId,FirstSeenAt,LastSeenAt,WorkItemProvider,WorkItemUrl");
         foreach (var f in findings)
         {
             sb.AppendLine(string.Join(",",
@@ -570,7 +570,9 @@ public static class ComplianceReportBuilder
                 Csv(f.AgeDays.ToString(CultureInfo.InvariantCulture)),
                 Csv(f.WorkItemId ?? ""),
                 Csv(f.FirstSeenAt.ToString("O")),
-                Csv(f.LastSeenAt.ToString("O"))));
+                Csv(f.LastSeenAt.ToString("O")),
+                Csv(f.WorkItemProvider ?? ""),
+                Csv(f.WorkItemUrl ?? "")));
         }
         return sb.ToString();
     }
@@ -620,7 +622,9 @@ public static class ComplianceReportBuilder
                     ["epssScore"] = f.EpssScore,
                     ["fixedVersion"] = f.FixedVersion,
                     ["isOverdueSla"] = f.IsOverdueSla,
-                    ["workItemId"] = f.WorkItemId
+                    ["workItemId"] = f.WorkItemId,
+                    ["workItemProvider"] = f.WorkItemProvider,
+                    ["workItemUrl"] = f.WorkItemUrl
                 }
             };
         }).ToList();

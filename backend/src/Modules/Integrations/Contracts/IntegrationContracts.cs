@@ -71,13 +71,15 @@ public sealed record CreateWorkItemResponse(
     Guid FindingId,
     string WorkItemId,
     string? WorkItemUrl,
-    bool AlreadyExisted);
+    bool AlreadyExisted,
+    string? WorkItemProvider = null);
 
 public sealed record CreateAdvisoryWorkItemResponse(
     Guid AdvisoryId,
     string WorkItemId,
     string? WorkItemUrl,
-    bool AlreadyExisted);
+    bool AlreadyExisted,
+    string? WorkItemProvider = null);
 
 public sealed record WorkItemPreviewRequest(IReadOnlyList<Guid> FindingIds);
 
@@ -85,33 +87,55 @@ public sealed record WorkItemPreviewRequest(IReadOnlyList<Guid> FindingIds);
 public sealed record CreateSharedWorkItemRequest(IReadOnlyList<Guid> FindingIds);
 
 /// <summary><c>FindingIds</c> are the findings that were linked to the new work item.</summary>
-public sealed record CreateSharedWorkItemResponse(string WorkItemId, string WorkItemUrl, IReadOnlyList<Guid> FindingIds);
+public sealed record CreateSharedWorkItemResponse(string WorkItemId, string WorkItemUrl, IReadOnlyList<Guid> FindingIds,
+    string? WorkItemProvider = null);
 
 /// <summary>One new work item: all <c>FindingIds</c>, which belong to one project, would share it.</summary>
+/// <remarks>The Azure DevOps fields are null for GitHub, and <c>Repository</c> (owner/name) is null for Azure DevOps.</remarks>
 public sealed record WorkItemDestination(
-    string OrganizationUrl,
-    string AzureProject,
-    string WorkItemType,
+    string? OrganizationUrl,
+    string? AzureProject,
+    string? WorkItemType,
     string? AreaPath,
     string? IterationPath,
     string ProjectName,
-    IReadOnlyList<Guid> FindingIds);
+    IReadOnlyList<Guid> FindingIds,
+    string Provider,
+    string? Repository = null);
+
+/// <summary>Why the findings of a project cannot get a work item now.</summary>
+public sealed record WorkItemBlockedProject(string ProjectName, string Reason);
 
 /// <summary>
 /// What creating work items for a set of findings would do. Findings that no longer exist are left out.
-/// <c>ProjectsWithoutDestination</c> have no enabled Azure DevOps integration, so their findings would fail.
+/// <c>ProjectsWithoutDestination</c> have nowhere to go, so their findings would fail. <c>Blocked</c> says why.
 /// </summary>
 public sealed record WorkItemPreviewResponse(
     IReadOnlyList<WorkItemDestination> Destinations,
     IReadOnlyList<string> ProjectsWithoutDestination,
     int WithoutDestinationCount,
-    int AlreadyLinkedCount);
+    int AlreadyLinkedCount,
+    string Provider,
+    IReadOnlyList<WorkItemBlockedProject> Blocked);
 
 /// <summary>
 /// Azure DevOps addresses that a work item number is appended to. <c>Projects</c> holds only projects with an entry of
 /// their own; the others use <c>Default</c>, which is null when there is no global entry.
 /// </summary>
-public sealed record WorkItemLinkBases(string? Default, IReadOnlyDictionary<Guid, string> Projects);
+/// <remarks>
+/// The remaining fields say where new tickets go now: by project, or <c>DefaultDestination</c> for a project without an entry.
+/// Company watchlist advisories use <c>AdvisoryDestination</c>.
+/// </remarks>
+public sealed record WorkItemLinkBases(string? Default, IReadOnlyDictionary<Guid, string> Projects)
+{
+    public string Provider { get; init; } = "None";
+    public WorkItemDestinationSummary DefaultDestination { get; init; } = new(null, null);
+    public WorkItemDestinationSummary AdvisoryDestination { get; init; } = new(null, null);
+    public IReadOnlyDictionary<Guid, WorkItemDestinationSummary> ProjectDestinations { get; init; } = new Dictionary<Guid, WorkItemDestinationSummary>();
+}
+
+/// <summary>The name of an Azure DevOps project or a GitHub repository, or the reason why no ticket can be created.</summary>
+public sealed record WorkItemDestinationSummary(string? Name, string? BlockedReason);
 
 public sealed record DeadLetterPage(DeadLetter[] Items, int Page, int PageSize, int Total);
 

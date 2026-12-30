@@ -192,7 +192,7 @@ function ComponentFindingsPanel({
                     {f.status}
                   </Badge>
                   <SuppressionStateBadge finding={f} />
-                  {f.workItemId && <TicketLink projectId={f.projectId} workItemId={f.workItemId} />}
+                  {f.workItemId && <TicketLink projectId={f.projectId} workItemId={f.workItemId} workItemUrl={f.workItemUrl} workItemProvider={f.workItemProvider} />}
                 </div>
               </TableCell>
               <TableCell className="text-xs text-muted-foreground">

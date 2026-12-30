@@ -580,7 +580,9 @@ public sealed record FindingListItem(
     IReadOnlyList<FindingComponentRef>? Components = null,
     int ComponentCount = 0,
     FindingSuppression? Suppression = null,
-    FindingSeveritySource? SeveritySource = null)
+    FindingSeveritySource? SeveritySource = null,
+    string? WorkItemProvider = null,
+    string? WorkItemUrl = null)
 {
     public DateTimeOffset? SlaDueAt => Sla?.DueAt;
 }

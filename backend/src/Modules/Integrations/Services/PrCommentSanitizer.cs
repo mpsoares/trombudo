@@ -14,7 +14,7 @@ public static partial class PrCommentSanitizer
 
     private static readonly Regex Secrets = new(
         @"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|\z)" +
-        @"|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|(?:gh[pousr]_|github_pat_)[a-z0-9_]{20,}" +
+        @"|\b(?:AKIA|ASIA)[A-Z0-9]{16}\b|gh[pousr]_[a-z0-9_.\-]{20,}|github_pat_[a-z0-9_]{20,}" +
         @"|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+" +
         @"|\bBearer\s+[A-Za-z0-9._~+/\-=]+|[A-Za-z0-9]{75}AZDO[A-Za-z0-9]{5}" +
         @"|(?:accountkey|sharedaccesskey|password|pwd|client[_-]?secret|aws_secret_access_key|api[_-]?key|access[_-]?token|sig)[""']?\s*[:=]\s*[""']?[^;""'\s&,]+" +
@@ -40,6 +40,8 @@ public static partial class PrCommentSanitizer
     private static readonly Regex WhitespaceRun = new(
         @"\s+",
         RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+
+    public static string RedactSecrets(string value) => Secrets.Replace(value, "[REDACTED_SECRET]");
 
     public static string SanitizeInline(string? value, int maxChars = 400)
     {

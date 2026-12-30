@@ -326,6 +326,8 @@ public static class ComplianceReportEndpoints
                 f.FirstSeenAt,
                 f.LastSeenAt,
                 f.WorkItemId,
+                f.WorkItemProvider,
+                f.WorkItemUrl,
             })
             .ToListAsync(ct);
 
@@ -357,6 +359,8 @@ public static class ComplianceReportEndpoints
                 FirstSeenAt: r.FirstSeenAt,
                 LastSeenAt: r.LastSeenAt,
                 WorkItemId: r.WorkItemId,
+                WorkItemProvider: r.WorkItemProvider,
+                WorkItemUrl: r.WorkItemUrl,
                 SlaDueAt: sla?.DueAt,
                 IsOverdueSla: sla?.Status == SlaStatus.Breached,
                 AgeDays: Math.Max(0, (int)Math.Floor((now - r.FirstSeenAt).TotalDays)),

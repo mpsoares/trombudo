@@ -41,7 +41,7 @@ internal sealed class IncidentService(TrombaDbContext db, AdvisoryService adviso
             .Where(f => !f.Project.IsArchived && f.Type == FindingType.Vulnerability && f.Status != FindingStatus.Resolved)
             .Where(f => query.Package == null ? ids.Contains(f.ExternalId.ToLower()) : f.Package.Name.ToLower() == query.Package)
             .OrderBy(f => f.Id)
-            .Select(f => new { f.ProjectId, f.PackageId, Finding = new IncidentFinding(f.Id, f.ExternalId, f.Status, f.WorkItemId) })
+            .Select(f => new { f.ProjectId, f.PackageId, Finding = new IncidentFinding(f.Id, f.ExternalId, f.Status, f.WorkItemId, f.WorkItemUrl) })
             .ToListAsync(ct);
         var byPackage = findings.ToLookup(f => (f.ProjectId, f.PackageId), f => f.Finding);
         var recorded = findings.Select(f => f.PackageId).Distinct().ToArray();
@@ -64,7 +64,10 @@ internal sealed class IncidentService(TrombaDbContext db, AdvisoryService adviso
         var projectIds = groups.Select(g => g.Key.ProjectId).ToArray();
         var azure = await db.ProjectAzureDevOpsIntegrations.AsNoTracking()
             .Where(c => c.ProjectId == null || projectIds.Contains(c.ProjectId.Value))
-            .Select(c => new Route(c.Id, c.ProjectId, c.Enabled, c.UpdatedAt)).ToListAsync(ct);
+            .Select(c => new Route(c.Id, c.ProjectId, c.Enabled, c.UpdatedAt, c.AzureProject)).ToListAsync(ct);
+        var provider = await IntegrationRouting.CurrentAsync(db, ct);
+        var bindings = await db.GitHubProjectBindings.AsNoTracking()
+            .Where(b => projectIds.Contains(b.ProjectId)).ToDictionaryAsync(b => b.ProjectId, ct);
         var prior = await db.Database.SqlQuery<PreviousTicket>($"""
             SELECT "DeduplicationKey", "Status", "PayloadJson"::text AS "PayloadJson" FROM outbox_messages
             WHERE "ProjectId" = ANY({projectIds}) AND "DeduplicationKey" IS NOT NULL AND "EventType" = 'IncidentTicket'
@@ -85,30 +88,56 @@ internal sealed class IncidentService(TrombaDbContext db, AdvisoryService adviso
             var needsTicket = active.Where(r => query.Package != null ||
                 !r.Findings.Any(f => !string.IsNullOrEmpty(f.WorkItemId))).ToArray();
             var scope = Hash(new { canonical, project.ProjectId, Packages = active.Select(p => p.PackageId).Order() });
-            string? existingTicket = null;
+            string? existingTicket = null, existingUrl = null, destination = null, blocked = null;
             var ticketStatus = PlanTicket(needsTicket);
             var alertStatus = active.Length == 0 ? "Suppressed" : "Not configured";
             projects.Add(new(project.ProjectId, project.Slug, project.OwnerTeam, project.CriticalityTier, rows,
-                ticketStatus, existingTicket, alertStatus));
+                ticketStatus, existingTicket, alertStatus, existingUrl, destination, blocked));
 
             string PlanTicket(IncidentPackage[] targets)
             {
                 if (active.Length == 0) return "Suppressed";
-                var key = DomainEventTypes.IncidentTicket + ":" + scope;
-                if (prior.TryGetValue(key, out var previous))
+                var baseKey = DomainEventTypes.IncidentTicket + ":" + scope;
+                // A ticket that exists wins, also one from an earlier provider or repository.
+                var sent = prior.Values.FirstOrDefault(p => p.Status == "Sent" && (p.DeduplicationKey == baseKey
+                    || p.DeduplicationKey.StartsWith(baseKey + ":", StringComparison.Ordinal)));
+                if (sent is not null)
                 {
-                    if (previous.Status != "Sent") return previous.Status == "DeadLetter" ? "Failed" : "Queued";
-                    existingTicket = JsonSerializer.Deserialize<IncidentNotice>(previous.PayloadJson)?.WorkItemId;
+                    var created = JsonSerializer.Deserialize<IncidentNotice>(sent.PayloadJson);
+                    (existingTicket, existingUrl) = (created?.WorkItemId, created?.WorkItemUrl);
                     return "Sent";
                 }
+
+                var azureRoute = azure.FirstOrDefault(c => c.ProjectId == project.ProjectId) ?? azure.FirstOrDefault(c => c.ProjectId is null);
+                GitHubTarget? target = null;
+                switch (provider.Provider)
+                {
+                    case IntegrationProviders.GitHub:
+                        (target, blocked) = IntegrationRouting.IssueTarget(provider, bindings.GetValueOrDefault(project.ProjectId));
+                        destination = target?.RepositoryName;
+                        break;
+                    case IntegrationProviders.AzureDevOps when azureRoute is { Enabled: true }:
+                        destination = azureRoute.AzureProject;
+                        break;
+                    case IntegrationProviders.AzureDevOps:
+                        blocked = "Azure DevOps integration is not configured or enabled for this project.";
+                        break;
+                    default:
+                        blocked = IntegrationRouting.NoProvider;
+                        break;
+                }
+                var key = baseKey + IntegrationRouting.KeySuffix(new(provider.Provider, provider.Revision, target?.RepositoryId));
+                if (prior.TryGetValue(key, out var previous))
+                    return previous.Status == "DeadLetter" ? "Failed" : "Queued";
                 if (targets.Length == 0) return "Already linked";
-                var route = azure.FirstOrDefault(c => c.ProjectId == project.ProjectId) ?? azure.FirstOrDefault(c => c.ProjectId is null);
-                if (route is not { Enabled: true }) return "Not configured";
+                if (destination is null) return "Not configured";
+                var isGitHub = target is not null;
                 var notice = new IncidentNotice(query.Subject, project.Slug, project.OwnerTeam ?? "Unassigned",
                     project.CriticalityTier.ToString(), targets.Select(p => $"{p.Ecosystem}:{p.Name}@{p.Version}").ToArray(),
                     targets.Select(p => p.PackageId).ToArray(), query.Package is null
                         ? targets.SelectMany(p => p.Findings).Where(f => f.Status == FindingStatus.Open).Select(f => f.Id).ToArray()
-                        : [], route.Id, route.UpdatedAt);
+                        : [], isGitHub ? Guid.Empty : azureRoute!.Id, isGitHub ? default : azureRoute!.UpdatedAt,
+                    Destination: provider.Provider, RoutingRevision: provider.Revision, RepositoryId: target?.RepositoryId);
                 pending.Add(new OutboxMessage
                 {
                     Id = Guid.NewGuid(), ProjectId = project.ProjectId, EventType = DomainEventTypes.IncidentTicket, DeduplicationKey = key,
@@ -138,5 +167,5 @@ internal sealed class IncidentService(TrombaDbContext db, AdvisoryService adviso
 
     private static string Hash(object data) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(data)));
     private sealed record PreviousTicket(string DeduplicationKey, string Status, string PayloadJson);
-    private sealed record Route(Guid Id, Guid? ProjectId, bool Enabled, DateTimeOffset UpdatedAt);
+    private sealed record Route(Guid Id, Guid? ProjectId, bool Enabled, DateTimeOffset UpdatedAt, string AzureProject);
 }

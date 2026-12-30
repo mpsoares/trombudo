@@ -45,6 +45,11 @@ public static class TrombaTelemetry
         unit: "{run}",
         description: "Background job executions by job name, status, and trigger.");
 
+    private static readonly Counter<long> GitHubDeliveries = Meter.CreateCounter<long>(
+        "tromba.outbox.github_deliveries",
+        unit: "{delivery}",
+        description: "Queued GitHub deliveries by operation and outcome.");
+
     private static readonly Counter<long> OutboxAzdoRetries = Meter.CreateCounter<long>(
         "tromba.outbox.azdo_retries",
         unit: "{retry}",
@@ -101,7 +106,7 @@ public static class TrombaTelemetry
     public static void UpdateOutboxSnapshot(double oldestPendingAgeSeconds, IReadOnlyDictionary<string, long> deadLettersByDestination)
     {
         Volatile.Write(ref _oldestPendingAgeSeconds, Math.Max(0, oldestPendingAgeSeconds));
-        foreach (var known in new[] { "AzureDevOps", "AzureDevOpsPrComment", "Email", "Portal", "Unsupported" })
+        foreach (var known in new[] { "AzureDevOps", "AzureDevOpsPrComment", "GitHubIssue", "GitHubPrComment", "Email", "Portal", "Unsupported" })
         {
             DeadLettersByDestination[known] = deadLettersByDestination.TryGetValue(known, out var count) ? count : 0;
         }
@@ -179,6 +184,11 @@ public static class TrombaTelemetry
         };
         OutboxAzdoRetries.Add(1, new KeyValuePair<string, object?>("reason", bounded));
     }
+
+    public static void RecordGitHubDelivery(string destination, string outcome) =>
+        GitHubDeliveries.Add(1,
+            new KeyValuePair<string, object?>("operation", destination == "GitHubPrComment" ? "pr_comment" : "issue"),
+            new KeyValuePair<string, object?>("outcome", outcome is "sent" or "retry" ? outcome : "failed"));
 
     public static void RecordFeedFailure(string feed)
     {

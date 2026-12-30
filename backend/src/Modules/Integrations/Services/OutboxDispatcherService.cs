@@ -17,6 +17,7 @@ public sealed class OutboxDispatcherService(
     TrombaDbContext db,
     JobRunner jobs,
     AzureDevOpsConnector azure,
+    GitHubIssueService github,
     IEnumerable<IPullRequestCommentPoster> prCommentPosters,
     EmailReminders email,
     IEnumerable<IUserEmailSender> userEmail,
@@ -114,9 +115,27 @@ public sealed class OutboxDispatcherService(
             try
             {
                 string? note = null;
-                await using var gate = claim.Destination == "AzureDevOps" ? await azure.AcquireAsync(ct) : null;
+                var external = IntegrationRouting.Destinations.Contains(claim.Destination);
+                await using var gate = external ? await WorkItemService.AcquireAsync(db, TimeSpan.FromSeconds(10), ct) : null;
+                // Read under the lock: a change of provider needs the same lock, so it cannot happen between here and the send.
+                var provider = external ? await IntegrationRouting.CurrentAsync(db, ct) : null;
+                if (provider is not null && !IntegrationRouting.IsCurrent(provider, claim.Destination, message.PayloadJson))
+                    throw new PermanentOutboxException(IntegrationRouting.DestinationChanged);
                 switch (claim.Destination)
                 {
+                    case "GitHubIssue":
+                        await github.HandleAsync(provider!, message, ct);
+                        break;
+                    case "GitHubPrComment":
+                        try
+                        {
+                            await prCommentPosters.Single(p => p.Provider == GitHubPrCommentPoster.ProviderName).PostAsync(message, ct);
+                        }
+                        catch (DeliverySkippedException skipped)
+                        {
+                            note = skipped.Message;
+                        }
+                        break;
                     case "AzureDevOps":
                         await azure.HandleAsync(message, ct);
                         break;
@@ -143,6 +162,7 @@ public sealed class OutboxDispatcherService(
                     """, ct);
                 await tx.CommitAsync(ct);
                 dispatchSpan?.SetTag("tromba.outbox.outcome", "Sent");
+                if (claim.Destination is "GitHubIssue" or "GitHubPrComment") TrombaTelemetry.RecordGitHubDelivery(claim.Destination, "sent");
                 dispatched++;
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
@@ -152,13 +172,22 @@ public sealed class OutboxDispatcherService(
                 var attempts = message.AttemptCount + 1;
                 if (ex is EmailException { IsServer: true } serverFailure) mailServerFailure = serverFailure;
                 var terminal = attempts >= claim.MaxAttempts
-                    || ex is NotSupportedException or PermanentOutboxException or EmailException { IsPermanent: true };
+                    || ex is NotSupportedException or PermanentOutboxException or EmailException { IsPermanent: true }
+                        or GitHubException { Failure: GitHubFailure.Blocked or GitHubFailure.Rejected or GitHubFailure.Uncertain };
                 var next = terminal ? DateTimeOffset.UtcNow
                     : DateTimeOffset.UtcNow.AddSeconds(Math.Min(3600, 30 * Math.Pow(2, attempts)));
+                if (!terminal && ex is GitHubException { RetryAt: { } retryAt } && retryAt > next) next = retryAt;
                 var (reason, metricReason) = ex switch
                 {
                     PermanentOutboxException => (ex.Message, "other"),
                     EmailException => (ex.Message, "email"),
+                    DeliveryBusyException => (ex.Message, "other"),
+                    GitHubException gh => (gh.Message, gh.Failure switch
+                    {
+                        GitHubFailure.Unavailable => "network",
+                        GitHubFailure.Rejected or GitHubFailure.RateLimited => "http",
+                        _ => "other"
+                    }),
                     HttpRequestException { StatusCode: { } status } => ($"HTTP {(int)status}", "http"),
                     HttpRequestException => ("Network failure", "network"),
                     OperationCanceledException => ("Delivery timed out", "timeout"),
@@ -175,6 +204,10 @@ public sealed class OutboxDispatcherService(
                 if (claim.Destination is "AzureDevOps" or "AzureDevOpsPrComment")
                 {
                     TrombaTelemetry.RecordAzdoRetry(metricReason);
+                }
+                else if (claim.Destination is "GitHubIssue" or "GitHubPrComment")
+                {
+                    TrombaTelemetry.RecordGitHubDelivery(claim.Destination, state == "DeadLetter" ? "failed" : "retry");
                 }
                 dispatchSpan?.SetStatus(ActivityStatusCode.Error, reason);
                 dispatchSpan?.SetTag("tromba.outbox.outcome", state);

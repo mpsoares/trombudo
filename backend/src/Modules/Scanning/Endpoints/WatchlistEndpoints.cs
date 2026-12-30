@@ -10,6 +10,7 @@ using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Infrastructure.Watchlist;
 using TrombaPortal.Modules.Integrations.Contracts;
+using TrombaPortal.Modules.Integrations.Endpoints;
 using TrombaPortal.Modules.Integrations.Services;
 using TrombaPortal.Modules.Scanning.Contracts;
 using TrombaPortal.Modules.Scanning.Services.Watchlist;
@@ -79,6 +80,7 @@ internal static class WatchlistEndpoints
             .Produces<CreateAdvisoryWorkItemResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status502BadGateway);
 
         return endpoints;
@@ -500,12 +502,12 @@ internal static class WatchlistEndpoints
     private static async Task<IResult> CreateAdvisoryWorkItemAsync(
         Guid id,
         ClaimsPrincipal user,
-        AzureDevOpsConnector connector,
+        WorkItemService workItems,
         CancellationToken ct = default)
     {
         try
         {
-            var result = await connector.CreateWorkItemForAdvisoryAsync(id, GetActor(user), ct);
+            var result = await workItems.CreateForAdvisoryAsync(id, GetActor(user), ct);
             if (result.NotFoundDetail is not null)
             {
                 return Results.Problem(
@@ -517,7 +519,7 @@ internal static class WatchlistEndpoints
             if (result.NotConfiguredDetail is not null)
             {
                 return Results.Problem(
-                    title: "Azure DevOps not configured",
+                    title: "Ticket destination not configured",
                     detail: result.NotConfiguredDetail,
                     statusCode: StatusCodes.Status400BadRequest);
             }
@@ -529,10 +531,7 @@ internal static class WatchlistEndpoints
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return Results.Problem(
-                title: "Azure DevOps work item creation failed",
-                detail: "Check the global Azure DevOps destination, credentials and work item permissions.",
-                statusCode: StatusCodes.Status502BadGateway);
+            return WorkItemProblems.From(ex);
         }
     }
 
@@ -679,6 +678,7 @@ internal static class WatchlistEndpoints
             advisory.Notes,
             advisory.WorkItemId,
             safeWorkItemUrl,
+            advisory.WorkItemProvider,
             advisory.MatchedRuleId,
             advisory.MatchedKeyword,
             advisory.FirstSeenAt,
