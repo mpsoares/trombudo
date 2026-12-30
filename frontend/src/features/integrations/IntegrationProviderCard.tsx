@@ -112,19 +112,19 @@ function SwitchPreview({ preview }: { preview: Preview }) {
     <div className="space-y-3 text-sm">
       {preview.blockedReason && <Notice kind="err">{preview.blockedReason}</Notice>}
       <ul className="list-disc space-y-1 pl-5">
-        <li>{toNumber(preview.projects)} projects use the new selection.</li>
-        <li>{tickets} existing tickets stay where they are and keep their links.</li>
+        <li>Projects that use the new selection: {toNumber(preview.projects)}.</li>
+        <li>Existing tickets stay where they are and keep their links ({tickets}).</li>
         <li>
           {pending === 0
             ? 'No delivery is waiting.'
-            : `${pending} waiting deliveries are stopped and moved to the dead letters. They are not sent later, also not when you switch back.`}
+            : `Waiting deliveries are stopped and moved to the dead letters (${pending}). They are not sent later, also not when you switch back.`}
         </li>
-        {unresolved > 0 && <li>{unresolved} GitHub deliveries have an unknown result. Settle them in the GitHub settings first.</li>}
+        {unresolved > 0 && <li>GitHub deliveries with an unknown result: {unresolved}. Settle them in the GitHub settings first.</li>}
         {preview.provider === 'None' && <li>No tickets and no pull request comments are created. Scans and triage continue.</li>}
       </ul>
       {missing.length > 0 && (
         <div className="space-y-1.5">
-          <p className="font-medium">{missing.length} projects cannot create tickets yet:</p>
+          <p className="font-medium">Projects that cannot create tickets yet ({missing.length}):</p>
           <ul className="max-h-52 divide-y overflow-y-auto rounded border text-xs">
             {missing.map((project) => (
               <li key={project.projectId} className="p-2 [overflow-wrap:anywhere]"><strong>{project.name}</strong>: {project.reason}</li>

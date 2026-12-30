@@ -91,6 +91,7 @@ export function CreateWorkItemsDialog({ findingIds, onClose, onDone }: {
   }, [isCreating, onClose])
 
   const data = preview.data
+  const noun = data?.provider === 'GitHub' ? 'issue' : 'work item'
   const destinations = data?.destinations ?? []
   const readyCount = destinations.reduce((sum, d) => sum + d.findingIds.length, 0)
   const withoutDestination = toNumber(data?.withoutDestinationCount)
@@ -98,7 +99,7 @@ export function CreateWorkItemsDialog({ findingIds, onClose, onDone }: {
   const missing = data ? findingIds.length - readyCount - withoutDestination - alreadyLinked : 0
 
   return (
-    <Dialog open title={data && data.provider !== 'None' ? `Create ${providerName(data.provider)} ${data.provider === 'GitHub' ? 'issues' : 'work items'}?` : 'Create work items?'} onClose={close}>
+    <Dialog open title={data && data.provider !== 'None' ? `Create ${providerName(data.provider)} ${noun}s?` : 'Create work items?'} onClose={close}>
       <div className="space-y-4">
         {preview.isPending && <p className="text-sm text-muted-foreground">Checking the destination…</p>}
         {preview.isError && (
@@ -110,7 +111,7 @@ export function CreateWorkItemsDialog({ findingIds, onClose, onDone }: {
           <>
             <p className="text-sm">
               {destinations.length > 0
-                ? `This creates ${plural(destinations.length, 'work item')} for ${plural(readyCount, 'finding')}${destinations.length > 1 ? ', one per project' : ''}. You cannot undo this from the portal.`
+                ? `This creates ${plural(destinations.length, noun)} for ${plural(readyCount, 'finding')}${destinations.length > 1 ? ', one per project' : ''}. You cannot undo this from the portal.`
                 : 'There is nothing to create.'}
             </p>
             {destinations.length > 0 && (
@@ -143,7 +144,7 @@ export function CreateWorkItemsDialog({ findingIds, onClose, onDone }: {
           <Button type="button" disabled={destinations.length === 0 || isCreating} onClick={() => create.mutate(destinations)}>
             {isCreating
               ? `Creating ${progress} of ${destinations.length}…`
-              : `Create ${plural(destinations.length, 'work item')}`}
+              : `Create ${plural(destinations.length, noun)}`}
           </Button>
         </div>
       </div>
