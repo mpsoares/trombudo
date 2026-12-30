@@ -2,23 +2,25 @@
 
 ## Dependency Sprawl
 
-Open **Dependency Sprawl** under Inventory. It lists every npm and NuGet package that active projects use at more than one version, most fragmented first. For example, "12 projects use 7 versions of `Newtonsoft.Json`". Archived projects are ignored.
+Open **Dependency Sprawl** under Inventory. It lists packages that active projects use at more than one version, most fragmented first. For example, "12 projects use 7 versions of `Newtonsoft.Json`". Archived projects are ignored. You can inspect packages imported from other ecosystems, but only npm and NuGet packages support campaigns.
 
 - **Versions** is the number of distinct versions in use. **Projects** is how many projects use the package at any version. A project can use several versions of one package, for example through different assemblies or transitive paths.
 - **Extra versions in use** adds up, for each package, the versions beyond the first. It is the size of the cleanup.
 - **Newest in use** is the highest stable version in inventory, or the highest prerelease when no stable version exists. It ignores filters and does not check what the registry has published.
 - Filter by name, ecosystem, owner team (`Unassigned` finds projects with no team), criticality tier and a minimum number of versions. With a team or tier filter, counts include only that scope, so a package used at one version by each of two teams is not fragmented for either.
-- Select **Versions** to see which projects use each version, with team, tier and direct or transitive use.
+- Select **Versions** to see which projects use each version, with team, tier and direct or transitive use. Each project appears once per version even when package names differ in case. If the project uses that version both directly and transitively, the breakdown and campaign count it as direct.
 
 ## Upgrade campaigns
 
 A campaign moves one package to a target version by a due date. Everyone can read campaigns. AppSec Auditors, Auditors and Admins can start, edit, close and reopen them.
 
-Start one from the **Versions** dialog, which proposes the newest version in use as the target, or with **New campaign** on **Upgrade Campaigns**. The package must be in use by an active project. A package has at most one active campaign. Closed campaigns stay as history, and closing one frees the package for a new campaign.
+Start one from the **Versions** dialog, which proposes the newest version in use as the target. If none of the installed versions can be compared, enter a valid target yourself. You can also use **New campaign** on **Upgrade Campaigns**. Creating a campaign while viewing **Closed** switches the list to **Active** so you can see it.
+
+The package must be in use by an active project. A package has at most one active campaign. Closed campaigns stay as history, and closing one frees the package for a new campaign.
 
 ### How progress is calculated
 
-Nothing is stored except what a person decided. Every view recalculates from the latest inventory:
+The portal stores campaign settings and calculates progress from the latest inventory. Expand a campaign to refresh its project list, team totals and completion together.
 
 - Every active project that uses the package is in scope. Projects that adopt the package later join the campaign. Projects that stop using it or are archived leave it, so the percentage can rise without an upgrade.
 - A project is **Done** only when every version of the package it uses is at or above the target. A project using `13.0.3` and `12.0.1` is behind a `13.0.3` target.

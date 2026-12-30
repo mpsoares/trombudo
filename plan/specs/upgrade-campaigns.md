@@ -1,6 +1,6 @@
 # Dependency sprawl and upgrade campaign corrections (`BUG-05`)
 
-Status: planned
+Status: built
 Scope: `[backend]` `[frontend]` `[docs]`
 Depends on: `P4-03`
 Locks: `route:/sprawl`, `route:/campaigns`
@@ -26,3 +26,9 @@ Limit changes to fragmentation and campaign reads, their two screens, tests and 
 ## 10. Acceptance Criteria
 
 Exercise case variants, equivalent SemVer spellings, team filters and page boundaries on isolated fixtures. In Chrome, check the Versions dialog, campaign creation from a filtered list, changing progress and delayed writes. Run affected backend tests, frontend type checking, tests and production build.
+
+## As Built
+
+The version breakdown and campaign calculations share one entry per project and version. Direct use wins ties. Equal SemVer versions use ordinal text order for the suggestion. Equal package names and counts use ecosystem order for paging.
+
+Opening a campaign refreshes project rows and totals together. Creating from the Closed list switches to Active, while All stays unfiltered. The UI keeps the existing campaign permissions and requires a target even when it cannot suggest one. No API or schema changes were needed.
