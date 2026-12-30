@@ -41,7 +41,8 @@ public sealed record DecideBenchmarkSetRequest(string Decision);
 
 public sealed record StartBenchmarkRunRequest(
     Guid BenchmarkSetId,
-    BenchmarkModelSpec[] Models);
+    BenchmarkModelSpec[] Models,
+    bool CapturePreviews = false);
 
 public sealed record BenchmarkSetSummary(
     Guid Id,
@@ -102,7 +103,11 @@ public sealed record BenchmarkCaseResultDto(
     long LatencyMs,
     int InputTokens,
     int OutputTokens,
-    decimal? EstimatedCostUsd);
+    decimal? EstimatedCostUsd,
+    Guid Id,
+    BenchmarkExpectedFinding[] Expected,
+    BenchmarkExpectedFinding[]? Predicted,
+    DateTimeOffset? PreviewExpiresAt);
 
 public sealed record BenchmarkRunSummary(
     Guid Id,

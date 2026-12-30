@@ -5,9 +5,11 @@ import {
   formatPercent,
   formatUsd,
   parseBenchmarkCasesJson,
-  parseModelSpecs,
+  parseModelSpecs as parse,
   STARTER_BENCHMARK_CASES,
 } from './benchmark-utils.ts'
+
+const parseModelSpecs = (text: string) => parse(text, { maxOutputTokens: 10000, outputTokenParameter: 'max_completion_tokens' })
 
 test('expanded results refresh through the last case even when the summary finishes first', () => {
   assert.equal(benchmarkDetailInterval('Running'), 4000)
@@ -47,6 +49,7 @@ test('small benchmark costs retain the six decimal places available from the API
 test('model spec parser accepts optional pricing and rejects duplicates or excess models', () => {
   const specs = parseModelSpecs('google/gemini-2.5-flash, 0.3, 2.5\nopenai/gpt-4.1-mini')
   assert.equal(specs.length, 2)
+  assert.ok(specs.every(s => s.maxOutputTokens === 10000 && s.outputTokenParameter === 'max_completion_tokens'))
   assert.equal(specs[0].model, 'google/gemini-2.5-flash')
   assert.equal(specs[0].inputCostPerMillionUsd, 0.3)
   assert.equal(specs[0].outputCostPerMillionUsd, 2.5)

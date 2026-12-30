@@ -1,4 +1,4 @@
-# AI-Assisted PR Security Review (`AI-01`..`AI-12`)
+# AI-Assisted PR Security Review (`AI-01`..`AI-13`)
 
 Status: built
 Scope: `[backend]` `[frontend]` `[cli]` `[docs]`
@@ -192,6 +192,10 @@ AI-09 and AI-11 require the portal-contract lock and a compatibility note before
 3. **Equivalent inputs across models:** Only `Admin` may start a benchmark run (`POST /api/v1/ai-reviews/benchmarks/runs`) against an `Approved` set for 1–5 model specifications (`Model`, `OutputTokenParameter`, `MaxOutputTokens`, `Temperature`, optional per-model token pricing) using the configured global provider `BaseUrl` and encrypted `ApiKeyProtected` (never arbitrary URLs). Every model in a run receives identical prompt inputs built via the live prompt builder and parsed via `ReviewOutput.Parse`, with no cache reuse.
 4. **Reproducible deterministic scoring:** Per case, match predicted findings 1-to-1 greedily against expected findings on `(FilePath ignoring case, Category, optional CweId ignoring case)` within a 10-line proximity tolerance, ordered deterministically by `(distance, expectedIndex, predictedIndex)`. Record `TruePositives`, `FalsePositives`, `FalseNegatives`, `LatencyMs`, `InputTokens`, `OutputTokens`, `EstimatedCostUsd`, and `Outcome`/`ErrorReason`. Aggregate per model: `Precision`, `Recall`, `F1Score`, `AvgLatencyMs`, `P95LatencyMs`, `FailureRate`, `TotalTokens`, and `EstimatedCostUsd`.
 5. **Isolated from live traffic:** Benchmark runs execute in a separate bounded in-memory worker (`AiBenchmarkWorker`, startup reconciliation marks stale `Queued`/`Running` runs `Failed` with `worker_restarted`) and persist exclusively to `ai_benchmark_runs` and `ai_benchmark_results`. They never write to `ai_reviews`, `ai_review_findings`, `ai_usage_logs`, or live precision metrics. Audit `AiBenchmarkSet.Proposed`, `AiBenchmarkSet.Approved`, `AiBenchmarkSet.Rejected`, and `AiBenchmarkRun.Started` with metadata only (never case code or credentials).
+
+### AI-13 Benchmark diagnostics
+
+Prompt v2 defines CWE strings. Accept positive integer CWE IDs up to six digits in shared parsing. Preserve validation and scoring. Benchmark UI uses the configured output limit. Keep expected and scored coordinates and safe failure details available to triage, with no free text. Admins can opt in per run to scrubbed, bounded, in-memory response previews via GET /api/v1/ai-reviews/benchmarks/results/{id}/preview (RequireAdmin, no-store). Delete previews after 24 hours or earlier on restart, eviction or explicit purge. Never log response text. Test scoring, malformed output, default-off, access, redaction and expiry.
 
 ### Benchmark regression sprint (BUG-01)
 
@@ -539,6 +543,8 @@ All tests use mocked HTTP handlers; no test calls a real LLM or Azure DevOps end
 * Multi-model routing (e.g., cheap fast model for initial triage, stronger model for High/Critical verification).
 
 ## 12. As Built
+
+AI-13 adds PredictionsJson for scored metadata and a separate process-local preview cache bounded to 1,000 entries at 16 KiB each. The benchmark form reads output settings and shows recorded limits. Existing results keep their original scores.
 
 BUG-01 covers the ten benchmark regressions listed after §3.12. Benchmarks preserve predicted coordinates for scoring and use case-insensitive file matching. Invalid line ranges fail the case. Live review anchoring and path matching stay unchanged. Failed calls have no match counts in the UI, including historical failures. Existing successful results are not rescored. The shared prompt is built once per case within a run.
 

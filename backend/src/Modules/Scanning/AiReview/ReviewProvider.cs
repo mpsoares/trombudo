@@ -102,7 +102,10 @@ internal sealed class ReviewProvider(IHttpClientFactory factory, ProviderCredent
                         return Finish("invalid_model_output");
                     var choice = choices[0];
                     if (choice.TryGetProperty("finish_reason", out var reason) && reason.ValueKind == JsonValueKind.String && reason.GetString() == "length")
-                        return Finish(probe ? null : "output_truncated");
+                        return Finish(probe ? null : "output_truncated",
+                            !recordLiveMetrics && choice.TryGetProperty("message", out var partial) &&
+                            partial.ValueKind == JsonValueKind.Object && partial.TryGetProperty("content", out var fragment) &&
+                            fragment.ValueKind == JsonValueKind.String ? fragment.GetString() : null);
                     if (!choice.TryGetProperty("message", out var msg) || msg.ValueKind != JsonValueKind.Object ||
                         !msg.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.String)
                         return Finish("invalid_model_output");

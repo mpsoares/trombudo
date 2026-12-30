@@ -236,6 +236,7 @@ public sealed class AiBenchmarkRun
 
 public sealed class AiBenchmarkResult
 {
+    public string? PredictionsJson { get; set; }
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid RunId { get; set; }
     public string Model { get; set; } = "";

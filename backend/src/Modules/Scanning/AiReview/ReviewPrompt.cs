@@ -16,7 +16,7 @@ internal sealed record ReviewPrompt(string System, string Message, ReviewFile[] 
     ReviewCodeContext[] CodeContext, string DiffSha256, string CacheKey, int? GuidanceVersion, int[]? GuidanceCounts,
     int ContextEntriesOmitted, int CodeContextOmittedByPortal, int CodeContextBytes)
 {
-    internal const string Version = "v1";
+    internal const string Version = "v2";
     public long Reservation(int limit) => (Encoding.UTF8.GetByteCount(System) + Encoding.UTF8.GetByteCount(Message) + 2L) / 3 + limit;
 
     private static string Hash(object data) =>
@@ -178,7 +178,8 @@ internal sealed record ReviewPrompt(string System, string Message, ReviewFile[] 
             Each entry has filePath (exact submitted path), startLine and endLine (new file integers),
             title, category (CodeSecurity or DependencyRisk), severity (Critical, High, Medium, Low, Info),
             confidence (High, Medium, Low), cweId, relatedPackage and relatedAdvisoryId (only from context),
-            explanation and suggestedFix. Use null for absent optional values.
+            explanation and suggestedFix. Return cweId as a JSON string in the format CWE-<digits> or null. Never use a number for cweId.
+            Use null for absent optional values.
             Organization guidance: {{orgGuidance}}
             """;
         if (hasCodeContext)

@@ -91,6 +91,9 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Property<int>("PredictedCount")
                         .HasColumnType("integer");
 
+                    b.Property<string>("PredictionsJson")
+                        .HasColumnType("text");
+
                     b.Property<Guid>("RunId")
                         .HasColumnType("uuid");
 

@@ -7,7 +7,7 @@ namespace TrombaPortal.Modules.Scanning.Reviews;
 internal static class ReviewOutput
 {
     private sealed record ModelFinding(string FilePath, int StartLine, int? EndLine, string Title,
-        string? Severity, string? Confidence, string? Category, string? CweId, string? RelatedAdvisoryId,
+        string? Severity, string? Confidence, string? Category, JsonElement CweId, string? RelatedAdvisoryId,
         string? RelatedPackage, string? Explanation, string? SuggestedFix);
 
     private sealed record Hunk(int Start, int End, string Text);
@@ -43,7 +43,7 @@ internal static class ReviewOutput
         using var doc = JsonDocument.Parse(UnwrapFences(content));
         if (doc.RootElement.ValueKind != JsonValueKind.Object ||
             !doc.RootElement.TryGetProperty("findings", out var array) || array.ValueKind != JsonValueKind.Array)
-            throw new JsonException();
+            throw new JsonException("Expected findings array", "$.findings", null, null);
         var compact = ReviewText.Compact(string.Join('\n',
             prompt.Files.Select(f => f.DiffHunks).Concat(prompt.CodeContext.Select(c => c.Content))));
         var strictChangedLines = prompt.CodeContext.Length > 0;
@@ -53,7 +53,7 @@ internal static class ReviewOutput
         {
             var f = item.Deserialize<ModelFinding>(JsonSerializerOptions.Web);
             if (f == null || string.IsNullOrWhiteSpace(f.Title) || string.IsNullOrWhiteSpace(f.FilePath))
-                throw new JsonException();
+                throw new JsonException("Missing title or path", "$.required", null, null);
             var file = prompt.Files.FirstOrDefault(x => x.Path.Equals(f.FilePath, pathComparison));
             if (file == null) continue;
             var hunks = Hunks(file.DiffHunks).ToArray();
@@ -72,10 +72,16 @@ internal static class ReviewOutput
             }
             // A benchmark scores the model's actual location. Clamping a distant prediction
             // to a nearby hunk can turn a miss into a match. Live reviews keep their anchors.
-            if (benchmark && (f.StartLine < 1 || rawEnd < f.StartLine)) throw new JsonException();
+            if (benchmark && (f.StartLine < 1 || rawEnd < f.StartLine)) throw new JsonException("Invalid range", "$.range", null, null);
             var start = benchmark ? f.StartLine : Math.Clamp(f.StartLine, hunk.Start, hunk.End);
             var category = f.Category == "DependencyRisk" ? f.Category : "CodeSecurity";
-            var cwe = f.CweId != null && Regex.IsMatch(f.CweId, @"\ACWE-[0-9]{1,6}\z") ? f.CweId : null;
+            var cwe = f.CweId.ValueKind switch
+            {
+                JsonValueKind.Null or JsonValueKind.Undefined => null,
+                JsonValueKind.String => Regex.IsMatch(f.CweId.GetString()!, @"\ACWE-[0-9]{1,6}\z") ? f.CweId.GetString() : null,
+                JsonValueKind.Number when f.CweId.TryGetInt32(out var id) && id is > 0 and <= 999999 => $"CWE-{id}",
+                _ => throw new JsonException("Invalid CWE", "$.cweId", null, null)
+            };
             result.Add(new AiReviewFinding
             {
                 FilePath = file.Path, StartLine = start, EndLine = benchmark ? rawEnd : Math.Clamp(rawEnd, start, hunk.End),
