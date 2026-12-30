@@ -55,7 +55,8 @@ public sealed record PortalScanComponent(
 public sealed record PortalScanPackageComponent(
     string Path,
     bool IsTransitive,
-    bool? IsDev = null);
+    bool? IsDev = null,
+    IReadOnlyList<string>? DependencyPath = null);
 
 public sealed record PortalScanPackage(
     string Ecosystem,
@@ -68,7 +69,8 @@ public sealed record PortalScanPackage(
     IReadOnlyList<PortalScanPackageComponent>? Components = null,
     bool Excluded = false,
     string? ExcludedBy = null,
-    IReadOnlyList<ComponentHash>? Hashes = null);
+    IReadOnlyList<ComponentHash>? Hashes = null,
+    IReadOnlyList<string>? DependencyPath = null);
 
 /// <summary>
 /// Static reachability verdict for one finding (report schema 1.4.0 <c>reachability</c>). Information only: the portal
@@ -97,7 +99,9 @@ public sealed record PortalScanFinding(
     bool IsKev,
     bool IsSuppressed = false,
     PortalReachability? Reachability = null,
-    IReadOnlyList<string>? Aliases = null);
+    IReadOnlyList<string>? Aliases = null,
+    string? Summary = null,
+    decimal? CvssScore = null);
 
 public sealed record PortalLocalSuppression(
     string TargetType,
@@ -927,6 +931,8 @@ public static partial class PortalClient
             existing.IsTransitive &= isTransitive;
             existing.License ??= lic;
             if (occ.Hashes is { Count: > 0 }) (existing.Hashes ??= []).UnionWith(occ.Hashes);
+            var occPath = isTransitive ? NormalizeUploadDependencyPath(occ.DependencyPath) : null;
+            existing.DependencyPath = existing.IsTransitive ? PickShorterPath(existing.DependencyPath, occPath) : null;
 
             if (discovery.TryGetComponentPath(occ, out var compPath))
             {
@@ -939,11 +945,13 @@ public static partial class PortalClient
                         (true, null) or (null, true) => true,
                         _ => null,
                     };
-                    existing.ComponentLinks[compPath] = (existingLink.IsTransitive && isTransitive, mergedDev);
+                    var mergedTrans = existingLink.IsTransitive && isTransitive;
+                    var mergedPath = mergedTrans ? PickShorterPath(existingLink.DependencyPath, occPath) : null;
+                    existing.ComponentLinks[compPath] = (mergedTrans, mergedDev, mergedPath);
                 }
                 else
                 {
-                    existing.ComponentLinks[compPath] = (isTransitive, occ.IsDev);
+                    existing.ComponentLinks[compPath] = (isTransitive, occ.IsDev, occPath);
                 }
             }
         }
@@ -956,7 +964,7 @@ public static partial class PortalClient
             {
                 var compLinks = kvp.Value.ComponentLinks
                     .OrderBy(c => c.Key, StringComparer.OrdinalIgnoreCase)
-                    .Select(c => new PortalScanPackageComponent(c.Key, c.Value.IsTransitive, c.Value.IsDev))
+                    .Select(c => new PortalScanPackageComponent(c.Key, c.Value.IsTransitive, c.Value.IsDev, c.Value.DependencyPath))
                     .ToList();
 
                 // Derive package-level isTestProject / isDev per rule 3.3.5 for portals before COMP-01.
@@ -981,7 +989,8 @@ public static partial class PortalClient
                     Components: compLinks.Count > 0 ? compLinks : null,
                     Excluded: excludedBy.ContainsKey(kvp.Key),
                     ExcludedBy: excludedBy.GetValueOrDefault(kvp.Key),
-                    Hashes: kvp.Value.UploadHashes());
+                    Hashes: kvp.Value.UploadHashes(),
+                    DependencyPath: kvp.Value.IsTransitive ? kvp.Value.DependencyPath : null);
             })
             .ToList();
 
@@ -1011,6 +1020,13 @@ public static partial class PortalClient
                 var externalId = SelectExternalId(f.Advisory);
                 var key = (eco, name, ver, externalId);
                 var reachability = ToPortalReachability(f.Reachability);
+                var summary = NormalizeUploadSummary(f.Advisory.Summary);
+                decimal? cvssScore = null;
+                if (f.Severity.RawScore is { } rawScore && double.IsFinite(rawScore) && rawScore is >= 0.0 and <= 10.0)
+                {
+                    cvssScore = Math.Round((decimal)rawScore, 1, MidpointRounding.AwayFromZero);
+                }
+
                 if (findingMap.TryGetValue(key, out var existing))
                 {
                     // Two advisories can share an external id. Keep the first finding but never let the dropped one hide a
@@ -1019,6 +1035,12 @@ public static partial class PortalClient
                     {
                         Reachability = MergeReachability(existing.Reachability, reachability),
                         Aliases = existing.Aliases?.Intersect(OtherIds(f.Advisory, externalId), StringComparer.OrdinalIgnoreCase).ToList(),
+                        Summary = existing.Summary ?? summary,
+                        CvssScore = existing.CvssScore is null
+                            ? cvssScore
+                            : cvssScore is null
+                                ? existing.CvssScore
+                                : Math.Max(existing.CvssScore.Value, cvssScore.Value),
                     };
 
                     continue;
@@ -1042,7 +1064,9 @@ public static partial class PortalClient
                     IsKev: f.ThreatIntel?.KnownExploited == true,
                     IsSuppressed: isSuppressed,
                     Reachability: reachability,
-                    Aliases: OtherIds(f.Advisory, externalId));
+                    Aliases: OtherIds(f.Advisory, externalId),
+                    Summary: summary,
+                    CvssScore: cvssScore);
             }
         }
 
@@ -1511,11 +1535,43 @@ public static partial class PortalClient
         return value is "false-positive" or "not-affected" or "mitigated" ? value : "risk-accepted";
     }
 
+    private static string[]? NormalizeUploadDependencyPath(IReadOnlyList<string>? raw)
+    {
+        if (raw is null || raw.Count == 0) return null;
+        var list = new List<string>(Math.Min(raw.Count, 16));
+        foreach (var entry in raw)
+        {
+            if (list.Count >= 16) break;
+            if (string.IsNullOrWhiteSpace(entry)) continue;
+            var clean = TerminalText.Sanitize(entry).Trim();
+            if (clean.Length == 0) continue;
+            if (clean.Length > 200) clean = clean[..200];
+            list.Add(clean);
+        }
+        return list.Count == 0 ? null : [.. list];
+    }
+
+    private static string[]? PickShorterPath(string[]? a, string[]? b)
+    {
+        if (a is null || a.Length == 0) return b is { Length: > 0 } ? b : null;
+        if (b is null || b.Length == 0) return a;
+        return b.Length < a.Length ? b : a;
+    }
+
+    private static string? NormalizeUploadSummary(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var clean = TerminalText.Sanitize(raw).Trim();
+        if (clean.Length == 0) return null;
+        return clean.Length > 500 ? clean[..500].TrimEnd() : clean;
+    }
+
     private sealed class PackageSummary
     {
         public bool IsTransitive { get; set; } = true;
         public string? License { get; set; }
-        public Dictionary<string, (bool IsTransitive, bool? IsDev)> ComponentLinks { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public string[]? DependencyPath { get; set; }
+        public Dictionary<string, (bool IsTransitive, bool? IsDev, string[]? DependencyPath)> ComponentLinks { get; } = new(StringComparer.OrdinalIgnoreCase);
         public HashSet<ComponentHash>? Hashes { get; set; }
 
         // PackageHashes already validated these. Prefer the longest digests (SHA-512 through SHA-1)

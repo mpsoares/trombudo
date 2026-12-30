@@ -123,6 +123,7 @@ public static class ReportModelBuilder
                     d.IsTestProject,
                     d.IsExcluded,
                     d.Hashes,
+                    d.DependencyPath,
                     d.Obligations,
                     d.CurationStatus,
                     d.CurationReviewBy,
@@ -236,12 +237,16 @@ public static class ReportModelBuilder
                     f.Type,
                     f.ExternalId,
                     f.Severity,
+                    f.SeveritySource,
                     f.Status,
+                    f.Summary,
+                    f.CvssScore,
                     f.FixedVersion,
                     f.EpssScore,
                     f.IsKev,
                     f.Reachability,
                     f.ReachabilityLevel,
+                    f.ReachabilityEvidence,
                     f.WorkItemId,
                     f.WorkItemProvider,
                     f.WorkItemUrl,
@@ -250,9 +255,127 @@ public static class ReportModelBuilder
                 })
                 .ToListAsync(ct);
 
+        var isInteractive = string.Equals(format, ReportFormats.InteractiveHtml, StringComparison.OrdinalIgnoreCase);
         var findingIds = findingRows.Select(f => f.Id).ToArray();
         var slaHistory = await SlaHistory.LoadAsync(db, ct, findingIds);
         var componentPaths = reportType == ReportTypes.Technical ? await SarifParts.LoadPathsAsync(db, findingIds, ct) : null;
+
+        // Load rich component details (with per-component dependencyPath) & package health for interactive reports.
+        Dictionary<Guid, List<ReportFindingComponentInfo>>? findingComponentDetails = null;
+        Dictionary<(Guid ProjectId, Guid PackageId), List<string>>? licenseComponentPaths = null;
+        Dictionary<Guid, List<string>>? healthSignalsByPackage = null;
+        List<ReportPackageHealthItem>? reportPackageHealth = null;
+
+        if (isInteractive && projectIds.Count > 0)
+        {
+            if (reportType == ReportTypes.Technical && findingIds.Length > 0)
+            {
+                var fcRows = await db.FindingComponents.AsNoTracking()
+                    .Where(fc => findingIds.Contains(fc.FindingId) && fc.Component.Status == ComponentStatus.Active)
+                    .Select(fc => new
+                    {
+                        fc.FindingId,
+                        fc.Finding.PackageId,
+                        fc.ComponentId,
+                        fc.Component.Path,
+                        fc.Component.Name,
+                        Classification = fc.Component.EffectiveClassification,
+                        fc.IsDirect
+                    })
+                    .ToListAsync(ct);
+
+                var compIds = fcRows.Select(r => r.ComponentId).Distinct().ToArray();
+                var compDepPaths = compIds.Length == 0
+                    ? new Dictionary<(Guid ComponentId, Guid PackageId), string[]?>()
+                    : (await db.ComponentDependencies.AsNoTracking()
+                        .Where(cd => compIds.Contains(cd.ComponentId) && cd.DependencyPath != null)
+                        .Select(cd => new { cd.ComponentId, cd.PackageId, cd.DependencyPath })
+                        .ToListAsync(ct))
+                        .ToDictionary(x => (x.ComponentId, x.PackageId), x => x.DependencyPath);
+
+                findingComponentDetails = fcRows
+                    .GroupBy(r => r.FindingId)
+                    .ToDictionary(
+                        g => g.Key,
+                        g => g.OrderBy(r => r.Path, StringComparer.OrdinalIgnoreCase)
+                            .Select(r =>
+                            {
+                                compDepPaths.TryGetValue((r.ComponentId, r.PackageId), out var depPath);
+                                return new ReportFindingComponentInfo(
+                                    r.Path,
+                                    r.Name,
+                                    r.Classification.ToString(),
+                                    r.IsDirect,
+                                    depPath);
+                            })
+                            .ToList());
+            }
+
+            if (reportType == ReportTypes.LicenseCompliance && depRows.Count > 0)
+            {
+                var cdRows = await db.ComponentDependencies.AsNoTracking()
+                    .Where(cd => projectIds.Contains(cd.Component.ProjectId)
+                        && cd.Component.Status == ComponentStatus.Active
+                        && cd.Component.Path != "")
+                    .Select(cd => new { cd.Component.ProjectId, cd.PackageId, cd.Component.Path })
+                    .ToListAsync(ct);
+
+                licenseComponentPaths = cdRows
+                    .GroupBy(r => (r.ProjectId, r.PackageId))
+                    .ToDictionary(
+                        g => g.Key,
+                        g => g.Select(r => r.Path).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList());
+            }
+
+            if (reportType == ReportTypes.Technical && depRows.Count > 0)
+            {
+                var healthSettings = await db.PackageHealthSettings.AsNoTracking().FirstOrDefaultAsync(ct);
+                var abandonedDays = healthSettings?.AbandonedAfterDays ?? 730;
+                var abandonedCutoff = now.AddDays(-abandonedDays);
+                var pkgIds = depRows.Select(d => d.PackageId).Distinct().ToArray();
+
+                var healthRows = await db.PackageHealth.AsNoTracking()
+                    .Where(h => pkgIds.Contains(h.PackageId))
+                    .ToListAsync(ct);
+
+                healthSignalsByPackage = new Dictionary<Guid, List<string>>();
+                var healthByPkg = new Dictionary<Guid, (List<string> Signals, PackageHealth Row)>();
+                foreach (var h in healthRows)
+                {
+                    var sigs = new List<string>();
+                    if (h.IsDeprecated) sigs.Add("Deprecated");
+                    if (h.IsUnlisted) sigs.Add("Unlisted");
+                    if (h.LatestPublishedAt.HasValue && h.LatestPublishedAt.Value <= abandonedCutoff) sigs.Add("Abandoned");
+                    if (!string.IsNullOrWhiteSpace(h.TyposquatOf)) sigs.Add("Typosquat");
+                    if (sigs.Count > 0)
+                    {
+                        healthSignalsByPackage[h.PackageId] = sigs;
+                        healthByPkg[h.PackageId] = (sigs, h);
+                    }
+                }
+
+                if (healthByPkg.Count > 0)
+                {
+                    reportPackageHealth = depRows
+                        .Where(d => healthByPkg.ContainsKey(d.PackageId))
+                        .Select(d =>
+                        {
+                            var (sigs, row) = healthByPkg[d.PackageId];
+                            return new ReportPackageHealthItem(
+                                d.ProjectSlug,
+                                d.Ecosystem,
+                                d.PackageName,
+                                d.PackageVersion,
+                                sigs,
+                                row.DeprecationMessage,
+                                row.AlternativePackage,
+                                row.TyposquatOf,
+                                row.LatestPublishedAt);
+                        })
+                        .ToList();
+                }
+            }
+        }
 
         var technicalFindings = new List<ReportTechnicalFinding>(findingRows.Count);
         foreach (var f in findingRows)
@@ -307,7 +430,15 @@ public static class ReportModelBuilder
                 f.FirstSeenAt,
                 componentPaths?[f.Id].ToList(),
                 f.WorkItemProvider,
-                f.WorkItemUrl));
+                f.WorkItemUrl,
+                f.Aliases.Length > 0 ? f.Aliases : null,
+                f.Summary,
+                f.CvssScore,
+                f.SeveritySource?.ToString(),
+                findingComponentDetails is not null && findingComponentDetails.TryGetValue(f.Id, out var cDetails) ? cDetails : null,
+                dep?.DependencyPath,
+                healthSignalsByPackage is not null && healthSignalsByPackage.TryGetValue(f.PackageId, out var hSigs) ? hSigs : null,
+                f.ReachabilityEvidence is { Length: > 0 } ? f.ReachabilityEvidence : null));
         }
 
         // License inventory & SBOM items (filtered by scope dependency flags)
@@ -321,6 +452,8 @@ public static class ReportModelBuilder
             var lic = string.IsNullOrWhiteSpace(d.EffectiveLicense) ? "NOASSERTION" : d.EffectiveLicense!;
             var licText = d.LicenseTextSha256 is not null && licenseTexts.TryGetValue(d.LicenseTextSha256.Trim(), out var lt) ? lt : null;
             var notText = d.NoticeTextSha256 is not null && licenseTexts.TryGetValue(d.NoticeTextSha256.Trim(), out var nt) ? nt : null;
+            List<string>? licComps = null;
+            licenseComponentPaths?.TryGetValue((d.ProjectId, d.PackageId), out licComps);
             return new ReportLicenseItem(
                 d.ProjectSlug,
                 d.Ecosystem,
@@ -336,7 +469,8 @@ public static class ReportModelBuilder
                 d.IsTransitive,
                 AssessmentRules.Classify(d.IsDev, d.IsTestProject).ToString(),
                 licText,
-                notText);
+                notText,
+                licComps);
         }).ToList();
 
         var sbomItems = filteredDeps.Select(d => new ReportSbomItem(
@@ -368,6 +502,21 @@ public static class ReportModelBuilder
             resolvedInWindow = overview.SlaMetrics.ResolvedInWindowCount;
             overallMttrHours = overview.SlaMetrics.OverallMttrHours;
 
+            var hotspotMeta = isInteractive
+                ? findingRows
+                    .Where(f => f.Status == FindingStatus.Open && f.Type == FindingType.Vulnerability)
+                    .GroupBy(f => f.ExternalId, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(
+                        g => g.Key,
+                        g => (
+                            Aliases: g.SelectMany(x => x.Aliases).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+                            Summary: g.Select(x => x.Summary).FirstOrDefault(s => !string.IsNullOrWhiteSpace(s)),
+                            MaxCvss: g.Where(x => x.CvssScore.HasValue).Select(x => x.CvssScore!.Value).DefaultIfEmpty(-1m).Max(),
+                            Projects: g.Select(x => x.ProjectSlug).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToList()
+                        ),
+                        StringComparer.OrdinalIgnoreCase)
+                : null;
+
             executive = new ReportExecutiveSection(
                 overview.WindowDays,
                 overview.FixableOpenCount,
@@ -375,9 +524,22 @@ public static class ReportModelBuilder
                 overview.QuickWins.Select(q => new ReportQuickWin(
                     q.Ecosystem, q.PackageName, q.RecommendedVersion, q.AffectedProjectsCount,
                     q.TotalFindingsResolved, q.CriticalResolved, q.KevResolved)).ToList(),
-                overview.BlastRadiusHotspots.Select(h => new ReportHotspot(
-                    h.ExternalId, h.Severity.ToString(), h.IsKev, h.MaxEpssScore,
-                    h.AffectedProjectsCount, h.OpenFindingCount, h.PackageNames)).ToList(),
+                overview.BlastRadiusHotspots.Select(h =>
+                {
+                    if (hotspotMeta is not null && hotspotMeta.TryGetValue(h.ExternalId, out var meta))
+                    {
+                        return new ReportHotspot(
+                            h.ExternalId, h.Severity.ToString(), h.IsKev, h.MaxEpssScore,
+                            h.AffectedProjectsCount, h.OpenFindingCount, h.PackageNames,
+                            meta.Aliases.Count > 0 ? meta.Aliases : null,
+                            meta.Summary,
+                            meta.MaxCvss >= 0m ? meta.MaxCvss : null,
+                            meta.Projects.Count > 0 ? meta.Projects : null);
+                    }
+                    return new ReportHotspot(
+                        h.ExternalId, h.Severity.ToString(), h.IsKev, h.MaxEpssScore,
+                        h.AffectedProjectsCount, h.OpenFindingCount, h.PackageNames);
+                }).ToList(),
                 overview.ByGroup.Select(g => new ReportGroupBreakdown(
                     g.Name, g.ProjectCount, g.HealthScore, g.HealthGrade,
                     g.OpenFindings.Critical, g.OpenFindings.High, g.OverdueSlaCount)).ToList(),
@@ -442,7 +604,8 @@ public static class ReportModelBuilder
         {
             Sbom = ReportFormats.NeedsOneProject(format) && scope.ProjectId is { } projectId
                 ? await SbomSource.LoadAsync(db, projectId, scope.IncludeDev, scope.IncludeTest, scope.IncludeExcluded, ct)
-                : null
+                : null,
+            PackageHealth = reportPackageHealth
         };
     }
 

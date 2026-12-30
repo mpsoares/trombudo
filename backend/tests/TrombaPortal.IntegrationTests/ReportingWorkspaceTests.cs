@@ -461,4 +461,106 @@ public sealed class ReportingWorkspaceTests(WebApplicationFactory<Program> root)
 
         Assert.Equal(HttpStatusCode.Gone, (await dev.GetAsync($"/api/v1/reports/artifacts/{devArt.Id}/download")).StatusCode);
     }
+
+    [Fact]
+    public async Task InteractiveHtmlReport_SyncAsyncInlineAndRbac_IncludesEnrichedMetadata()
+    {
+        await using var app = Start();
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        var projectId = await SeedProjectAsync(db);
+
+        // Enrich seeded finding + component dependency with summary, CVSS, alias, and dependencyPath.
+        var finding = await db.Findings.SingleAsync();
+        finding.Summary = "Critical crypto flaw allowing remote code execution";
+        finding.CvssScore = 9.4m;
+        finding.Aliases = ["GHSA-aaaa-bbbb-cccc"];
+
+        var dep = await db.ProjectDependencies.SingleAsync();
+        dep.IsTransitive = true;
+        dep.DependencyPath = ["src/Api/Api.csproj", "Parent.Pkg@2.0.0", "Sample.Crypto@1.0.0"];
+
+        var comp = new ProjectComponent
+        {
+            Id = Guid.NewGuid(),
+            ProjectId = projectId,
+            Path = "src/Api/Api.csproj",
+            Kind = ComponentKind.DotnetProject,
+            Ecosystem = "nuget",
+            Name = "Api",
+            SuggestedClassification = ComponentClassification.Production,
+            EffectiveClassification = ComponentClassification.Production,
+            Status = ComponentStatus.Active,
+            FirstSeenAt = DateTimeOffset.UtcNow,
+            LastSeenAt = DateTimeOffset.UtcNow
+        };
+        db.ProjectComponents.Add(comp);
+        db.ComponentDependencies.Add(new ComponentDependency
+        {
+            ComponentId = comp.Id,
+            PackageId = dep.PackageId,
+            IsTransitive = true,
+            DependencyPath = ["src/Api/Api.csproj", "Parent.Pkg@2.0.0", "Sample.Crypto@1.0.0"],
+            LastSeenScanId = dep.LastSeenScanId
+        });
+        db.FindingComponents.Add(new FindingComponent
+        {
+            FindingId = finding.Id,
+            ComponentId = comp.Id,
+            IsDirect = false
+        });
+        await db.SaveChangesAsync();
+
+        using var dev = Client(app, AuthRoles.Dev, "dev@example.com");
+        using var appSec = Client(app, AuthRoles.AppSecAuditor, "appsec@example.com");
+        using var auditor = Client(app, AuthRoles.Auditor, "auditor@example.com");
+        using var admin = Client(app, AuthRoles.Admin, "admin@example.com");
+
+        // 1. Sync single-project Technical Interactive Report for Dev succeeds and embeds enriched data.
+        var syncResp = await dev.PostAsJsonAsync("/api/v1/reports/export",
+            new GenerateReportRequest(ReportTypes.Technical, ReportFormats.InteractiveHtml, ProjectId: projectId));
+        Assert.Equal(HttpStatusCode.OK, syncResp.StatusCode);
+        Assert.Equal("text/html", syncResp.Content.Headers.ContentType?.MediaType);
+        Assert.EndsWith(".interactive.html", syncResp.Content.Headers.ContentDisposition?.FileName?.Trim('"'));
+        var html = await syncResp.Content.ReadAsStringAsync();
+        Assert.Contains("tromba-report-data", html);
+        Assert.Contains("Critical crypto flaw allowing remote code execution", html);
+        Assert.Contains("9.4", html);
+        Assert.Contains("src/Api/Api.csproj", html);
+        Assert.Contains("Parent.Pkg@2.0.0", html);
+        Assert.Contains("https://nvd.nist.gov/vuln/detail/CVE-2026-4242", html);
+        Assert.Contains("https://github.com/advisories/GHSA-aaaa-bbbb-cccc", html);
+
+        // 2. RBAC: Dev cannot request Executive, License & Compliance, or multi-project interactive reports; AppSec cannot request License.
+        Assert.Equal(HttpStatusCode.Forbidden, (await dev.PostAsJsonAsync("/api/v1/reports/artifacts",
+            new GenerateReportRequest(ReportTypes.Executive, ReportFormats.InteractiveHtml))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await dev.PostAsJsonAsync("/api/v1/reports/artifacts",
+            new GenerateReportRequest(ReportTypes.LicenseCompliance, ReportFormats.InteractiveHtml, ProjectId: projectId))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await dev.PostAsJsonAsync("/api/v1/reports/artifacts",
+            new GenerateReportRequest(ReportTypes.Technical, ReportFormats.InteractiveHtml))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await appSec.PostAsJsonAsync("/api/v1/reports/artifacts",
+            new GenerateReportRequest(ReportTypes.LicenseCompliance, ReportFormats.InteractiveHtml))).StatusCode);
+
+        // 3. Async Executive & License interactive artifacts generate and stream inline via ?inline=true.
+        var execArt = await (await auditor.PostAsJsonAsync("/api/v1/reports/artifacts",
+            new GenerateReportRequest(ReportTypes.Executive, ReportFormats.InteractiveHtml))).Content.ReadFromJsonAsync<ReportArtifactResponse>();
+        var licArt = await (await auditor.PostAsJsonAsync("/api/v1/reports/artifacts",
+            new GenerateReportRequest(ReportTypes.LicenseCompliance, ReportFormats.InteractiveHtml))).Content.ReadFromJsonAsync<ReportArtifactResponse>();
+
+        await admin.PostAsync("/api/v1/admin/jobs/ReportGenerator/run", null);
+        await WaitForJobAsync(scope.ServiceProvider.GetRequiredService<JobRunner>(), "ReportGenerator");
+
+        var execInline = await auditor.GetAsync($"/api/v1/reports/artifacts/{execArt!.Id}/download?inline=true");
+        Assert.Equal(HttpStatusCode.OK, execInline.StatusCode);
+        Assert.Null(execInline.Content.Headers.ContentDisposition);
+        var execBody = await execInline.Content.ReadAsStringAsync();
+        Assert.Contains("\"executive\":", execBody);
+        Assert.Contains("https://nvd.nist.gov/vuln/detail/CVE-2026-4242", execBody);
+
+        var licInline = await auditor.GetAsync($"/api/v1/reports/artifacts/{licArt!.Id}/download?inline=true");
+        Assert.Equal(HttpStatusCode.OK, licInline.StatusCode);
+        var licBody = await licInline.Content.ReadAsStringAsync();
+        Assert.Contains("\"license\":", licBody);
+        Assert.Contains("https://spdx.org/licenses/GPL-3.0-only.html", licBody);
+    }
 }

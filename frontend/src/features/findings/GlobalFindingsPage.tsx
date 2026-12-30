@@ -1,6 +1,7 @@
 import { SlaIndicator } from '@/features/sla/SlaIndicator'
 import { CreateWorkItemsDialog } from './CreateWorkItemsDialog'
 import { LinkedFindingDrawer } from './LinkedFindingDrawer'
+import { RemediationPlanView } from './RemediationPlanView'
 import { TicketLink } from './TicketLink'
 import { ReachabilityBadge, ReachabilityFilterSelect } from './Reachability'
 import { ScopeBadges, ScopeFilterSelect, UnconfirmedBadge } from '@/features/assessment/Assessment'
@@ -27,6 +28,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { awaitsSuppressionReview, SuppressionStateBadge } from '@/features/suppressions/FindingSuppression'
 import { RequestSuppressionModal } from '@/features/suppressions/RequestSuppressionModal'
 import { apiClient, extractErrorMessage, saveBlob } from '@/lib/api-client'
+import { useAuth } from '@/lib/auth-context'
 import {
   findingStatusBadgeClass,
   formatEpss,
@@ -81,8 +83,10 @@ function toModalFinding(item: GlobalFindingListItem): FindingListItem {
 }
 
 export function GlobalFindingsPage() {
+  const auth = useAuth()
   const { search: urlSearch, navigate } = useRouter()
   const queryClient = useQueryClient()
+  const isRemediationView = auth.isAnyAuditor && new URLSearchParams(urlSearch).get('view') === 'remediation'
 
   const triage = parseTriageView(urlSearch)
   const { status, severity, type, isKev, reachability, scope, overdueSlaOnly, fixableOnly, groupId, tier, page } = triage
@@ -223,7 +227,33 @@ export function GlobalFindingsPage() {
 
   return (
     <div className="space-y-6">
-      <Card>
+      {auth.isAnyAuditor && (
+        <div className="flex flex-wrap gap-1.5 border-b pb-3">
+          <Button
+            type="button"
+            size="sm"
+            variant={!isRemediationView ? 'default' : 'outline'}
+            onClick={() => navigate('/findings', { scroll: false })}
+          >
+            <ShieldAlert className="mr-1.5 h-3.5 w-3.5" />
+            Findings Inbox
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={isRemediationView ? 'default' : 'outline'}
+            onClick={() => navigate('/findings?view=remediation', { scroll: false })}
+          >
+            <Wrench className="mr-1.5 h-3.5 w-3.5" />
+            Remediation Plan
+          </Button>
+        </div>
+      )}
+
+      {isRemediationView ? (
+        <RemediationPlanView mode="global" />
+      ) : (
+        <Card>
         <CardHeader className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -712,6 +742,7 @@ export function GlobalFindingsPage() {
           )}
         </CardContent>
       </Card>
+      )}
 
       {detailId && (
         <LinkedFindingDrawer

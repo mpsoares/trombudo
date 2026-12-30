@@ -24,6 +24,8 @@ public sealed record NvdWatchlistItem(
     string? Product = null,
     IReadOnlyList<AffectedVersionEntry>? AffectedVersions = null);
 
+public sealed record NvdCveRating(FindingSeverity Severity, decimal? CvssScore, string? Summary);
+
 /// <summary>
 /// Severities and watchlist keyword searches from NVD API 2.0. One instance serves the whole process, because NVD limits
 /// the requests of an address, not of a caller. The gate is released after each request so scans and watchlist share it cleanly.
@@ -51,7 +53,15 @@ public sealed partial class NvdRatings(IHttpClientFactory clients, IMemoryCache 
     public async Task<Dictionary<string, FindingSeverity>> GetAsync(IEnumerable<string> cves,
         Func<CancellationToken, Task<string?>> readKey, CancellationToken ct)
     {
-        var ratings = new Dictionary<string, FindingSeverity>(StringComparer.OrdinalIgnoreCase);
+        var detailed = await GetDetailsAsync(cves, readKey, ct);
+        return detailed.ToDictionary(kv => kv.Key, kv => kv.Value.Severity, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Severity, numeric CVSS score, and short English summary for each CVE NVD answered for.</summary>
+    public async Task<Dictionary<string, NvdCveRating>> GetDetailsAsync(IEnumerable<string> cves,
+        Func<CancellationToken, Task<string?>> readKey, CancellationToken ct)
+    {
+        var ratings = new Dictionary<string, NvdCveRating>(StringComparer.OrdinalIgnoreCase);
         if (!options.Value.NvdEnabled) return ratings;
 
         var wanted = cves.Where(cve => CvePattern().IsMatch(cve)).Select(cve => cve.ToUpperInvariant()).Distinct().ToArray();
@@ -67,7 +77,7 @@ public sealed partial class NvdRatings(IHttpClientFactory clients, IMemoryCache 
 
                 var found = await FetchAsync(batch, readKey, ct);
                 foreach (var cve in batch)
-                    ratings[cve] = cache.Set(CacheKey(cve), found.GetValueOrDefault(cve), Lifetime);
+                    ratings[cve] = cache.Set(CacheKey(cve), found.GetValueOrDefault(cve) ?? new NvdCveRating(FindingSeverity.Unknown, null, null), Lifetime);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
@@ -226,10 +236,10 @@ public sealed partial class NvdRatings(IHttpClientFactory clients, IMemoryCache 
         return windows;
     }
 
-    private string[] ReadCache(string[] cves, Dictionary<string, FindingSeverity> ratings)
+    private string[] ReadCache(string[] cves, Dictionary<string, NvdCveRating> ratings)
     {
         foreach (var cve in cves)
-            if (cache.TryGetValue(CacheKey(cve), out FindingSeverity severity)) ratings[cve] = severity;
+            if (cache.TryGetValue(CacheKey(cve), out NvdCveRating? rating) && rating is not null) ratings[cve] = rating;
         return [.. cves.Where(cve => !ratings.ContainsKey(cve))];
     }
 
@@ -239,15 +249,21 @@ public sealed partial class NvdRatings(IHttpClientFactory clients, IMemoryCache 
         dt.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture);
 
     /// <summary>One CVE-lookup request. The caller holds the gate.</summary>
-    private async Task<Dictionary<string, FindingSeverity>> FetchAsync(string[] cves, Func<CancellationToken, Task<string?>> readKey, CancellationToken ct)
+    private async Task<Dictionary<string, NvdCveRating>> FetchAsync(string[] cves, Func<CancellationToken, Task<string?>> readKey, CancellationToken ct)
     {
         using var doc = await SendJsonAsync($"{options.Value.NvdCveUrl}?cveIds={string.Join(',', cves)}", readKey, ct);
         if (Get(doc.RootElement, "vulnerabilities") is not { ValueKind: JsonValueKind.Array } list)
             throw new JsonException("Invalid NVD response.");
 
-        var ratings = new Dictionary<string, FindingSeverity>(StringComparer.OrdinalIgnoreCase);
+        var ratings = new Dictionary<string, NvdCveRating>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in list.EnumerateArray())
-            if (Get(item, "cve") is { } cve && Text(cve, "id") is { } id) ratings[id] = ReadSeverity(cve);
+        {
+            if (Get(item, "cve") is not { } cve || Text(cve, "id") is not { } id) continue;
+            var (sev, score) = ReadSeverityAndScore(cve);
+            var desc = ReadEnglishDescription(cve);
+            if (desc is { Length: > 500 }) desc = desc[..500].TrimEnd();
+            ratings[id] = new NvdCveRating(sev, score, desc);
+        }
         return ratings;
     }
 

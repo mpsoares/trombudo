@@ -40,6 +40,7 @@ public static class IngestionModule
         endpoints.MapDashboardAndTriageEndpoints();
         endpoints.MapComplianceReportEndpoints();
         endpoints.MapReportWorkspaceEndpoints();
+        endpoints.MapRemediationPlanEndpoints();
         endpoints.MapUpgradeEndpoints();
         endpoints.MapBadgeEndpoints();
         endpoints.MapLicenseInventoryEndpoints();

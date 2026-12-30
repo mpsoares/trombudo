@@ -378,7 +378,7 @@ public static class ReportWorkspaceEndpoints
         await db.SaveChangesAsync(ct);
 
         var contentType = artifact.ContentType ?? ReportFormats.FileMetadata(artifact.Format).ContentType;
-        if (inline == true && artifact.Format == ReportFormats.Html)
+        if (inline == true && artifact.Format is ReportFormats.Html or ReportFormats.InteractiveHtml)
         {
             return Results.Stream(stream, contentType);
         }
@@ -447,7 +447,7 @@ public static class ReportWorkspaceEndpoints
         if (reportType is null)
             errors["reportType"] = ["Unsupported reportType. Expected: executive, technical, license-compliance, or sbom."];
         if (format is null)
-            errors["format"] = ["Unsupported format. Expected: html, pdf, json, csv, sarif, cyclonedx, spdx, spdx3, or notice."];
+            errors["format"] = ["Unsupported format. Expected: html, interactive-html, pdf, json, csv, sarif, cyclonedx, spdx, spdx3, or notice."];
         else if (reportType is not null && !ReportFormats.IsSupportedFor(reportType, format))
             errors["format"] = [$"Format '{format}' is not supported for report type '{reportType}'."];
         else if (ReportFormats.NeedsOneProject(format) && projectId is null)

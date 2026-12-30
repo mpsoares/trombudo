@@ -29,7 +29,45 @@ internal static class ComponentIngestion
     public sealed record NormalizedPackageComponentLink(
         string ComponentKey,
         bool IsTransitive,
-        bool? IsDev);
+        bool? IsDev,
+        string[]? DependencyPath = null);
+
+    public const int MaxDependencyPathHops = 16;
+    public const int MaxDependencyPathHopLength = 200;
+
+    public static string[]? NormalizeDependencyPath(IReadOnlyList<string>? raw)
+    {
+        if (raw is null || raw.Count == 0) return null;
+        var list = new List<string>(Math.Min(raw.Count, MaxDependencyPathHops));
+        foreach (var entry in raw)
+        {
+            if (list.Count >= MaxDependencyPathHops) break;
+            if (string.IsNullOrWhiteSpace(entry)) continue;
+            var clean = StripControlChars(entry).Trim();
+            if (clean.Length == 0) continue;
+            if (clean.Length > MaxDependencyPathHopLength) clean = clean[..MaxDependencyPathHopLength];
+            list.Add(clean);
+        }
+        return list.Count == 0 ? null : [.. list];
+    }
+
+    public static string[]? PickShorterPath(string[]? a, string[]? b)
+    {
+        if (a is null || a.Length == 0) return b is { Length: > 0 } ? b : null;
+        if (b is null || b.Length == 0) return a;
+        return b.Length < a.Length ? b : a;
+    }
+
+    private static string StripControlChars(string value)
+    {
+        var hasControl = false;
+        foreach (var ch in value)
+        {
+            if (char.IsControl(ch)) { hasControl = true; break; }
+        }
+        if (!hasControl) return value;
+        return new string(value.Select(ch => char.IsControl(ch) ? ' ' : ch).ToArray());
+    }
 
     public sealed record NormalizedComponentPayload(
         string ScanRoot,
@@ -274,6 +312,7 @@ internal static class ComponentIngestion
                     packageLinks[pkgKey] = perComp;
                 }
 
+                var normalizedPath = link.IsTransitive ? NormalizeDependencyPath(link.DependencyPath) : null;
                 if (perComp.TryGetValue(compKey, out var existing))
                 {
                     // Direct beats transitive; non-dev beats dev.
@@ -285,11 +324,12 @@ internal static class ComponentIngestion
                         (true, null) or (null, true) => true,
                         _ => null
                     };
-                    perComp[compKey] = new NormalizedPackageComponentLink(compKey, isTransitive, isDev);
+                    var path = isTransitive ? PickShorterPath(existing.DependencyPath, normalizedPath) : null;
+                    perComp[compKey] = new NormalizedPackageComponentLink(compKey, isTransitive, isDev, path);
                 }
                 else
                 {
-                    perComp[compKey] = new NormalizedPackageComponentLink(compKey, link.IsTransitive, link.IsDev);
+                    perComp[compKey] = new NormalizedPackageComponentLink(compKey, link.IsTransitive, link.IsDev, normalizedPath);
                 }
             }
         }
