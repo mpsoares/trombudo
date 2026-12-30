@@ -67,27 +67,21 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 
 | ID | Status | Scope | Branch | Owner | Spec / Ref | Done When |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **BUG-05** | `[x]` | `[backend]` `[frontend]` `[docs]` | `feat/bug-05-upgrade-campaigns` | `codex` | `upgrade-campaigns.md` | Correct fragmentation counts, campaign creation and live progress |
-| **P4-10** | `[x]` | `[backend]` `[frontend]` | `feat/p4-10-watchlist` | `gemini` | `watchlist.md` | Rules, the `WatchlistSync` job over NVD, EUVD and KEV, `/watchlist` and work items as specified |
-| **WL-01** | `[x]` | `[backend]` `[frontend]` | `feat/wl-01-watchlist-enrichment` | `gemini` | `watchlist-enrichment.md` | Watchlist rules support optional local `Vendor`, `Product`, and `VersionScope` refinements, NVD CPE & EUVD version extraction, and dropping provably out-of-scope versions |
-| **AUTH-03** | `[x]` | `[backend]` `[frontend]` | `feat/auth-03-auditor-roles` | `claude` | `auditor-roles.md` | License and AppSec auditors decide only in their area, and nobody but an Admin approves their own suppression |
-| **GOV-10** | `[x]` | `[backend]` `[frontend]` | `feat/gov-10-decision-register` | `gemini` | `decision-register.md` | License policies need a reason, and an Auditor exports the complete register of package decisions, license policies and identification rules |
-| **ADO-03** | `[x]` | `[backend]` | `feat/ado-03-war-room-sla` | `gemini` | `docs/background-jobs.md` | War room tickets state the earliest SLA deadline of the findings they cover, as tickets for findings already do (`ADO-01`) |
-| **CRA-06** | `[x]` | `[backend]` `[frontend]` | `feat/cra-06-release-scope` | `claude` | `cra.md` §3.3 rule 10 | Releases count and list vulnerabilities of production packages by default, and show those of dev and test packages on request |
-| **AUTH-02** | `[x]` | `[backend]` `[frontend]` | `feat/email-accounts-alerts` | `claude` | `email-accounts-alerts.md` §3.1–3.3 | A user resets a forgotten password by e-mail, and a new user is invited by e-mail |
-| **CRA-07** | `[x]` | `[backend]` `[frontend]` | `feat/cra-07-exploited-mail` | `claude` | `email-accounts-alerts.md` §3.4 | Contacts get an e-mail about new exploited vulnerabilities |
-| **NTF-03** | `[x]` | `[backend]` `[frontend]` | `feat/ntf-03-review-mails` | `claude` | `email-users.md` §3.1–3.3 | Auditors and Admins get an e-mail about new suppression requests and undecided licenses |
-| **NTF-04** | `[x]` | `[backend]` `[frontend]` | `feat/ntf-04-user-result-mails` | `gemini` | `email-users.md` §3.4 | A user gets an e-mail when a request is decided or a report is ready or failed |
-| **CLI-11** | `[x]` | `[cli]` `[infra]` `[docs]` | `feat/cli-11-cli-releases` | `gemini` | `cli-embedding.md` §7 | A tag in this repository publishes the CLI, `tromba update` and the install guides point here, and no portal image is built by a CLI tag |
-| **AI-03** | `[x]` | `[backend]` `[frontend]` | `feat/ai-03-ado-pr-comments` | `gemini` | `ai-pr-security-review.md` | Portal posts updatable Azure DevOps PR summary and capped inline threads via Outbox behind `IPullRequestCommentPoster`, only in the bound repository. After `AI-05` |
-| **AI-04** | `[x]` | `[backend]` `[frontend]` | `feat/ai-04-appsec-triage` | `gemini` | `ai-pr-security-review.md` | Cross-project `/ai-reviews` AppSec triage queue, precision metrics and Azure DevOps work item creation from confirmed findings. After `AI-05` |
-| **AI-06** | `[x]` | `[backend]` `[frontend]` `[docs]` | `feat/ai-06-developer-triage` | `codex` | `ai-pr-security-review.md` | Developer AI review triage across projects with AppSec-only risk acceptance |
-| **AI-05** | `[x]` | `[backend]` `[frontend]` | `feat/ai-05-review-ui` | `codex` | `ai-pr-security-review.md` | Admin AI Review page with usage, and the project AI Reviews tab and settings. After `AI-01` |
-| **AI-10** | `[x]` | `[backend]` `[frontend]` `[docs]` | `feat/ai-10-triage-feedback` | `codex` | `ai-pr-security-review.md` | Triage feedback and precision independent of remediation |
-| **AI-12** | `[x]` | `[backend]` `[frontend]` `[docs]` | `feat/ai-12-model-benchmarking` | `gemini` | `ai-pr-security-review.md` | Model benchmarking and review effectiveness |
+| **GH-01** | `[ ]` | `[backend]` `[frontend]` `[docs]` | — | — | [github-integration.md](specs/github-integration.md) | Company-wide provider selection supports GitHub Issues and AI PR comments with safe routing and preserved Azure DevOps links. |
+| **GH-02** | `[ ]` | `[cli]` `[docs]` | — | — | [github-integration.md](specs/github-integration.md) §5 | `tromba ai-review` submits GitHub Actions and explicit CI reviews with the correct repository, PR and head SHA while preserving Azure behavior. Release after GH-01. |
 
 ## Completed Milestones (Summary)
 
+* `[x]` **BUG-05** — Upgrade campaigns report fragmentation and live progress correctly and support campaign creation.
+* `[x]` **P4-10, WL-01** — Watchlist rules match advisories by vendor, product and version and support work items.
+* `[x]` **AUTH-03, GOV-10** — Separate auditor roles, suppression approval safeguards and an exportable decision register.
+* `[x]` **ADO-03** — War room tickets include the earliest applicable SLA deadline.
+* `[x]` **CRA-06, CRA-07** — Releases default to production dependencies and contacts receive alerts about exploited vulnerabilities.
+* `[x]` **AUTH-02, NTF-03, NTF-04** — Email invitations, password resets, review requests, decisions and report notifications.
+* `[x]` **CLI-11** — CLI releases, updates and installation guides use this repository.
+* `[x]` **AI-03, AI-04** — Azure DevOps PR comments, cross-project AI triage, precision metrics and tickets for confirmed findings.
+* `[x]` **AI-05, AI-06** — Admin and project review settings, usage and developer triage with restricted risk acceptance.
+* `[x]` **AI-10, AI-12** — Triage feedback, precision independent of remediation and model benchmarking.
 * `[x]` **Bug sprint 4 (`BUG-04`)** — Corrected watchlist version matching, advisory reviews and pending actions.
 * `[x]` **Bug sprint 3 (`BUG-03`)** — Completed project selectors and corrected license review results, decisions and pagination.
 * `[x]` **Bug sprint 2 (`BUG-02`)** — Corrected report scope selection, history, expiry and retention editing.
