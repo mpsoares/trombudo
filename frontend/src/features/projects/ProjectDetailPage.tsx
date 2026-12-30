@@ -20,11 +20,13 @@ import {
   ShieldAlert,
   Tag,
   Users,
+  Wrench,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ProjectFindingsTable } from '@/features/findings/ProjectFindingsTable'
+import { RemediationPlanView } from '@/features/findings/RemediationPlanView'
 import { AssessmentBadge, ProjectAssessmentCard } from '@/features/assessment/Assessment'
 import { useProjectComponents } from '@/features/projects/ComponentPrimitives'
 import { ProjectComponentsSummary, ProjectComponentsTab } from '@/features/projects/ProjectComponentsTab'
@@ -44,13 +46,14 @@ import {
 } from '@/lib/format'
 import { Link, useRouter } from '@/lib/router'
 
-type WorkspaceTab = 'overview' | 'components' | 'findings' | 'dependencies' | 'scans' | 'ai-reviews' | 'settings'
+type WorkspaceTab = 'overview' | 'components' | 'findings' | 'remediation' | 'dependencies' | 'scans' | 'ai-reviews' | 'settings'
 
 function parseTab(search: string): WorkspaceTab {
   const tab = new URLSearchParams(search).get('tab')
   if (
     tab === 'components' ||
     tab === 'findings' ||
+    tab === 'remediation' ||
     tab === 'dependencies' ||
     tab === 'scans' ||
     tab === 'ai-reviews' ||
@@ -116,6 +119,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
       count: componentsQuery.data?.items.filter((c) => c.kind !== 'Unattributed').length,
     },
     { id: 'findings', label: 'Findings', icon: ShieldAlert, count: totalOpenFindings },
+    { id: 'remediation', label: 'Remediation Plan', icon: Wrench },
     { id: 'dependencies', label: 'SBOM Dependencies', icon: Boxes, count: dependencyCount },
     { id: 'scans', label: 'Scan History & Diffs', icon: History },
     { id: 'ai-reviews', label: 'AI Reviews', icon: GitPullRequest },
@@ -467,6 +471,15 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
       {activeTab === 'findings' && (
         <ProjectFindingsTable
           projectId={projectId}
+          slaIncludesNonProduction={project.slaIncludesNonProduction}
+        />
+      )}
+
+      {activeTab === 'remediation' && (
+        <RemediationPlanView
+          mode="project"
+          projectId={projectId}
+          projectSlug={project.slug}
           slaIncludesNonProduction={project.slaIncludesNonProduction}
         />
       )}

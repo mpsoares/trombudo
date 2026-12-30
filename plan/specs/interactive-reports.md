@@ -1,6 +1,6 @@
 # Interactive Reports & Remediation View (`REP-09`, `REP-10`)
 
-Status: partial
+Status: built
 Scope: `[backend]` `[frontend]` `[cli]` `[docs]`
 Depends on: `REP-01`, `COMP-01`, `SBOM-01`, `SBOM-08`, `PH-01`
 Locks: `migrations`, `openapi-client`, `portal-contract`, `route:/reports` (`REP-09`); `openapi-client`, `route:/projects`, `route:/findings` (`REP-10`)
@@ -224,4 +224,7 @@ None added. Reuses existing `ReportGenerator`, `ReportCleanup`, and `ActiveScan`
   * `POST /api/v1/scans` and CLI `PortalClient` support optional `summary`, `cvssScore`, and per-component/package `dependencyPath` (documented in `contracts/2026-12-30-interactive-report-enrichment.md`); `SbomParser` extracts shortest BFS `DependencyPath` chains from CycloneDX `dependencies[]` and SPDX `relationships[]` (cycle-safe, max 16 hops).
   * Shared `ReferenceLinks`, `RemediationPlanBuilder`, and `InteractiveReportRenderer` expose a separate `interactive-html` format across `technical`, `executive`, and `license-compliance` using a compact deduplicated JSON string-table payload, DOM `textContent` rendering, strict `https://` allow-list links, print expansion, and inline artifact preview. Static `html` remains unchanged and script-free.
   * `/reports` (`ReportsCenterPage.tsx`, `ReportsHistoryTab.tsx`) exposes separate Preview / Download / Queue **Interactive Report** actions and inline history preview; `frontend/src/api/schema.d.ts` regenerated in sync.
-* **`REP-10` (pending):** In-app Remediation Plan JSON endpoints and React UI views on Project Detail and Global Findings remain to be implemented in Step 2.
+* **`REP-10` (built):**
+  * Added `RemediationPlanEndpoints` (`GET /api/v1/projects/{projectId}/remediation-plan` under `RequireDev`, and `GET /api/v1/remediation-plan` under `RequireAnyAuditor`) reusing `ReportModelBuilder` + `RemediationPlanBuilder` with component, classification, severity, KEV, reachability, upgrade type, status, search, and pagination support.
+  * Regenerated `frontend/src/api/schema.d.ts` against `/openapi/v1.json`.
+  * Built shared `frontend/src/features/findings/RemediationPlanView.tsx` wired into **Project Detail → Remediation Plan** (`?tab=remediation`) and **Findings → Remediation Plan** (`?view=remediation` for Auditors/Admins), including clickable KPI cards, sortable queue, expandable package cards with `Introduced By` chains and copyable starter commands, canonical NVD/GHSA/OSV links, and live Portal actions (`LinkedFindingDrawer`, `CreateWorkItemsDialog`, `RequestSuppressionModal`, and Interactive Report export).

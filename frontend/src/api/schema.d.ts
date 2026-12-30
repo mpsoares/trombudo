@@ -566,6 +566,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{projectId}/remediation-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the package-grouped interactive remediation plan for a single project. */
+        get: operations["GetProjectRemediationPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/remediation-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the package-grouped interactive remediation plan across active projects (Auditors and Admins). */
+        get: operations["GetGlobalRemediationPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/dependencies/fragmentation": {
         parameters: {
             query?: never;
@@ -4127,6 +4161,11 @@ export interface components {
             suppressionReason: null | components["schemas"]["SuppressionReasonType"];
             suppressionJustification: null | string;
         };
+        ExternalReferenceLink: {
+            source: string;
+            label: string;
+            url: string;
+        };
         FindingComponentDetailRef: {
             /** Format: uuid */
             id: string;
@@ -5585,6 +5624,149 @@ export interface components {
             /** Format: int32 */
             exploited: number | string;
             projects: components["schemas"]["ReleaseProjectResponse"][];
+        };
+        RemediationAdvisoryItem: {
+            /** Format: uuid */
+            findingId: string;
+            /** Format: uuid */
+            projectId: string;
+            projectSlug: string;
+            projectName: string;
+            externalId: string;
+            aliases: string[];
+            links: components["schemas"]["ExternalReferenceLink"][];
+            severity: string;
+            severitySource: null | string;
+            /** Format: double */
+            cvssScore: null | number | string;
+            /** Format: double */
+            epssScore: null | number | string;
+            isKev: boolean;
+            summary: null | string;
+            fixedVersion: null | string;
+            status: string;
+            reachability: string;
+            reachabilityLevel: null | string;
+            reachabilityEvidence: string[];
+            vexKind: null | string;
+            vexJustification: null | string;
+            /** Format: date-time */
+            vexExpiresAt: null | string;
+            slaStatus: null | string;
+            /** Format: date-time */
+            slaDueAt: null | string;
+            workItemId: null | string;
+            /** Format: date-time */
+            firstSeenAt: string;
+            locations: components["schemas"]["RemediationComponentLocation"][];
+        };
+        RemediationComponentLocation: {
+            projectSlug: string;
+            projectName: string;
+            path: string;
+            name: string;
+            classification: string;
+            isDirect: boolean;
+            dependencyPath: null | string[];
+        };
+        RemediationComponentOption: {
+            /** Format: uuid */
+            id: string;
+            path: string;
+            name: string;
+            classification: string;
+        };
+        RemediationPackageItem: {
+            /** Format: int32 */
+            rank: number | string;
+            priority: string;
+            ecosystem: string;
+            packageName: string;
+            packageVersion: string;
+            packageLicense: null | string;
+            maxSeverity: string;
+            /** Format: double */
+            maxCvssScore: null | number | string;
+            /** Format: double */
+            maxEpssScore: null | number | string;
+            hasKev: boolean;
+            reachability: string;
+            isDirect: boolean;
+            dependencyScope: string;
+            targetFix: null | string;
+            upgradeType: string;
+            upgradeLabel: string;
+            fixKind: string;
+            slaStatus: null | string;
+            /** Format: date-time */
+            earliestSlaDueAt: null | string;
+            /** Format: int32 */
+            advisoryCount: number | string;
+            /** Format: int32 */
+            criticalCount: number | string;
+            /** Format: int32 */
+            highCount: number | string;
+            /** Format: int32 */
+            mediumCount: number | string;
+            /** Format: int32 */
+            lowCount: number | string;
+            /** Format: int32 */
+            unknownCount: number | string;
+            projectSlugs: string[];
+            locations: components["schemas"]["RemediationComponentLocation"][];
+            healthSignals: string[];
+            dependencyPaths: string[][];
+            guidance: string;
+            fixCommands: string[];
+            advisories: components["schemas"]["RemediationAdvisoryItem"][];
+        };
+        RemediationPlanFacets: {
+            projects: components["schemas"]["RemediationProjectOption"][];
+            components: components["schemas"]["RemediationComponentOption"][];
+            ecosystems: string[];
+        };
+        RemediationPlanResponse: {
+            summary: components["schemas"]["RemediationPlanSummary"];
+            facets: components["schemas"]["RemediationPlanFacets"];
+            items: components["schemas"]["RemediationPackageItem"][];
+            hasNvdRatings: boolean;
+            nvdNotice: null | string;
+            /** Format: int32 */
+            page: number | string;
+            /** Format: int32 */
+            pageSize: number | string;
+            /** Format: int32 */
+            totalPackages: number | string;
+        };
+        RemediationPlanSummary: {
+            /** Format: int32 */
+            totalPackages: number | string;
+            /** Format: int32 */
+            criticalPackages: number | string;
+            /** Format: int32 */
+            highPackages: number | string;
+            /** Format: int32 */
+            mediumPackages: number | string;
+            /** Format: int32 */
+            lowPackages: number | string;
+            /** Format: int32 */
+            kevPackages: number | string;
+            /** Format: int32 */
+            quickWins: number | string;
+            /** Format: int32 */
+            majorUpgrades: number | string;
+            /** Format: int32 */
+            noFix: number | string;
+            /** Format: int32 */
+            overdueSlaPackages: number | string;
+            /** Format: int32 */
+            totalFindings: number | string;
+        };
+        RemediationProjectOption: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            name: string;
         };
         ReopenCraCaseRequest: {
             /** Format: int32 */
@@ -8875,6 +9057,116 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetProjectRemediationPlan: {
+        parameters: {
+            query?: {
+                componentId?: string;
+                classification?: string;
+                status?: string;
+                severity?: components["schemas"]["FindingSeverity"];
+                isKev?: boolean;
+                reachability?: string;
+                upgradeType?: string;
+                includeDev?: boolean;
+                includeTest?: boolean;
+                includeExcluded?: boolean;
+                search?: string;
+                page?: number | string;
+                pageSize?: number | string;
+            };
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemediationPlanResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetGlobalRemediationPlan: {
+        parameters: {
+            query?: {
+                projectId?: string;
+                groupId?: string;
+                tier?: components["schemas"]["ProjectCriticalityTier"];
+                team?: string;
+                componentId?: string;
+                classification?: string;
+                status?: string;
+                severity?: components["schemas"]["FindingSeverity"];
+                isKev?: boolean;
+                reachability?: string;
+                upgradeType?: string;
+                includeDev?: boolean;
+                includeTest?: boolean;
+                includeExcluded?: boolean;
+                search?: string;
+                page?: number | string;
+                pageSize?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemediationPlanResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

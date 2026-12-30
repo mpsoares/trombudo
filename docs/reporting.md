@@ -36,6 +36,13 @@ Alongside the static, script-free **HTML** export, the **Executive Summary**, **
 - **Package-grouped Remediation Queue (Technical):** Groups vulnerabilities by package, ranked `P0`–`P3` with CVSS scores, advisory summaries, clickable **GitHub (GHSA) / NVD (CVE) / OSV** links, `Introduced By` transitive chains (from CLI scans and SBOM imports that carry a dependency graph), Package Health badges, starter fix guidance, and collapsible License Summary / Package Health / Suppressions sections.
 - **Print-ready:** Printing automatically expands collapsed sections and hides idle filter controls. For email attachments or script-stripped viewers, continue using the standard **HTML** or **PDF** format.
 
+### In-App Interactive Remediation Plan
+
+The same package-grouped remediation projection is also available directly inside the Portal UI:
+
+- **Project Detail → Remediation Plan** (`/projects/{id}?tab=remediation`, all signed-in roles, backed by `GET /api/v1/projects/{projectId}/remediation-plan`): clickable KPI cards, component and classification filters, sortable queue, expandable package cards with `Introduced By` chains, copyable starter commands, clickable OSV / GHSA / NVD links, and live Portal actions (**Details** drawer, **Create Ticket**, **Suppress**, and filtered **Interactive Report** export).
+- **Findings → Remediation Plan** (`/findings?view=remediation`, Auditors and Admins, backed by `GET /api/v1/remediation-plan`): cross-project package rollup with Project, Product Group, Criticality Tier, and attribute filters.
+
 ### Which SPDX version to choose
 
 | Format | Version | Use it when |
@@ -145,3 +152,5 @@ Existing synchronous endpoints in `ComplianceReportEndpoints` keep their address
 | `GET /api/v1/reports/artifacts/{id}/download` | `Dev`+ (authorized scope) | Stream completed file (`?inline=true` previews HTML; `403` unauthorized, `409` not ready, `410` expired). |
 | `GET /api/v1/reports/settings` | `Admin` | Current retention TTL in days. |
 | `PUT /api/v1/reports/settings` | `Admin` | Update retention TTL (`1–365` days). |
+| `GET /api/v1/projects/{projectId}/remediation-plan` | `Dev`+ | Single-project package-grouped interactive remediation plan with component, classification, severity, KEV, upgrade type, reachability, status, and search filters. |
+| `GET /api/v1/remediation-plan` | `LicenseAuditor`, `AppSecAuditor`, `Auditor`, `Admin` | Cross-project package-grouped interactive remediation plan with project, group, tier, team, and finding filters. |
