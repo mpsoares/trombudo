@@ -11,6 +11,7 @@ import {
   triageBadgeVariant,
   triageLabel,
 } from '@/features/ai-reviews/AiReviewTriageControls'
+import { DiffCodeSnippet } from '@/features/ai-reviews/DiffCodeSnippet'
 import { apiClient } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { formatDateTime, toNumber } from '@/lib/format'
@@ -208,7 +209,14 @@ function ReviewDetail({ projectId, reviewId }: { projectId: string; reviewId: st
               {canTriageAiReviews && hasContent && finding.contentExpiresAt && Date.parse(finding.contentExpiresAt) > Date.now() ? <>
                 {finding.explanation && <p className="whitespace-pre-wrap">{finding.explanation}</p>}
                 {finding.suggestedFix && <p className="whitespace-pre-wrap"><strong>Suggested fix</strong> {finding.suggestedFix}</p>}
-                {finding.flaggedSnippet && <pre className="overflow-auto rounded-md bg-muted p-3 text-xs"><code>{finding.flaggedSnippet}</code></pre>}
+                {finding.flaggedSnippet && (
+                  <DiffCodeSnippet
+                    snippet={finding.flaggedSnippet}
+                    filePath={finding.filePath}
+                    startLine={finding.startLine}
+                    endLine={finding.endLine}
+                  />
+                )}
                 <p className="text-xs text-muted-foreground">Content expires {formatDateTime(finding.contentExpiresAt)}</p>
               </> : <p className="text-xs text-muted-foreground">{hasContent && !canTriageAiReviews ? 'Stored content requires the Dev, AppSec Auditor, Auditor or Admin role.' : 'Only metadata is available.'}</p>}
               {canTriageAiReviews && finding.id && (
