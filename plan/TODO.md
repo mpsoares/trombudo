@@ -6,11 +6,13 @@
 
 | Lock | Owner | Task / Branch |
 | :--- | :--- | :--- |
-| `migrations` (`TrombaDbContextModelSnapshot.cs`) | — | — |
-| `openapi-client` (`frontend/src/api/schema.d.ts`) | — | — |
+| `migrations` (`TrombaDbContextModelSnapshot.cs`) | `claude` | `GH-01` / `feat/gh-01-github-integration` |
+| `openapi-client` (`frontend/src/api/schema.d.ts`) | `claude` | `GH-01` / `feat/gh-01-github-integration` |
 | `cli-flags` (`cli/`: `ArgParser`, `CliApp`, options, env vars) | — | — |
-| `portal-contract` (`cli/` `PortalClient` + backend scan/policy/reachability DTOs) | — | — |
+| `portal-contract` (`cli/` `PortalClient` + backend scan/policy/reachability DTOs) | `claude` | `GH-01` / `feat/gh-01-github-integration` |
 | `report-schema` (`cli/`: JSON/SARIF schema and models) | — | — |
+| `route:/admin` | `claude` | `GH-01` / `feat/gh-01-github-integration` |
+| `route:/ai-reviews` | `claude` | `GH-01` / `feat/gh-01-github-integration` |
 
 Ad hoc `route:<path>` locks (for example `route:/admin`) are added as rows here when claimed and removed when released (`plan/WORKFLOW.md`, section 2).
 
@@ -69,7 +71,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | ID | Status | Scope | Branch | Owner | Spec / Ref | Done When |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **AI-13** | `[~]` | `[backend]` `[frontend]` `[docs]` | feat/ai-13-benchmark-diagnostics | Codex | [ai-pr-security-review.md](specs/ai-pr-security-review.md) §3.12 | Explain benchmark results, normalize CWE IDs and offer temporary Admin previews. |
-| **GH-01** | `[ ]` | `[backend]` `[frontend]` `[docs]` | — | — | [github-integration.md](specs/github-integration.md) | Company-wide provider selection supports GitHub Issues and AI PR comments with safe routing and preserved Azure DevOps links. |
+| **GH-01** | `[~]` | `[backend]` `[frontend]` `[docs]` | `feat/gh-01-github-integration` | `claude` | [github-integration.md](specs/github-integration.md) | Company-wide provider selection supports GitHub Issues and AI PR comments with safe routing and preserved Azure DevOps links. |
 | **GH-02** | `[ ]` | `[cli]` `[docs]` | — | — | [github-integration.md](specs/github-integration.md) §5 | `tromba ai-review` submits GitHub Actions and explicit CI reviews with the correct repository, PR and head SHA while preserving Azure behavior. Release after GH-01. |
 | **DASH-09** | `[x]` | `[frontend]` `[docs]` | feat/dash-09-dashboard-declutter | Antigravity | [dashboard-declutter.md](specs/dashboard-declutter.md) | Executive Dashboard removes Row 5 cards, surfaces exception-only incomplete scan alerts + inline badges + Scan Gaps tab, and folds dependency scope into Org License & SBOM Posture. |
 
