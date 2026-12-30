@@ -152,7 +152,7 @@ Active Scanning is unchanged in what it checks: **every** package of every activ
 - **Findings** (per project and the triage inbox): *Dev*, *Test*, *Excluded* and *Unconfirmed* chips, a scope filter, an *Unconfirmed* filter on the project table, a "Where it is used" section in the finding drawer, and Scope, Excluded and Unconfirmed columns in the triage CSV.
 - **SBOM Dependencies:** a Scope column, an Integrity column with the shortened digests (full value on hover), a scope filter and an *Excluded* filter.
 - **Scan history:** dev, test and excluded counts, the held-open count, and each scan's assessment line.
-- **Executive Dashboard:** *Assessment health* and *Production vs dev & test* cards.
+- **Executive Dashboard:** an exception-only banner when any project has an incomplete assessment, inline incomplete badges on **Highest-Risk Projects**, a unified **Scan Gaps** tab (incomplete + stale/unscanned projects), and a compact production/dev/test/excluded scope summary inside **Org License & SBOM Posture**.
 
 ## Data
 

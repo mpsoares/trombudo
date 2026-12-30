@@ -41,9 +41,9 @@ export const dashboardTour: Tour = {
     {
       id: 'dashboard.governance',
       title: 'Governance & Radar',
-      shows: 'Suppression requests that wait for a decision, approvals that end within 14 days, and projects without a recent scan.',
-      read: 'When an approval ends, its finding opens again. A stale project may look cleaner than it is. The stale count stops at 15.',
-      act: 'Select a suppression number to open the Suppressions page. The stale projects are listed further down.',
+      shows: 'Suppression requests that wait for a decision, approvals that end within 14 days, and projects with scan gaps (incomplete or stale scans).',
+      read: 'When an approval ends, its finding opens again. A project with an incomplete or stale scan may look cleaner than it is.',
+      act: 'Select a suppression number to open the Suppressions page, or select Scan gaps to jump to the affected projects.',
     },
     {
       id: 'dashboard.trend',
@@ -55,8 +55,8 @@ export const dashboardTour: Tour = {
     {
       id: 'dashboard.licenses',
       title: 'Org License & SBOM Posture',
-      shows: 'The number of tracked dependencies, the mix of open severities, and the licenses that matter most.',
-      read: 'Licenses with open violations come first, then the most used ones. The decision shown is the policy for all projects.',
+      shows: 'The number of tracked dependencies, their production, dev, test and excluded split, the mix of open severities, and the licenses that matter most.',
+      read: 'Licenses with open violations come first, then the most used ones. The decision shown is the policy for all projects. The scope split is for information only.',
       act: 'Use Licenses in the menu to change a policy or to see which packages use a license.',
     },
     {
@@ -82,24 +82,10 @@ export const dashboardTour: Tour = {
     },
     {
       id: 'dashboard.radar',
-      title: 'Highest-risk and stale projects',
-      shows: 'At-Risk lists the ten projects with the lowest scores. Stale lists up to 15 projects that were never scanned or not recently.',
-      read: 'Do not trust a good grade on a stale project: new risks may be missing.',
-      act: 'Switch between the two lists, and select a project to open it.',
-    },
-    {
-      id: 'dashboard.assessment',
-      title: 'Assessment health',
-      shows: 'How completely the projects were checked in their latest scan.',
-      read: 'Partial, failed or filtered scans cannot prove that something is fixed. Findings that such a scan does not list stay open as unconfirmed.',
-      act: 'Open a listed project to see what went wrong, and run a complete scan.',
-    },
-    {
-      id: 'dashboard.scope',
-      title: 'Production vs dev & test',
-      shows: 'Where dependencies and open findings sit: in production, in development tools or in tests.',
-      read: 'Excluded packages are those that the Tromba CLI was told to leave out. This card is for information only.',
-      act: 'Nothing to do here. If a component has the wrong type, an AppSec Auditor, Auditor or Admin can change it on the Components tab of its project.',
+      title: 'Highest-risk projects and scan gaps',
+      shows: 'At-Risk lists the ten projects with the lowest scores, with an inline badge when a scan was incomplete. Scan Gaps lists incomplete assessments and up to 15 projects that were never scanned or not recently.',
+      read: 'Do not trust a good grade on a project with an incomplete or stale scan: new risks may be missing or held open as unconfirmed.',
+      act: 'Switch between the two lists, and select a project to inspect its findings or run a complete scan.',
     },
   ],
 }
