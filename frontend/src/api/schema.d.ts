@@ -2497,6 +2497,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/provider": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetIntegrationProvider"];
+        put: operations["UpdateIntegrationProvider"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/provider/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PreviewIntegrationProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/github": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetGitHubSettings"];
+        put: operations["UpdateGitHubSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/github/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["TestGitHubConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/github/deliveries/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ReleaseGitHubDelivery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/github/projects/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetGitHubProjectSettings"];
+        put: operations["UpdateGitHubProjectSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/advisory-feeds": {
         parameters: {
             query?: never;
@@ -2842,6 +2938,7 @@ export interface components {
             /** Format: date-time */
             completedAt?: null | string;
             prCommentStatus?: string;
+            prCommentReason?: null | string;
         };
         AiReviewFalsePositivePattern: {
             /** Format: uuid */
@@ -2889,6 +2986,9 @@ export interface components {
             triagedAt?: null | string;
             workItemId?: null | string;
             workItemUrl?: null | string;
+            workItemProvider?: null | string;
+            /** Format: int64 */
+            workItemRepositoryId?: null | number | string;
             /** Format: date-time */
             createdAt?: string;
         };
@@ -2927,6 +3027,7 @@ export interface components {
             triagedAt: null | string;
             workItemId: null | string;
             workItemUrl: null | string;
+            workItemProvider: null | string;
             workItemStatus: string;
             /** Format: date-time */
             createdAt: string;
@@ -3608,6 +3709,7 @@ export interface components {
             workItemId: string;
             workItemUrl: null | string;
             alreadyExisted: boolean;
+            workItemProvider?: null | string;
         };
         CreateApiKeyRequest: {
             name: string;
@@ -3717,6 +3819,7 @@ export interface components {
             workItemId: string;
             workItemUrl: string;
             findingIds: string[];
+            workItemProvider?: null | string;
         };
         CreateSuppressionRequest: {
             /** Format: uuid */
@@ -3757,6 +3860,7 @@ export interface components {
             workItemId: string;
             workItemUrl: null | string;
             alreadyExisted: boolean;
+            workItemProvider?: null | string;
         };
         CurrentUserResponse: {
             user: string;
@@ -4080,6 +4184,8 @@ export interface components {
             componentCount: number | string;
             suppression?: null | components["schemas"]["FindingSuppression"];
             severitySource?: null | components["schemas"]["FindingSeveritySource"];
+            workItemProvider?: null | string;
+            workItemUrl?: null | string;
             /** Format: date-time */
             slaDueAt?: null | string;
         };
@@ -4197,6 +4303,79 @@ export interface components {
             /** @default true */
             includeExcluded: boolean;
         };
+        GitHubConnectionTest: {
+            app: string;
+            account: string;
+            suspended: boolean;
+            canReadMetadata: boolean;
+            canWriteIssues: boolean;
+            canWritePullRequests: boolean;
+            writeAccessVerified: boolean;
+            repositories: components["schemas"]["GitHubRepositoryOption"][];
+            repositoriesComplete: boolean;
+        };
+        GitHubDestination: {
+            /** Format: int64 */
+            repositoryId: null | number | string;
+            repository: null | string;
+            blockedReason: null | string;
+        };
+        GitHubProjectResponse: {
+            /** Format: uuid */
+            projectId: string;
+            /** Format: int64 */
+            revision: number | string;
+            source: components["schemas"]["GitHubDestination"];
+            issueTarget: string;
+            issues: components["schemas"]["GitHubDestination"];
+            postPrComments: boolean;
+            autoCreateEnabled: boolean;
+            autoCreateMinSeverity: components["schemas"]["FindingSeverity"];
+            autoCreateOnKev: boolean;
+            /** Format: double */
+            autoCreateEpssThreshold: number | string;
+            publicIssuesAllowed: boolean;
+            publicPrCommentsAllowed: boolean;
+            updatedBy: null | string;
+            /** Format: date-time */
+            updatedAt: null | string;
+        };
+        GitHubProjectSummary: {
+            /** Format: uuid */
+            projectId: string;
+            name: string;
+            repository: null | string;
+            issueTarget: string;
+            issues: components["schemas"]["GitHubDestination"];
+            postPrComments: boolean;
+            autoCreateEnabled: boolean;
+        };
+        GitHubRepositoryOption: {
+            /** Format: int64 */
+            id: number | string;
+            name: string;
+            visibility: string;
+            hasIssues: boolean;
+            blockedReason: null | string;
+        };
+        GitHubSettingsResponse: {
+            /** Format: int64 */
+            revision: number | string;
+            /** Format: int64 */
+            appId: null | number | string;
+            /** Format: int64 */
+            installationId: null | number | string;
+            hasPrivateKey: boolean;
+            connected: boolean;
+            central: components["schemas"]["GitHubDestination"];
+            publicCentralIssuesAllowed: boolean;
+            autoCreateAdvisoryIssues: boolean;
+            projects: components["schemas"]["GitHubProjectSummary"][];
+            unresolvedDeliveries: components["schemas"]["UnresolvedGitHubDelivery"][];
+            updatedBy: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
         GlobalFindingListItem: {
             /** Format: uuid */
             id: string;
@@ -4248,6 +4427,8 @@ export interface components {
             componentCount: number | string;
             suppression?: null | components["schemas"]["FindingSuppression"];
             severitySource?: null | components["schemas"]["FindingSeveritySource"];
+            workItemProvider?: null | string;
+            workItemUrl?: null | string;
         };
         GovernancePagedResponseOfAuditLogResponse: {
             items: components["schemas"]["AuditLogResponse"][];
@@ -4308,6 +4489,7 @@ export interface components {
             externalId: string;
             status: components["schemas"]["FindingStatus"];
             workItemId: null | string;
+            workItemUrl?: null | string;
         };
         IncidentPackage: {
             /** Format: uuid */
@@ -4339,6 +4521,9 @@ export interface components {
             ticketStatus: string;
             incidentTicket: null | string;
             teamsStatus: string;
+            incidentTicketUrl?: null | string;
+            destination?: null | string;
+            blockedReason?: null | string;
         };
         IncidentQueued: {
             /** Format: int32 */
@@ -4361,6 +4546,16 @@ export interface components {
             assessedAt: null | string;
             /** Format: int32 */
             unconfirmedFindings: number | string;
+        };
+        IntegrationProviderResponse: {
+            provider: string;
+            /** Format: int64 */
+            revision: number | string;
+            gitHubConnected: boolean;
+            azureDevOpsConfigured: boolean;
+            updatedBy: string;
+            /** Format: date-time */
+            updatedAt: string;
         };
         JobDashboard: {
             jobs: components["schemas"]["JobSummary"][];
@@ -4997,6 +5192,8 @@ export interface components {
             snippetRetentionMode: string;
             includeCodeContext: boolean;
             globalAllowCodeContext: boolean;
+            provider: string;
+            gitHubRepository: null | string;
         };
         ProjectAssessment: {
             status: null | components["schemas"]["AssessmentStatus"];
@@ -5206,6 +5403,12 @@ export interface components {
             /** Format: date-time */
             scannedAt?: null | string;
         };
+        ProjectWithoutDestination: {
+            /** Format: uuid */
+            projectId: string;
+            name: string;
+            reason: string;
+        };
         ProposeBenchmarkSetRequest: {
             name: string;
             description: null | string;
@@ -5219,6 +5422,25 @@ export interface components {
             clear: boolean;
             profileId?: null | string;
             componentRules?: null | components["schemas"]["ReviewComponentInput"][];
+        };
+        ProviderSwitchPreview: {
+            currentProvider: string;
+            provider: string;
+            /** Format: int64 */
+            revision: number | string;
+            /** Format: int32 */
+            projects: number | string;
+            projectsWithoutDestination: components["schemas"]["ProjectWithoutDestination"][];
+            /** Format: int32 */
+            pendingDeliveries: number | string;
+            /** Format: int32 */
+            unresolvedDeliveries: number | string;
+            /** Format: int32 */
+            existingTickets: number | string;
+            blockedReason: null | string;
+        };
+        ProviderSwitchPreviewRequest: {
+            provider: string;
         };
         PurgeResponse: {
             /** Format: int32 */
@@ -5316,6 +5538,9 @@ export interface components {
             isCurrent: boolean;
             isDevOnly: boolean;
             projects: string[];
+        };
+        ReleaseGitHubDeliveryRequest: {
+            deliveryKey: string;
         };
         ReleaseProjectResponse: {
             /** Format: uuid */
@@ -6245,6 +6470,7 @@ export interface components {
             notes: null | string;
             workItemId: null | string;
             workItemUrl: null | string;
+            workItemProvider: null | string;
             /** Format: uuid */
             matchedRuleId: null | string;
             matchedKeyword: string;
@@ -6297,6 +6523,15 @@ export interface components {
          * @enum {unknown}
          */
         UnreachableBehavior: "Default" | "Extend" | "Exclude";
+        UnresolvedGitHubDelivery: {
+            deliveryKey: string;
+            operation: string;
+            /** Format: int64 */
+            repositoryId: number | string;
+            repository: null | string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
         UpdateAdminUserRequest: {
             displayName?: null | string;
             role?: null | components["schemas"]["UserRole"];
@@ -6391,6 +6626,53 @@ export interface components {
              * @default 14
              */
             staleDaysThreshold: number | string;
+        };
+        UpdateGitHubProjectRequest: {
+            /** Format: int64 */
+            revision: number | string;
+            /** Format: int64 */
+            repositoryId?: null | number | string;
+            /** @default Source */
+            issueTarget: string;
+            /** @default false */
+            postPrComments: boolean;
+            /** @default false */
+            autoCreateEnabled: boolean;
+            autoCreateMinSeverity?: components["schemas"]["FindingSeverity"];
+            /** @default true */
+            autoCreateOnKev: boolean;
+            /**
+             * Format: double
+             * @default 0.7
+             */
+            autoCreateEpssThreshold: number | string;
+            /** @default false */
+            allowPublicIssues: boolean;
+            /** @default false */
+            allowPublicPrComments: boolean;
+        };
+        UpdateGitHubSettingsRequest: {
+            /** Format: int64 */
+            revision: number | string;
+            /** Format: int64 */
+            appId?: null | number | string;
+            /** Format: int64 */
+            installationId?: null | number | string;
+            privateKey?: null | string;
+            /** @default false */
+            removeCredentials: boolean;
+            /** Format: int64 */
+            centralRepositoryId?: null | number | string;
+            /** @default false */
+            allowPublicCentralIssues: boolean;
+            /** @default false */
+            autoCreateAdvisoryIssues: boolean;
+        };
+        UpdateIntegrationProviderRequest: {
+            provider: string;
+            /** Format: int64 */
+            revision: number | string;
+            confirmed: boolean;
         };
         UpdateLicensePolicyRequest: {
             decision: null | components["schemas"]["LicenseDecision"];
@@ -6623,19 +6905,35 @@ export interface components {
         WithdrawReleaseRequest: {
             reason: null | string;
         };
+        WorkItemBlockedProject: {
+            projectName: string;
+            reason: string;
+        };
         WorkItemDestination: {
-            organizationUrl: string;
-            azureProject: string;
-            workItemType: string;
+            organizationUrl: null | string;
+            azureProject: null | string;
+            workItemType: null | string;
             areaPath: null | string;
             iterationPath: null | string;
             projectName: string;
             findingIds: string[];
+            provider: string;
+            repository?: null | string;
+        };
+        WorkItemDestinationSummary: {
+            name: null | string;
+            blockedReason: null | string;
         };
         WorkItemLinkBases: {
             default: null | string;
             projects: {
                 [key: string]: string;
+            };
+            provider?: string;
+            defaultDestination?: components["schemas"]["WorkItemDestinationSummary"];
+            advisoryDestination?: components["schemas"]["WorkItemDestinationSummary"];
+            projectDestinations?: {
+                [key: string]: components["schemas"]["WorkItemDestinationSummary"];
             };
         };
         WorkItemPreviewRequest: {
@@ -6648,6 +6946,8 @@ export interface components {
             withoutDestinationCount: number | string;
             /** Format: int32 */
             alreadyLinkedCount: number | string;
+            provider: string;
+            blocked: components["schemas"]["WorkItemBlockedProject"][];
         };
     };
     responses: never;
@@ -11138,6 +11438,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
             /** @description Bad Gateway */
             502: {
                 headers: {
@@ -14962,6 +15271,345 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetIntegrationProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationProviderResponse"];
+                };
+            };
+        };
+    };
+    UpdateIntegrationProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateIntegrationProviderRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationProviderResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PreviewIntegrationProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProviderSwitchPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProviderSwitchPreview"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+        };
+    };
+    GetGitHubSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubSettingsResponse"];
+                };
+            };
+        };
+    };
+    UpdateGitHubSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateGitHubSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubSettingsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    TestGitHubConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubConnectionTest"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ReleaseGitHubDelivery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReleaseGitHubDeliveryRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubSettingsResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetGitHubProjectSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubProjectResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdateGitHubProjectSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateGitHubProjectRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitHubProjectResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
