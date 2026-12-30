@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { useMutation, useMutationState, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   CheckCircle2,
   ExternalLink,
@@ -31,6 +31,7 @@ type SystemAdvisoryVersionMatch = components['schemas']['SystemAdvisoryVersionMa
 type FindingSeverity = components['schemas']['FindingSeverity']
 
 const PAGE_SIZE = 50
+const TICKET_MUTATION = ['watchlist', 'create-work-item'] as const
 
 const SOURCE_LABELS: Record<string, string> = {
   Nvd: 'NVD',
@@ -80,7 +81,10 @@ export function WatchlistPage() {
 
   const [notice, setNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
-  const [creatingTicketId, setCreatingTicketId] = useState<string | null>(null)
+  const pendingTickets = useMutationState({
+    filters: { mutationKey: TICKET_MUTATION, status: 'pending' },
+    select: (mutation) => mutation.state.variables,
+  })
 
   // Review modal (Auditor / Admin)
   const [reviewItem, setReviewItem] = useState<SystemAdvisory | null>(null)
@@ -154,7 +158,7 @@ export function WatchlistPage() {
       setReviewError(null)
       setActionError(null)
       setNotice(`Updated ${updated.externalId} (${statusLabel(updated.status)}).`)
-      void queryClient.invalidateQueries({ queryKey: ['watchlist', 'advisories'] })
+      return queryClient.invalidateQueries({ queryKey: ['watchlist', 'advisories'] })
     },
     onError: (err: Error) => {
       setReviewError(err.message)
@@ -162,8 +166,8 @@ export function WatchlistPage() {
   })
 
   const createWorkItemMutation = useMutation({
+    mutationKey: TICKET_MUTATION,
     mutationFn: async (advisoryId: string) => {
-      setCreatingTicketId(advisoryId)
       const { data, error } = await apiClient.POST('/api/v1/system-advisories/{id}/work-item', {
         params: { path: { id: advisoryId } },
       })
@@ -179,18 +183,22 @@ export function WatchlistPage() {
           ? `Work item #${res.workItemId} is already linked to this advisory.`
           : `Created Azure DevOps work item #${res.workItemId}.`,
       )
-      void queryClient.invalidateQueries({ queryKey: ['watchlist', 'advisories'] })
+      return queryClient.invalidateQueries({ queryKey: ['watchlist', 'advisories'] })
     },
     onError: (err: Error) => {
       setActionError(err.message)
     },
-    onSettled: () => setCreatingTicketId(null),
   })
 
   const rules = rulesQuery.data ?? []
   const items = advisoriesQuery.data?.items ?? []
   const totalCount = toNumber(advisoriesQuery.data?.totalCount)
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE))
+
+  const pageMissing = advisoriesQuery.isSuccess && !advisoriesQuery.isFetching && page > totalPages
+  useEffect(() => {
+    if (pageMissing) setPage(totalPages)
+  }, [pageMissing, totalPages])
 
   const hasFilters = Boolean(
     statusFilter || severityFilter || exploitedFilter !== 'all' || ruleFilter || versionMatchFilter || submittedSearch,
@@ -208,7 +216,7 @@ export function WatchlistPage() {
 
   function submitReview(e: React.FormEvent) {
     e.preventDefault()
-    if (!reviewItem) return
+    if (!reviewItem || updateAdvisoryMutation.isPending) return
     const locked = Boolean(reviewItem.workItemId)
     if (!locked && reviewStatus === 'Dismissed' && !reviewNotes.trim()) {
       setReviewError('Notes are required when dismissing an advisory.')
@@ -254,6 +262,14 @@ export function WatchlistPage() {
           )}
         </CardHeader>
         <CardContent className="space-y-3">
+          {rulesQuery.isError && (
+            <div role="alert" className="flex items-center gap-2 text-sm text-destructive">
+              {rulesQuery.error.message}
+              <Button size="sm" variant="outline" disabled={rulesQuery.isFetching} onClick={() => void rulesQuery.refetch()}>
+                Retry rules
+              </Button>
+            </div>
+          )}
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-7">
             <Select
               aria-label="Filter by status"
@@ -301,6 +317,7 @@ export function WatchlistPage() {
 
             <Select
               aria-label="Filter by watchlist rule"
+              disabled={!rulesQuery.data}
               value={ruleFilter}
               onChange={(e) => {
                 setRuleFilter(e.target.value)
@@ -391,13 +408,15 @@ export function WatchlistPage() {
             <div role="alert" className="p-6 text-sm text-destructive">
               {advisoriesQuery.error instanceof Error ? advisoriesQuery.error.message : 'Failed to load advisories'}
             </div>
-          ) : advisoriesQuery.isPending || rulesQuery.isPending ? (
+          ) : advisoriesQuery.isPending || pageMissing || (items.length === 0 && rulesQuery.isPending) ? (
             <p role="status" className="p-6 text-sm text-muted-foreground">
               Loading watchlist advisories…
             </p>
           ) : items.length === 0 ? (
             <div className="space-y-2 p-8 text-center text-sm text-muted-foreground">
-              {rules.length === 0 ? (
+              {rulesQuery.isError || hasFilters ? (
+                <p>{hasFilters ? 'No advisories match the current filters.' : 'No advisories to display.'}</p>
+              ) : rules.length === 0 ? (
                 <>
                   <p className="font-medium text-foreground">No watchlist rules configured yet.</p>
                   {auth.isAdmin ? (
@@ -412,7 +431,7 @@ export function WatchlistPage() {
                     <p>Ask an Admin to add watchlist rules in Admin Console → Data Sources &amp; Feeds.</p>
                   )}
                 </>
-              ) : !anyRuleChecked && !hasFilters ? (
+              ) : !anyRuleChecked ? (
                 <>
                   <p className="font-medium text-foreground">Watchlist rules have not been checked yet.</p>
                   <p>
@@ -432,12 +451,10 @@ export function WatchlistPage() {
               ) : (
                 <>
                   <p className="font-medium text-foreground">
-                    {hasFilters ? 'No advisories match the current filters.' : 'No matching advisories found.'}
+                    No matching advisories found.
                   </p>
                   <p>
-                    {hasFilters
-                      ? 'Try clearing or adjusting your filters.'
-                      : 'None of the configured product keywords matched recent serious or exploited advisories.'}
+                    None of the configured product keywords matched recent serious or exploited advisories.
                   </p>
                 </>
               )}
@@ -460,7 +477,7 @@ export function WatchlistPage() {
                   {items.map((item) => {
                     const safeLinks = item.links.filter((l) => isSafeHttpsUrl(l.url))
                     const score = item.cvssScore !== null && item.cvssScore !== undefined ? toNumber(item.cvssScore) : null
-                    const isCreatingTicket = createWorkItemMutation.isPending && creatingTicketId === item.id
+                    const isCreatingTicket = pendingTickets.includes(item.id)
 
                     return (
                       <TableRow key={item.id}>
@@ -630,7 +647,7 @@ export function WatchlistPage() {
             </div>
           )}
 
-          {totalPages > 1 && (
+          {totalPages > 1 && !pageMissing && (
             <div className="flex items-center justify-between border-t px-4 py-3 text-xs text-muted-foreground">
               <span>
                 Page {page} of {totalPages} ({totalCount} total)
@@ -656,7 +673,7 @@ export function WatchlistPage() {
       {/* Review / Notes Dialog (Auditor & Admin) */}
       <Dialog
         open={reviewItem !== null}
-        onClose={() => setReviewItem(null)}
+        onClose={() => { if (!updateAdvisoryMutation.isPending) setReviewItem(null) }}
         title={reviewItem ? `Review ${reviewItem.externalId}` : 'Review advisory'}
         description={
           reviewItem
@@ -688,6 +705,7 @@ export function WatchlistPage() {
                 </label>
                 <Select
                   id="watchlist-review-status"
+                  disabled={updateAdvisoryMutation.isPending}
                   value={reviewStatus}
                   onChange={(e) => setReviewStatus(e.target.value as Exclude<SystemAdvisoryStatus, 'TicketCreated'>)}
                 >
@@ -704,6 +722,7 @@ export function WatchlistPage() {
               </label>
               <textarea
                 id="watchlist-review-notes"
+                disabled={updateAdvisoryMutation.isPending}
                 rows={4}
                 maxLength={4000}
                 value={reviewNotes}
@@ -720,7 +739,7 @@ export function WatchlistPage() {
             )}
 
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setReviewItem(null)}>
+              <Button type="button" variant="outline" disabled={updateAdvisoryMutation.isPending} onClick={() => setReviewItem(null)}>
                 Cancel
               </Button>
               <Button type="submit" disabled={updateAdvisoryMutation.isPending}>

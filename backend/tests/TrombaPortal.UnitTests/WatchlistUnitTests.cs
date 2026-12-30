@@ -173,7 +173,7 @@ public sealed class WatchlistUnitTests
     [Fact]
     public void EuvdProductVersion_TreatsPlaceholdersAndProseAsUnknownVersion()
     {
-        foreach (var placeholder in new[] { "n/a", "unspecified", "0", "unknown", "" })
+        foreach (var placeholder in new[] { "n/a", "unspecified", "0", "unknown", "", "*" })
         {
             var entry = WatchlistMetadata.ParseEuvdProductVersion("PostgreSQL", "PostgreSQL", placeholder);
             Assert.Null(entry.Range);
@@ -183,6 +183,79 @@ public sealed class WatchlistUnitTests
         var prose = WatchlistMetadata.ParseEuvdProductVersion("PostgreSQL", "PostgreSQL", "custom build before summer");
         Assert.Null(prose.Range);
         Assert.True(prose.IsUnparseableNonPlaceholder);
+    }
+
+    [Theory]
+    [InlineData("4294967296.x")]
+    [InlineData("16.4294967296.*")]
+    [InlineData("16.0.4294967296.x")]
+    public void OversizedFeedWildcard_IsUnknownInsteadOfStoppingTheFeed(string raw)
+    {
+        var entry = WatchlistMetadata.ParseEuvdProductVersion(null, null, raw);
+        Assert.Null(entry.Range);
+        Assert.True(entry.IsUnparseableNonPlaceholder);
+    }
+
+    [Theory]
+    [InlineData("2147483647.x", "2147483647.1")]
+    [InlineData("16.2147483647.x", "16.2147483647.1")]
+    public void WildcardAtLargestNumericSegment_IncludesItsOwnBranch(string scope, string version)
+    {
+        Assert.True(WatchlistVersionScope.TryParse(scope, out var parsed, out _));
+        var exact = WatchlistMetadata.ParseEuvdProductVersion(null, null, version);
+        Assert.True(parsed!.Interval.IsValid);
+        Assert.True(parsed.Interval.Intersects(exact.Range!));
+        Assert.False(parsed.Interval.Intersects(VersionInterval.Branch(17)));
+    }
+
+    [Theory]
+    [InlineData("16.3", true)]
+    [InlineData("15.3", false)]
+    public void UnparseableNvdOnly_FallsBackToEuvdForVerdictAndDisplay(string version, bool matches)
+    {
+        var nvd = WatchlistMetadata.ParseNvdCpeMatch("cpe:2.3:a:vendor:db:custom:*:*:*:*:*:*:*", null, null, null, null)!;
+        var euvd = WatchlistMetadata.ParseEuvdProductVersion("vendor", "db", version);
+        var candidate = MergeEntries(nvd, euvd);
+        var rule = new WatchlistRule { VersionScope = "16.x" };
+        Assert.Equal(matches, WatchlistMatcher.EvaluateVersionScope(rule, candidate, out var verdict));
+        if (matches) Assert.Equal(SystemAdvisoryVersionMatch.Confirmed, verdict);
+        Assert.Equal(version, candidate.AffectedVersions);
+    }
+
+    [Fact]
+    public void NvdWildcard_IsAllVersionsWhileEuvdStarIsOnlyAPlaceholder()
+    {
+        var rule = new WatchlistRule { VersionScope = "16.x" };
+        var euvd = WatchlistMetadata.ParseEuvdProductVersion("vendor", "db", "*");
+        Assert.True(WatchlistMatcher.EvaluateVersionScope(rule, MergeEntries(euvd), out var unknown));
+        Assert.Equal(SystemAdvisoryVersionMatch.Unconfirmed, unknown);
+
+        var nvd = WatchlistMetadata.ParseNvdCpeMatch("cpe:2.3:a:vendor:db:*:*:*:*:*:*:*:*", null, null, null, null)!;
+        Assert.True(WatchlistMatcher.EvaluateVersionScope(rule, MergeEntries(euvd, nvd), out var confirmed));
+        Assert.Equal(SystemAdvisoryVersionMatch.Confirmed, confirmed);
+        var outside = WatchlistMetadata.ParseNvdCpeMatch("cpe:2.3:a:vendor:db:15.0:*:*:*:*:*:*:*", null, null, null, null)!;
+        var inScope = WatchlistMetadata.ParseEuvdProductVersion("vendor", "db", "16.2");
+        Assert.False(WatchlistMatcher.EvaluateVersionScope(rule, MergeEntries(inScope, outside), out _));
+    }
+
+    [Fact]
+    public void MixedVersionEvidence_ForTheSameProduct_RemainsUnconfirmed()
+    {
+        var candidate = MergeEntries(
+            WatchlistMetadata.ParseEuvdProductVersion("vendor", "db", "16.2"),
+            WatchlistMetadata.ParseEuvdProductVersion("vendor", "db", "custom build"));
+        var rule = new WatchlistRule { Product = "db", VersionScope = "16.x" };
+        Assert.True(WatchlistMatcher.EvaluateVersionScope(rule, candidate, out var verdict));
+        Assert.Equal(SystemAdvisoryVersionMatch.Unconfirmed, verdict);
+    }
+
+    private static AdvisoryCandidate MergeEntries(params AffectedVersionEntry[] entries)
+    {
+        var records = entries.Select(entry => new WatchlistRawRecord(
+            entry.Source, "CVE-2026-5001", [], "Database advisory", null, "vendor", "db",
+            FindingSeverity.High, 8m, false, null, null, [entry]));
+        return Assert.Single(WatchlistMerger.Merge(records,
+            new Dictionary<string, DateTimeOffset?>(), new Dictionary<string, DateTimeOffset?>())).Candidate;
     }
 
     // WL-01 AC #4 & #5

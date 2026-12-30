@@ -139,6 +139,14 @@ New `docs/watchlist.md` and its line in `docs/README.md`; `docs/advisory-feeds.m
 
 ## 10. Acceptance Criteria
 
+### Bug sprint 4 (`BUG-04`)
+
+- Verify version scope and evidence handling against `watchlist-enrichment.md` using local feed fixtures. Unknown versions must not become confirmed by accident.
+- An advisory remaining dismissed must retain a nonblank explanation, even on a notes-only edit.
+- Distinguish rule read failures from empty results, recover when a status change removes the final page, and keep pending work-item requests and dialog saves from interfering with one another.
+
+### Original acceptance criteria
+
 Tests use recorded answers. No test calls a real source.
 
 `WatchlistSyncTests`:
@@ -173,6 +181,8 @@ Once by hand against live data: rules for `keycloak`, `microsoft iis` and `postg
 * Optional local vendor, product, and version-scope refinements on watchlist rules: built as `WL-01` (`plan/specs/watchlist-enrichment.md`).
 
 ## 12. As Built
+
+- **Bug sprint 4 (`BUG-04`)** — Validation checks the resulting status and notes together. A notes-only edit cannot clear a dismissal explanation. Both watchlist screens distinguish failed rule reads from empty lists and offer retry. The advisory list returns to the last available page when results shrink. Each pending work item keeps its own row busy, and rule and review dialogs protect in-flight saves.
 
 Built as specified:
 

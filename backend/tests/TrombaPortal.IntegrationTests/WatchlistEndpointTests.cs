@@ -171,6 +171,13 @@ public sealed class WatchlistEndpointTests(WebApplicationFactory<Program> root)
         Assert.Equal(SystemAdvisoryStatus.Dismissed, dismissedBody!.Status);
         Assert.Equal("Older version only", dismissedBody.Notes);
 
+        // A notes-only patch must preserve the explanation while the advisory remains dismissed.
+        Assert.Equal(HttpStatusCode.BadRequest, (await auditor.PatchAsJsonAsync(
+            $"/api/v1/system-advisories/{advisoryId}", new { notes = "  " })).StatusCode);
+        var edited = await auditor.PatchAsJsonAsync($"/api/v1/system-advisories/{advisoryId}", new { notes = "Reviewed again" });
+        Assert.Equal(HttpStatusCode.OK, edited.StatusCode);
+        Assert.Equal(SystemAdvisoryStatus.Dismissed, (await edited.Content.ReadFromJsonAsync<SystemAdvisoryResponse>(JsonOptions))!.Status);
+
         // Manual work item: 400 before global AzDO is configured.
         Assert.Equal(HttpStatusCode.BadRequest, (await dev.PostAsync($"/api/v1/system-advisories/{advisoryId}/work-item", null)).StatusCode);
 

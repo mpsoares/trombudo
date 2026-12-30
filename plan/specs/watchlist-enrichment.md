@@ -165,6 +165,8 @@ Frontend verification:
 
 ## 12. As Built
 
+- **Bug sprint 4 (`BUG-04`)** — A bare EUVD `*` is missing evidence. NVD wildcards without bounds and explicit EUVD all-version statements still cover all versions. Wildcard ranges handle segment overflow without wrapping and an unreadable feed value remains unconfirmed. When NVD supplies no usable range, the matcher and affected-version summary fall back to EUVD. Mixed parseable and unparseable evidence for the same product in the selected source remains unconfirmed.
+
 Built as specified:
 
 - **Schema & Migration:** EF migration `AddWatchlistRuleRefinements` adds optional `Vendor`, `Product`, and `VersionScope` (`varchar(100)`) on `watchlist_rules`, plus `AffectedVersions` (`varchar(500)`) and `VersionMatch` (`varchar(20)`, default `'NotScoped'`, enum `SystemAdvisoryVersionMatch`: `NotScoped | Confirmed | Unconfirmed`) on `system_advisories`.

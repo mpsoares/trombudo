@@ -65,7 +65,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 
 | ID | Status | Scope | Branch | Owner | Spec / Ref | Done When |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **BUG-03** | `[x]` | `[frontend]` `[docs]` | `feat/bug-03-project-selection` | `codex` | `project-selection-and-approvals.md` | Complete project choices and reliable license review actions and pagination |
+| **BUG-04** | `[x]` | `[backend]` `[frontend]` `[docs]` | `feat/bug-04-watchlist` | `codex` | `watchlist.md`, `watchlist-enrichment.md` | Correct version evidence, advisory review and watchlist UI state |
 | **P4-10** | `[x]` | `[backend]` `[frontend]` | `feat/p4-10-watchlist` | `gemini` | `watchlist.md` | Rules, the `WatchlistSync` job over NVD, EUVD and KEV, `/watchlist` and work items as specified |
 | **WL-01** | `[x]` | `[backend]` `[frontend]` | `feat/wl-01-watchlist-enrichment` | `gemini` | `watchlist-enrichment.md` | Watchlist rules support optional local `Vendor`, `Product`, and `VersionScope` refinements, NVD CPE & EUVD version extraction, and dropping provably out-of-scope versions |
 | **AUTH-03** | `[x]` | `[backend]` `[frontend]` | `feat/auth-03-auditor-roles` | `claude` | `auditor-roles.md` | License and AppSec auditors decide only in their area, and nobody but an Admin approves their own suppression |
@@ -86,6 +86,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 
 ## Completed Milestones (Summary)
 
+* `[x]` **Bug sprint 3 (`BUG-03`)** — Completed project selectors and corrected license review results, decisions and pagination.
 * `[x]` **Bug sprint 2 (`BUG-02`)** — Corrected report scope selection, history, expiry and retention editing.
 * `[x]` **Bug sprint 1 (`BUG-01`)** — Corrected AI benchmark comparison inputs, scoring and results.
 * `[x]` **Phase 0 (`P0-01`..`P0-05`):** Repo, `.NET 10` API + EF Core Postgres 17, Auth/RBAC, React/Vite + OpenAPI client.
