@@ -14,10 +14,11 @@ import { Link, useRouter } from '@/lib/router'
 import { cn } from '@/lib/utils'
 import { CampaignFormDialog } from './CampaignFormDialog'
 import { ProgressBar } from './ProgressBar'
+import { campaignStatusAfterSave } from './campaign-options'
 
 type Summary = components['schemas']['UpgradeCampaignSummary']
 type ProjectStatus = components['schemas']['CampaignProjectStatus']
-type StatusFilter = 'Active' | 'Closed' | ''
+type StatusFilter = Summary['status'] | ''
 
 const STATUS_CLASS: Record<ProjectStatus, string> = {
   Done: 'border-emerald-200 bg-emerald-50 text-emerald-700',
@@ -35,6 +36,7 @@ export function UpgradeCampaignsPage() {
 
   const list = useQuery({
     queryKey: ['upgrade-campaigns', status],
+    staleTime: 0,
     queryFn: async () => {
       const { data, error } = await apiClient.GET('/api/v1/upgrade-campaigns', {
         params: { query: { status: status || undefined } },
@@ -67,44 +69,61 @@ export function UpgradeCampaignsPage() {
       {!list.isPending && campaigns.length === 0 && !list.isError && (
         <Card>
           <CardContent className="space-y-2 py-10 text-center text-sm text-muted-foreground">
-            <p>No upgrade campaigns yet.</p>
-            <p>Find a package with many versions in <Link className="text-primary underline" to="/sprawl">Dependency Sprawl</Link> and start one.</p>
+            {status ? (
+              <>
+                <p>No {status.toLowerCase()} campaigns.</p>
+                <Button variant="outline" onClick={() => setStatus('')}>Show all campaigns</Button>
+              </>
+            ) : (
+              <>
+                <p>No upgrade campaigns yet.</p>
+                <p>Find a package with many versions in <Link className="text-primary underline" to="/sprawl">Dependency Sprawl</Link> and start one.</p>
+              </>
+            )}
           </CardContent>
         </Card>
       )}
       {campaigns.map((campaign) => (
         <CampaignCard key={campaign.id} campaign={campaign} canManage={canDecideAppSec} initiallyOpen={campaign.id === focused}
-          onEdit={() => setEditing(campaign)} />
+          listUpdatedAt={list.dataUpdatedAt} onEdit={setEditing} />
       ))}
 
       <CampaignFormDialog open={creating || !!editing} campaign={editing ?? undefined}
+        onSaved={(saved) => setStatus(campaignStatusAfterSave(status, saved.status))}
         onClose={() => { setCreating(false); setEditing(null) }} />
     </div>
   )
 }
 
-function CampaignCard({ campaign, canManage, initiallyOpen, onEdit }: {
+function CampaignCard({ campaign: summary, listUpdatedAt, canManage, initiallyOpen, onEdit }: {
   campaign: Summary
+  listUpdatedAt: number
   canManage: boolean
   initiallyOpen: boolean
-  onEdit: () => void
+  onEdit: (campaign: Summary) => void
 }) {
   const queryClient = useQueryClient()
   const [open, setOpen] = useState(initiallyOpen)
-  const total = toNumber(campaign.projectCount)
-  const done = toNumber(campaign.doneCount)
-  const percent = campaign.completionPercent === null ? null : toNumber(campaign.completionPercent)
-  const closed = campaign.status === 'Closed'
-
   const detail = useQuery({
-    queryKey: ['upgrade-campaigns', 'detail', campaign.id, campaign.updatedAt, campaign.doneCount, campaign.projectCount],
+    queryKey: ['upgrade-campaigns', 'detail', summary.id, summary.updatedAt, summary.doneCount, summary.projectCount],
+    staleTime: 0,
     enabled: open,
     queryFn: async () => {
-      const { data, error } = await apiClient.GET('/api/v1/upgrade-campaigns/{id}', { params: { path: { id: campaign.id } } })
+      const { data, error } = await apiClient.GET('/api/v1/upgrade-campaigns/{id}', { params: { path: { id: summary.id } } })
       if (!data) throw new Error(extractErrorMessage(error, 'Could not load the campaign projects.'))
       return data
     },
   })
+
+  // A scan can change project versions between the list and detail requests.
+  // Show totals, teams and project rows from the same inventory snapshot.
+  const snapshot = detail.isSuccess && !detail.isFetching && (open || detail.dataUpdatedAt >= listUpdatedAt)
+    ? detail.data : undefined
+  const campaign = snapshot?.campaign ?? summary
+  const total = toNumber(campaign.projectCount)
+  const done = toNumber(campaign.doneCount)
+  const percent = campaign.completionPercent === null ? null : toNumber(campaign.completionPercent)
+  const closed = campaign.status === 'Closed'
 
   const change = useMutation({
     mutationFn: async (action: 'close' | 'reopen') => {
@@ -112,10 +131,10 @@ function CampaignCard({ campaign, canManage, initiallyOpen, onEdit }: {
       const { data, error } = await apiClient.POST(path, { params: { path: { id: campaign.id } } })
       if (!data) throw new Error(extractErrorMessage(error, `Could not ${action} the campaign.`))
     },
-    onSettled: () => {
-      void queryClient.invalidateQueries({ queryKey: ['upgrade-campaigns'] })
-      void queryClient.invalidateQueries({ queryKey: ['fragmentation'] })
-    },
+    onSettled: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['upgrade-campaigns'] }),
+      queryClient.invalidateQueries({ queryKey: ['fragmentation'] }),
+    ]),
   })
 
   return (
@@ -140,7 +159,7 @@ function CampaignCard({ campaign, canManage, initiallyOpen, onEdit }: {
           </div>
           {canManage && (
             <div className="flex gap-2">
-              {!closed && <Button size="sm" variant="outline" onClick={onEdit}><Pencil /> Edit</Button>}
+              {!closed && <Button size="sm" variant="outline" disabled={change.isPending} onClick={() => onEdit(campaign)}><Pencil /> Edit</Button>}
               <Button size="sm" variant="outline" disabled={change.isPending}
                 onClick={() => change.mutate(closed ? 'reopen' : 'close')}>
                 {closed ? 'Reopen' : 'Close campaign'}
@@ -178,7 +197,8 @@ function CampaignCard({ campaign, canManage, initiallyOpen, onEdit }: {
         {open && (
           <>
             {detail.isError && <p role="alert" className="text-sm text-destructive">{detail.error.message}</p>}
-            {detail.data && (
+            {detail.isFetching && <p role="status" className="text-sm text-muted-foreground">Loading projects…</p>}
+            {snapshot && (
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -190,7 +210,7 @@ function CampaignCard({ campaign, canManage, initiallyOpen, onEdit }: {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {detail.data.projects.map((project) => (
+                  {snapshot.projects.map((project) => (
                     <TableRow key={project.projectId}>
                       <TableCell>
                         <Link className="font-medium text-primary hover:underline" to={`/projects/${project.projectId}`}>{project.projectSlug}</Link>
@@ -210,7 +230,7 @@ function CampaignCard({ campaign, canManage, initiallyOpen, onEdit }: {
                       <TableCell><Badge variant="outline" className={STATUS_CLASS[project.status]}>{project.status}</Badge></TableCell>
                     </TableRow>
                   ))}
-                  {detail.data.projects.length === 0 && (
+                  {snapshot.projects.length === 0 && (
                     <TableRow><TableCell colSpan={5} className="py-6 text-center text-sm text-muted-foreground">
                       No active project uses this package now.
                     </TableCell></TableRow>
