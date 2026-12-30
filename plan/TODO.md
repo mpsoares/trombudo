@@ -61,6 +61,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `plan/specs/cli-upload-parity.md` — The CLI uses the portal's VEX kinds and uploads package digests (`CLI-02`).
 * `plan/specs/ai-pr-security-review.md` — AI PR reviews, triage, project guidance, context and quality measurement (`AI-01`..`AI-13`).
 * `plan/specs/github-integration.md` — One provider per company, GitHub Issues and AI PR comments (`GH-01`).
+* `plan/specs/dashboard-declutter.md` — Declutter Executive Dashboard Row 5 into exception-only incomplete banner, unified Scan Gaps tab, and compact scope summary (`DASH-09`).
 * `plan/specs/_TEMPLATE.md` — Template for new specs.
 
 ## Active & Next Tasks
@@ -70,6 +71,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **AI-13** | `[~]` | `[backend]` `[frontend]` `[docs]` | feat/ai-13-benchmark-diagnostics | Codex | [ai-pr-security-review.md](specs/ai-pr-security-review.md) §3.12 | Explain benchmark results, normalize CWE IDs and offer temporary Admin previews. |
 | **GH-01** | `[ ]` | `[backend]` `[frontend]` `[docs]` | — | — | [github-integration.md](specs/github-integration.md) | Company-wide provider selection supports GitHub Issues and AI PR comments with safe routing and preserved Azure DevOps links. |
 | **GH-02** | `[ ]` | `[cli]` `[docs]` | — | — | [github-integration.md](specs/github-integration.md) §5 | `tromba ai-review` submits GitHub Actions and explicit CI reviews with the correct repository, PR and head SHA while preserving Azure behavior. Release after GH-01. |
+| **DASH-09** | `[x]` | `[frontend]` `[docs]` | feat/dash-09-dashboard-declutter | Antigravity | [dashboard-declutter.md](specs/dashboard-declutter.md) | Executive Dashboard removes Row 5 cards, surfaces exception-only incomplete scan alerts + inline badges + Scan Gaps tab, and folds dependency scope into Org License & SBOM Posture. |
 
 ## Completed Milestones (Summary)
 

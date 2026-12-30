@@ -1,5 +1,5 @@
 import { ReferenceLinks } from '@/components/ReferenceLinks'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   AlertTriangle,
@@ -22,8 +22,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { AssessmentHealthCard, ScopeBreakdownCard } from '@/features/assessment/Assessment'
+import { AssessmentBadge } from '@/features/assessment/Assessment'
 import { BurnDownChart } from '@/features/dashboard/BurnDownChart'
+import {
+  buildIncompleteMap,
+  buildScanGaps,
+  formatScopeLine,
+  shouldShowIncompleteBanner,
+} from '@/features/dashboard/dashboard-posture'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import {
   formatDateTime,
@@ -66,7 +72,13 @@ export function ExecutiveDashboardPage() {
   const countedUrl = (filters: Partial<TriageView> = {}) => inboxUrl({ ...filters, scope: 'production' })
 
   const [breakdownTab, setBreakdownTab] = useState<'groups' | 'teams'>('groups')
-  const [radarTab, setRadarTab] = useState<'at-risk' | 'stale'>('at-risk')
+  const [radarTab, setRadarTab] = useState<'at-risk' | 'gaps'>('at-risk')
+  const radarCardRef = useRef<HTMLDivElement>(null)
+
+  function openScanGaps() {
+    setRadarTab('gaps')
+    radarCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }
 
   const groupsQuery = useQuery({
     queryKey: ['project-groups'],
@@ -125,6 +137,13 @@ export function ExecutiveDashboardPage() {
   const healthScore = data?.healthScore == null ? null : toNumber(data.healthScore)
   const healthGrade = data?.healthGrade ?? null
   const noDataProjects = toNumber(data?.noDataProjectsCount)
+  const showIncompleteBanner = shouldShowIncompleteBanner(data?.assessmentHealth)
+  const incompleteByProjectId = buildIncompleteMap(data?.assessmentHealth)
+  const scanGaps = buildScanGaps(data?.staleProjects ?? [], data?.assessmentHealth)
+  const incompleteCount = toNumber(data?.assessmentHealth?.incompleteProjects)
+  const unconfirmedFindings = toNumber(data?.assessmentHealth?.unconfirmedFindings)
+  const depScopeLine = formatScopeLine(data?.scope?.dependencies)
+  const findingScopeLine = formatScopeLine(data?.scope?.openFindings)
 
   return (
     <div className="space-y-6">
@@ -226,6 +245,50 @@ export function ExecutiveDashboardPage() {
         </div>
       ) : (
         <>
+          {showIncompleteBanner && data.assessmentHealth && (
+            <div
+              role="status"
+              className="flex flex-col gap-2 rounded-lg border border-amber-300 bg-amber-50/80 px-4 py-3 text-xs text-amber-950 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                <div className="space-y-1">
+                  <p className="leading-relaxed">
+                    <strong>
+                      {incompleteCount} project{incompleteCount === 1 ? ' has' : 's have'} an incomplete scan
+                    </strong>
+                    {unconfirmedFindings > 0
+                      ? ` (${unconfirmedFindings.toLocaleString()} finding${unconfirmedFindings === 1 ? '' : 's'} held open as unconfirmed)`
+                      : ''}
+                    . Affected grades may look cleaner than they are:{' '}
+                    {data.assessmentHealth.incomplete.slice(0, 3).map((item, idx) => (
+                      <span key={item.projectId}>
+                        {idx > 0 ? ', ' : ''}
+                        <Link
+                          to={`/projects/${item.projectId}`}
+                          className="font-semibold underline underline-offset-2 hover:text-amber-800"
+                        >
+                          {item.projectName}
+                        </Link>
+                      </span>
+                    ))}
+                    {data.assessmentHealth.incomplete.length > 3 &&
+                      ` and ${data.assessmentHealth.incomplete.length - 3} more`}
+                    .
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={openScanGaps}
+                className="inline-flex shrink-0 items-center gap-1 self-start font-semibold text-amber-900 underline-offset-2 hover:underline sm:self-center"
+              >
+                View Scan Gaps
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
           {/* Hero KPI Cards */}
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
             {/* 1. Health Grade */}
@@ -379,14 +442,17 @@ export function ExecutiveDashboardPage() {
                   </Link>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">Stale projects (&gt;14d)</span>
-                  <span
-                    className={`font-semibold ${
-                      data.staleProjects.length > 0 ? 'text-destructive' : 'text-emerald-700'
+                  <span className="text-muted-foreground">Scan gaps</span>
+                  <button
+                    type="button"
+                    onClick={openScanGaps}
+                    title={`${incompleteCount} incomplete, ${data.staleProjects.length} stale (>${toNumber(data.staleDaysThreshold)}d)`}
+                    className={`font-semibold hover:underline ${
+                      scanGaps.length > 0 ? 'text-destructive' : 'text-emerald-700'
                     }`}
                   >
-                    {data.staleProjects.length}
-                  </span>
+                    {scanGaps.length}
+                  </button>
                 </div>
               </CardContent>
             </Card>
@@ -429,6 +495,21 @@ export function ExecutiveDashboardPage() {
                   {toNumber(data.totalDependenciesCount).toLocaleString()} total tracked
                   dependencies across active repositories.
                 </CardDescription>
+                {depScopeLine && (
+                  <div
+                    className="space-y-0.5 rounded-md border bg-muted/30 px-2.5 py-1.5 text-[11px] text-muted-foreground"
+                    title="Information only. Open findings leave out those used only by test or dev-only components, unless a project includes them."
+                  >
+                    <p>
+                      <span className="font-medium text-foreground">Dependencies:</span> {depScopeLine}
+                    </p>
+                    {findingScopeLine && (
+                      <p>
+                        <span className="font-medium text-foreground">Open findings:</span> {findingScopeLine}
+                      </p>
+                    )}
+                  </div>
+                )}
               </CardHeader>
               <CardContent className="space-y-4">
                 {/* Severity distribution bar */}
@@ -775,16 +856,17 @@ export function ExecutiveDashboardPage() {
               </CardContent>
             </Card>
 
+            <div ref={radarCardRef}>
             <Card data-tour="dashboard.radar">
               <CardHeader className="flex flex-row items-center justify-between gap-2">
                 <div>
                   <CardTitle className="text-base">
-                    {radarTab === 'at-risk' ? 'Highest-Risk Projects' : 'Stale & Unscanned Projects'}
+                    {radarTab === 'at-risk' ? 'Highest-Risk Projects' : 'Scan Gaps'}
                   </CardTitle>
                   <CardDescription>
                     {radarTab === 'at-risk'
                       ? 'Lowest health grades requiring immediate attention.'
-                      : `Active projects with no scan in the last ${toNumber(data.staleDaysThreshold)} days.`}
+                      : `Incomplete scans and active projects with no scan in the last ${toNumber(data.staleDaysThreshold)} days.`}
                   </CardDescription>
                 </div>
                 <div className="inline-flex rounded-md border bg-muted/40 p-0.5 text-xs">
@@ -801,14 +883,14 @@ export function ExecutiveDashboardPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setRadarTab('stale')}
+                    onClick={() => setRadarTab('gaps')}
                     className={`rounded px-2 py-1 font-medium ${
-                      radarTab === 'stale'
+                      radarTab === 'gaps'
                         ? 'bg-background text-foreground shadow-xs'
                         : 'text-muted-foreground'
                     }`}
                   >
-                    Stale ({data.staleProjects.length})
+                    Scan Gaps ({scanGaps.length})
                   </button>
                 </div>
               </CardHeader>
@@ -828,93 +910,126 @@ export function ExecutiveDashboardPage() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {data.atRiskProjects.map((proj) => (
-                          <TableRow key={proj.projectId}>
-                            <TableCell className="py-2">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <Link
-                                  to={`/projects/${proj.projectId}`}
-                                  className="text-xs font-semibold text-foreground hover:underline"
-                                >
-                                  {proj.name}
-                                </Link>
+                        {data.atRiskProjects.map((proj) => {
+                          const incomplete = incompleteByProjectId.get(proj.projectId.toLowerCase())
+                          return (
+                            <TableRow key={proj.projectId}>
+                              <TableCell className="py-2">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <Link
+                                    to={`/projects/${proj.projectId}`}
+                                    className="text-xs font-semibold text-foreground hover:underline"
+                                  >
+                                    {proj.name}
+                                  </Link>
+                                  <Badge
+                                    variant="outline"
+                                    className={tierBadgeClass(proj.criticalityTier)}
+                                  >
+                                    {tierLabel(proj.criticalityTier)}
+                                  </Badge>
+                                  {incomplete && (
+                                    <AssessmentBadge
+                                      status={incomplete.status}
+                                      reportView={incomplete.reportView}
+                                      incomplete
+                                    />
+                                  )}
+                                </div>
+                                <p className="text-[11px] text-muted-foreground">
+                                  {proj.groupName ?? 'Ungrouped'}
+                                  {proj.ownerTeam ? ` · ${proj.ownerTeam}` : ''}
+                                  {incomplete && toNumber(incomplete.unconfirmedFindings) > 0
+                                    ? ` · ${toNumber(incomplete.unconfirmedFindings)} unconfirmed`
+                                    : ''}
+                                </p>
+                              </TableCell>
+                              <TableCell className="py-2 text-right text-xs">
+                                <span className="font-mono">{toNumber(proj.openFindings.total)}</span>{' '}
+                                <span className="text-muted-foreground">
+                                  ({toNumber(proj.openFindings.critical)}C/
+                                  {toNumber(proj.openFindings.high)}H)
+                                </span>
+                                {toNumber(proj.overdueSlaCount) > 0 && (
+                                  <p className="text-[11px] font-medium text-destructive">
+                                    {toNumber(proj.overdueSlaCount)} overdue SLA
+                                  </p>
+                                )}
+                              </TableCell>
+                              <TableCell className="py-2 text-right">
                                 <Badge
                                   variant="outline"
-                                  className={tierBadgeClass(proj.criticalityTier)}
+                                  className={gradeBadgeClass(proj.healthGrade)}
                                 >
-                                  {tierLabel(proj.criticalityTier)}
+                                  {proj.healthGrade} · {toNumber(proj.healthScore)}
                                 </Badge>
-                              </div>
-                              <p className="text-[11px] text-muted-foreground">
-                                {proj.groupName ?? 'Ungrouped'}
-                                {proj.ownerTeam ? ` · ${proj.ownerTeam}` : ''}
-                              </p>
-                            </TableCell>
-                            <TableCell className="py-2 text-right text-xs">
-                              <span className="font-mono">{toNumber(proj.openFindings.total)}</span>{' '}
-                              <span className="text-muted-foreground">
-                                ({toNumber(proj.openFindings.critical)}C/
-                                {toNumber(proj.openFindings.high)}H)
-                              </span>
-                              {toNumber(proj.overdueSlaCount) > 0 && (
-                                <p className="text-[11px] font-medium text-destructive">
-                                  {toNumber(proj.overdueSlaCount)} overdue SLA
-                                </p>
-                              )}
-                            </TableCell>
-                            <TableCell className="py-2 text-right">
-                              <Badge
-                                variant="outline"
-                                className={gradeBadgeClass(proj.healthGrade)}
-                              >
-                                {proj.healthGrade} · {toNumber(proj.healthScore)}
-                              </Badge>
-                            </TableCell>
-                          </TableRow>
-                        ))}
+                              </TableCell>
+                            </TableRow>
+                          )
+                        })}
                       </TableBody>
                     </Table>
                   )
-                ) : data.staleProjects.length === 0 ? (
+                ) : scanGaps.length === 0 ? (
                   <p className="py-6 text-center text-xs text-emerald-700">
-                    All active projects have been scanned within the last{' '}
-                    {toNumber(data.staleDaysThreshold)} days!
+                    All active projects have recent, complete scans.
                   </p>
                 ) : (
                   <Table>
                     <TableHeader>
                       <TableRow>
                         <TableHead>Project</TableHead>
-                        <TableHead>Owner</TableHead>
+                        <TableHead>Gap</TableHead>
                         <TableHead className="text-right">Last Scan</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {data.staleProjects.map((proj) => (
-                        <TableRow key={proj.projectId}>
+                      {scanGaps.map((gap) => (
+                        <TableRow key={gap.projectId}>
                           <TableCell className="py-2">
                             <Link
-                              to={`/projects/${proj.projectId}`}
+                              to={`/projects/${gap.projectId}`}
                               className="text-xs font-semibold text-foreground hover:underline"
                             >
-                              {proj.name}
+                              {gap.projectName}
                             </Link>
-                            <p className="font-mono text-[11px] text-muted-foreground">{proj.slug}</p>
+                            <p className="font-mono text-[11px] text-muted-foreground">
+                              {gap.projectSlug}
+                              {gap.ownerTeam ? ` · ${gap.ownerTeam}` : ''}
+                            </p>
                           </TableCell>
-                          <TableCell className="py-2 text-xs text-muted-foreground">
-                            {proj.ownerTeam ?? 'Unassigned'}
+                          <TableCell className="py-2">
+                            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                              {gap.incomplete && (
+                                <AssessmentBadge
+                                  status={gap.incomplete.status}
+                                  reportView={gap.incomplete.reportView}
+                                  incomplete
+                                />
+                              )}
+                              {gap.incomplete && toNumber(gap.incomplete.unconfirmedFindings) > 0 && (
+                                <span className="text-[11px] text-muted-foreground">
+                                  {toNumber(gap.incomplete.unconfirmedFindings)} unconfirmed
+                                </span>
+                              )}
+                              {gap.stale && !gap.stale.lastScanAt && (
+                                <Badge variant="outline" className="border-red-200 bg-red-50 text-red-700">
+                                  Never scanned
+                                </Badge>
+                              )}
+                              {gap.stale && gap.stale.lastScanAt && (
+                                <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-800">
+                                  Stale ({toNumber(gap.stale.daysSinceLastScan)}d)
+                                </Badge>
+                              )}
+                            </div>
                           </TableCell>
-                          <TableCell className="py-2 text-right text-xs">
-                            {proj.lastScanAt ? (
-                              <span className="text-amber-700">
-                                {toNumber(proj.daysSinceLastScan)}d ago (
-                                {formatDateTime(proj.lastScanAt)})
-                              </span>
-                            ) : (
-                              <Badge variant="outline" className="border-red-200 bg-red-50 text-red-700">
-                                Never scanned
-                              </Badge>
-                            )}
+                          <TableCell className="py-2 text-right text-xs text-muted-foreground">
+                            {gap.stale?.lastScanAt
+                              ? formatDateTime(gap.stale.lastScanAt)
+                              : gap.incomplete?.assessedAt
+                                ? formatDateTime(gap.incomplete.assessedAt)
+                                : '—'}
                           </TableCell>
                         </TableRow>
                       ))}
@@ -923,31 +1038,7 @@ export function ExecutiveDashboardPage() {
                 )}
               </CardContent>
             </Card>
-          </div>
-
-          {/* Row 5: how far the numbers can be trusted, and where packages are used */}
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card data-tour="dashboard.assessment">
-              <CardHeader>
-                <CardTitle className="text-base">Assessment health</CardTitle>
-                <CardDescription>
-                  Partial, failed or filtered assessments hold findings open instead of closing them.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <AssessmentHealthCard health={data.assessmentHealth} />
-              </CardContent>
-            </Card>
-
-            <Card data-tour="dashboard.scope">
-              <CardHeader>
-                <CardTitle className="text-base">Production vs dev &amp; test</CardTitle>
-                <CardDescription>Where dependencies and open findings sit, as the Tromba CLI classified them.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ScopeBreakdownCard scope={data.scope} />
-              </CardContent>
-            </Card>
+            </div>
           </div>
         </>
       )}

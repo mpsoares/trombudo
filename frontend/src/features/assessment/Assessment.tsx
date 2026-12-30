@@ -2,15 +2,12 @@ import type { components } from '@/api/schema'
 import { Badge } from '@/components/ui/badge'
 import { Select } from '@/components/ui/select'
 import { formatDateTime, toNumber } from '@/lib/format'
-import { Link } from '@/lib/router'
 
 type AssessmentStatus = NonNullable<components['schemas']['AssessmentStatus']>
 type DependencyScope = components['schemas']['DependencyScope']
 type DependencyScopeCounts = components['schemas']['DependencyScopeCounts']
 type ProjectAssessment = components['schemas']['ProjectAssessment']
 type ScanAssessmentInfo = components['schemas']['ScanAssessmentInfo']
-type AssessmentHealth = components['schemas']['AssessmentHealth']
-type ScopeBreakdown = components['schemas']['ScopeBreakdown']
 type PackageHash = components['schemas']['PackageHash']
 
 const STATUS_LABEL: Record<AssessmentStatus, string> = {
@@ -259,99 +256,5 @@ export function HashList({ hashes }: { hashes?: PackageHash[] | null }) {
         </li>
       ))}
     </ul>
-  )
-}
-
-/** Dashboard card: which projects the numbers cannot be fully trusted for. */
-export function AssessmentHealthCard({ health }: { health?: AssessmentHealth | null }) {
-  if (!health) return null
-  const incomplete = toNumber(health.incompleteProjects)
-  const unconfirmed = toNumber(health.unconfirmedFindings)
-  const notReported = toNumber(health.notReported)
-  const reported =
-    toNumber(health.complete) + toNumber(health.partial) + toNumber(health.failed) + toNumber(health.filteredView)
-  const rows: Array<[string, number]> = [
-    ['Complete', toNumber(health.complete)],
-    ['Partial', toNumber(health.partial)],
-    ['Failed', toNumber(health.failed)],
-    ['Filtered or split view', toNumber(health.filteredView)],
-    ['Not reported', notReported],
-  ]
-  return (
-    <div className="space-y-3" aria-label="Assessment health">
-      <p className="text-sm text-muted-foreground">
-        {reported === 0
-          ? 'No project has reported an assessment status, so nobody can tell how complete the numbers are.'
-          : incomplete === 0
-          ? 'Every project that reported an assessment status was assessed completely.'
-          : `${incomplete} project${incomplete === 1 ? '' : 's'} could look cleaner than ${incomplete === 1 ? 'it is' : 'they are'}. ${unconfirmed} finding${unconfirmed === 1 ? ' is' : 's are'} held open as unconfirmed.`}
-        {reported > 0 && notReported > 0 &&
-          ` ${notReported} project${notReported === 1 ? ' has' : 's have'} not reported a status, so ${notReported === 1 ? 'its' : 'their'} completeness is unknown.`}
-      </p>
-      <ul className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-5">
-        {rows.map(([label, count]) => (
-          <li key={label} className="rounded border bg-muted/30 px-2 py-1">
-            <p className="text-xs text-muted-foreground">{label}</p>
-            <p className="font-semibold">{count}</p>
-          </li>
-        ))}
-      </ul>
-      {health.incomplete.length > 0 && (
-        <ul className="divide-y rounded border text-sm">
-          {health.incomplete.map((item) => (
-            <li key={item.projectId} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
-              <Link className="font-medium text-primary underline-offset-2 hover:underline" to={`/projects/${item.projectId}`}>
-                {item.projectName}
-              </Link>
-              <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                <AssessmentBadge status={item.status} reportView={item.reportView} incomplete />
-                {toNumber(item.unconfirmedFindings) > 0 && <span>{toNumber(item.unconfirmedFindings)} unconfirmed</span>}
-                {item.assessedAt && <span>{formatDateTime(item.assessedAt)}</span>}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  )
-}
-
-/** Dashboard card: where dependencies and open findings sit. Information only. */
-export function ScopeBreakdownCard({ scope }: { scope?: ScopeBreakdown | null }) {
-  if (!scope) return null
-  const rows: Array<[string, DependencyScopeCounts]> = [
-    ['Dependencies', scope.dependencies],
-    ['Open findings', scope.openFindings],
-  ]
-  return (
-    <div className="space-y-3" aria-label="Production versus dev and test">
-      <p className="text-sm text-muted-foreground">
-        Information only. Like the rest of the dashboard, open findings leave out those used only by test or dev-only components, unless the project includes them.
-      </p>
-      <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-xs text-muted-foreground">
-              <th className="py-1 pr-4 font-normal" />
-              <th className="py-1 pr-4 font-normal">Production</th>
-              <th className="py-1 pr-4 font-normal">Dev</th>
-              <th className="py-1 pr-4 font-normal">Test</th>
-              <th className="py-1 font-normal">Excluded</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map(([label, counts]) => (
-              <tr key={label} className="border-t">
-                <th scope="row" className="py-1.5 pr-4 text-left font-medium">{label}</th>
-                <td className="py-1.5 pr-4">{toNumber(counts.production)}</td>
-                <td className="py-1.5 pr-4">{toNumber(counts.dev)}</td>
-                <td className="py-1.5 pr-4">{toNumber(counts.test)}</td>
-                <td className="py-1.5">{toNumber(counts.excluded)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
   )
 }
