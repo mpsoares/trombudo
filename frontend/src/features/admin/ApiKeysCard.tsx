@@ -1,8 +1,7 @@
 import { ProjectLookupError, ProjectOptions, useProjectOptions } from '@/lib/use-project-options'
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Copy, KeyRound, Plus } from 'lucide-react'
-import type { components } from '@/api/schema'
+import { KeyRound, Plus, RefreshCw } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -10,14 +9,20 @@ import { Dialog } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { ApiKeyRevealDialog, RotateApiKeyDialog } from '@/features/admin/ApiKeyDialogs'
 import { DEFAULT_KEY_DAYS, KeyExpiry, KeyLifetimeSelect, keyExpiresAt } from '@/features/admin/ApiKeyExpiry'
+import {
+  apiKeyStatusLabel,
+  canRevokeApiKey,
+  canRotateApiKey,
+  type ApiKeyListItem,
+  type ApiKeySecretResponse,
+} from '@/features/admin/api-key-utils'
 import { FormError } from '@/features/auth/AuthLayout'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { formatDateTime } from '@/lib/format'
 import { Link } from '@/lib/router'
-
-type CreatedApiKey = components['schemas']['CreateApiKeyResponse']
 
 /** Scope select value for a key without a project. */
 const GLOBAL = 'global'
@@ -30,8 +35,8 @@ export function ApiKeysCard() {
 
   const [scopeFilter, setScopeFilter] = useState<'all' | 'global' | 'project'>('all')
   const [createOpen, setCreateOpen] = useState(false)
-  const [revealed, setRevealed] = useState<CreatedApiKey | null>(null)
-  const [copied, setCopied] = useState(false)
+  const [rotatingKey, setRotatingKey] = useState<ApiKeyListItem | null>(null)
+  const [revealed, setRevealed] = useState<{ secret: ApiKeySecretResponse; mode: 'created' | 'rotated' } | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
 
   const keysQuery = useQuery({
@@ -71,12 +76,6 @@ export function ApiKeysCard() {
     return true
   })
 
-  const copySecret = async (rawKey: string) => {
-    await navigator.clipboard?.writeText(rawKey)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
-  }
-
   return (
     <Card data-tour="admin.keys">
       <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -87,7 +86,7 @@ export function ApiKeysCard() {
           </CardTitle>
           <CardDescription>
             Manage global and project-scoped <code className="font-mono">X-Api-Key</code> credentials
-            for CI/CD scan uploads and policy sync. Keys are hashed at rest; the raw secret is shown once at creation.
+            for CI/CD scan uploads and policy sync. Keys are hashed at rest; the raw secret is shown once at creation or rotation.
           </CardDescription>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -140,7 +139,7 @@ export function ApiKeysCard() {
               </TableRow>
             )}
             {filteredKeys.map((k) => {
-              const statusLabel = k.isActive ? 'Active' : k.revokedAt ? 'Revoked' : 'Expired'
+              const statusLabel = apiKeyStatusLabel(k)
               return (
                 <TableRow key={k.id}>
                   <TableCell>
@@ -184,19 +183,34 @@ export function ApiKeysCard() {
                     {formatDateTime(k.createdAt)}
                   </TableCell>
                   <TableCell className="text-right">
-                    {k.isActive && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={revokeMutation.isPending}
-                        onClick={() => {
-                          if (window.confirm(`Revoke API key "${k.name}" immediately? Pipelines using it will receive 401.`)) {
-                            revokeMutation.mutate(k.id)
-                          }
-                        }}
-                      >
-                        Revoke
-                      </Button>
+                    {(canRotateApiKey(k) || canRevokeApiKey(k)) && (
+                      <div className="flex justify-end gap-2">
+                        {canRotateApiKey(k) && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={revokeMutation.isPending}
+                            onClick={() => setRotatingKey(k)}
+                          >
+                            <RefreshCw className="h-3.5 w-3.5" />
+                            Rotate
+                          </Button>
+                        )}
+                        {canRevokeApiKey(k) && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={revokeMutation.isPending}
+                            onClick={() => {
+                              if (window.confirm(`Revoke API key "${k.name}" immediately? Pipelines using it will receive 401.`)) {
+                                revokeMutation.mutate(k.id)
+                              }
+                            }}
+                          >
+                            Revoke
+                          </Button>
+                        )}
+                      </div>
                     )}
                   </TableCell>
                 </TableRow>
@@ -212,46 +226,27 @@ export function ApiKeysCard() {
         onClose={() => setCreateOpen(false)}
         onCreated={(created) => {
           setCreateOpen(false)
-          setCopied(false)
-          setRevealed(created)
+          setRevealed({ secret: created, mode: 'created' })
           void queryClient.invalidateQueries({ queryKey: ['api-keys'] })
         }}
       />
 
-      <Dialog
-        open={revealed !== null}
+      <RotateApiKeyDialog
+        apiKey={rotatingKey}
+        onClose={() => setRotatingKey(null)}
+        onRotated={(rotated) => {
+          setRotatingKey(null)
+          setActionError(null)
+          setRevealed({ secret: rotated, mode: 'rotated' })
+          void queryClient.invalidateQueries({ queryKey: ['api-keys'] })
+        }}
+      />
+
+      <ApiKeyRevealDialog
+        secret={revealed?.secret ?? null}
+        mode={revealed?.mode ?? 'created'}
         onClose={() => setRevealed(null)}
-        title="API key created"
-        description="Copy this API key now. It is shown only once and cannot be retrieved after you close this dialog."
-      >
-        {revealed && (
-          <div className="space-y-4">
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span className="font-medium text-foreground">{revealed.name}</span>
-                <span>{revealed.projectSlug ? `Project: ${revealed.projectSlug}` : 'Global scope'}</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <code className="flex-1 overflow-x-auto select-all rounded-md border bg-muted px-3 py-2 font-mono text-xs">
-                  {revealed.rawKey}
-                </code>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  aria-label="Copy API key"
-                  onClick={() => void copySecret(revealed.rawKey)}
-                >
-                  {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                </Button>
-              </div>
-            </div>
-            <Button className="w-full" onClick={() => setRevealed(null)}>
-              Done
-            </Button>
-          </div>
-        )}
-      </Dialog>
+      />
     </Card>
   )
 }
@@ -265,7 +260,7 @@ function CreateApiKeyDialog({
   open: boolean
   projectsQuery: ReturnType<typeof useProjectOptions>
   onClose: () => void
-  onCreated: (created: CreatedApiKey) => void
+  onCreated: (created: ApiKeySecretResponse) => void
 }) {
   const [name, setName] = useState('')
   /** A project id, GLOBAL, or empty until the person chooses. */

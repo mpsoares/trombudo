@@ -174,8 +174,8 @@ export const projectDetailTour: Tour = {
       id: 'project.keys',
       title: 'Project-Scoped API Keys',
       shows: 'The keys that let a pipeline send scans for this project only.',
-      read: 'The full key is shown once, when you create it. The list shows only its first characters.',
-      act: 'Create a key for a pipeline, and revoke keys that are no longer used.',
+      read: 'The full key is shown once, when you create or rotate it. The list shows only its first characters.',
+      act: 'Create a key for a pipeline, rotate active or expired keys in place, and revoke keys that are no longer used.',
     },
     {
       id: 'project.badges',

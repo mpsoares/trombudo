@@ -1,13 +1,21 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, Check, Copy, KeyRound, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
+import { Archive, Check, Copy, KeyRound, Pencil, Plus, RefreshCw, RotateCcw, Trash2 } from 'lucide-react'
 import type { components } from '@/api/schema'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { ApiKeyRevealDialog, RotateApiKeyDialog } from '@/features/admin/ApiKeyDialogs'
 import { DEFAULT_KEY_DAYS, KeyExpiry, KeyLifetimeSelect, keyExpiresAt } from '@/features/admin/ApiKeyExpiry'
+import {
+  apiKeyStatusLabel,
+  canRevokeApiKey,
+  canRotateApiKey,
+  type ApiKeyListItem,
+  type ApiKeySecretResponse,
+} from '@/features/admin/api-key-utils'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { formatDateTime } from '@/lib/format'
@@ -35,6 +43,8 @@ export function ProjectSettingsTab({
   const [lifetimeDays, setLifetimeDays] = useState(DEFAULT_KEY_DAYS)
   const [newKeyName, setNewKeyName] = useState('')
   const [createdRawKey, setCreatedRawKey] = useState<string | null>(null)
+  const [rotatingKey, setRotatingKey] = useState<ApiKeyListItem | null>(null)
+  const [rotatedSecret, setRotatedSecret] = useState<ApiKeySecretResponse | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
 
   const onboardingQuery = useQuery({
@@ -83,7 +93,7 @@ export function ProjectSettingsTab({
       setLifetimeDays(DEFAULT_KEY_DAYS)
       setCreatedRawKey(created.rawKey)
       setErrorMsg(null)
-      void queryClient.invalidateQueries({ queryKey: ['api-keys', project.id] })
+      void queryClient.invalidateQueries({ queryKey: ['api-keys'] })
     },
     onError: (err) => setErrorMsg(err instanceof Error ? err.message : 'Failed to create API key'),
   })
@@ -98,7 +108,7 @@ export function ProjectSettingsTab({
       }
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['api-keys', project.id] })
+      void queryClient.invalidateQueries({ queryKey: ['api-keys'] })
     },
     onError: (err) => setErrorMsg(err instanceof Error ? err.message : 'Failed to revoke API key'),
   })
@@ -290,7 +300,7 @@ export function ProjectSettingsTab({
                     <TableHead>Status</TableHead>
                     <TableHead>Last Used</TableHead>
                     <TableHead>Expires</TableHead>
-                    <TableHead className="text-right">Action</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -308,7 +318,7 @@ export function ProjectSettingsTab({
                           </Badge>
                         ) : (
                           <Badge variant="outline" className="text-muted-foreground">
-                            {k.revokedAt ? 'Revoked' : 'Expired'}
+                            {apiKeyStatusLabel(k)}
                           </Badge>
                         )}
                       </TableCell>
@@ -319,19 +329,34 @@ export function ProjectSettingsTab({
                         <KeyExpiry expiresAt={k.expiresAt} isActive={k.isActive} />
                       </TableCell>
                       <TableCell className="text-right">
-                        {k.isActive && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={revokeKeyMutation.isPending}
-                            onClick={() => {
-                              if (window.confirm(`Revoke API key "${k.name}" immediately?`)) {
-                                revokeKeyMutation.mutate(k.id)
-                              }
-                            }}
-                          >
-                            Revoke
-                          </Button>
+                        {(canRotateApiKey(k) || canRevokeApiKey(k)) && (
+                          <div className="flex justify-end gap-2">
+                            {canRotateApiKey(k) && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={revokeKeyMutation.isPending}
+                                onClick={() => setRotatingKey(k)}
+                              >
+                                <RefreshCw className="h-3.5 w-3.5" />
+                                Rotate
+                              </Button>
+                            )}
+                            {canRevokeApiKey(k) && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={revokeKeyMutation.isPending}
+                                onClick={() => {
+                                  if (window.confirm(`Revoke API key "${k.name}" immediately?`)) {
+                                    revokeKeyMutation.mutate(k.id)
+                                  }
+                                }}
+                              >
+                                Revoke
+                              </Button>
+                            )}
+                          </div>
                         )}
                       </TableCell>
                     </TableRow>
@@ -340,6 +365,24 @@ export function ProjectSettingsTab({
               </Table>
             )}
           </CardContent>
+
+          <RotateApiKeyDialog
+            apiKey={rotatingKey}
+            onClose={() => setRotatingKey(null)}
+            onRotated={(rotated) => {
+              setRotatingKey(null)
+              setCreatedRawKey(null)
+              setErrorMsg(null)
+              setRotatedSecret(rotated)
+              void queryClient.invalidateQueries({ queryKey: ['api-keys'] })
+            }}
+          />
+
+          <ApiKeyRevealDialog
+            secret={rotatedSecret}
+            mode="rotated"
+            onClose={() => setRotatedSecret(null)}
+          />
         </Card>
       )}
 
