@@ -49,11 +49,8 @@ public sealed class AzureDevOpsConnector(
 
     public const long AdvisoryLockKey = AdvisoryLockKeys.AzureDevOpsWorkItem;
 
-    // Keep manual and queued creation serialized through local persistence, including incidents
-    // that can attach a single remote ticket to multiple findings.
-    internal async Task<SessionLock> AcquireAsync(CancellationToken ct) =>
-        await SessionLock.TryAcquireAsync(db, AdvisoryLockKey, ct)
-            ?? throw new InvalidOperationException("Another Azure DevOps operation is in progress.");
+    // Callers hold the outbound delivery lock and have checked that Azure DevOps is the selected provider:
+    // WorkItemService for a person's request, OutboxDispatcherService for queued work.
 
     public async Task HandleAsync(OutboxMessage message, CancellationToken ct)
     {
@@ -105,11 +102,7 @@ public sealed class AzureDevOpsConnector(
             return;
         }
 
-        var qualifies = finding.Severity >= config.AutoCreateMinSeverity
-            || (config.AutoCreateOnKev && (finding.IsKev || message.EventType == DomainEventTypes.KnownExploited))
-            || (finding.EpssScore is not null && finding.EpssScore.Value >= config.AutoCreateEpssThreshold);
-
-        if (!qualifies)
+        if (!WorkItemText.Qualifies(finding, message.EventType, config.AutoCreateMinSeverity, config.AutoCreateOnKev, config.AutoCreateEpssThreshold))
         {
             return;
         }
@@ -122,7 +115,6 @@ public sealed class AzureDevOpsConnector(
         string actor,
         CancellationToken ct)
     {
-        await using var gate = await AcquireAsync(ct);
         var finding = await db.Findings
             .Include(f => f.Project)
             .Include(f => f.Package)
@@ -135,12 +127,8 @@ public sealed class AzureDevOpsConnector(
 
         if (!string.IsNullOrWhiteSpace(finding.WorkItemId))
         {
-            var existingConfig = await ResolveConfigAsync(finding.ProjectId, ct);
-            var existingUrl = existingConfig is null
-                ? null
-                : BuildWorkItemWebUrl(existingConfig, finding.WorkItemId);
             return WorkItemTriggerResult.Succeeded(
-                new CreateWorkItemResponse(finding.Id, finding.WorkItemId, existingUrl, AlreadyExisted: true));
+                new CreateWorkItemResponse(finding.Id, finding.WorkItemId, finding.WorkItemUrl, AlreadyExisted: true, finding.WorkItemProvider));
         }
 
         var config = await ResolveConfigAsync(finding.ProjectId, ct);
@@ -159,7 +147,6 @@ public sealed class AzureDevOpsConnector(
         string actor,
         CancellationToken ct)
     {
-        await using var gate = await AcquireAsync(ct);
         var advisory = await db.SystemAdvisories
             .Include(a => a.MatchedRule)
             .FirstOrDefaultAsync(a => a.Id == advisoryId, ct);
@@ -172,7 +159,7 @@ public sealed class AzureDevOpsConnector(
         if (!string.IsNullOrWhiteSpace(advisory.WorkItemId))
         {
             return AdvisoryWorkItemTriggerResult.Succeeded(
-                new CreateAdvisoryWorkItemResponse(advisory.Id, advisory.WorkItemId, advisory.WorkItemUrl, AlreadyExisted: true));
+                new CreateAdvisoryWorkItemResponse(advisory.Id, advisory.WorkItemId, advisory.WorkItemUrl, AlreadyExisted: true, advisory.WorkItemProvider));
         }
 
         var config = await db.ProjectAzureDevOpsIntegrations
@@ -312,6 +299,7 @@ public sealed class AzureDevOpsConnector(
 
         finding.WorkItemId = workItemId;
         finding.WorkItemUrl = workItemUrl;
+        finding.WorkItemProvider = IntegrationProviders.AzureDevOps;
 
         db.AuditLogs.Add(new AuditLog
         {
@@ -380,6 +368,7 @@ public sealed class AzureDevOpsConnector(
         var now = DateTimeOffset.UtcNow;
         advisory.WorkItemId = workItemId;
         advisory.WorkItemUrl = webUrl;
+        advisory.WorkItemProvider = IntegrationProviders.AzureDevOps;
         advisory.Status = SystemAdvisoryStatus.TicketCreated;
         advisory.UpdatedBy = actor;
         advisory.UpdatedAt = now;
@@ -404,7 +393,7 @@ public sealed class AzureDevOpsConnector(
             Timestamp = now
         });
 
-        return new CreateAdvisoryWorkItemResponse(advisory.Id, workItemId, webUrl, AlreadyExisted: false);
+        return new CreateAdvisoryWorkItemResponse(advisory.Id, workItemId, webUrl, AlreadyExisted: false, IntegrationProviders.AzureDevOps);
     }
 
     /// <summary>Includes disabled entries: a ticket that already exists should still open.</summary>
@@ -441,12 +430,14 @@ public sealed class AzureDevOpsConnector(
                 g.First().Config!.OrganizationUrl, g.First().Config!.AzureProject, g.First().Config!.WorkItemType,
                 g.First().Config!.AreaPath, g.First().Config!.IterationPath,
                 g.First().Finding.ProjectName,
-                g.Select(r => r.Finding.Id).ToList()))
+                g.Select(r => r.Finding.Id).ToList(), IntegrationProviders.AzureDevOps))
             .OrderBy(d => d.ProjectName, StringComparer.Ordinal)
             .ToList();
         var unrouted = routed.Where(r => r.Config is not { Enabled: true }).Select(r => r.Finding.ProjectName).ToList();
 
-        return new WorkItemPreviewResponse(destinations, unrouted.Distinct().ToList(), unrouted.Count, findings.Count - open.Count);
+        var blocked = unrouted.Distinct().ToList();
+        return new WorkItemPreviewResponse(destinations, blocked, unrouted.Count, findings.Count - open.Count, IntegrationProviders.AzureDevOps,
+            [.. blocked.Select(name => new WorkItemBlockedProject(name, "Azure DevOps integration is not configured or enabled for this project."))]);
     }
 
     private async Task<CreateWorkItemResponse> CreateAndAttachWorkItemAsync(
@@ -472,12 +463,14 @@ public sealed class AzureDevOpsConnector(
             finding.Severity.ToString().ToLowerInvariant(), $"tromba-finding-{finding.Id:N}", ct);
 
         Attach(finding, config, workItemId, webUrl, actor);
-        return new CreateWorkItemResponse(finding.Id, workItemId, webUrl, AlreadyExisted: false);
+        return new CreateWorkItemResponse(finding.Id, workItemId, webUrl, AlreadyExisted: false, IntegrationProviders.AzureDevOps);
     }
 
     private void Attach(Finding finding, ProjectAzureDevOpsIntegration config, string workItemId, string webUrl, string actor)
     {
         finding.WorkItemId = workItemId;
+        finding.WorkItemUrl = webUrl;
+        finding.WorkItemProvider = IntegrationProviders.AzureDevOps;
         db.AuditLogs.Add(new AuditLog
         {
             Id = Guid.NewGuid(),
@@ -501,7 +494,6 @@ public sealed class AzureDevOpsConnector(
     /// <summary>One work item for several findings of one project. Findings that already have one keep it.</summary>
     public async Task<SharedWorkItemResult> CreateSharedWorkItemAsync(IReadOnlyCollection<Guid> findingIds, string actor, CancellationToken ct)
     {
-        await using var gate = await AcquireAsync(ct);
         var findings = await db.Findings.Include(f => f.Project).Include(f => f.Package)
             .Where(f => findingIds.Contains(f.Id)).ToListAsync(ct);
         if (findings.Count == 0) return new(null, 404, "None of these findings exist.");
@@ -532,7 +524,7 @@ public sealed class AzureDevOpsConnector(
             foreach (var finding in findings) Attach(finding, config, id, url, actor);
         }
         await db.SaveChangesAsync(ct);
-        return new(new CreateSharedWorkItemResponse(id, url, [.. findings.Select(f => f.Id)]), 201, null);
+        return new(new CreateSharedWorkItemResponse(id, url, [.. findings.Select(f => f.Id)], IntegrationProviders.AzureDevOps), 201, null);
     }
 
     private async Task<(string Title, string Description)> DescribeSharedAsync(List<Finding> findings, CancellationToken ct)
@@ -540,11 +532,7 @@ public sealed class AzureDevOpsConnector(
         var project = findings[0].Project;
         var slas = findings.Zip(await LoadSlasAsync(findings, ct)).ToDictionary(p => p.First.Id, p => p.Second);
         var components = (await LoadComponentsAsync([.. findings.Select(f => f.Id)], ct)).ToLookup(c => c.FindingId);
-        var packages = findings.GroupBy(f => f.PackageId)
-            .Select(g => g.OrderByDescending(f => f.IsKev).ThenByDescending(f => f.Severity).ThenByDescending(f => f.EpssScore ?? 0)
-                .ThenBy(f => f.ExternalId, StringComparer.Ordinal).ToList())
-            .OrderByDescending(g => g[0].IsKev).ThenByDescending(g => g.Max(f => f.Severity)).ThenBy(g => g[0].Package.Name, StringComparer.Ordinal)
-            .ToList();
+        var packages = WorkItemText.ByPackage(findings);
 
         var scope = $"{findings.Count} findings in {packages.Count} package{(packages.Count == 1 ? "" : "s")}";
         var text = new StringBuilder()
@@ -569,82 +557,27 @@ public sealed class AzureDevOpsConnector(
         return ($"[Tromba] {findings.Max(f => f.Severity)}: {scope} ({project.Slug})", text.ToString());
     }
 
-    private async Task<List<FindingSla?>> LoadSlasAsync(IReadOnlyCollection<Finding> findings, CancellationToken ct)
-    {
-        var history = await SlaHistory.LoadAsync(db, ct, [.. findings.Select(f => f.Id)]);
-        var now = DateTimeOffset.UtcNow;
-        return [.. findings.Select(f => history.Evaluate(f.Id, f.ProjectId, f.Project.CriticalityTier, f.Severity, f.IsKev,
-            f.Reachability, f.Status, f.FirstSeenAt, now))];
-    }
+    private Task<List<FindingSla?>> LoadSlasAsync(IReadOnlyCollection<Finding> findings, CancellationToken ct) =>
+        WorkItemText.LoadSlasAsync(db, findings, ct);
 
-    /// <summary>The earliest deadline as the portal shows it now. It can move later, so the text says when it was read.</summary>
-    private static string DescribeSla(IEnumerable<FindingSla?> slas)
-    {
-        var all = slas.ToList();
-        var next = all.Where(s => s is { DueAt: not null, Status: SlaStatus.OnTrack or SlaStatus.AtRisk or SlaStatus.Breached })
-            .MinBy(s => s!.DueAt);
-        var due = next?.DueAt?.ToUniversalTime().ToString("yyyy-MM-dd HH:mm 'UTC'", System.Globalization.CultureInfo.InvariantCulture);
-        var text = next is not null
-            ? $"{due}{(next.Status == SlaStatus.Breached ? ", already overdue" : "")} (SLA when this ticket was created)"
-            : all.Any(s => s?.Status == SlaStatus.Paused) ? "SLA paused by a suppression when this ticket was created" : null;
-        return text is null ? "" : $"<p><strong>Fix by:</strong> {text}</p>\n";
-    }
-
-    private sealed record AffectedComponent(Guid FindingId, Guid ComponentId, string Path, string Name, bool IsDirect);
+    private static string DescribeSla(IEnumerable<FindingSla?> slas) =>
+        WorkItemText.Sla(slas) is { } text ? $"<p><strong>Fix by:</strong> {text}</p>\n" : "";
 
     private Task<List<AffectedComponent>> LoadComponentsAsync(Guid[] findingIds, CancellationToken ct) =>
-        db.FindingComponents.AsNoTracking()
-            .Where(c => findingIds.Contains(c.FindingId) && c.Component.Status == ComponentStatus.Active)
-            .Select(c => new AffectedComponent(c.FindingId, c.ComponentId, c.Component.Path, c.Component.Name, c.IsDirect))
-            .ToListAsync(ct);
+        WorkItemText.LoadComponentsAsync(db, findingIds, ct);
 
     private static string DescribeComponents(IEnumerable<AffectedComponent> affected)
     {
-        const int shown = 10;
-        var components = affected.GroupBy(c => c.ComponentId)
-            .Select(g => g.OrderByDescending(c => c.IsDirect).First())
-            .OrderByDescending(c => c.IsDirect).ThenBy(c => c.Path, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        if (components.Count == 0) return "";
-
-        var names = components.Take(shown).Select(c => Html(c.Path.Length > 0 ? c.Path : c.Name) + (c.IsDirect ? " (direct)" : ""));
-        var more = components.Count > shown ? $" and {components.Count - shown} more" : "";
-        return $"<p><strong>Components:</strong> {string.Join(", ", names)}{more}</p>\n";
+        var (names, more) = WorkItemText.Components(affected);
+        return names.Count == 0 ? ""
+            : $"<p><strong>Components:</strong> {string.Join(", ", names.Select(Html))}{(more > 0 ? $" and {more} more" : "")}</p>\n";
     }
 
-    /// <summary>Names one version only when it is known to cover every finding that has a fix.</summary>
-    private static string DescribeFix(IReadOnlyCollection<Finding> findings)
-    {
-        var fixes = findings.Select(f => f.FixedVersion?.Trim()).OfType<string>().Where(v => v.Length > 0).ToList();
-        if (fixes.Count == 0) return "<p><strong>Fix:</strong> No fixed version reported</p>\n";
+    private static string DescribeFix(IReadOnlyCollection<Finding> findings) =>
+        $"<p><strong>Fix:</strong> {Html(WorkItemText.Fix(findings))}</p>\n";
 
-        var parsed = fixes.Select(v => (Text: v, Version: NuGetVersion.TryParse(v, out var version) ? version : null)).ToList();
-        var text = parsed.All(v => v.Version is not null)
-            ? "Upgrade to " + parsed.MaxBy(v => v.Version!, VersionComparer.VersionRelease).Text
-            : "Fixed versions reported: " + string.Join(", ", fixes.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal));
-        var open = findings.Count - fixes.Count;
-        var rest = open > 0 ? $". {open} of {findings.Count} findings {(open == 1 ? "has" : "have")} no fixed version yet" : "";
-        return $"<p><strong>Fix:</strong> {Html(text)}{rest}</p>\n";
-    }
-
-    // Identifiers come from uploaded scans, so only a complete, known shape becomes part of a link.
-    private static string AdvisoryLinks(string id)
-    {
-        const RegexOptions options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
-        (string Label, string Url)[] links = [];
-        if (Regex.IsMatch(id, @"\ACVE-[0-9]{4}-[0-9]{4,}\z", options))
-        {
-            var cve = id.ToUpperInvariant();
-            links = [("NVD", $"https://nvd.nist.gov/vuln/detail/{cve}"), ("GitHub", $"https://github.com/advisories?query={cve}"),
-                ("OSV", $"https://osv.dev/vulnerability/{cve}")];
-        }
-        else if (Regex.IsMatch(id, @"\AGHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}\z", options))
-        {
-            var ghsa = "GHSA-" + id[5..].ToLowerInvariant();
-            links = [("GitHub", $"https://github.com/advisories/{ghsa}"), ("OSV", $"https://osv.dev/vulnerability/{ghsa}")];
-        }
-        return string.Concat(links.Select(l => $" · <a href=\"{Html(l.Url)}\">{l.Label}</a>"));
-    }
+    private static string AdvisoryLinks(string id) =>
+        string.Concat(WorkItemText.AdvisoryLinks(id).Select(l => $" · <a href=\"{Html(l.Url)}\">{l.Label}</a>"));
 
     private static string Html(string text) => System.Net.WebUtility.HtmlEncode(text);
 
@@ -684,14 +617,19 @@ public sealed class AzureDevOpsConnector(
             $"<p>{System.Net.WebUtility.HtmlEncode(notice.ProjectSlug)} · {System.Net.WebUtility.HtmlEncode(notice.Owner)} · {notice.Tier}</p>" +
             sla +
             "<ul>" + string.Concat(notice.Packages.Select(p => $"<li>{System.Net.WebUtility.HtmlEncode(p)}</li>")) + "</ul>";
-        var (id, _) = await PostWorkItemAsync(config, title[..Math.Min(title.Length, 255)], description, "incident", $"tromba-incident-{message.Id:N}", ct);
-        foreach (var finding in findings) finding.WorkItemId = id;
-        message.PayloadJson = JsonSerializer.Serialize(notice with { WorkItemId = id });
+        var (id, url) = await PostWorkItemAsync(config, title[..Math.Min(title.Length, 255)], description, "incident", $"tromba-incident-{message.Id:N}", ct);
+        foreach (var finding in findings)
+        {
+            finding.WorkItemId = id;
+            finding.WorkItemUrl = url;
+            finding.WorkItemProvider = IntegrationProviders.AzureDevOps;
+        }
+        message.PayloadJson = JsonSerializer.Serialize(notice with { WorkItemId = id, WorkItemUrl = url });
         db.AuditLogs.Add(new AuditLog
         {
             Id = Guid.NewGuid(), Actor = "system:outbox", Action = "Incident.WorkItemCreated",
             EntityType = "Incident", EntityId = message.Id.ToString(), Timestamp = DateTimeOffset.UtcNow,
-            DetailsJson = JsonSerializer.Serialize(new { message.ProjectId, notice.Subject, WorkItemId = id })
+            DetailsJson = JsonSerializer.Serialize(new { message.ProjectId, notice.Subject, WorkItemId = id, WorkItemUrl = url })
         });
     }
 

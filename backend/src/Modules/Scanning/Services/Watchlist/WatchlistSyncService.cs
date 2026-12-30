@@ -253,6 +253,7 @@ public sealed class WatchlistSyncService(
         // Load existing advisories to reconcile merges, CVE promotions (§3.5.2), and KEV promotions (§3.5.3).
         var existingAdvisories = await db.SystemAdvisories.ToListAsync(ct);
         var pendingOutboxKeys = new HashSet<string>(StringComparer.Ordinal);
+        var ticketRoute = await IntegrationRouting.AutomaticAdvisoryRouteAsync(db, ct);
         var rulesById = rules.ToDictionary(r => r.Id);
 
         foreach (var merged in mergedCandidates)
@@ -322,13 +323,15 @@ public sealed class WatchlistSyncService(
                         eventsEnqueued++;
                     }
 
-                    if (workItemRule is not null)
+                    if (workItemRule is not null && ticketRoute is not null)
                     {
                         if (await TryAddOutboxAsync(
-                            $"watchlist:{created.Id:D}:ticket",
+                            $"watchlist:{created.Id:D}:ticket{IntegrationRouting.KeySuffix(ticketRoute)}",
                             new
                             {
-                                destination = "AzureDevOps",
+                                destination = ticketRoute.Provider,
+                                routingRevision = ticketRoute.Revision,
+                                repositoryId = ticketRoute.RepositoryId,
                                 advisoryId = created.Id,
                                 ruleId = workItemRule.Id,
                                 areaPath = workItemRule.TargetAreaPath,
@@ -387,13 +390,15 @@ public sealed class WatchlistSyncService(
                         eventsEnqueued++;
                     }
 
-                    if (workItemRule is not null && string.IsNullOrWhiteSpace(existing.WorkItemId))
+                    if (workItemRule is not null && string.IsNullOrWhiteSpace(existing.WorkItemId) && ticketRoute is not null)
                     {
                         if (await TryAddOutboxAsync(
-                            $"watchlist:{existing.Id:D}:exploited:ticket",
+                            $"watchlist:{existing.Id:D}:exploited:ticket{IntegrationRouting.KeySuffix(ticketRoute)}",
                             new
                             {
-                                destination = "AzureDevOps",
+                                destination = ticketRoute.Provider,
+                                routingRevision = ticketRoute.Revision,
+                                repositoryId = ticketRoute.RepositoryId,
                                 advisoryId = existing.Id,
                                 ruleId = workItemRule.Id,
                                 areaPath = workItemRule.TargetAreaPath,
@@ -489,13 +494,15 @@ public sealed class WatchlistSyncService(
                         ? matchedRule
                         : null;
 
-                if (workItemRule is not null && string.IsNullOrWhiteSpace(existing.WorkItemId))
+                if (workItemRule is not null && string.IsNullOrWhiteSpace(existing.WorkItemId) && ticketRoute is not null)
                 {
                     if (await TryAddOutboxAsync(
-                        $"watchlist:{existing.Id:D}:exploited:ticket",
+                        $"watchlist:{existing.Id:D}:exploited:ticket{IntegrationRouting.KeySuffix(ticketRoute)}",
                         new
                         {
-                            destination = "AzureDevOps",
+                            destination = ticketRoute.Provider,
+                            routingRevision = ticketRoute.Revision,
+                            repositoryId = ticketRoute.RepositoryId,
                             advisoryId = existing.Id,
                             ruleId = workItemRule.Id,
                             areaPath = workItemRule.TargetAreaPath,

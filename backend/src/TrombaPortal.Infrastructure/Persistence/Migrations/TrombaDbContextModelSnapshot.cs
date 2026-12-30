@@ -529,6 +529,13 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");
 
+                    b.Property<string>("WorkItemProvider")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<long?>("WorkItemRepositoryId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("WorkItemUrl")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
@@ -1253,6 +1260,17 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("WorkItemProvider")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<long?>("WorkItemRepositoryId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("WorkItemUrl")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("PackageId");
@@ -1283,6 +1301,176 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.HasIndex("ComponentId");
 
                     b.ToTable("finding_components", (string)null);
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.GitHubDelivery", b =>
+                {
+                    b.Property<string>("DeliveryKey")
+                        .HasColumnType("text");
+
+                    b.Property<long?>("RemoteId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("RepositoryId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.PrimitiveCollection<Guid[]>("SubjectIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("DeliveryKey");
+
+                    b.HasIndex("SubjectIds");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("SubjectIds"), "gin");
+
+                    b.ToTable("github_deliveries", (string)null);
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.GitHubProjectBinding", b =>
+                {
+                    b.Property<Guid>("ProjectId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("AutoCreateEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<decimal>("AutoCreateEpssThreshold")
+                        .HasPrecision(6, 5)
+                        .HasColumnType("numeric(6,5)");
+
+                    b.Property<string>("AutoCreateMinSeverity")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<bool>("AutoCreateOnKev")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("IssueTarget")
+                        .IsRequired()
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<long?>("OwnerId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("PostPrComments")
+                        .HasColumnType("boolean");
+
+                    b.Property<long?>("RepositoryId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("RepositoryName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("ProjectId");
+
+                    b.ToTable("github_project_bindings", (string)null);
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.GitHubPublicConsent", b =>
+                {
+                    b.Property<long>("RepositoryId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Operation")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Actor")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("GrantedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("OwnerId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("RepositoryId", "Operation");
+
+                    b.ToTable("github_public_consents", (string)null);
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.IntegrationProviderSettings", b =>
+                {
+                    b.Property<short>("Id")
+                        .HasColumnType("smallint");
+
+                    b.Property<long?>("AppId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("CentralOwnerId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("CentralRepositoryId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("AutoCreateAdvisoryIssues")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("CentralRepositoryName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uuid");
+
+                    b.Property<long?>("InstallationId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ProtectedPrivateKey")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("SettingsRevision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("integration_provider", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_integration_provider_singleton", "\"Id\" = 1");
+                        });
                 });
 
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.LicenseIdentificationRule", b =>
@@ -2976,6 +3164,13 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<string>("WorkItemProvider")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<long?>("WorkItemRepositoryId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("WorkItemUrl")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
@@ -3548,6 +3743,17 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Navigation("Component");
 
                     b.Navigation("Finding");
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.GitHubProjectBinding", b =>
+                {
+                    b.HasOne("TrombaPortal.Infrastructure.Entities.Project", "Project")
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Project");
                 });
 
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.LicensePolicy", b =>

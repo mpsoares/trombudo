@@ -102,7 +102,7 @@ public static class ReportRenderers
                 break;
 
             case ReportTypes.Technical:
-                sb.AppendLine("project_slug,ecosystem,package,version,external_id,type,severity,status,reachability,reachability_level,is_kev,epss_score,fixed_version,is_dev,is_test_project,is_excluded,dependency_scope,vex_kind,vex_justification,vex_expires_at,sla_status,sla_due_at,work_item_id,first_seen_at");
+                sb.AppendLine("project_slug,ecosystem,package,version,external_id,type,severity,status,reachability,reachability_level,is_kev,epss_score,fixed_version,is_dev,is_test_project,is_excluded,dependency_scope,vex_kind,vex_justification,vex_expires_at,sla_status,sla_due_at,work_item_id,first_seen_at,work_item_provider,work_item_url");
                 foreach (var f in model.TechnicalFindings)
                 {
                     sb.AppendLine(CsvRow(
@@ -121,7 +121,9 @@ public static class ReportRenderers
                         f.SlaStatus ?? "",
                         f.SlaDueAt?.ToString("O") ?? "",
                         f.WorkItemId ?? "",
-                        f.FirstSeenAt.ToString("O")));
+                        f.FirstSeenAt.ToString("O"),
+                        f.WorkItemProvider ?? "",
+                        f.WorkItemUrl ?? ""));
                 }
                 break;
 

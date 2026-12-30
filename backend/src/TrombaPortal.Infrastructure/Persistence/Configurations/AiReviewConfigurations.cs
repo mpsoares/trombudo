@@ -146,6 +146,7 @@ internal sealed class AiReviewFindingConfiguration : IEntityTypeConfiguration<Ai
         b.Property(x => x.TriagedBy).HasMaxLength(200);
         b.Property(x => x.WorkItemId).HasMaxLength(64);
         b.Property(x => x.WorkItemUrl).HasMaxLength(500);
+        b.Property(x => x.WorkItemProvider).HasMaxLength(24);
         b.HasIndex(x => new { x.ProjectId, x.PullRequestKey });
         b.HasIndex(x => x.LastReviewId);
         b.HasIndex(x => new { x.ProjectId, x.TriageStatus, x.Severity });

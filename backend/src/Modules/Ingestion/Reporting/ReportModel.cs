@@ -256,7 +256,9 @@ public sealed record ReportTechnicalFinding(
     DateTimeOffset? SlaDueAt,
     string? WorkItemId,
     DateTimeOffset FirstSeenAt,
-    IReadOnlyList<string>? ComponentPaths = null);
+    IReadOnlyList<string>? ComponentPaths = null,
+    string? WorkItemProvider = null,
+    string? WorkItemUrl = null);
 
 public sealed record ReportLicenseItem(
     string ProjectSlug,

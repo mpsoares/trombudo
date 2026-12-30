@@ -798,6 +798,8 @@ public sealed class WatchlistSyncTests(WebApplicationFactory<Program> root)
                 : NvdJson(NvdItem("CVE-2026-1401", "Keycloak unauthenticated RCE", "CRITICAL", 9.8m, clock.Now)),
             euvdEnabled: false);
 
+        using (var setup = app.Services.CreateScope())
+            await setup.ServiceProvider.GetRequiredService<TrombaDbContext>().SelectAzureDevOpsAsync();
         await SeedRuleAsync(app, "keycloak", t0, createWorkItem: true);
 
         // Run 1 finishes first run so Run 2 is a normal match that requests a work item.
@@ -971,6 +973,7 @@ public sealed class WatchlistSyncTests(WebApplicationFactory<Program> root)
     {
         using var scope = app.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        await db.SelectAzureDevOpsAsync();
         db.ProjectAzureDevOpsIntegrations.Add(new ProjectAzureDevOpsIntegration
         {
             Id = Guid.NewGuid(),

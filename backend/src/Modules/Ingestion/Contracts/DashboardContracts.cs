@@ -182,4 +182,6 @@ public sealed record GlobalFindingListItem(
     IReadOnlyList<FindingComponentRef>? Components = null,
     int ComponentCount = 0,
     FindingSuppression? Suppression = null,
-    FindingSeveritySource? SeveritySource = null);
+    FindingSeveritySource? SeveritySource = null,
+    string? WorkItemProvider = null,
+    string? WorkItemUrl = null);

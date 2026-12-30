@@ -83,6 +83,7 @@ internal static class IntegrationsEndpoints
             .Produces<CreateWorkItemResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status502BadGateway);
 
         endpoints.MapPost("/api/v1/findings/work-items", CreateSharedWorkItemAsync)
@@ -104,8 +105,8 @@ internal static class IntegrationsEndpoints
             .Produces<WorkItemPreviewResponse>(StatusCodes.Status200OK)
             .ProducesValidationProblem();
 
-        endpoints.MapGet("/api/v1/work-items/link-bases", async (AzureDevOpsConnector connector, CancellationToken ct) =>
-                TypedResults.Ok(await connector.GetWorkItemLinkBasesAsync(ct)))
+        endpoints.MapGet("/api/v1/work-items/link-bases", async (WorkItemService workItems, CancellationToken ct) =>
+                TypedResults.Ok(await workItems.DestinationsAsync(ct)))
             .RequireAuthorization(AuthPolicies.RequireDev)
             .WithName("GetWorkItemLinkBases")
             .WithTags("Integrations");
@@ -640,47 +641,42 @@ internal static class IntegrationsEndpoints
 
     private static async Task<IResult> PreviewWorkItemsAsync(
         WorkItemPreviewRequest request,
-        AzureDevOpsConnector connector,
+        WorkItemService workItems,
         CancellationToken ct = default) =>
         request.FindingIds is { Count: >= 1 and <= 100 }
-            ? Results.Ok(await connector.PreviewWorkItemsAsync(request.FindingIds, ct))
+            ? Results.Ok(await workItems.PreviewAsync(request.FindingIds, ct))
             : Results.ValidationProblem(new Dictionary<string, string[]> { ["findingIds"] = ["Send between 1 and 100 finding ids."] });
 
     private static async Task<IResult> CreateSharedWorkItemAsync(
         CreateSharedWorkItemRequest request,
         ClaimsPrincipal user,
-        AzureDevOpsConnector connector,
+        WorkItemService workItems,
         CancellationToken ct = default)
     {
         if (request.FindingIds is not { Count: >= 1 and <= 100 })
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["findingIds"] = ["Send between 1 and 100 finding ids."] });
         try
         {
-            var result = await connector.CreateSharedWorkItemAsync(request.FindingIds, GetActor(user), ct);
+            var result = await workItems.CreateSharedAsync(request.FindingIds, GetActor(user), ct);
             return result.Response is { } created
                 ? Results.Json(created, statusCode: StatusCodes.Status201Created)
                 : Results.Problem(title: "Work item not created", detail: result.Detail, statusCode: result.StatusCode);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return CreationFailed();
+            return WorkItemProblems.From(ex);
         }
     }
-
-    private static IResult CreationFailed() => Results.Problem(
-        title: "Azure DevOps work item creation failed",
-        detail: "Check the destination, credentials and work item permissions.",
-        statusCode: StatusCodes.Status502BadGateway);
 
     private static async Task<IResult> CreateWorkItemAsync(
         Guid findingId,
         ClaimsPrincipal user,
-        AzureDevOpsConnector connector,
+        WorkItemService workItems,
         CancellationToken ct = default)
     {
         try
         {
-            var result = await connector.CreateWorkItemForFindingAsync(findingId, GetActor(user), ct);
+            var result = await workItems.CreateForFindingAsync(findingId, GetActor(user), ct);
             if (result.NotFoundDetail is not null)
             {
                 return Results.Problem(title: "Finding not found", detail: result.NotFoundDetail, statusCode: StatusCodes.Status404NotFound);
@@ -688,7 +684,7 @@ internal static class IntegrationsEndpoints
 
             if (result.NotConfiguredDetail is not null)
             {
-                return Results.Problem(title: "Azure DevOps not configured", detail: result.NotConfiguredDetail, statusCode: StatusCodes.Status400BadRequest);
+                return Results.Problem(title: "Ticket destination not configured", detail: result.NotConfiguredDetail, statusCode: StatusCodes.Status400BadRequest);
             }
 
             var response = result.Response!;
@@ -698,7 +694,7 @@ internal static class IntegrationsEndpoints
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return CreationFailed();
+            return WorkItemProblems.From(ex);
         }
     }
 
@@ -708,4 +704,18 @@ internal static class IntegrationsEndpoints
 
     private static string GetActor(ClaimsPrincipal user) =>
         user.Identity?.Name ?? user.FindFirstValue(ClaimTypes.NameIdentifier) ?? "unknown";
+}
+
+/// <summary>How a failed ticket request is reported. Nothing in it comes from the provider's answer.</summary>
+public static class WorkItemProblems
+{
+    public static IResult From(Exception ex) => ex switch
+    {
+        DeliveryBusyException => Results.Problem(title: "Work item not created", detail: ex.Message, statusCode: StatusCodes.Status409Conflict),
+        GitHubException { Failure: GitHubFailure.Uncertain or GitHubFailure.Blocked } =>
+            Results.Problem(title: "GitHub issue not created", detail: ex.Message, statusCode: StatusCodes.Status409Conflict),
+        GitHubException => Results.Problem(title: "GitHub issue creation failed", detail: ex.Message, statusCode: StatusCodes.Status502BadGateway),
+        _ => Results.Problem(title: "Work item creation failed", detail: "Check the destination, credentials and work item permissions.",
+            statusCode: StatusCodes.Status502BadGateway)
+    };
 }

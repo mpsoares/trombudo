@@ -185,6 +185,7 @@ public sealed class WatchlistEndpointTests(WebApplicationFactory<Program> root)
         using (var scope = _app.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            await db.SelectAzureDevOpsAsync();
             db.ProjectAzureDevOpsIntegrations.Add(new ProjectAzureDevOpsIntegration
             {
                 Id = Guid.NewGuid(),

@@ -70,6 +70,7 @@ public sealed class AiReviewTriageTests(WebApplicationFactory<Program> root) : I
 
         _scope = _app.Services.CreateScope();
         _db = _scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        await _db.SelectAzureDevOpsAsync();
         _admin = MakeClient(AuthRoles.Admin, "admin@example.test");
         _appSec = MakeClient(AuthRoles.AppSecAuditor, "appsec@example.test");
         _dev = MakeClient(AuthRoles.Dev, "dev@example.test");

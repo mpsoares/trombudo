@@ -79,10 +79,11 @@ internal sealed class ReviewAdmission(TrombaDbContext db, ReviewQueue queue, Rev
         };
         db.Add(review);
         var url = $"{config["Portal:PublicUrl"]?.TrimEnd('/')}/projects/{id}/ai-reviews/{review.Id}";
-        string[] warnings = project.PostPrComments
-            && request.Provider == "AzureDevOps"
-            && request.PullRequestId != null
-            && !string.Equals(request.RepositoryId?.Trim(), project.AzureRepositoryId?.Trim(), StringComparison.OrdinalIgnoreCase)
+        // The review still runs. The warning tells the pipeline why its pull request gets no comments.
+        var binding = request.PullRequestId == null ? null : await ReviewPrComments.LoadBindingAsync(db, id.Value, project, ct);
+        string[] warnings = binding != null && (binding.Provider == IntegrationProviders.GitHub
+                ? !binding.Matches(request.Provider, request.PullRequestId, request.RepositoryId)
+                : request.Provider == binding.Provider && !string.Equals(request.RepositoryId?.Trim(), binding.RepositoryId, StringComparison.OrdinalIgnoreCase))
             ? ["repository_mismatch"] : [];
         SubmitPrReviewResponse Response(int? count = null) => new(review.Id, review.Status, url, warnings, count);
 
@@ -113,7 +114,7 @@ internal sealed class ReviewAdmission(TrombaDbContext db, ReviewQueue queue, Rev
                 ReviewId = review.Id, ProjectId = id, OccurredAt = now, Model = review.Model,
                 Outcome = "CachedHit", WasCacheHit = true
             });
-            ReviewPrComments.EnqueueIfEligible(db, review, project, Activity.Current?.Id);
+            await ReviewPrComments.EnqueueIfEligibleAsync(db, review, project, Activity.Current?.Id, ct);
             await db.SaveChangesAsync(ct);
             ReviewMetrics.Request("cached");
             return Results.Ok(Response(review.FindingsCount));

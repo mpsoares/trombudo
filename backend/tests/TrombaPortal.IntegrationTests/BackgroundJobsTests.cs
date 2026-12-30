@@ -212,6 +212,7 @@ public sealed partial class AdvisoryFeedsTests
         using var scope = app.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
         await SeedIncidentAsync(db);
+        await db.SelectAzureDevOpsAsync();
         var request = new UpsertAzureDevOpsIntegrationRequest(null, true, "https://azure.test", "example",
             PersonalAccessToken: pat, AutoCreateEnabled: true, AutoCreateMinSeverity: FindingSeverity.Unknown);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync(Azure,

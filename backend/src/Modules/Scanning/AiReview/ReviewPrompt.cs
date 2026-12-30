@@ -66,6 +66,9 @@ internal sealed record ReviewPrompt(string System, string Message, ReviewFile[] 
         });
         if (codeContext.Length > 0)
             key = Hash(new { key, codeContext });
+        // Results of one GitHub repository are never reused for another.
+        if (request.Provider == IntegrationProviders.GitHub)
+            key = Hash(new { key, request.Provider, request.RepositoryId });
 
         var tag = "untrusted_diff_" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
         var system = BaseSystemPrompt(tag, settings.CustomOrgGuidance, codeContext.Length > 0);

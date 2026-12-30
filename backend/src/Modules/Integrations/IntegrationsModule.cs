@@ -50,9 +50,23 @@ public static class IntegrationsModule
         }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         services.AddSingleton<AzureDevOpsCredentials>();
 
+        services.AddHttpClient(GitHubAppClient.HttpClientName, client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(20);
+            client.MaxResponseContentBufferSize = 16 * 1024 * 1024;
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("TrombaPortal/1.0");
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+        services.AddSingleton<GitHubCredentials>();
+        services.AddScoped<GitHubAppClient>();
+        services.AddScoped<GitHubRepositoryAccess>();
+        services.AddScoped<GitHubIssueService>();
+        services.AddScoped<WorkItemService>();
+        services.AddScoped<ProviderSettingsService>();
+
         services.AddScoped<TeamsWebhookConnector>();
         services.AddScoped<AzureDevOpsConnector>();
         services.AddScoped<IPullRequestCommentPoster, AzureDevOpsPrCommentPoster>();
+        services.AddScoped<IPullRequestCommentPoster, GitHubPrCommentPoster>();
         services.AddScoped<OutboxDispatcherService>();
         // Whether a certificate was revoked is not checked, as in the other connections of the portal. That needs a further
         // server, and without it no reminder would go out.
@@ -73,6 +87,7 @@ public static class IntegrationsModule
     public static IEndpointRouteBuilder MapIntegrationsEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapIntegrationsApiEndpoints();
+        endpoints.MapProviders();
         endpoints.MapAdvisoryEndpoints();
         endpoints.MapIncidents();
         endpoints.MapNotifications();

@@ -83,6 +83,7 @@ public sealed class WorkItemContextTests(WebApplicationFactory<Program> root)
         var now = DateTimeOffset.UtcNow;
         var project = new Project { Id = Guid.NewGuid(), Slug = "shop", Name = "Shop", DefaultBranch = "main", CreatedAt = now };
         var scan = new Scan { Id = Guid.NewGuid(), ProjectId = project.Id, Branch = "main", CommitSha = "abc", Source = ScanSource.CI, ScannedAt = now };
+        await db.SelectAzureDevOpsAsync();
         db.AddRange(project, scan, new ProjectAzureDevOpsIntegration
         {
             Id = Guid.NewGuid(), Enabled = true, OrganizationUrl = "https://azure.test", AzureProject = "Example",

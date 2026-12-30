@@ -37,7 +37,7 @@ internal sealed class AiReviewWorker(IServiceScopeFactory scopes, ReviewQueue qu
                     ReviewId = review.Id, ProjectId = review.ProjectId, Model = review.Model,
                     OccurredAt = review.CompletedAt.Value, Outcome = "Failed"
                 });
-                ReviewPrComments.EnqueueIfEligible(db, review, settingsByProject.GetValueOrDefault(review.ProjectId), null);
+                await ReviewPrComments.EnqueueIfEligibleAsync(db, review, settingsByProject.GetValueOrDefault(review.ProjectId), null, ct);
             }
             await db.SaveChangesAsync(ct);
         }
@@ -152,7 +152,7 @@ internal sealed class AiReviewWorker(IServiceScopeFactory scopes, ReviewQueue qu
             await new ReviewFindings(db).ApplyAsync(review, findings, allow, global?.SnippetRetentionDays ?? 30, ct);
         }
         else ReviewMetrics.Request("failed");
-        ReviewPrComments.EnqueueIfEligible(db, review, project, Activity.Current?.Id ?? item.TraceParent);
+        await ReviewPrComments.EnqueueIfEligibleAsync(db, review, project, Activity.Current?.Id ?? item.TraceParent, ct);
         await db.SaveChangesAsync(ct);
         queue.Release(item.ReviewId);
     }

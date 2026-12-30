@@ -27,7 +27,9 @@ BEGIN
                    AND (pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%UserEmail%'
                         OR pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%SystemAdvisoryMatched%AzureDevOps%'
                         OR pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%AiPrReviewCompleted%AzureDevOpsPrComment%'
-                        OR pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%AiReviewFindingTicket%')) THEN
+                        OR pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%AiReviewFindingTicket%'
+                        OR pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%GitHubIssue%'
+                        OR pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%GitHubPrComment%')) THEN
         ALTER TABLE outbox_messages DROP COLUMN "Destination";
     END IF;
 END $$;
@@ -35,6 +37,9 @@ ALTER TABLE outbox_messages
     ADD COLUMN IF NOT EXISTS "Destination" text GENERATED ALWAYS AS (
         CASE WHEN "EventType" IN ('NewCriticalFinding', 'EpssSpike', 'KnownExploited') AND "PayloadJson"->>'destination' = 'Portal' THEN 'Portal'
              WHEN "EventType" = 'SystemAdvisoryMatched' AND "PayloadJson"->>'destination' = 'AzureDevOps' THEN 'AzureDevOps'
+             WHEN "EventType" = 'AiPrReviewCompleted' AND "PayloadJson"->>'destination' = 'GitHub' THEN 'GitHubPrComment'
+             WHEN "EventType" IN ('IncidentTicket', 'NewCriticalFinding', 'EpssSpike', 'KnownExploited', 'AiReviewFindingTicket', 'SystemAdvisoryMatched')
+                  AND "PayloadJson"->>'destination' = 'GitHub' THEN 'GitHubIssue'
              WHEN "EventType" = 'AiPrReviewCompleted' THEN 'AzureDevOpsPrComment'
              WHEN "EventType" IN ('IncidentTicket', 'NewCriticalFinding', 'EpssSpike', 'KnownExploited', 'AiReviewFindingTicket') THEN 'AzureDevOps'
              WHEN "EventType" IN ('SlaAtRisk', 'SlaBreached', 'SuppressionRequested', 'SuppressionExpiringSoon',

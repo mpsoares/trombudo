@@ -118,7 +118,7 @@ public sealed class AzureDevOpsPrCommentPoster(
         var contentAllowed = global?.SnippetRetentionMode == "FlaggedSnippets" && settings.StoreFlaggedSnippets;
         var now = DateTimeOffset.UtcNow;
 
-        var findings = await LoadReportedFindingsAsync(latest.Id, ct);
+        var findings = await LoadReportedFindingsAsync(db, latest.Id, ct);
         var active = findings
             .Where(f => f.TriageStatus is not ("FalsePositive" or "RiskAccepted"))
             .OrderByDescending(f => SeverityRank(f.Severity))
@@ -178,7 +178,7 @@ public sealed class AzureDevOpsPrCommentPoster(
         logger.LogInformation("Posted Azure DevOps PR review comments for AI review {ReviewId} ({Count} active findings).", latest.Id, active.Count);
     }
 
-    private sealed record ReportedFinding(
+    internal sealed record ReportedFinding(
         Guid Id,
         string Title,
         string Category,
@@ -199,7 +199,7 @@ public sealed class AzureDevOpsPrCommentPoster(
     private sealed record ExistingComment(int ThreadId, int CommentId, string Content);
     private sealed record ExistingThreads(ExistingComment? Summary, HashSet<Guid> InlineFindingIds);
 
-    private async Task<List<ReportedFinding>> LoadReportedFindingsAsync(Guid reviewId, CancellationToken ct) =>
+    internal static async Task<List<ReportedFinding>> LoadReportedFindingsAsync(TrombaDbContext db, Guid reviewId, CancellationToken ct) =>
         await (from s in db.Set<AiReviewFindingSighting>().AsNoTracking()
                join f in db.Set<AiReviewFinding>().AsNoTracking() on s.FindingId equals f.Id
                join source in db.Set<AiReview>().AsNoTracking() on s.ReviewId equals source.Id
@@ -376,7 +376,7 @@ public sealed class AzureDevOpsPrCommentPoster(
         }
     }
 
-    private static void AppendCoverage(StringBuilder sb, AiReview review)
+    internal static void AppendCoverage(StringBuilder sb, AiReview review)
     {
         static string Count(int? value) => value?.ToString(CultureInfo.InvariantCulture) ?? "unknown";
         var label = review.CoverageStatus switch
@@ -520,7 +520,7 @@ public sealed class AzureDevOpsPrCommentPoster(
             ? trimmed : null;
     }
 
-    private static string ShortSha(string sha)
+    internal static string ShortSha(string sha)
     {
         var clean = PrCommentSanitizer.SanitizeInline(sha, 64);
         return clean.Length > 8 ? clean[..8] : clean;
@@ -536,7 +536,7 @@ public sealed class AzureDevOpsPrCommentPoster(
         return normalized[..(cut > 0 ? cut : budget)] + note;
     }
 
-    private static int SeverityRank(string severity) => severity switch
+    internal static int SeverityRank(string severity) => severity switch
     {
         "Critical" => 5,
         "High" => 4,
@@ -545,7 +545,7 @@ public sealed class AzureDevOpsPrCommentPoster(
         _ => 1
     };
 
-    private static int ConfidenceRank(string confidence) => confidence switch
+    internal static int ConfidenceRank(string confidence) => confidence switch
     {
         "High" => 3,
         "Medium" => 2,

@@ -145,6 +145,10 @@ public sealed class AiReview
 
     [NotMapped]
     public string PrCommentStatus { get; set; } = "NotRequested";
+
+    /// <summary>Why the comments were skipped or failed.</summary>
+    [NotMapped]
+    public string? PrCommentReason { get; set; }
 }
 
 public sealed class AiReviewFinding
@@ -175,6 +179,8 @@ public sealed class AiReviewFinding
     public DateTimeOffset? TriagedAt { get; set; }
     public string? WorkItemId { get; set; }
     public string? WorkItemUrl { get; set; }
+    public string? WorkItemProvider { get; set; }
+    public long? WorkItemRepositoryId { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 }
 

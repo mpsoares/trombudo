@@ -54,6 +54,7 @@ public sealed partial class AdvisoryFeedsTests
         }
         db.ProjectTeamsIntegrations.Add(new ProjectTeamsIntegration { Id = Guid.NewGuid(), Enabled = true,
             WebhookUrl = "https://teams.test/example", UpdatedAt = now });
+        await db.SelectAzureDevOpsAsync();
         db.ProjectAzureDevOpsIntegrations.Add(new ProjectAzureDevOpsIntegration { Id = Guid.NewGuid(), Enabled = true,
             AzureProject = "example", OrganizationUrl = "https://azure.test", UpdatedAt = now });
         await db.SaveChangesAsync();
@@ -210,6 +211,7 @@ public sealed partial class AdvisoryFeedsTests
         var pkg1 = new Package { Id = Guid.NewGuid(), Ecosystem = "npm", Name = "@team/lib", Version = "1.1.0" };
         var pkg2 = new Package { Id = Guid.NewGuid(), Ecosystem = "npm", Name = "@team/lib", Version = "1.2.0" };
         db.Packages.AddRange(pkg1, pkg2);
+        await db.SelectAzureDevOpsAsync();
         db.ProjectAzureDevOpsIntegrations.Add(new ProjectAzureDevOpsIntegration
         {
             Id = Guid.NewGuid(), Enabled = true, AzureProject = "example", OrganizationUrl = "https://azure.test", UpdatedAt = now

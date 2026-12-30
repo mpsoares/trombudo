@@ -66,6 +66,7 @@ public sealed class SystemAdvisoryConfiguration : IEntityTypeConfiguration<Syste
         builder.Property(x => x.Notes).HasMaxLength(4000);
         builder.Property(x => x.WorkItemId).HasMaxLength(100);
         builder.Property(x => x.WorkItemUrl).HasMaxLength(1000);
+        builder.Property(x => x.WorkItemProvider).HasMaxLength(24);
         builder.Property(x => x.MatchedKeyword).HasMaxLength(100).IsRequired();
         builder.Property(x => x.UpdatedBy).HasMaxLength(200).IsRequired();
 
