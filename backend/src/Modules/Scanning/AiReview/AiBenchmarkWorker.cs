@@ -13,7 +13,8 @@ internal sealed record AiBenchmarkWorkItem(
     Guid RunId,
     AiReviewSettings ProviderBaseSettings,
     BenchmarkCase[] Cases,
-    BenchmarkModelSpec[] Models);
+    BenchmarkModelSpec[] Models,
+    bool CapturePreviews);
 
 internal sealed class BenchmarkQueue
 {
@@ -43,6 +44,7 @@ internal sealed class AiBenchmarkWorker(
     IServiceScopeFactory scopes,
     BenchmarkQueue queue,
     ReviewProvider provider,
+    BenchmarkPreviews previews,
     ILogger<AiBenchmarkWorker> logger) : BackgroundService
 {
     public override async Task StartAsync(CancellationToken ct)
@@ -144,7 +146,21 @@ internal sealed class AiBenchmarkWorker(
                 if (result.Error == null)
                 {
                     try { predicted = ReviewOutput.Parse(result.Content!, prompt, benchmark: true); }
-                    catch (JsonException) { result = result with { Error = "invalid_model_output" }; }
+                    catch (JsonException ex)
+                    {
+                        // Only fixed codes can leave the parser. JSON paths can contain arbitrary model text.
+                        var reason = ex.Path switch
+                        {
+                            "$.findings" => "invalid_findings_array",
+                            "$.required" => "missing_title_or_path",
+                            "$.range" => "invalid_line_range",
+                            "$.cweId" => "invalid_cwe_id",
+                            "$.startLine" or "$.endLine" => "invalid_line_number",
+                            null => "invalid_json",
+                            _ => "invalid_finding_field"
+                        };
+                        result = result with { Error = reason };
+                    }
                 }
 
                 var expectedCount = testCase.ExpectedFindings.Length;
@@ -159,6 +175,10 @@ internal sealed class AiBenchmarkWorker(
                     CaseId = testCase.CaseId,
                     Outcome = result.Error == null ? "Succeeded" : "Failed",
                     ErrorReason = result.Error,
+                    PredictionsJson = result.Error == null
+                        ? JsonSerializer.Serialize(predicted.Select(f => new BenchmarkExpectedFinding(
+                            f.FilePath, f.StartLine, f.EndLine, f.Category, f.CweId)))
+                        : null,
                     ExpectedCount = expectedCount,
                     PredictedCount = result.Error == null ? predicted.Count : 0,
                     TruePositives = tp,
@@ -173,6 +193,8 @@ internal sealed class AiBenchmarkWorker(
 
                 using var scope = scopes.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+                if (item.CapturePreviews && !string.IsNullOrWhiteSpace(result.Content))
+                    previews.Capture(row.Id, result.Content);
                 db.Add(row);
                 await db.SaveChangesAsync(ct);
             }

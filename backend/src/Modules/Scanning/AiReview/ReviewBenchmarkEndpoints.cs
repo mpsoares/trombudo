@@ -46,6 +46,15 @@ internal static class ReviewBenchmarkEndpoints
             .Produces<BenchmarkRunDetail>()
             .ProducesProblem(404)
             .WithName("GetAiBenchmarkRun");
+        group.MapGet("/results/{id:guid}/preview", (Guid id, BenchmarkPreviews previews, HttpResponse response) =>
+            {
+                response.Headers.CacheControl = "no-store";
+                return previews.Get(id) is { } preview ? Results.Ok(preview) : Results.Problem(statusCode: 404);
+            })
+            .RequireAuthorization(AuthPolicies.RequireAdmin)
+            .Produces<BenchmarkPreview>()
+            .ProducesProblem(404)
+            .WithName("GetAiBenchmarkPreview");
         group.MapPost("/runs", StartRunAsync)
             .RequireAuthorization(AuthPolicies.RequireAdmin)
             .Produces<BenchmarkRunSummary>(202)
@@ -227,7 +236,7 @@ internal static class ReviewBenchmarkEndpoints
         return runs.Select(r => ToRunSummary(r, byRun.GetValueOrDefault(r.Id, []))).ToArray();
     }
 
-    private static async Task<IResult> GetRunAsync(Guid runId, TrombaDbContext db, CancellationToken ct)
+    private static async Task<IResult> GetRunAsync(Guid runId, BenchmarkPreviews previews, TrombaDbContext db, CancellationToken ct)
     {
         var run = await db.Set<AiBenchmarkRun>().AsNoTracking().SingleOrDefaultAsync(r => r.Id == runId, ct);
         if (run == null) return Results.Problem(statusCode: 404);
@@ -236,11 +245,16 @@ internal static class ReviewBenchmarkEndpoints
             .OrderBy(r => r.Model)
             .ThenBy(r => r.CaseId)
             .ToListAsync(ct);
+        var cases = ParseCases(await db.Set<AiBenchmarkSet>().Where(s => s.Id == run.BenchmarkSetId)
+            .Select(s => s.CasesJson).SingleAsync(ct)).ToDictionary(c => c.CaseId);
         var dtoResults = results.Select(r => new BenchmarkCaseResultDto(
             r.Model, r.CaseId, r.Outcome, r.ErrorReason, r.ExpectedCount, r.PredictedCount,
             // Older runs counted every expected finding as missed on a provider failure.
             r.TruePositives, r.FalsePositives, r.Outcome == "Succeeded" ? r.FalseNegatives : 0, r.LatencyMs,
-            r.InputTokens, r.OutputTokens, r.EstimatedCostUsd)).ToArray();
+            r.InputTokens, r.OutputTokens, r.EstimatedCostUsd, r.Id,
+            cases[r.CaseId].ExpectedFindings,
+            r.PredictionsJson == null ? null : JsonSerializer.Deserialize<BenchmarkExpectedFinding[]>(r.PredictionsJson),
+            previews.Get(r.Id)?.ExpiresAt)).ToArray();
         return Results.Ok(new BenchmarkRunDetail(ToRunSummary(run, results), dtoResults));
     }
 
@@ -296,10 +310,10 @@ internal static class ReviewBenchmarkEndpoints
         };
         db.Add(run);
         Audit(db, user, "AiBenchmarkRun.Started", run.Id.ToString(),
-            new { setId = set.Id, set.Name, set.Version, models = modelsArr.Select(m => m.Model).ToArray() });
+            new { setId = set.Id, set.Name, set.Version, body.CapturePreviews, models = modelsArr.Select(m => m.Model).ToArray() });
         await db.SaveChangesAsync(CancellationToken.None);
 
-        var work = new AiBenchmarkWorkItem(run.Id, providerSettings, cases, modelsArr);
+        var work = new AiBenchmarkWorkItem(run.Id, providerSettings, cases, modelsArr, body.CapturePreviews);
         if (!queue.TryEnqueue(work))
         {
             run.Status = "Failed";

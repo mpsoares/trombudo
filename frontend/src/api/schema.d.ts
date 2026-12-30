@@ -2433,6 +2433,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai-reviews/benchmarks/results/{id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAiBenchmarkPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/outbox/dead-letter": {
         parameters: {
             query?: never;
@@ -3175,6 +3191,12 @@ export interface components {
             outputTokens: number | string;
             /** Format: double */
             estimatedCostUsd: null | number | string;
+            /** Format: uuid */
+            id: string;
+            expected: components["schemas"]["BenchmarkExpectedFinding"][];
+            predicted: null | components["schemas"]["BenchmarkExpectedFinding"][];
+            /** Format: date-time */
+            previewExpiresAt: null | string;
         };
         BenchmarkExpectedFinding: {
             filePath: string;
@@ -3238,6 +3260,12 @@ export interface components {
             inputCostPerMillionUsd?: null | number | string;
             /** Format: double */
             outputCostPerMillionUsd?: null | number | string;
+        };
+        BenchmarkPreview: {
+            text: string;
+            /** Format: date-time */
+            expiresAt: string;
+            truncated: boolean;
         };
         BenchmarkRunDetail: {
             run: components["schemas"]["BenchmarkRunSummary"];
@@ -6070,6 +6098,8 @@ export interface components {
             /** Format: uuid */
             benchmarkSetId: string;
             models: components["schemas"]["BenchmarkModelSpec"][];
+            /** @default false */
+            capturePreviews: boolean;
         };
         SubmitPrReviewRequest: {
             provider: string;
@@ -14758,6 +14788,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BenchmarkRunDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetAiBenchmarkPreview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkPreview"];
                 };
             };
             /** @description Not Found */

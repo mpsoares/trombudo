@@ -144,6 +144,9 @@ public sealed class AiReviewBenchmarkTests(WebApplicationFactory<Program> root) 
         var start = await Admin.PostAsJsonAsync($"{BenchUrl}/runs", new StartBenchmarkRunRequest(set.Id, [new("demo")]));
         var run = await WaitRun((await start.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<BenchmarkRunSummary>())!.Id);
         var result = Assert.Single(run.Results);
+        Assert.Null(result.PreviewExpiresAt);
+        Assert.Equal(HttpStatusCode.NotFound, (await Admin.GetAsync($"{BenchUrl}/results/{result.Id}/preview")).StatusCode);
+        if (line == null) Assert.Equal("invalid_json", result.ErrorReason);
         var score = Assert.Single(run.Run.Scores);
         Assert.Equal(line == null ? "Failed" : "Succeeded", result.Outcome);
         Assert.Equal((tp, fp, fn), (result.TruePositives, result.FalsePositives, result.FalseNegatives));
@@ -273,6 +276,34 @@ public sealed class AiReviewBenchmarkTests(WebApplicationFactory<Program> root) 
         // AppSec/Dev can list runs and inspect results.
         var runs = await appsec.GetFromJsonAsync<BenchmarkRunSummary[]>($"{BenchUrl}/runs");
         Assert.Contains(runs!, r => r.Id == completed.Run.Id);
+    }
+
+    [Fact]
+    public async Task PreviewRequiresAdminAndExplicitCaptureAndIsPurged()
+    {
+        await Enable();
+        var proposal = await Admin.PostAsJsonAsync($"{BenchUrl}/sets", SampleSet());
+        var set = (await proposal.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<BenchmarkSetDetail>())!;
+        (await Admin.PostAsJsonAsync($"{BenchUrl}/sets/{set.Id}/decision", new DecideBenchmarkSetRequest("Approve"))).EnsureSuccessStatusCode();
+        Respond = _ => Task.FromResult(Answer("""{"findings":[{"filePath":"src/OrdersController.cs","startLine":12,"title":"Bearer secret123","cweId":89}]}"""));
+        var start = await Admin.PostAsJsonAsync($"{BenchUrl}/runs", new StartBenchmarkRunRequest(set.Id, [new("demo")], true));
+        var run = await WaitRun((await start.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<BenchmarkRunSummary>())!.Id);
+        var result = run.Results.Single(r => r.CaseId == "sqli-raw");
+        Assert.Equal(1, result.TruePositives);
+        Assert.Equal("CWE-89", Assert.Single(result.Predicted!).CweId);
+        Assert.Equal(result.Expected, result.Predicted);
+        Assert.DoesNotContain("secret123", JsonSerializer.Serialize(run));
+        var url = $"{BenchUrl}/results/{result.Id}/preview";
+        using var auditor = Client(AuthRoles.AppSecAuditor);
+        Assert.Equal(HttpStatusCode.Forbidden, (await auditor.GetAsync(url)).StatusCode);
+        var response = await Admin.GetAsync(url);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        var preview = (await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<BenchmarkPreview>())!;
+        Assert.Contains("[REDACTED_SECRET]", preview.Text);
+        Assert.DoesNotContain("secret123", preview.Text);
+        Assert.InRange(preview.ExpiresAt, DateTimeOffset.UtcNow.AddMinutes(1439), DateTimeOffset.UtcNow.AddHours(24));
+        (await Admin.PostAsync("/api/v1/admin/ai-review/purge-snippets", null)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.NotFound, (await Admin.GetAsync(url)).StatusCode);
     }
 
     [Fact]

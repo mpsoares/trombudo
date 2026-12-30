@@ -150,10 +150,11 @@ internal static partial class ReviewEndpoints
     }
 
     private static async Task<PurgeResponse> Purge(TrombaDbContext db, ClaimsPrincipal user, ReviewFindings findings,
-        ReviewQueue queue, CancellationToken ct)
+        ReviewQueue queue, BenchmarkPreviews previews, CancellationToken ct)
     {
         using var lease = await queue.EnterAsync(ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+        previews.Clear();
         var result = new PurgeResponse(await findings.PurgeAsync(true, ct));
         Audit(db, user, "AiReviewSettings.ContentPurged", "1", result);
         await db.SaveChangesAsync(ct);

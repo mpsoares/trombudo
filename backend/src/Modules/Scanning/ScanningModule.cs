@@ -83,6 +83,7 @@ public static class ScanningModule
         services.AddSingleton<ProviderCredentials>();
         services.AddSingleton<ReviewQueue>();
         services.AddSingleton<BenchmarkQueue>();
+        services.AddSingleton<BenchmarkPreviews>();
         services.AddSingleton<ReviewProvider>();
         services.AddScoped<ReviewFindings>();
         services.AddScoped<ReviewAdmission>();

@@ -62,7 +62,7 @@ export function parseBenchmarkCasesJson(raw: string): BenchmarkCase[] {
   return parsed as BenchmarkCase[]
 }
 
-export function parseModelSpecs(rawLines: string): BenchmarkModelSpec[] {
+export function parseModelSpecs(rawLines: string, settings: Pick<BenchmarkModelSpec, 'maxOutputTokens' | 'outputTokenParameter'>): BenchmarkModelSpec[] {
   const lines = rawLines
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -88,8 +88,8 @@ export function parseModelSpecs(rawLines: string): BenchmarkModelSpec[] {
     }
     return {
       model,
-      outputTokenParameter: 'max_tokens',
-      maxOutputTokens: 4000,
+      outputTokenParameter: settings.outputTokenParameter,
+      maxOutputTokens: settings.maxOutputTokens,
       temperature: 0,
       inputCostPerMillionUsd: parsePrice(parts[1]),
       outputCostPerMillionUsd: parsePrice(parts[2]),

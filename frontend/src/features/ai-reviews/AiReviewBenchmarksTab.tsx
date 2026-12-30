@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Beaker, CheckCircle2, Play, Plus, XCircle } from 'lucide-react'
 import type { components } from '@/api/schema'
@@ -53,6 +53,16 @@ export function AiReviewBenchmarksTab() {
   const [proposeError, setProposeError] = useState<string | null>(null)
 
   const [selectedSetId, setSelectedSetId] = useState('')
+  const [capturePreviews, setCapturePreviews] = useState(false)
+  const settings = useQuery({
+    queryKey: ['ai-review-benchmarks', 'output-settings'],
+    enabled: auth.isAdmin,
+    queryFn: async () => {
+      const { data, error } = await apiClient.GET('/api/v1/admin/ai-review/settings')
+      if (!data || error) throw new Error('Could not load AI output settings.')
+      return { maxOutputTokens: data.maxOutputTokens, outputTokenParameter: data.outputTokenParameter }
+    },
+  })
   const [modelsText, setModelsText] = useState('')
   const [runError, setRunError] = useState<string | null>(null)
   const [expandedRunId, setExpandedRunId] = useState<string | null>(null)
@@ -114,6 +124,7 @@ export function AiReviewBenchmarksTab() {
     },
     onSuccess: (created) => {
       setRunError(null)
+      setCapturePreviews(false)
       setExpandedRunId(created.id)
       void queryClient.invalidateQueries({ queryKey: RUNS_KEY })
     },
@@ -148,8 +159,9 @@ export function AiReviewBenchmarksTab() {
       return
     }
     try {
-      const models = parseModelSpecs(modelsText)
-      startRunMutation.mutate({ benchmarkSetId: effectiveSetId, models })
+      if (!settings.data) throw new Error('AI output settings unavailable.')
+      const models = parseModelSpecs(modelsText, settings.data)
+      startRunMutation.mutate({ benchmarkSetId: effectiveSetId, models, capturePreviews })
     } catch (err) {
       setRunError(err instanceof Error ? err.message : 'Invalid model specification.')
     }
@@ -359,8 +371,20 @@ export function AiReviewBenchmarksTab() {
                   />
                 </div>
               </div>
+              <p className="text-xs text-muted-foreground">
+                {settings.data ? `Per model and case · ${settings.data.outputTokenParameter} = ${settings.data.maxOutputTokens}` :
+                  settings.isError ? settings.error.message : 'Loading output limit…'}
+              </p>
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-1" checked={capturePreviews} onChange={e => setCapturePreviews(e.target.checked)} />
+                <span>Keep scrubbed response previews for this run (Admin only)
+                  <span className="block text-xs text-muted-foreground">
+                    May include evaluation code. Up to 16 KiB per response, in memory for up to 24 hours or until restart or purge.
+                  </span>
+                </span>
+              </label>
               {runError && <p role="alert" className="text-xs text-destructive">{runError}</p>}
-              <Button type="submit" size="sm" disabled={approvedSets.length === 0 || startRunMutation.isPending}>
+              <Button type="submit" size="sm" disabled={approvedSets.length === 0 || !settings.data || startRunMutation.isPending}>
                 {startRunMutation.isPending ? 'Queueing…' : 'Start benchmark run'}
               </Button>
             </form>
@@ -457,7 +481,9 @@ function BenchmarkRunCard({
         <TableBody>
           {run.scores.map((s) => (
             <TableRow key={s.model}>
-              <TableCell className="font-mono text-xs">{s.model}</TableCell>
+              <TableCell className="font-mono text-xs">{s.model}
+                <div className="text-muted-foreground">Limit {run.models.find(m => m.model === s.model)?.maxOutputTokens}</div>
+              </TableCell>
               <TableCell className="tabular-nums">
                 {s.succeededCases}/{s.totalCases}
                 {toNumber(s.failedCases) > 0 && (
@@ -504,7 +530,9 @@ function BenchmarkRunCard({
                         {r.errorReason ? `${r.outcome} (${r.errorReason})` : r.outcome}
                       </Badge>
                     </TableCell>
-                    <TableCell className="tabular-nums">{r.expectedCount} / {r.predictedCount}</TableCell>
+                    <TableCell className="tabular-nums">{r.expectedCount} / {r.outcome === 'Succeeded' ? r.predictedCount : '—'}
+                      <CaseDetails result={r} />
+                    </TableCell>
                     <TableCell className="tabular-nums">
                       {r.outcome === 'Succeeded' ? `${r.truePositives} / ${r.falsePositives} / ${r.falseNegatives}` : '—'}
                     </TableCell>
@@ -518,5 +546,85 @@ function BenchmarkRunCard({
         </div>
       )}
     </div>
+  )
+}
+
+type CaseResult = components['schemas']['BenchmarkCaseResultDto']
+
+const failureHints: Record<string, string> = {
+  invalid_model_output: 'The provider response could not be read. Older runs have no further validation details.',
+  invalid_json: 'The assistant message was not valid JSON.',
+  invalid_findings_array: 'Expected a JSON object with a findings array.',
+  missing_title_or_path: 'A finding lacked a title or file path.',
+  invalid_line_range: 'A line range started below 1 or ended before its start.',
+  invalid_line_number: 'A line number could not be read as an integer.',
+  invalid_cwe_id: 'Expected a CWE identifier such as CWE-89 or a positive integer up to six digits.',
+  invalid_finding_field: 'A finding had an unexpected field type.',
+  output_truncated: 'The provider stopped at its output limit. Check the model limit and output tokens.',
+  provider_timeout: 'The provider did not respond before the request timeout.',
+}
+
+function CaseDetails({ result }: { result: CaseResult }) {
+  const { isAdmin } = useAuth()
+  const [open, setOpen] = useState(false)
+  const describe = (items: CaseResult['predicted']) => {
+    if (!items) return result.outcome === 'Succeeded' ? 'Unavailable for this run' : 'Not scored'
+    if (!items.length) return 'None'
+    return items.map(x => `${x.filePath} L${x.startLine}–${x.endLine} · ${x.category} · ${x.cweId ?? 'No CWE'}`).join('\n')
+  }
+  return (
+    <details className="mt-1 text-xs" onToggle={e => setOpen(e.currentTarget.open)}>
+      <summary className="cursor-pointer text-primary">Case details</summary>
+      <div className="mt-2 max-w-md space-y-2 whitespace-pre-wrap break-words">
+        {result.errorReason && <p>{failureHints[result.errorReason] ?? result.errorReason}</p>}
+        <p><strong>Expected</strong><br />{describe(result.expected)}</p>
+        <p><strong>Predicted</strong><br />{describe(result.predicted)}</p>
+        <p>Output tokens used · {result.outputTokens}</p>
+        {isAdmin && open && (result.previewExpiresAt
+          ? <ResponsePreview id={result.id} expiresAt={result.previewExpiresAt} />
+          : <p>No response preview available.</p>)}
+      </div>
+    </details>
+  )
+}
+
+function ResponsePreview({ id, expiresAt }: { id: string; expiresAt: string }) {
+  const [show, setShow] = useState(false)
+  const [expired, setExpired] = useState(Date.parse(expiresAt) <= Date.now())
+  useEffect(() => {
+    const timer = setTimeout(() => setExpired(true), Math.max(0, Date.parse(expiresAt) - Date.now()))
+    return () => clearTimeout(timer)
+  }, [expiresAt])
+  if (expired) return <p>Response preview expired.</p>
+  return (
+    <>
+      <Button size="sm" variant="outline" onClick={() => setShow(!show)}>
+        {show ? 'Hide' : 'View'} scrubbed response
+      </Button>
+      {show && <PreviewContent id={id} />}
+    </>
+  )
+}
+
+function PreviewContent({ id }: { id: string }) {
+  const preview = useQuery({
+    queryKey: ['benchmark-preview', id],
+    retry: false,
+    gcTime: 0,
+    queryFn: async ({ signal }) => {
+      const { data, error } = await apiClient.GET('/api/v1/ai-reviews/benchmarks/results/{id}/preview', {
+        params: { path: { id } }, signal, cache: 'no-store',
+      })
+      if (error || !data) throw new Error('Response preview unavailable.')
+      return data
+    },
+  })
+  if (preview.isError) return <p>Response preview unavailable or expired.</p>
+  if (!preview.data) return <p>Loading response…</p>
+  return (
+    <>
+      <p>Expires {formatDateTime(preview.data.expiresAt)}{preview.data.truncated && ' · Preview shortened'}</p>
+      <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-2">{preview.data.text}</pre>
+    </>
   )
 }
