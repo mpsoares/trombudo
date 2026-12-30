@@ -13,6 +13,10 @@
 | `report-schema` (`cli/`: JSON/SARIF schema and models) | — | — |
 | `route:/admin` | `claude` | `GH-01` / `feat/gh-01-github-integration` |
 | `route:/ai-reviews` | `claude` | `GH-01` / `feat/gh-01-github-integration` |
+| `route:/findings` | `claude` | `GH-01` / `feat/gh-01-github-integration` |
+| `route:/watchlist` | `claude` | `GH-01` / `feat/gh-01-github-integration` |
+| `route:/projects` | `claude` | `GH-01` / `feat/gh-01-github-integration` |
+| `route:/incidents` | `claude` | `GH-01` / `feat/gh-01-github-integration` |
 
 Ad hoc `route:<path>` locks (for example `route:/admin`) are added as rows here when claimed and removed when released (`plan/WORKFLOW.md`, section 2).
 
