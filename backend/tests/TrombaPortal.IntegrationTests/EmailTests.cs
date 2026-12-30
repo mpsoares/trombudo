@@ -163,6 +163,8 @@ public sealed class EmailTests(WebApplicationFactory<Program> root)
         (_server.Away, _server.Silent) = (!silent, silent);
         await AddContactsAsync("a@example.com", "b@example.com", "c@example.com");
         await QueueAsync();
+        // Without a selected provider the ticket would be refused for a reason of its own.
+        await ScalarAsync("""UPDATE integration_provider SET "Provider" = 'AzureDevOps' RETURNING 1""");
         await SeedAsync(new OutboxMessage
         {
             Id = Guid.NewGuid(), EventType = DomainEventTypes.EpssSpike, DeduplicationKey = "ticket",

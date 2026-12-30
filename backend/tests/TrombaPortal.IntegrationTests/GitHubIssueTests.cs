@@ -242,15 +242,15 @@ public sealed class GitHubIssueTests(WebApplicationFactory<Program> root) : GitH
         var project = await ProjectAsync("payments");
         await UseGitHubAsync();
         await OkAsync(await BindAsync(project.Id, r => r with { RepositoryId = PaymentsRepo }));
-        var finding = await FindingAsync(project, "CVE-2026-1");
+        var finding = await FindingAsync(project, "CVE-2026-1000");
         var now = DateTimeOffset.UtcNow;
         var scan = new Scan { Id = Guid.NewGuid(), ProjectId = project.Id, Branch = "main", CommitSha = "abc", ScannedAt = now };
         await SeedAsync(scan, new ProjectDependency { ProjectId = project.Id, PackageId = finding.PackageId, LastSeenScanId = scan.Id });
         var name = await DbAsync(db => db.Packages.Where(p => p.Id == finding.PackageId).Select(p => p.Name + "@1.0.0").SingleAsync());
 
-        async Task<IncidentPreview> PreviewAsync()
+        async Task<IncidentPreview> PreviewAsync(string? query = null)
         {
-            var response = await Admin.PostAsJsonAsync("/api/v1/incidents/preview", new IncidentRequest(name), Json);
+            var response = await Admin.PostAsJsonAsync("/api/v1/incidents/preview", new IncidentRequest(query ?? name), Json);
             await OkAsync(response);
             return (await response.Content.ReadFromJsonAsync<IncidentPreview>(Json))!;
         }
@@ -270,5 +270,14 @@ public sealed class GitHubIssueTests(WebApplicationFactory<Program> root) : GitH
         await DispatchAsync();
         Assert.Equal("acme/shop", Assert.Single(GitHub.Issues).Repository);
         Assert.Equal("https://github.com/acme/shop/issues/1", (await PreviewAsync()).Projects[0].IncidentTicketUrl);
+        // A package search is an investigation. Only a search for the advisory links its findings.
+        Assert.Null((await ReadAsync(finding)).WorkItemId);
+
+        preview = await PreviewAsync("CVE-2026-1000");
+        await OkAsync(await Admin.PostAsJsonAsync("/api/v1/incidents/respond", new IncidentRequest("CVE-2026-1000", preview.PreviewId), Json));
+        await DispatchAsync();
+        var linked = await ReadAsync(finding);
+        Assert.Equal(("2", "GitHub", ShopRepo, "https://github.com/acme/shop/issues/2"),
+            (linked.WorkItemId, linked.WorkItemProvider, linked.WorkItemRepositoryId, linked.WorkItemUrl));
     }
 }

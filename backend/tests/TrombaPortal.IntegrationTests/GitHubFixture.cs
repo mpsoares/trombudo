@@ -16,6 +16,7 @@ using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Integrations.Contracts;
 using TrombaPortal.Modules.Integrations.Services;
+using TrombaPortal.Modules.Scanning.Services;
 using Xunit;
 
 namespace TrombaPortal.IntegrationTests;
@@ -71,6 +72,8 @@ public abstract class GitHubFixture(WebApplicationFactory<Program> root) : IClas
                             ? new { workItems = Array.Empty<int>() } : new { id = 777 })
                     });
                 }));
+                foreach (var feed in new[] { AdvisoryService.ClientName, HttpVulnerabilityFeedClient.HttpClientName })
+                    services.AddHttpClient(feed).ConfigurePrimaryHttpMessageHandler(() => new Handler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound))));
                 services.AddHttpClient("AiReview").ConfigurePrimaryHttpMessageHandler(() => new Handler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = JsonContent.Create(new

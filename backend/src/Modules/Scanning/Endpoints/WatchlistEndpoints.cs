@@ -80,6 +80,7 @@ internal static class WatchlistEndpoints
             .Produces<CreateAdvisoryWorkItemResponse>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status502BadGateway);
 
         return endpoints;
