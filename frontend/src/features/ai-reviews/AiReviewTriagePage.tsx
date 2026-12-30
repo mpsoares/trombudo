@@ -18,6 +18,7 @@ import { useAuth } from '@/lib/auth-context'
 import { formatDateTime, toNumber } from '@/lib/format'
 import { Link } from '@/lib/router'
 import { AiReviewBenchmarksTab } from './AiReviewBenchmarksTab'
+import { DiffCodeSnippet } from './DiffCodeSnippet'
 import { suggestionKey } from './triage-feedback'
 
 const PAGE_SIZE = 25
@@ -451,9 +452,12 @@ export function AiReviewTriagePage() {
                     </p>
                   )}
                   {item.flaggedSnippet && (
-                    <pre className="overflow-auto rounded-md bg-muted p-3 text-xs">
-                      <code>{item.flaggedSnippet}</code>
-                    </pre>
+                    <DiffCodeSnippet
+                      snippet={item.flaggedSnippet}
+                      filePath={item.filePath}
+                      startLine={item.startLine}
+                      endLine={item.endLine}
+                    />
                   )}
                   <p className="text-xs text-muted-foreground">
                     Content expires {formatDateTime(item.contentExpiresAt)}
