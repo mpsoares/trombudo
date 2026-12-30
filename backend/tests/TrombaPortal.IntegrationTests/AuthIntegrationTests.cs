@@ -91,15 +91,14 @@ public sealed class AuthIntegrationTests(WebApplicationFactory<Program> factory)
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
-    [Theory]
-    [InlineData("Production", HttpStatusCode.Unauthorized)]
-    [InlineData("Development", HttpStatusCode.OK)]
-    public async Task BootstrapApiKey_IsOnlyHonouredInDevelopment(string environment, HttpStatusCode expected)
+    // BootstrapApiKeyTests covers Development, where the key is accepted.
+    [Fact]
+    public async Task BootstrapApiKey_IsIgnoredOutsideDevelopment()
     {
         var bootstrapKey = ApiKeyHasher.Generate().RawKey;
         await using var host = factory.WithWebHostBuilder(builder =>
         {
-            builder.UseEnvironment(environment);
+            builder.UseEnvironment(Environments.Production);
             builder.ConfigureAppConfiguration((_, config) =>
             {
                 config.AddInMemoryCollection(new Dictionary<string, string?> { ["Auth:BootstrapApiKey"] = bootstrapKey });
@@ -110,7 +109,7 @@ public sealed class AuthIntegrationTests(WebApplicationFactory<Program> factory)
         try
         {
             var response = await SendWithApiKeyAsync(client, "/api/v1/policy", bootstrapKey);
-            Assert.Equal(expected, response.StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         }
         finally
         {

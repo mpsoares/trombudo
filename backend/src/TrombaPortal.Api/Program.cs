@@ -92,8 +92,14 @@ if (!string.IsNullOrWhiteSpace(bootstrapApiKey))
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
     var hash = ApiKeyHasher.Hash(bootstrapApiKey);
+    const string createdBy = "system:bootstrap";
+    // The key is added only once. A rotation replaces its hash, and adding it again would bring the old secret back.
     var exists = await db.ApiKeys.AnyAsync(k => k.KeyHash == hash);
-    if (!exists)
+    if (!exists && await db.ApiKeys.AnyAsync(k => k.CreatedBy == createdBy))
+    {
+        app.Logger.LogWarning("Auth:BootstrapApiKey is ignored because a bootstrap key was added before and now has another secret. Use that one, or create a key in the Admin Console.");
+    }
+    else if (!exists)
     {
         db.ApiKeys.Add(new ApiKey
         {
@@ -101,7 +107,7 @@ if (!string.IsNullOrWhiteSpace(bootstrapApiKey))
             Name = "bootstrap-uat-key",
             KeyPrefix = bootstrapApiKey[..Math.Min(12, bootstrapApiKey.Length)],
             KeyHash = hash,
-            CreatedBy = "system:bootstrap",
+            CreatedBy = createdBy,
             CreatedAt = DateTimeOffset.UtcNow
         });
         await db.SaveChangesAsync();
