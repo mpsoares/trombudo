@@ -48,7 +48,7 @@ Every `pg_try_advisory_lock` key the portal uses. A new job or serialized operat
 | `728391048` | `SlaAlerts` | `AdvisoryLockKeys.SlaAlerts` (`PortalJobs.cs`) |
 | `728391049` | `ReportGenerator` | `AdvisoryLockKeys.ReportGenerator` (`PortalJobs.cs`) |
 | `728391050` | `ReportCleanup` | `AdvisoryLockKeys.ReportCleanup` (`PortalJobs.cs`) |
-| `728391051` | Azure DevOps manual/queued work item creation (`AzureDevOpsConnector.AcquireAsync`) | `AdvisoryLockKeys.AzureDevOpsWorkItem` (`AzureDevOpsConnector.AdvisoryLockKey`) |
+| `728391051` | Every manual or queued ticket and PR comment delivery to Azure DevOps or GitHub, and changes of the provider settings (`WorkItemService.AcquireAsync`) | `AdvisoryLockKeys.AzureDevOpsWorkItem` (`AzureDevOpsConnector.AdvisoryLockKey`) |
 | `728391052` | `LicenseEvaluation` (`SBOM-03`, `plan/specs/sbom-import.md`) | `AdvisoryLockKeys.LicenseEvaluation` (`LicenseEvaluationCoordinator.AdvisoryLockKey`) |
 | `728391053` | `PackageHealthSync` | `PackageHealthSyncService.AdvisoryLockKey` |
 | `728391054` | `CraDeadlines` | `AdvisoryLockKeys.CraDeadlines` (`PortalJobs.cs`) |

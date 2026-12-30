@@ -23,7 +23,7 @@ Open **Admin Console → Data Sources & Feeds** (`/admin/feeds`) and use the **W
   - **Only if exploited (KEV):** Restrict the rule to vulnerabilities listed in CISA KEV or the ENISA KEV list. Exploited vulnerabilities always pass the minimum severity threshold.
 - **Age window:** An advisory matches if it was published, or became known to be exploited, no earlier than 30 days before the rule's start time (`StartedAt`).
 - **Starting over:** Re-enabling a rule, lowering its minimum severity, turning off **Only if exploited**, or clearing/changing **Vendor**, **Product**, or **Version scope** to a different value resets `StartedAt` to now, clears saved per-source sync times, and queues a `WatchlistSync` run (trigger `WatchlistRuleChanged`). Pure tightening (setting a refinement from blank to a value) does not start over, and existing advisories are never deleted on rule edit.
-- **Deleting a rule:** Removes the rule and its sync state, while keeping all previously matched advisories, notes, and Azure DevOps work items.
+- **Deleting a rule:** Removes the rule and its sync state, while keeping all previously matched advisories, notes, and work items.
 - **Per-source status:** Each rule row shows the last successful sync time and any latest error independently for `NVD`, `EUVD`, `CISA KEV`, and `ENISA KEV`.
 
 ### Privacy notice
@@ -43,11 +43,12 @@ The `WatchlistSync` background job runs every 6 hours by default (`BackgroundJob
 
 - **Merging:** Records sharing a CVE, GHSA, or EUVD identifier are merged into one advisory (canonical ID: `CVE` > `GHSA` > `EUVD`), while records with different CVEs are never merged even when they share a GHSA.
 - **First run:** When a source runs for a rule for the first time (or after a rule starts over), matching advisories are stored, a single summary notification reports the count, and **no automatic work items** are created.
-- **Reopening on exploitation:** If an `Acknowledged` or `Dismissed` advisory later appears on CISA KEV or the ENISA KEV list, its status automatically returns to `New` with a notification (and an Azure DevOps work item event if a matching rule requests one).
+- **Reopening on exploitation:** If an `Acknowledged` or `Dismissed` advisory later appears on CISA KEV or the ENISA KEV list, its status automatically returns to `New` with a notification (and a work item event if a matching rule requests one).
 - **Notifications:** Every signed-in role sees `SystemAdvisoryMatched` notifications in `/notifications` (one entry per rule and UTC day), linking to `/watchlist`.
 - **Triage (`/watchlist`):**
   - Every role can browse and filter advisories (`GET /api/v1/system-advisories`, including `versionMatch` filtering for `Confirmed`, `Unconfirmed`, or `NotScoped`), inspect extracted affected versions, open external `https` links to NVD, GitHub, or EUVD, and create a work item (`POST /api/v1/system-advisories/{id}/work-item`).
   - `AppSecAuditor`, `Auditor` and `Admin` can acknowledge, dismiss (notes required), return to `New`, and edit notes (`PATCH /api/v1/system-advisories/{id}`). Status cannot be changed once a work item exists (`409`).
+- **GitHub issues:** With [GitHub](github.md) selected, issues go only to the central repository. Automatic ones also need the switch for watchlist rules in the GitHub settings. Without either, the advisory stays visible and nothing is sent. Area path and tags do not apply.
 - **Azure DevOps work items:** Always use the **global** Azure DevOps integration (the rule's area path overrides the integration's area path and its tags are appended; marker tag `tromba-advisory-<id>` prevents duplicates). If no enabled global integration exists, queued work item messages go directly to **Outbox Dead Letters** with that reason.
 
 If loading the rules fails, use **Retry rules** on the watchlist or in **Admin Console → Data Sources & Feeds**. You can still read any advisories that loaded. When a status change empties the last page of filtered results, the list returns to the last available page.

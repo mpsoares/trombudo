@@ -148,9 +148,11 @@ Files linked to changed or vulnerable packages get priority, followed by securit
 
 If Git cannot find a merge base, make sure the target ref is available locally and fetch full history. Disabled reviews, Git failures, timeouts and portal errors print a warning and exit 0. Incorrect command-line usage exits 2. A queued response confirms submission only.
 
-No Azure DevOps PAT is needed for review submission.
+No Azure DevOps PAT or GitHub credential is needed for review submission. For GitHub Actions see [GitHub](github.md#post-review-comments).
 
 ## Post Azure DevOps PR comments
+
+Comments go to the provider that an Admin selected under **Integrations & System**. This section applies when that is Azure DevOps. For GitHub see [Post review comments](github.md#post-review-comments).
 
 1. As an Admin, configure an Azure DevOps integration (global default or project override) under **Admin Console → Integrations**. Supply a PAT with [PR thread write access](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/pull-request-threads/create?view=azure-devops-rest-7.1) (`vso.code_write`) either in the optional **PR Comment PAT** field (preferred when keeping work-item and PR scopes separate) or in the main PAT field. Changing the organization URL requires re-entering or clearing stored PATs.
 2. In the project's **Settings & Onboarding → AI Reviews**, enable **Post PR comments** and set both **Azure DevOps project** and **Repository ID** (matching `BUILD_REPOSITORY_ID`). Both fields are required when PR comments are enabled. Choose the minimum inline severity (default `High`) and inline thread cap (default `5`, or `0` for summary only).
@@ -168,7 +170,7 @@ No Azure DevOps PAT is needed for review submission.
 2. Filter the queue by project, triage status, severity, category, or confidence. Each finding is deduplicated per pull request across pushes and appears once in the queue with its sighting count.
 3. Confirm a finding, mark it as a false positive or fixed, or reopen it. Add an optional note of up to 1,000 characters. Only an `AppSecAuditor`, `Auditor` or `Admin` can accept risk or change an accepted finding, including its note. Developers can filter for **Risk accepted** and read the decision. Decisions persist across pushes on the same PR. PR comment summaries omit false positives and accepted risks.
 4. Check **Validation** when you save a decision. Confirming an issue or marking it as a false positive sets its validation outcome. Fixing, reopening or accepting risk keeps a confirmation. Withdrawing a false positive resets validation to **Unknown** unless you confirm the issue. For open, fixed and accepted findings, you can correct the validation outcome independently. The same risk acceptance restrictions apply.
-5. Once the triage status is `Confirmed`, select **Create Work Item** (`POST /api/v1/ai-reviews/findings/{findingId}/work-item`) to enqueue an idempotent `AiReviewFindingTicket` outbox message (`409` if already queued or linked). Outbox delivery creates the Azure DevOps work item with metadata and a portal deep-link only — `FlaggedSnippet`, `Explanation`, and `SuggestedFix` are never copied into tickets.
+5. Once the triage status is `Confirmed`, select **Create Work Item** (`POST /api/v1/ai-reviews/findings/{findingId}/work-item`) to enqueue an idempotent `AiReviewFindingTicket` outbox message (`409` if already queued or linked). Outbox delivery creates the Azure DevOps work item or [GitHub issue](github.md) with metadata and a portal deep-link only — `FlaggedSnippet`, `Explanation`, and `SuggestedFix` are never copied into tickets.
 
 ### Read precision and recurring false positives
 

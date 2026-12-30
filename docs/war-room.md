@@ -19,9 +19,9 @@ During preview, the portal sends only validated CVE or GHSA identifiers to OSV a
 
 Every role that can read projects can search. Only an **Admin** can use **Review response**. The other roles see the results and receive 403 from the API if they try to respond.
 
-Review the matching packages, owners and existing ticket numbers. **Queue response** adds one Azure DevOps work item request per ready project, covering its eligible packages. The Teams count in the UI is a legacy field and stays at zero.
+Review the matching packages, owners and existing ticket numbers. **Queue response** adds one work item request per ready project, covering its eligible packages. The Teams count in the UI is a legacy field and stays at zero.
 
-The portal uses the project's [Azure DevOps settings](background-jobs.md), falling back to the global configuration only if no project override exists. A disabled override prevents delivery. The automatic creation thresholds for routine findings do not apply to this Admin action.
+The preview shows the destination of each project. With Azure DevOps the portal uses the project's [settings](background-jobs.md), falling back to the global configuration only if no project override exists. A disabled override prevents delivery. With [GitHub](github.md) it uses the project's repository or the central one. The automatic creation thresholds for routine findings do not apply to this Admin action.
 
 Select **Refresh impact** to check progress after the outbox dispatcher runs. An inventory match can justify a ticket even without a recorded finding. The portal never creates a finding from that match.
 
@@ -41,7 +41,7 @@ Select **Refresh impact** to check progress after the outbox dispatcher runs. An
 
 - **Preview ID.** The confirmation carries a hash of the impact and the messages that would be created. If inventory, findings, aliases or destinations change after you review, the API returns 409 and nothing is queued. Refresh and review again.
 - **No repeats.** Each project and package set is queued once per incident. Confirming the same impact again returns 409. Two admins confirming at once cannot both succeed, because the outbox key is unique.
-- **Revalidation at delivery.** Before sending, the worker checks that the project is still active, the packages are still in inventory, matching findings are still open and unticketed, and the Azure DevOps configuration has not changed since approval. Otherwise the message fails and nothing is sent. Changing an integration after confirming therefore needs a new review. A failed message keeps its key, so the same incident cannot be queued again for that project and package set.
+- **Revalidation at delivery.** Before sending, the worker checks that the project is still active, the packages are still in inventory, matching findings are still open and unticketed, and the provider and destination have not changed since approval. Otherwise the message fails and nothing is sent. Changing an integration after confirming therefore needs a new review. A failed message keeps its key, so the same incident cannot be queued again for that project and package set.
 - **Audit.** Queuing writes an `Incident.ResponseQueued` audit record. A created work item writes `Incident.WorkItemCreated`.
 - **Findings.** For advisory searches only matching open vulnerability findings on the selected packages receive the ticket number, and the ticket states their earliest [SLA](sla-engine.md) deadline as of ticket creation (or notes if the SLA is paused). Package-range searches are investigations and do not change findings or carry an SLA deadline.
 

@@ -58,6 +58,8 @@ See [background jobs and Azure DevOps](background-jobs.md) for schedule defaults
 ### 6. Integrations & System
 
 - **System Health & Observability:** Displays live `/healthz` and `/readyz` probe status, service name and portal version, OTLP exporter status and trace sampling ratio, outbox pending/dead-letter counts, and optional deep links to external Logs, Traces, and Dashboards (`GET /api/v1/admin/diagnostics`). See [monitoring.md](monitoring.md).
+- **Tickets and pull request comments:** Select the provider for the whole company (none, Azure DevOps or GitHub), with a preview of what changes.
+- **GitHub** and **GitHub repositories of projects:** Connect a GitHub App, choose a central repository, bind projects to repositories, and allow public repositories. See [GitHub](github.md).
 - **Azure DevOps:** Configure global defaults or per-project overrides for work item creation (organization URL, Azure project, work item type, area/iteration paths, and auto-creation thresholds for severity, EPSS, and CISA KEV). Organization URLs must use HTTPS. Personal Access Tokens are write-only, encrypted at rest, and never returned on `GET`.
 - **E-mail contacts:** Who gets e-mails about new exploited vulnerabilities and legal deadlines, with a test e-mail. The mail server is a setting of the installation. See [e-mail reminders](email.md).
 - **Weekly Executive Digest:** Save digest preferences and trigger a snapshot via **Record snapshot**. The host job runs on its own interval. See [executive digest scheduling](dashboard.md).
@@ -80,4 +82,4 @@ Mutations performed through the Admin Console record entries in `AuditLogs`, inc
 - `Admin.OutboxRetried` (dead-letter message requeued; records outbox message ID)
 - `WatchlistRule.Created`, `WatchlistRule.Updated`, `WatchlistRule.Deleted` (product watchlist rules)
 
-Write-only secrets (Azure DevOps PATs, GitHub advisory tokens, NVD API keys, user password hashes, and API key hashes) are never returned in `GET` responses, retained in query caches, or written to audit logs.
+Write-only secrets (Azure DevOps PATs, GitHub App private keys, GitHub advisory tokens, NVD API keys, user password hashes, and API key hashes) are never returned in `GET` responses, retained in query caches, or written to audit logs.

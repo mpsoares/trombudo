@@ -6,17 +6,11 @@
 
 | Lock | Owner | Task / Branch |
 | :--- | :--- | :--- |
-| `migrations` (`TrombaDbContextModelSnapshot.cs`) | `claude` | `GH-01` / `feat/gh-01-github-integration` |
-| `openapi-client` (`frontend/src/api/schema.d.ts`) | `claude` | `GH-01` / `feat/gh-01-github-integration` |
+| `migrations` (`TrombaDbContextModelSnapshot.cs`) | — | — |
+| `openapi-client` (`frontend/src/api/schema.d.ts`) | — | — |
 | `cli-flags` (`cli/`: `ArgParser`, `CliApp`, options, env vars) | — | — |
-| `portal-contract` (`cli/` `PortalClient` + backend scan/policy/reachability DTOs) | `claude` | `GH-01` / `feat/gh-01-github-integration` |
+| `portal-contract` (`cli/` `PortalClient` + backend scan/policy/reachability DTOs) | — | — |
 | `report-schema` (`cli/`: JSON/SARIF schema and models) | — | — |
-| `route:/admin` | `claude` | `GH-01` / `feat/gh-01-github-integration` |
-| `route:/ai-reviews` | `claude` | `GH-01` / `feat/gh-01-github-integration` |
-| `route:/findings` | `claude` | `GH-01` / `feat/gh-01-github-integration` |
-| `route:/watchlist` | `claude` | `GH-01` / `feat/gh-01-github-integration` |
-| `route:/projects` | `claude` | `GH-01` / `feat/gh-01-github-integration` |
-| `route:/incidents` | `claude` | `GH-01` / `feat/gh-01-github-integration` |
 
 Ad hoc `route:<path>` locks (for example `route:/admin`) are added as rows here when claimed and removed when released (`plan/WORKFLOW.md`, section 2).
 

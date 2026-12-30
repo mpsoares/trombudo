@@ -16,12 +16,13 @@ The CLI has its own documentation in `cli/docs/` (imported from upstream; see `p
 | [monorepo-components.md](monorepo-components.md) | Monorepo components, classification overrides, partial scans, and non-production SLA exclusion |
 | [project-creation.md](project-creation.md) | Explicit project creation, missing slugs and migration for older clients |
 | [scan-upload.md](scan-upload.md) | Pipeline API keys, policy sync and scan upload |
-| [ai-pr-review.md](ai-pr-review.md) | Opt-in PR review API and CLI, Azure Pipelines, provider setup, privacy, quotas and cleanup |
+| [ai-pr-review.md](ai-pr-review.md) | Opt-in PR review API and CLI, Azure Pipelines, PR comments, provider setup, privacy, quotas and cleanup |
 | [sbom-import.md](sbom-import.md) | CycloneDX/SPDX JSON SBOM import, purl mapping, inventory-only reconciliation and pipeline curl usage |
 | [protected-branches.md](protected-branches.md) | Protected branches, baseline selection and tolerant ingestion warnings |
 | [dashboard.md](dashboard.md) | Executive dashboard, triage inbox and executive digest |
 | [suppression-review.md](suppression-review.md) | Suppression requests, review and audit log |
 | [background-jobs.md](background-jobs.md) | Job schedules, Azure DevOps settings, outbox delivery and retries |
+| [github.md](github.md) | Selecting the ticket provider, GitHub Issues and pull request comments, public repositories |
 | [reporting.md](reporting.md) | `/reports` workspace, `ReportModel`, PDF/HTML/CSV/JSON/NOTICE artifacts, retention, `ReportGenerator` & `ReportCleanup` |
 | [monitoring.md](monitoring.md) | OpenTelemetry logging/tracing/metrics, secret redaction, `/healthz` + `/readyz`, Admin diagnostics |
 | [sla-engine.md](sla-engine.md) | SLA policies, clocks, checkpoints, `SlaAlerts` job |

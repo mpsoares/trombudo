@@ -43,9 +43,11 @@ All schedules except `ReportsDigest` start enabled. Disabling a schedule leaves 
 
 `lastCheckedAt` is the start of the last successful `ActiveScan`, because `FeedSync` only downloads data and does not change findings. A scan can reuse feed data cached for up to six hours. Skipped runs and runs cut off by a restart do not count as failures. If `ActiveScan` is disabled, the status turns `Stale` or stays `NeverChecked`. Error details stay in Operations, for Admins.
 
-**Known contention.** Report generation and Azure DevOps work item creation currently share a database lock. If a render skips or a ticket operation reports another operation in progress, check both activities and retry after the lock clears.
+**Known contention.** All ticket and pull request comment deliveries, and changes of the provider settings, share one database lock. If a ticket operation or a settings change reports another operation in progress, retry after it finishes.
 
 ## Configure Azure DevOps
+
+Tickets go to one provider for the whole company. Select **Azure DevOps** under **Tickets and pull request comments** on the same page, or nothing is sent. The settings below can be prepared before that. For the other choice and for changing between them see [GitHub](github.md).
 
 Under **Integrations & System** (`/admin/integrations`), choose a global default or project override. A project entry takes precedence even when disabled. To use the global fallback, remove the override.
 
@@ -61,13 +63,13 @@ Set `PORTAL_PUBLIC_URL` (`Portal:PublicUrl`) to the address people open the port
 
 ## Diagnose and retry delivery
 
-Each destination has its own message. The dispatcher claims due rows (`Pending` → `Processing`), releases the database transaction before HTTP, then records `Sent` on success. Portal events stay internal. Azure DevOps delivery looks up a stable marker tag before creating a work item so a retry can recover a ticket after a lost response. Keep that tag on the work item. For a work item shared by several findings the tag stands for that exact set, so after a lost response repeat the request with the same findings; a different selection creates another work item.
+Each destination has its own message. The dispatcher claims due rows (`Pending` → `Processing`), releases the database transaction before HTTP, then records `Sent` on success. Portal events stay internal. Azure DevOps delivery looks up a stable marker tag before creating a work item so a retry can recover a ticket after a lost response. Keep that tag on the work item. For a work item shared by several findings the tag stands for that exact set, so after a lost response repeat the request with the same findings; a different selection creates another work item. GitHub deliveries (`GitHubIssue`, `GitHubPrComment`) work differently after a lost response, see [GitHub](github.md#solve-problems).
 
 Failures return to `Pending` with increasing delays starting at one minute, capped at one hour. Exhausted attempts, an unsupported destination or an [e-mail](email.md) that the mail server refuses for good lead to `DeadLetter`.
 
 Mails to owners of accounts (`AccountEmail`) and to reviewers and requesters (`UserEmail`) go the same way. A [password reset](local-auth.md#forgot-password) lapses after an hour, so a later **Retry** sends nothing.
 
 1. Open **Outbox Dead Letters** or `GET /api/v1/admin/outbox/dead-letter?page=1&pageSize=50`. Check the destination, event type, attempts, idempotency key and last error.
-2. Check the project's effective configuration, PAT access and Azure DevOps availability. For incident tickets, check the approved scope and destination before retrying. A changed destination can invalidate the original approval.
+2. Check the project's effective configuration, the access of the PAT or GitHub App, and whether the provider is available. `destination_changed` means that the provider or repository changed after the message was queued. A retry cannot send it, so create the ticket again. For incident tickets, check the approved scope and destination before retrying. A changed destination can invalidate the original approval.
 3. After correcting the cause, choose **Retry** or `POST /api/v1/admin/outbox/{id}/retry`. A `202` clears the error, resets attempts to zero and makes the row due immediately. A `404` means the ID is absent or no longer a dead letter.
 4. Wait for the next poll or use the Admin endpoint `POST /api/v1/integrations/outbox/dispatch` to process a due batch. Verify the ticket ID or check for a new failure. Manual job and retry actions appear as `Admin.JobRunRequested` and `Admin.OutboxRetried` in the [audit log](suppression-review.md).
