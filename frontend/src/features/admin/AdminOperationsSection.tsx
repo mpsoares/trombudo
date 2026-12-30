@@ -15,6 +15,8 @@ import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { formatDateTime, toNumber } from '@/lib/format'
 
+// Set by the portal when a message was queued for a destination that no longer applies. A retry would only park it again.
+const DESTINATION_CHANGED = 'destination_changed'
 const DEAD_LETTER_PAGE_SIZE = 20
 
 export function AdminOperationsSection() {
@@ -478,7 +480,9 @@ export function AdminOperationsSection() {
                       {toNumber(msg.attemptCount)} / {toNumber(msg.maxAttempts)}
                     </TableCell>
                     <TableCell className="max-w-xs truncate text-xs text-destructive" title={msg.lastError ?? undefined}>
-                      {msg.lastError ?? '—'}
+                      {msg.lastError === DESTINATION_CHANGED
+                        ? <span className="whitespace-normal">The provider or repository changed after this was queued. It cannot be sent. Create the ticket again if you still need it.</span>
+                        : msg.lastError ?? '—'}
                     </TableCell>
                     <TableCell className="max-w-[180px] truncate font-mono text-[11px] text-muted-foreground" title={msg.idempotencyKey}>
                       {msg.idempotencyKey}
@@ -487,7 +491,7 @@ export function AdminOperationsSection() {
                       <Button
                         size="sm"
                         variant="outline"
-                        disabled={isRetrying}
+                        disabled={isRetrying || msg.lastError === DESTINATION_CHANGED}
                         onClick={() => retryDeadLetterMutation.mutate(msg.id)}
                       >
                         <RotateCcw className="h-3.5 w-3.5" />

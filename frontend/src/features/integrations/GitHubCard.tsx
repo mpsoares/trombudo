@@ -130,7 +130,7 @@ function SettingsForm({ saved, connection, pending, onSave, onRemove, onChange }
   const [allowPublic, setAllowPublic] = useState(saved.publicCentralIssuesAllowed)
   const [automatic, setAutomatic] = useState(saved.autoCreateAdvisoryIssues)
   const repository = findRepository(connection?.repositories, central)
-  const consent = asksForConsent(central, repository, saved.publicCentralIssuesAllowed && central === savedCentral)
+  const consent = asksForConsent(central, repository)
   const centralId = repositoryId(central)
 
   function submit(e: FormEvent) {
@@ -183,7 +183,8 @@ function SettingsForm({ saved, connection, pending, onSave, onRemove, onChange }
         </p>
         {centralId === undefined && <Notice kind="err">Enter a numeric repository ID.</Notice>}
         {consent && (
-          <PublicConsent kind="issues" repository={repository?.name ?? saved.central.repository ?? 'This repository'} checked={allowPublic} onChange={setAllowPublic} />
+          <PublicConsent kind="issues" isPublic={repository?.visibility === 'public'}
+            repository={repository?.name ?? (central === savedCentral ? saved.central.repository : null) ?? `repository ${central}`} checked={allowPublic} onChange={setAllowPublic} />
         )}
         <label className="flex cursor-pointer items-center gap-2 text-sm">
           <input type="checkbox" checked={automatic && central !== ''} disabled={central === ''} onChange={(e) => setAutomatic(e.target.checked)}

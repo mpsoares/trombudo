@@ -29,11 +29,11 @@ test('a repository ID is a positive whole number', () => {
   for (const text of ['acme/payments', '-1', '0', '1.5', '1e3', '99999999999999999999']) assert.equal(repositoryId(text), undefined, text)
 })
 
-test('consent is asked for public repositories only, and can always be withdrawn', () => {
+test('consent is asked for public and unlisted repositories', () => {
   const repository = (visibility: string) => ({ id: 1, name: 'acme/a', visibility, hasIssues: true, blockedReason: null })
-  assert.equal(asksForConsent('1', repository('public'), false), true)
-  assert.equal(asksForConsent('1', repository('private'), true), false)
-  assert.equal(asksForConsent('1', undefined, true), true)
-  assert.equal(asksForConsent('1', undefined, false), false)
-  assert.equal(asksForConsent('', undefined, true), false)
+  assert.equal(asksForConsent('1', repository('public')), true)
+  assert.equal(asksForConsent('1', repository('private')), false)
+  // Without this, an Admin who types the ID of a public repository could never agree.
+  assert.equal(asksForConsent('1', undefined), true)
+  assert.equal(asksForConsent('', undefined), false)
 })

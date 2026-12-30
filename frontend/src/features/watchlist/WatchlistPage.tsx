@@ -26,7 +26,7 @@ import { nvdNotice } from '@/lib/reference-links'
 import { Link } from '@/lib/router'
 import { TicketLink } from '@/features/findings/TicketLink'
 import { useTicketDestination } from '@/lib/use-work-item-destinations'
-import { isSafeHttpsUrl, workItemLink } from '@/lib/work-items'
+import { destinationText, isSafeHttpsUrl, workItemLink } from '@/lib/work-items'
 
 type SystemAdvisory = components['schemas']['SystemAdvisoryResponse']
 type SystemAdvisoryStatus = components['schemas']['SystemAdvisoryStatus']
@@ -452,7 +452,8 @@ export function WatchlistPage() {
               )}
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="space-y-2 overflow-x-auto">
+              {destinationText(destination) && <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{destinationText(destination)}</p>}
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -579,7 +580,6 @@ export function WatchlistPage() {
                               size="sm"
                               variant="outline"
                               disabled={isCreatingTicket || Boolean(destination?.blocked)}
-                              title={destination?.blocked ?? (destination?.name ? `Creates a work item in ${destination.name}` : undefined)}
                               onClick={() => createWorkItemMutation.mutate(item.id)}
                             >
                               <Ticket className="h-3.5 w-3.5" />

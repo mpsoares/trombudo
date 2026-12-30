@@ -82,17 +82,21 @@ const SAMPLES = {
 }
 
 /** Consent for one kind of text in one public repository. The Admin sees what becomes public before agreeing. */
-export function PublicConsent({ kind, repository, checked, onChange }: {
+export function PublicConsent({ kind, repository, isPublic, checked, onChange }: {
   kind: keyof typeof SAMPLES
   repository: string
+  /** False when the visibility is not known here. The portal still checks it before every write. */
+  isPublic: boolean
   checked: boolean
   onChange: (checked: boolean) => void
 }) {
   const { label, risk, lines } = SAMPLES[kind]
   return (
     <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 [overflow-wrap:anywhere]">
-      <p><strong>{repository} is public.</strong> {risk}</p>
-      <p>These fields become public:</p>
+      <p>
+        <strong>{isPublic ? `${repository} is public.` : `Is ${repository} public? Then you must allow this.`}</strong> {risk}
+      </p>
+      <p>{isPublic ? 'These fields become public:' : 'In a public repository these fields become public:'}</p>
       <ul className="list-disc space-y-0.5 pl-4 font-mono">{lines.map((line) => <li key={line}>{line}</li>)}</ul>
       <p>Project names, deadlines, notes, code and portal addresses are left out.</p>
       <label className="flex cursor-pointer items-center gap-2 font-medium">

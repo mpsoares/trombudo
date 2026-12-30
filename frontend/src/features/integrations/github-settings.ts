@@ -35,10 +35,9 @@ export function findRepository(repositories: Repository[] | undefined, id: strin
 }
 
 /**
- * Whether to ask for consent: for a public repository, for one that already has consent, so that it can be withdrawn,
- * and for a chosen one whose visibility nobody could tell.
+ * Whether to ask for consent: for a public repository, and for a chosen one that is not in the list, because then nobody can tell its visibility.
  */
-export function asksForConsent(id: string, repository: Repository | undefined, allowed: boolean): boolean {
+export function asksForConsent(id: string, repository: Repository | undefined): boolean {
   if (!id) return false
-  return repository ? repository.visibility === 'public' : allowed
+  return repository ? repository.visibility === 'public' : true
 }

@@ -1,3 +1,5 @@
+import type { components } from '@/api/schema'
+
 /** The names of the providers as people know them. */
 const PROVIDER_NAMES: Record<string, string> = { AzureDevOps: 'Azure DevOps', GitHub: 'GitHub', None: 'No provider' }
 
@@ -36,4 +38,23 @@ export function workItemLink({ id, provider, url, azureBase }: WorkItemReference
   if (provider === 'GitHub') return { label: `#${id}`, href: null, provider: name }
   if (isSafeHttpsUrl(url)) return { label: `#${id}`, href: url, provider: name }
   return { label: `#${id}`, href: isSafeHttpsUrl(azureBase) ? azureBase + encodeURIComponent(id) : null, provider: name }
+}
+
+export interface TicketDestination {
+  name: string | null
+  blocked: string | null
+  provider: string
+}
+
+/** Where a new ticket goes: for a project, or without one for an advisory of the company watchlist. Null while unknown. */
+export function ticketDestination(data: components['schemas']['WorkItemLinkBases'] | undefined, projectId?: string): TicketDestination | null {
+  if (!data) return null
+  const target = projectId ? data.projectDestinations?.[projectId] ?? data.defaultDestination : data.advisoryDestination
+  return { provider: data.provider ?? 'None', name: target?.name ?? null, blocked: target?.blockedReason ?? null }
+}
+
+/** One sentence for people who are about to create a ticket. Null when there is nothing to say yet. */
+export function destinationText(destination: TicketDestination | null): string | null {
+  if (destination?.blocked) return `No work item can be created: ${destination.blocked}`
+  return destination?.name ? `Work items go to ${destination.name}.` : null
 }

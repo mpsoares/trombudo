@@ -161,10 +161,11 @@ function ProjectForm({ saved, central, connection, pending, error, onSave, onCan
   const [publicComments, setPublicComments] = useState(saved.publicPrCommentsAllowed)
 
   const repository = findRepository(connection?.repositories, source)
-  const name = repository?.name ?? saved.source.repository ?? 'This repository'
   const unchanged = source === savedRepository
-  const askIssues = target === 'Source' && asksForConsent(source, repository, saved.publicIssuesAllowed && unchanged)
-  const askComments = asksForConsent(source, repository, saved.publicPrCommentsAllowed && unchanged)
+  const name = repository?.name ?? (unchanged ? saved.source.repository : null) ?? `repository ${source}`
+  const isPublic = repository?.visibility === 'public'
+  const askIssues = target === 'Source' && asksForConsent(source, repository)
+  const askComments = asksForConsent(source, repository)
   const sourceId = repositoryId(source)
   const destination = target === 'Source' ? (source ? name : null) : target === 'Central' ? central : null
 
@@ -203,7 +204,7 @@ function ProjectForm({ saved, central, connection, pending, error, onSave, onCan
             {destination ? `New issues are created in ${destination}.` : 'No issues can be created with this choice.'}
           </p>
         </div>
-        {askIssues && <PublicConsent kind="issues" repository={name} checked={publicIssues} onChange={setPublicIssues} />}
+        {askIssues && <PublicConsent kind="issues" isPublic={isPublic} repository={name} checked={publicIssues} onChange={setPublicIssues} />}
         <div className="space-y-3 rounded-md border bg-muted/30 p-3">
           <label className="flex cursor-pointer items-center gap-2 font-medium">
             <input type="checkbox" checked={automatic && target !== 'Disabled'} disabled={target === 'Disabled'} onChange={(e) => setAutomatic(e.target.checked)} />
@@ -230,7 +231,7 @@ function ProjectForm({ saved, central, connection, pending, error, onSave, onCan
           <input type="checkbox" checked={comments && source !== ''} disabled={source === ''} onChange={(e) => setComments(e.target.checked)} />
           Post AI review comments on pull requests of the source repository
         </label>
-        {askComments && <PublicConsent kind="comments" repository={name} checked={publicComments} onChange={setPublicComments} />}
+        {askComments && <PublicConsent kind="comments" isPublic={isPublic} repository={name} checked={publicComments} onChange={setPublicComments} />}
         {(askIssues || askComments) && <p className="text-xs text-muted-foreground">These permissions apply to every project that uses this repository.</p>}
         {error && <Notice kind="err">{error}</Notice>}
         <div className="flex justify-end gap-2">

@@ -10,6 +10,7 @@ import { useAuth } from '@/lib/auth-context'
 import { formatDateTime } from '@/lib/format'
 import { TicketLink } from '@/features/findings/TicketLink'
 import { useTicketDestination } from '@/lib/use-work-item-destinations'
+import { destinationText } from '@/lib/work-items'
 import { validationFor } from './triage-feedback'
 
 export const TRIAGE_STATUSES = ['Open', 'Confirmed', 'FalsePositive', 'RiskAccepted', 'Fixed'] as const
@@ -239,10 +240,8 @@ export function AiReviewTriageControls({
         )}
         <WorkItemBadge workItemId={workItemId} workItemUrl={workItemUrl} workItemProvider={workItemProvider} workItemStatus={workItemStatus} />
       </div>
-      {canCreateWorkItem && (destination?.blocked || destination?.name) && (
-        <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-          {destination.blocked ? `No work item can be created: ${destination.blocked}` : `The work item goes to ${destination.name}.`}
-        </p>
+      {canCreateWorkItem && destinationText(destination) && (
+        <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{destinationText(destination)}        </p>
       )}
       {(triagedBy || feedback) && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
