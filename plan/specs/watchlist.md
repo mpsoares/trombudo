@@ -182,6 +182,8 @@ Once by hand against live data: rules for `keycloak`, `microsoft iis` and `postg
 
 ## 12. As Built
 
+- **Bug sprint 4 (`BUG-04`)** — Validation checks the resulting status and notes together. A notes-only edit cannot clear a dismissal explanation. Both watchlist screens distinguish failed rule reads from empty lists and offer retry. The advisory list returns to the last available page when results shrink. Each pending work item keeps its own row busy, and rule and review dialogs protect in-flight saves.
+
 Built as specified:
 
 - **Schema & Outbox:** EF migration `CompleteWatchlist` (`watchlist_rules` drops `NotifyTeams`, adds `StartedAt`, unique normalized `Keyword`; `system_advisories` drops `TeamsNotifiedAt`, replaces `Source` with `Sources text[]`, adds `Aliases text[]` with GIN index and `ExploitedSince`; adds `watchlist_sync_states` keyed on `(RuleId, Source)`). Updated `BackgroundJobs.sql` to route `SystemAdvisoryMatched` to `AzureDevOps` when `destination = 'AzureDevOps'` and `Portal` otherwise.
