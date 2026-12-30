@@ -298,10 +298,11 @@ public static class WatchlistMerger
         {
             if (entries.Count == 0) return null;
 
-            var nvdLabels = ExtractDisplayLabels(entries.Where(e => e.Source == WatchlistSource.Nvd));
-            var labels = nvdLabels.Count > 0
-                ? nvdLabels
-                : ExtractDisplayLabels(entries.Where(e => e.Source != WatchlistSource.Nvd));
+            var source = entries.Any(e => e.Source == WatchlistSource.Nvd && e.Range is not null)
+                ? WatchlistSource.Nvd
+                : WatchlistSource.Euvd;
+            var labels = ExtractDisplayLabels(entries.Where(e => e.Source == source));
+            if (labels.Count == 0) labels = ExtractDisplayLabels(entries);
 
             return labels.Count == 0 ? null : Truncate(string.Join("; ", labels), 500);
         }

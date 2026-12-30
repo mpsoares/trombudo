@@ -441,7 +441,7 @@ internal static class WatchlistEndpoints
             ? (string.IsNullOrWhiteSpace(request.Notes) ? null : request.Notes.Trim())
             : entity.Notes;
 
-        if (request.Status == SystemAdvisoryStatus.Dismissed && string.IsNullOrWhiteSpace(nextNotes))
+        if ((request.Status ?? entity.Status) == SystemAdvisoryStatus.Dismissed && string.IsNullOrWhiteSpace(nextNotes))
         {
             errors["notes"] = ["Notes are required when dismissing an advisory."];
         }

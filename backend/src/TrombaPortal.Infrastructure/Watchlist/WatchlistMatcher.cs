@@ -158,35 +158,18 @@ public static class WatchlistMatcher
         var nvdEntries = ScopeEntries(entries.Where(e => e.Source == WatchlistSource.Nvd).ToList(), rule);
         var euvdEntries = ScopeEntries(entries.Where(e => e.Source != WatchlistSource.Nvd).ToList(), rule);
 
-        IReadOnlyList<AffectedVersionEntry> selected;
-        if (nvdEntries.Any(e => e.Range is not null || e.IsUnparseableNonPlaceholder))
-        {
-            selected = nvdEntries;
-        }
-        else if (euvdEntries.Any(e => e.Range is not null || e.IsUnparseableNonPlaceholder))
-        {
-            selected = euvdEntries;
-        }
-        else
+        // Only a parsed NVD range takes precedence. Unreadable evidence in the
+        // selected source keeps the verdict uncertain even if another range overlaps.
+        var selected = nvdEntries.Any(e => e.Range is not null) ? nvdEntries : euvdEntries;
+        if (!selected.Any(e => e.Range is not null) || selected.Any(e => e.IsUnparseableNonPlaceholder))
         {
             versionMatch = SystemAdvisoryVersionMatch.Unconfirmed;
             return true;
         }
 
-        var parsedRanges = selected
-            .Where(e => e.Range is not null)
-            .Select(e => e.Range!)
-            .ToList();
-
-        if (parsedRanges.Any(r => r.Intersects(scope.Interval)))
+        if (selected.Any(e => e.Range?.Intersects(scope.Interval) == true))
         {
             versionMatch = SystemAdvisoryVersionMatch.Confirmed;
-            return true;
-        }
-
-        if (parsedRanges.Count == 0 || selected.Any(e => e.IsUnparseableNonPlaceholder))
-        {
-            versionMatch = SystemAdvisoryVersionMatch.Unconfirmed;
             return true;
         }
 

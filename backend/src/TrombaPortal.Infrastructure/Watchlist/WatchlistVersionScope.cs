@@ -90,14 +90,21 @@ public sealed record VersionInterval(
     public static VersionInterval Exact(NumericVersion version) =>
         new(version, true, version, true);
 
-    public static VersionInterval Branch(int major) =>
-        new(new NumericVersion([major]), true, new NumericVersion([major + 1]), false);
+    public static VersionInterval Branch(int major) => Branch(new NumericVersion([major]));
+    public static VersionInterval Branch(int major, int minor) => Branch(new NumericVersion([major, minor]));
+    public static VersionInterval Branch(int major, int minor, int patch) => Branch(new NumericVersion([major, minor, patch]));
 
-    public static VersionInterval Branch(int major, int minor) =>
-        new(new NumericVersion([major, minor]), true, new NumericVersion([major, minor + 1]), false);
+    internal static VersionInterval Branch(NumericVersion prefix)
+    {
+        // Carry into the previous segment if incrementing the last one would overflow.
+        var index = prefix.Segments.Count - 1;
+        while (index >= 0 && prefix.Segments[index] == int.MaxValue) index--;
+        if (index < 0) return new VersionInterval(prefix, true, null, false);
 
-    public static VersionInterval Branch(int major, int minor, int patch) =>
-        new(new NumericVersion([major, minor, patch]), true, new NumericVersion([major, minor, patch + 1]), false);
+        var upper = prefix.Segments.Take(index + 1).ToArray();
+        upper[index]++;
+        return new VersionInterval(prefix, true, new NumericVersion(upper), false);
+    }
 
     public bool IsUnbounded => Lower is null && Upper is null;
 
@@ -333,7 +340,7 @@ public static partial class WatchlistMetadata
 
     private static readonly HashSet<string> VersionPlaceholderTokens = new(StringComparer.OrdinalIgnoreCase)
     {
-        "n/a", "na", "unknown", "unspecified", "none", "-", "0", "?", "null"
+        "n/a", "na", "unknown", "unspecified", "none", "-", "0", "*", "?", "null"
     };
 
     /// <summary>Returns null for empty values and CNA placeholder tokens (n/a, unknown, unspecified, none, -).</summary>
@@ -436,7 +443,7 @@ public static partial class WatchlistMetadata
             return new AffectedVersionEntry(WatchlistSource.Euvd, cleanVendor, cleanProduct, null, false, null);
         }
 
-        if (trimmed is "*" or "all" || string.Equals(trimmed, "all versions", StringComparison.OrdinalIgnoreCase))
+        if (trimmed == "all" || string.Equals(trimmed, "all versions", StringComparison.OrdinalIgnoreCase))
         {
             return new AffectedVersionEntry(WatchlistSource.Euvd, cleanVendor, cleanProduct, VersionInterval.All, false, "*");
         }
@@ -462,24 +469,11 @@ public static partial class WatchlistMetadata
         }
 
         // 2. Wildcard: 16.x, 16.*, 16.4.x, 16.4.*, 16.4.2.x
-        var wild = EuvdWildcardRegex().Match(trimmed);
-        if (wild.Success)
+        if (EuvdWildcardRegex().IsMatch(trimmed))
         {
-            var major = int.Parse(wild.Groups[1].Value, CultureInfo.InvariantCulture);
-            if (wild.Groups[3].Success)
-            {
-                var minor = int.Parse(wild.Groups[2].Value, CultureInfo.InvariantCulture);
-                var patch = int.Parse(wild.Groups[3].Value, CultureInfo.InvariantCulture);
-                interval = VersionInterval.Branch(major, minor, patch);
-                return true;
-            }
-            if (wild.Groups[2].Success)
-            {
-                var minor = int.Parse(wild.Groups[2].Value, CultureInfo.InvariantCulture);
-                interval = VersionInterval.Branch(major, minor);
-                return true;
-            }
-            interval = VersionInterval.Branch(major);
+            if (!NumericVersion.TryParse(trimmed[..^2], out var prefix, maxSegments: 3) || prefix is null)
+                return false;
+            interval = VersionInterval.Branch(prefix);
             return true;
         }
 
