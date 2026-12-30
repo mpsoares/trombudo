@@ -309,13 +309,16 @@ export function WatchlistRulesCard() {
 
         {rulesQuery.isError && (
           <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
-            {rulesQuery.error instanceof Error ? rulesQuery.error.message : 'Failed to load watchlist rules'}
+            {rulesQuery.error.message}
+            <Button className="ml-2" size="sm" variant="outline" disabled={rulesQuery.isFetching} onClick={() => void rulesQuery.refetch()}>
+              Retry rules
+            </Button>
           </div>
         )}
 
         {rulesQuery.isPending ? (
           <p className="text-xs text-muted-foreground">Loading watchlist rules…</p>
-        ) : rules.length === 0 ? (
+        ) : !rulesQuery.data ? null : rules.length === 0 ? (
           <p className="rounded-md border border-dashed p-4 text-xs text-muted-foreground">
             No watchlist rules yet. Add a product keyword to monitor NVD, ENISA EUVD and KEV advisories on{' '}
             <Link to="/watchlist" className="text-primary underline underline-offset-2">
@@ -452,7 +455,7 @@ export function WatchlistRulesCard() {
       {/* Add / Edit Rule Dialog */}
       <Dialog
         open={modalOpen}
-        onClose={() => setModalOpen(false)}
+        onClose={() => { if (!saveRuleMutation.isPending) setModalOpen(false) }}
         title={editingRule ? `Edit rule "${editingRule.keyword}"` : 'Add watchlist rule'}
         description="Matches whole words against product, vendor, title and summary from NVD, ENISA EUVD and KEV."
       >
@@ -460,6 +463,7 @@ export function WatchlistRulesCard() {
           className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault()
+            if (saveRuleMutation.isPending) return
             setFormError(null)
             saveRuleMutation.mutate()
           }}
@@ -476,7 +480,7 @@ export function WatchlistRulesCard() {
             <Input
               id="watchlist-keyword"
               value={form.keyword}
-              disabled={editingRule !== null}
+              disabled={editingRule !== null || saveRuleMutation.isPending}
               minLength={3}
               maxLength={100}
               required
@@ -506,6 +510,7 @@ export function WatchlistRulesCard() {
                 </label>
                 <Input
                   id="watchlist-vendor"
+                  disabled={saveRuleMutation.isPending}
                   value={form.vendor}
                   maxLength={100}
                   placeholder="e.g. postgresql, microsoft, red hat"
@@ -519,6 +524,7 @@ export function WatchlistRulesCard() {
                 </label>
                 <Input
                   id="watchlist-product"
+                  disabled={saveRuleMutation.isPending}
                   value={form.product}
                   maxLength={100}
                   placeholder="e.g. postgresql, iis, keycloak"
@@ -533,6 +539,7 @@ export function WatchlistRulesCard() {
               </label>
               <Input
                 id="watchlist-version-scope"
+                disabled={saveRuleMutation.isPending}
                 value={form.versionScope}
                 maxLength={100}
                 placeholder="e.g. 16.x, 16.4.2, >=16.0, <17.0"
@@ -553,6 +560,7 @@ export function WatchlistRulesCard() {
               </label>
               <Select
                 id="watchlist-min-severity"
+                disabled={saveRuleMutation.isPending}
                 value={form.minSeverity}
                 onChange={(e) => setForm((f) => ({ ...f, minSeverity: e.target.value as Exclude<FindingSeverity, 'Unknown'> }))}
               >
@@ -567,6 +575,7 @@ export function WatchlistRulesCard() {
               <label className="flex cursor-pointer items-center gap-2">
                 <input
                   type="checkbox"
+                  disabled={saveRuleMutation.isPending}
                   checked={form.requireKev}
                   onChange={(e) => setForm((f) => ({ ...f, requireKev: e.target.checked }))}
                   className="h-4 w-4 rounded border-input"
@@ -576,6 +585,7 @@ export function WatchlistRulesCard() {
               <label className="flex cursor-pointer items-center gap-2">
                 <input
                   type="checkbox"
+                  disabled={saveRuleMutation.isPending}
                   checked={form.isEnabled}
                   onChange={(e) => setForm((f) => ({ ...f, isEnabled: e.target.checked }))}
                   className="h-4 w-4 rounded border-input"
@@ -589,6 +599,7 @@ export function WatchlistRulesCard() {
             <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
               <input
                 type="checkbox"
+                disabled={saveRuleMutation.isPending}
                 checked={form.createWorkItem}
                 onChange={(e) => setForm((f) => ({ ...f, createWorkItem: e.target.checked }))}
                 className="h-4 w-4 rounded border-input"
@@ -617,6 +628,7 @@ export function WatchlistRulesCard() {
                 </label>
                 <Input
                   id="watchlist-area-path"
+                  disabled={saveRuleMutation.isPending}
                   value={form.targetAreaPath}
                   maxLength={400}
                   placeholder="Project\\Platform"
@@ -630,6 +642,7 @@ export function WatchlistRulesCard() {
                 </label>
                 <Input
                   id="watchlist-tags"
+                  disabled={saveRuleMutation.isPending}
                   value={form.targetTags}
                   maxLength={400}
                   placeholder="infra, platform-ops"
@@ -646,7 +659,7 @@ export function WatchlistRulesCard() {
           )}
 
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>
+            <Button type="button" variant="outline" disabled={saveRuleMutation.isPending} onClick={() => setModalOpen(false)}>
               Cancel
             </Button>
             <Button type="submit" disabled={saveRuleMutation.isPending}>
