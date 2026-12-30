@@ -63,7 +63,7 @@ export const adminTours: Record<AdminSection, Tour> = {
         title: 'Pipeline API Keys',
         shows: 'All keys that pipelines use to send scans and to fetch policies.',
         read: 'A project key works for one project, a global key for all. Last Used and Expires show which keys need attention.',
-        act: 'Create a key and copy it at once, because it is shown only then. Revoke keys that nobody uses.',
+        act: 'Create a key and copy it at once, because it is shown only then. Rotate active or expired keys in place, or revoke keys that nobody uses.',
       },
     ],
   },

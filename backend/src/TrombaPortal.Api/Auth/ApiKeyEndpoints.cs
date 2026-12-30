@@ -36,6 +36,19 @@ public sealed record CreateApiKeyResponse(
     DateTimeOffset CreatedAt,
     DateTimeOffset? ExpiresAt);
 
+public sealed record RotateApiKeyRequest(
+    DateTimeOffset? ExpiresAt = null);
+
+public sealed record RotateApiKeyResponse(
+    Guid Id,
+    string Name,
+    string KeyPrefix,
+    string RawKey,
+    Guid? ProjectId,
+    string? ProjectSlug,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? ExpiresAt);
+
 public sealed record ProjectOnboardingResponse(
     Guid ProjectId,
     string ProjectSlug,
@@ -61,6 +74,15 @@ public static class ApiKeyEndpoints
             .WithTags("Auth")
             .Produces<CreateApiKeyResponse>(StatusCodes.Status201Created)
             .ProducesValidationProblem(StatusCodes.Status400BadRequest);
+
+        endpoints.MapPost("/api/v1/api-keys/{id:guid}/rotate", RotateApiKeyAsync)
+            .RequireAuthorization(AuthPolicies.RequireAdmin)
+            .WithName("RotateApiKey")
+            .WithTags("Auth")
+            .Produces<RotateApiKeyResponse>(StatusCodes.Status200OK)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         endpoints.MapPost("/api/v1/api-keys/{id:guid}/revoke", RevokeApiKeyAsync)
             .RequireAuthorization(AuthPolicies.RequireAdmin)
@@ -206,6 +228,84 @@ public static class ApiKeyEndpoints
             rawKey,
             entity.ProjectId,
             projectSlug,
+            entity.CreatedAt,
+            entity.ExpiresAt));
+    }
+
+    private static async Task<IResult> RotateApiKeyAsync(
+        Guid id,
+        RotateApiKeyRequest request,
+        ClaimsPrincipal user,
+        TrombaDbContext db,
+        CancellationToken ct = default)
+    {
+        var entity = await db.ApiKeys.Include(k => k.Project).FirstOrDefaultAsync(k => k.Id == id, ct);
+        if (entity is null)
+        {
+            return Results.Problem(
+                title: "API key not found",
+                detail: $"API key '{id}' was not found.",
+                statusCode: StatusCodes.Status404NotFound);
+        }
+
+        if (entity.RevokedAt is not null)
+        {
+            return Results.Problem(
+                title: "API key is revoked",
+                detail: "Revoked API keys cannot be rotated. Create a new API key instead.",
+                statusCode: StatusCodes.Status409Conflict);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        if (request.ExpiresAt is not null && request.ExpiresAt.Value <= now)
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]>(StringComparer.Ordinal)
+            {
+                [nameof(request.ExpiresAt)] = ["ExpiresAt must be a future UTC timestamp when provided."]
+            });
+        }
+
+        var (rawKey, prefix, hash) = ApiKeyHasher.Generate();
+        var actor = user.Identity?.Name ?? user.FindFirstValue(ClaimTypes.NameIdentifier) ?? "unknown";
+        var previousPrefix = entity.KeyPrefix;
+        var previousExpiresAt = entity.ExpiresAt;
+        var wasExpired = entity.ExpiresAt is not null && entity.ExpiresAt <= now;
+
+        entity.KeyPrefix = prefix;
+        entity.KeyHash = hash;
+        entity.ExpiresAt = request.ExpiresAt;
+        entity.LastUsedAt = null;
+
+        db.AuditLogs.Add(new AuditLog
+        {
+            Id = Guid.NewGuid(),
+            Actor = actor,
+            Action = "ApiKey.Rotated",
+            EntityType = "ApiKey",
+            EntityId = entity.Id.ToString(),
+            DetailsJson = JsonSerializer.Serialize(new
+            {
+                entity.Name,
+                PreviousKeyPrefix = previousPrefix,
+                NewKeyPrefix = prefix,
+                entity.ProjectId,
+                ProjectSlug = entity.Project?.Slug,
+                PreviousExpiresAt = previousExpiresAt,
+                ExpiresAt = entity.ExpiresAt,
+                WasExpired = wasExpired
+            }),
+            Timestamp = now
+        });
+
+        await db.SaveChangesAsync(ct);
+
+        return Results.Ok(new RotateApiKeyResponse(
+            entity.Id,
+            entity.Name,
+            entity.KeyPrefix,
+            rawKey,
+            entity.ProjectId,
+            entity.Project?.Slug,
             entity.CreatedAt,
             entity.ExpiresAt));
     }

@@ -29,7 +29,7 @@ Who the company is: name, contact e-mail and website. The name and at least one 
 
 - **Development auth warning:** When `AUTH_MODE=Dev`, a banner warns that header-based role switching is active and must remain loopback-only (`127.0.0.1` in Development).
 - **User accounts:** Manage portal-owned local accounts (create user, assign a [role](local-auth.md#roles), disable/enable, reset password). A new or reset user gets a link by e-mail, or a temporary password that is shown once. See [local-auth.md](local-auth.md).
-- **Pipeline API keys:** View all global and project-scoped `X-Api-Key` credentials with their prefix, scope, status (`Active`, `Revoked`, `Expired`), last-used timestamp, expiration, and creator. Create new global or project-scoped keys (the form asks for a project and proposes 90 days; a global scope or no expiry must be chosen) and revoke active keys. Raw API key secrets are hashed at rest and shown only once at creation.
+- **Pipeline API keys:** View all global and project-scoped `X-Api-Key` credentials with their prefix, scope, status (`Active`, `Revoked`, `Expired`), last-used timestamp, expiration, and creator. Create new global or project-scoped keys (the form asks for a project and proposes 90 days; a global scope or no expiry must be chosen), rotate active or expired keys in place with a new lifetime (replacing the previous secret immediately), and revoke active keys. Raw API key secrets are hashed at rest and shown only once at creation or rotation.
 
 ### 3. Repositories & Projects
 
@@ -72,7 +72,7 @@ Configure the provider, test a connection without sending code, set retention an
 Mutations performed through the Admin Console record entries in `AuditLogs`, including:
 
 - `User.Created`, `User.Updated`, `User.Enabled`, `User.Disabled`, `User.PasswordReset`, `User.LinkSent`, `User.EmailSettingsChanged`
-- `ApiKey.Created`, `ApiKey.Revoked`
+- `ApiKey.Created`, `ApiKey.Rotated`, `ApiKey.Revoked`
 - `Integration.AzureDevOps.Updated`
 - `EmailContact.Created`, `EmailContact.Deleted`, `EmailContact.TestSent` (without the address)
 - `ExecutiveDigest.Updated`, `ExecutiveDigest.Triggered`

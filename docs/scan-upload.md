@@ -14,7 +14,7 @@ tromba scan . --portal-strict
 
 Use `--portal-branch` only when the detected branch needs correcting. With strict mode, a policy sync or upload failure exits with code `2`. Without strict mode the CLI can continue with a warning and cached or local policy. Verify that the expected commit appears in **Scan History & Diffs**.
 
-For rotation, create the replacement, update CI, verify a successful upload and revoke the old key. Admins can also list or create keys with `GET` or `POST /api/v1/api-keys` and revoke one with `POST /api/v1/api-keys/{id}/revoke`.
+To rotate a key in place, select **Rotate** on any active or expired key in **Admin Console → Access & Identity** or **Project → Settings & Onboarding**, choose the new lifetime, and immediately update CI with the new secret (the previous secret stops working immediately; revoked keys cannot be rotated). If you need zero-downtime overlap while updating CI, create a separate replacement key first, verify an upload, and revoke the old key afterwards. Admins can also manage keys via `GET` or `POST /api/v1/api-keys`, `POST /api/v1/api-keys/{id}/rotate`, and `POST /api/v1/api-keys/{id}/revoke`.
 
 ## Policy sync
 

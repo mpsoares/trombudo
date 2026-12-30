@@ -45,7 +45,7 @@ export function KeyExpiry({ expiresAt, isActive }: { expiresAt: string | null; i
     <span className="inline-flex flex-wrap items-center gap-1.5">
       {formatDateTime(expiresAt)}
       {isActive && daysLeft <= WARN_DAYS && (
-        <Badge variant="outline" className={warning} title="Pipelines that use this key get 401 once it expires. Create a replacement first.">
+        <Badge variant="outline" className={warning} title="Pipelines that use this key get 401 once it expires. Rotate it or create a replacement first.">
           {daysLeft <= 1 ? 'Last day' : `${daysLeft} days left`}
         </Badge>
       )}
