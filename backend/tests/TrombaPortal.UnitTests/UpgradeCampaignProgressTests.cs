@@ -45,6 +45,15 @@ public sealed class UpgradeCampaignProgressTests
     }
 
     [Fact]
+    public void Latest_BreaksEquivalentVersionTiesLikeTheBreakdown_RegardlessOfInputOrder()
+    {
+        string[] versions = ["2.0.0+build.z", "2.0.0+build.a", "2.0.0", "2.1.0-beta.1"];
+        Assert.Equal("2.0.0", UpgradeCampaignProgress.Latest(versions));
+        Assert.Equal("2.0.0", UpgradeCampaignProgress.Latest(versions.Reverse()));
+        Assert.Equal("2.0.0-beta+a", UpgradeCampaignProgress.Latest(["2.0.0-beta+z", "2.0.0-beta+a"]));
+    }
+
+    [Fact]
     public void ProjectIsDoneOnlyWhenEveryVersionItUsesMeetsTheTarget()
     {
         var result = Run("2.0.0", Today.AddDays(5), true,

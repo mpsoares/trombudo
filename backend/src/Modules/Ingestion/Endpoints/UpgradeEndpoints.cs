@@ -74,7 +74,7 @@ internal static class UpgradeEndpoints
             var name = team.Trim();
             rows = name.Equals(UpgradeCampaignProgress.Unassigned, StringComparison.OrdinalIgnoreCase)
                 ? rows.Where(d => d.Project.OwnerTeam == null || d.Project.OwnerTeam.Trim() == "")
-                : rows.Where(d => d.Project.OwnerTeam != null && d.Project.OwnerTeam.ToLower() == name.ToLower());
+                : rows.Where(d => d.Project.OwnerTeam != null && d.Project.OwnerTeam.Trim().ToLower() == name.ToLowerInvariant());
         }
         if (tier is { } projectTier) rows = rows.Where(d => d.Project.CriticalityTier == projectTier);
         if (groupId is { } productGroup) rows = rows.Where(d => d.Project.GroupId == productGroup);
@@ -96,10 +96,11 @@ internal static class UpgradeEndpoints
         var fragmented = await versionCounts
             .Join(projectCounts, v => new { v.Ecosystem, v.Key }, p => new { p.Ecosystem, p.Key },
                 (v, p) => new { v.Ecosystem, v.Key, Versions = v.Count, Projects = p.Count })
-            .OrderByDescending(g => g.Versions).ThenByDescending(g => g.Projects).ThenBy(g => g.Key)
+            .OrderByDescending(g => g.Versions).ThenByDescending(g => g.Projects).ThenBy(g => g.Key).ThenBy(g => g.Ecosystem)
             .ToListAsync(ct);
 
-        var pageRows = fragmented.Skip((current - 1) * size).Take(size).ToList();
+        var offset = (int)Math.Min((current - 1L) * size, fragmented.Count);
+        var pageRows = fragmented.Skip(offset).Take(size).ToList();
         var keys = pageRows.Select(r => r.Key).Distinct().ToArray();
 
         // The name and newest version are organization-wide, so they ignore the filters above.
@@ -338,7 +339,13 @@ internal static class UpgradeEndpoints
             Usage = new Usage(d.ProjectId, d.Project.Slug, d.Project.OwnerTeam, d.Project.CriticalityTier,
                 d.Package.Version, d.IsTransitive)
         }).ToListAsync(ct);
-        return rows.GroupBy(r => (r.Ecosystem, r.Key)).ToDictionary(g => g.Key, g => g.Select(r => r.Usage).ToList());
+        // Case variants can have distinct package IDs. Count a project only once per
+        // version, preferring direct usage if both kinds occur in its inventory.
+        return rows.GroupBy(r => (r.Ecosystem, r.Key)).ToDictionary(g => g.Key, g => g
+            .Select(r => r.Usage)
+            .OrderBy(u => u.IsTransitive)
+            .DistinctBy(u => (u.ProjectId, u.Version))
+            .ToList());
     }
 
     private static async Task<UpgradeCampaignDetail> BuildAsync(TrombaDbContext db, UpgradeCampaign campaign, CancellationToken ct) =>
