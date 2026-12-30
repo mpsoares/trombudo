@@ -101,15 +101,14 @@ internal sealed class ReviewProvider(IHttpClientFactory factory, ProviderCredent
                         choices.GetArrayLength() == 0 || choices[0].ValueKind != JsonValueKind.Object)
                         return Finish("invalid_model_output");
                     var choice = choices[0];
-                    if (choice.TryGetProperty("finish_reason", out var reason) && reason.ValueKind == JsonValueKind.String && reason.GetString() == "length")
+                    if (choice.TryGetProperty("finish_reason", out var reason) && Text(reason) == "length")
                         return Finish(probe ? null : "output_truncated",
                             !recordLiveMetrics && choice.TryGetProperty("message", out var partial) &&
-                            partial.ValueKind == JsonValueKind.Object && partial.TryGetProperty("content", out var fragment) &&
-                            fragment.ValueKind == JsonValueKind.String ? fragment.GetString() : null);
+                            partial.ValueKind == JsonValueKind.Object && partial.TryGetProperty("content", out var fragment) ? Text(fragment) : null);
                     if (!choice.TryGetProperty("message", out var msg) || msg.ValueKind != JsonValueKind.Object ||
-                        !msg.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.String)
+                        !msg.TryGetProperty("content", out var content) || Text(content) is not { } text)
                         return Finish("invalid_model_output");
-                    return Finish(null, content.GetString());
+                    return Finish(null, text);
                 }
                 if (status != 429 && status < 500) return Finish("provider_rejected");
                 if (attempt > 0) return Finish(status == 429 ? "provider_rate_limited" : "provider_error");
@@ -129,6 +128,13 @@ internal sealed class ReviewProvider(IHttpClientFactory factory, ProviderCredent
     private static int Count(JsonElement usage, string name) =>
         usage.TryGetProperty(name, out var field) && field.ValueKind == JsonValueKind.Number &&
         field.TryGetInt32(out var count) && count is > 0 and <= int.MaxValue / 2 ? count : 0;
+
+    /// <summary>Null when it is not a string, or holds text that is not valid Unicode.</summary>
+    private static string? Text(JsonElement element)
+    {
+        try { return element.ValueKind == JsonValueKind.String ? element.GetString() : null; }
+        catch (InvalidOperationException) { return null; }
+    }
 
     private static JsonDocument? ReadJson(byte[] bytes)
     {

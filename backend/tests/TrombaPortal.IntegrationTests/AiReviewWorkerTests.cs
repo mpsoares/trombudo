@@ -161,6 +161,31 @@ public sealed class AiReviewWorkerTests(WebApplicationFactory<Program> root) : A
     }
 
     [Fact]
+    public async Task TextThatIsNotValidUnicode_IsInvalidModelOutput_AndIsMetered()
+    {
+        await Enable();
+        // A lone surrogate is valid JSON, but it cannot be read as a string.
+        var finding = """{"findings":[{"title":"x","filePath":"A.cs","startLine":5,"cweId":"\ud800"}]}""";
+        await Failure(Answer(finding));
+        await Failure(Answer(finding.Replace("findings", "\\ud800")));
+        await Failure(Answer(finding.Replace("\"x\"", "\"\\ud800\"").Replace("cweId", "other")));
+        var response = await Answer("marker").Content.ReadAsStringAsync();
+        await Failure(Raw(response.Replace("marker", "\\ud800")));
+        await Failure(Raw(response.Replace("\"stop\"", "\"\\ud800\"")));
+        Assert.Equal(5 * 30, await Db.Set<AiUsageLog>().SumAsync(x => x.InputTokens + x.OutputTokens));
+
+        static HttpResponseMessage Raw(string json) =>
+            new(HttpStatusCode.OK) { Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json") };
+
+        async Task Failure(HttpResponseMessage answer)
+        {
+            Respond = _ => Task.FromResult(answer);
+            var review = await Wait((await Submit(Request())).ReviewId, "Failed");
+            Assert.Equal("invalid_model_output", review.SkipOrErrorReason);
+        }
+    }
+
+    [Fact]
     public async Task SupersedesWaitingPushAndNeverOverwritesNewerCacheHit()
     {
         await Enable();
