@@ -140,6 +140,7 @@ public static class SbomParser
     {
         var warnings = new List<string>();
         string? subjectBomRef = null;
+        string? subjectLabel = null;
         string? generator = null;
         string? documentTimestamp = null;
 
@@ -149,6 +150,7 @@ public static class SbomParser
                 && TryGetString(subject, "bom-ref", out var bomRef))
             {
                 subjectBomRef = bomRef.Trim();
+                subjectLabel = FormatComponentLabel(subject, "name", "version") ?? subjectBomRef;
             }
 
             if (TryGetString(metadata, "timestamp", out var ts))
@@ -180,8 +182,9 @@ public static class SbomParser
             }
         }
 
-        // Directness from dependencies[] entry matching metadata.component.bom-ref.
+        // Directness & full dependency graph from dependencies[].
         HashSet<string>? directRefs = null;
+        var adjacency = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         if (!string.IsNullOrEmpty(subjectBomRef)
             && root.TryGetProperty("dependencies", out var deps)
             && deps.ValueKind == JsonValueKind.Array)
@@ -189,21 +192,34 @@ public static class SbomParser
             foreach (var dep in deps.EnumerateArray())
             {
                 if (dep.ValueKind != JsonValueKind.Object) continue;
-                if (TryGetString(dep, "ref", out var depRef)
-                    && string.Equals(depRef.Trim(), subjectBomRef, StringComparison.Ordinal))
+                if (!TryGetString(dep, "ref", out var rawRef) || string.IsNullOrWhiteSpace(rawRef)) continue;
+                var depRef = rawRef.Trim();
+                var targets = new List<string>();
+                if (dep.TryGetProperty("dependsOn", out var dependsOn) && dependsOn.ValueKind == JsonValueKind.Array)
                 {
-                    directRefs = new HashSet<string>(StringComparer.Ordinal);
-                    if (dep.TryGetProperty("dependsOn", out var dependsOn) && dependsOn.ValueKind == JsonValueKind.Array)
+                    foreach (var target in dependsOn.EnumerateArray())
                     {
-                        foreach (var target in dependsOn.EnumerateArray())
+                        if (target.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(target.GetString()))
                         {
-                            if (target.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(target.GetString()))
-                            {
-                                directRefs.Add(target.GetString()!.Trim());
-                            }
+                            targets.Add(target.GetString()!.Trim());
                         }
                     }
-                    break;
+                }
+                if (targets.Count > 0)
+                {
+                    if (!adjacency.TryGetValue(depRef, out var existingTargets))
+                    {
+                        adjacency[depRef] = targets;
+                    }
+                    else
+                    {
+                        existingTargets.AddRange(targets);
+                    }
+                }
+                if (string.Equals(depRef, subjectBomRef, StringComparison.Ordinal))
+                {
+                    directRefs ??= new HashSet<string>(StringComparer.Ordinal);
+                    foreach (var t in targets) directRefs.Add(t);
                 }
             }
         }
@@ -213,6 +229,23 @@ public static class SbomParser
         {
             warnings.Add("The SBOM has no dependency graph for its subject; all packages are shown as direct.");
         }
+
+        var labelsByRef = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (!string.IsNullOrEmpty(subjectBomRef))
+        {
+            labelsByRef[subjectBomRef] = subjectLabel ?? subjectBomRef;
+        }
+        foreach (var comp in flattened)
+        {
+            if (TryGetString(comp, "bom-ref", out var r) && !string.IsNullOrWhiteSpace(r))
+            {
+                var trimmedRef = r.Trim();
+                labelsByRef.TryAdd(trimmedRef, FormatComponentLabel(comp, "name", "version") ?? trimmedRef);
+            }
+        }
+        var pathsByRef = hasGraph && !string.IsNullOrEmpty(subjectBomRef)
+            ? ComputeShortestPaths([subjectBomRef], adjacency, labelsByRef)
+            : new Dictionary<string, string[]>(StringComparer.Ordinal);
 
         var skips = new SkipTracker();
         var nonSpdxLicenseCount = 0;
@@ -244,6 +277,8 @@ public static class SbomParser
             var license = ExtractCycloneDxLicense(comp, ref nonSpdxLicenseCount, ref licenseTooLongCount);
             var hashes = ExtractCycloneDxHashes(comp);
 
+            string[]? dependencyPath = !isDirect && bomRef is not null && pathsByRef.TryGetValue(bomRef, out var p) ? p : null;
+
             rawPackages.Add(new ScanPackageInput(
                 Ecosystem: parsed!.Ecosystem,
                 Name: parsed.Name,
@@ -254,7 +289,8 @@ public static class SbomParser
                 IsDev: isDev,
                 IsTestProject: false,
                 Excluded: false,
-                Hashes: hashes.Count > 0 ? hashes : null));
+                Hashes: hashes.Count > 0 ? hashes : null,
+                DependencyPath: dependencyPath));
         }
 
         if (nonSpdxLicenseCount > 0)
@@ -345,14 +381,20 @@ public static class SbomParser
             }
         }
 
-        // Collect non-subject packages.
+        // Collect non-subject packages and labels for all packages (including subjects for BFS root labels).
         var candidates = new List<JsonElement>();
+        var spdxLabels = new Dictionary<string, string>(StringComparer.Ordinal);
         if (root.TryGetProperty("packages", out var pkgs) && pkgs.ValueKind == JsonValueKind.Array)
         {
             foreach (var pkg in pkgs.EnumerateArray())
             {
                 if (pkg.ValueKind != JsonValueKind.Object) continue;
-                if (TryGetString(pkg, "SPDXID", out var spdxId) && subjectIds.Contains(spdxId.Trim()))
+                var spdxId = TryGetString(pkg, "SPDXID", out var rawId) ? rawId.Trim() : null;
+                if (!string.IsNullOrEmpty(spdxId))
+                {
+                    spdxLabels.TryAdd(spdxId, FormatComponentLabel(pkg, "name", "versionInfo") ?? spdxId);
+                }
+                if (spdxId is not null && subjectIds.Contains(spdxId))
                 {
                     continue;
                 }
@@ -368,18 +410,37 @@ public static class SbomParser
             }
         }
 
-        // Directness from relationships involving subjectIds (DEPENDS_ON / DEPENDENCY_OF, else CONTAINS when no DEPENDS_ON at all).
+        // Directness & full dependency graph from relationships (DEPENDS_ON / DEPENDENCY_OF, else CONTAINS when no DEPENDS_ON at all).
         HashSet<string>? directIds = null;
+        var spdxAdjacency = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         if (subjectIds.Count > 0 && relationships.Count > 0)
         {
             var hasAnyDependsOn = relationships.Any(r => r.Type is "DEPENDS_ON" or "DEPENDENCY_OF");
             var matched = new HashSet<string>(StringComparer.Ordinal);
+            static void AddEdge(Dictionary<string, List<string>> graph, string from, string to)
+            {
+                if (!graph.TryGetValue(from, out var list))
+                {
+                    list = [];
+                    graph[from] = list;
+                }
+                list.Add(to);
+            }
+
             if (hasAnyDependsOn)
             {
                 foreach (var (from, type, to) in relationships)
                 {
-                    if (type == "DEPENDS_ON" && subjectIds.Contains(from)) matched.Add(to);
-                    else if (type == "DEPENDENCY_OF" && subjectIds.Contains(to)) matched.Add(from);
+                    if (type == "DEPENDS_ON")
+                    {
+                        AddEdge(spdxAdjacency, from, to);
+                        if (subjectIds.Contains(from)) matched.Add(to);
+                    }
+                    else if (type == "DEPENDENCY_OF")
+                    {
+                        AddEdge(spdxAdjacency, to, from);
+                        if (subjectIds.Contains(to)) matched.Add(from);
+                    }
                 }
                 if (matched.Count > 0) directIds = matched;
             }
@@ -387,8 +448,16 @@ public static class SbomParser
             {
                 foreach (var (from, type, to) in relationships)
                 {
-                    if (type == "CONTAINS" && subjectIds.Contains(from)) matched.Add(to);
-                    else if (type == "CONTAINED_BY" && subjectIds.Contains(to)) matched.Add(from);
+                    if (type == "CONTAINS")
+                    {
+                        AddEdge(spdxAdjacency, from, to);
+                        if (subjectIds.Contains(from)) matched.Add(to);
+                    }
+                    else if (type == "CONTAINED_BY")
+                    {
+                        AddEdge(spdxAdjacency, to, from);
+                        if (subjectIds.Contains(to)) matched.Add(from);
+                    }
                 }
                 if (matched.Count > 0) directIds = matched;
             }
@@ -399,6 +468,10 @@ public static class SbomParser
         {
             warnings.Add("The SBOM has no dependency graph for its subject; all packages are shown as direct.");
         }
+
+        var spdxPaths = hasGraph
+            ? ComputeShortestPaths(subjectIds, spdxAdjacency, spdxLabels)
+            : new Dictionary<string, string[]>(StringComparer.Ordinal);
 
         var skips = new SkipTracker();
         var licenseTooLongCount = 0;
@@ -425,6 +498,8 @@ public static class SbomParser
             var license = ExtractSpdxLicense(pkg, ref licenseTooLongCount);
             var hashes = ExtractSpdxChecksums(pkg);
 
+            string[]? dependencyPath = !isDirect && spdxId is not null && spdxPaths.TryGetValue(spdxId, out var p) ? p : null;
+
             rawPackages.Add(new ScanPackageInput(
                 Ecosystem: parsed!.Ecosystem,
                 Name: parsed.Name,
@@ -435,7 +510,8 @@ public static class SbomParser
                 IsDev: null,
                 IsTestProject: false,
                 Excluded: false,
-                Hashes: hashes.Count > 0 ? hashes : null));
+                Hashes: hashes.Count > 0 ? hashes : null,
+                DependencyPath: dependencyPath));
         }
 
         if (licenseTooLongCount > 0)
@@ -487,6 +563,11 @@ public static class SbomParser
                     _ => null
                 };
                 var hashes = MergeHashes(existing.Hashes, pkg.Hashes);
+                var depPath = isTransitive
+                    ? ComponentIngestion.PickShorterPath(
+                        existing.DependencyPath as string[] ?? existing.DependencyPath?.ToArray(),
+                        pkg.DependencyPath as string[] ?? pkg.DependencyPath?.ToArray())
+                    : null;
 
                 deduped[key] = existing with
                 {
@@ -494,7 +575,8 @@ public static class SbomParser
                     License = license,
                     LicenseSource = license is not null ? (licenseSource ?? "sbom") : null,
                     IsDev = isDev,
-                    Hashes = hashes
+                    Hashes = hashes,
+                    DependencyPath = depPath
                 };
             }
             else
@@ -526,6 +608,76 @@ public static class SbomParser
             Skipped: skips.ToCounts(),
             Packages: packages,
             Warnings: warnings));
+    }
+
+    private static string? FormatComponentLabel(JsonElement element, string nameField, string versionField)
+    {
+        if (!TryGetString(element, nameField, out var name) || string.IsNullOrWhiteSpace(name))
+            return null;
+        var cleanName = name.Trim();
+        if (TryGetString(element, versionField, out var version) && !string.IsNullOrWhiteSpace(version))
+            return Truncate($"{cleanName}@{version.Trim()}", ComponentIngestion.MaxDependencyPathHopLength);
+        return Truncate(cleanName, ComponentIngestion.MaxDependencyPathHopLength);
+    }
+
+    /// <summary>
+    /// BFS from described subject roots over the SBOM dependency graph to compute shortest introduction chains
+    /// for transitive components (depth >= 2, capped at <see cref="ComponentIngestion.MaxDependencyPathHops"/>).
+    /// Cycles are safely ignored via visited tracking.
+    /// </summary>
+    private static Dictionary<string, string[]> ComputeShortestPaths(
+        IEnumerable<string> roots,
+        Dictionary<string, List<string>> adjacency,
+        Dictionary<string, string> labels)
+    {
+        var parent = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var depth = new Dictionary<string, int>(StringComparer.Ordinal);
+        var queue = new Queue<string>();
+
+        foreach (var root in roots)
+        {
+            if (parent.TryAdd(root, null))
+            {
+                depth[root] = 0;
+                queue.Enqueue(root);
+            }
+        }
+
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            var currentDepth = depth[current];
+            if (currentDepth >= ComponentIngestion.MaxDependencyPathHops - 1) continue;
+            if (!adjacency.TryGetValue(current, out var nextNodes)) continue;
+
+            foreach (var next in nextNodes)
+            {
+                if (!parent.TryAdd(next, current)) continue;
+                depth[next] = currentDepth + 1;
+                queue.Enqueue(next);
+            }
+        }
+
+        var result = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        foreach (var (node, d) in depth)
+        {
+            // Only emit chains for transitive nodes (depth >= 2: root -> direct -> ... -> node).
+            if (d < 2) continue;
+            var stack = new Stack<string>();
+            string? cursor = node;
+            while (cursor is not null && stack.Count < ComponentIngestion.MaxDependencyPathHops)
+            {
+                stack.Push(labels.TryGetValue(cursor, out var label) ? label : Truncate(cursor, ComponentIngestion.MaxDependencyPathHopLength));
+                cursor = parent.GetValueOrDefault(cursor);
+            }
+            var normalized = ComponentIngestion.NormalizeDependencyPath([.. stack]);
+            if (normalized is { Length: >= 2 })
+            {
+                result[node] = normalized;
+            }
+        }
+
+        return result;
     }
 
     private static void FlattenCycloneDxComponents(

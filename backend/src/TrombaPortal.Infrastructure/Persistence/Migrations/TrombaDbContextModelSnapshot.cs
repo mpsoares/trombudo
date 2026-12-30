@@ -897,6 +897,9 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("PackageId")
                         .HasColumnType("uuid");
 
+                    b.PrimitiveCollection<string[]>("DependencyPath")
+                        .HasColumnType("text[]");
+
                     b.Property<bool?>("IsDev")
                         .HasColumnType("boolean");
 
@@ -1173,6 +1176,10 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text[]");
 
+                    b.Property<decimal?>("CvssScore")
+                        .HasPrecision(4, 1)
+                        .HasColumnType("numeric(4,1)");
+
                     b.Property<decimal?>("EpssScore")
                         .HasPrecision(6, 5)
                         .HasColumnType("numeric(6,5)");
@@ -1250,6 +1257,10 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
+
+                    b.Property<string>("Summary")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<string>("Type")
                         .IsRequired()
@@ -2457,6 +2468,9 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Property<string>("CurationWhen")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
+
+                    b.PrimitiveCollection<string[]>("DependencyPath")
+                        .HasColumnType("text[]");
 
                     b.Property<string>("ExcludedBy")
                         .HasMaxLength(300)

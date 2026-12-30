@@ -111,7 +111,7 @@ public sealed class ScanIngestionService(
         var repositoryUrl = string.IsNullOrWhiteSpace(request.RepositoryUrl) ? null : request.RepositoryUrl.Trim();
 
         var dedupedPackages = DeduplicatePackages(request.Packages);
-        var dedupedFindings = DeduplicateFindings(findingInputs);
+        var dedupedFindings = DeduplicateFindings(findingInputs, warnings);
         var assessment = AssessmentEvidence.Normalize(request.Assessment);
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -516,6 +516,7 @@ public sealed class ScanIngestionService(
                                 PackageId = packageId,
                                 IsTransitive = link.IsTransitive,
                                 IsDev = link.IsDev,
+                                DependencyPath = link.DependencyPath,
                                 LastSeenScanId = scan.Id
                             });
                         }
@@ -599,10 +600,20 @@ public sealed class ScanIngestionService(
                                 pkgCompDeps!.Select(cd => (activeComponentsById[cd.ComponentId].EffectiveClassification, cd.IsDev)));
                             dep.IsTestProject = isTest;
                             dep.IsDev = isDev;
+                            string[]? bestPath = null;
+                            if (dep.IsTransitive)
+                            {
+                                foreach (var cd in pkgCompDeps!)
+                                    bestPath = ComponentIngestion.PickShorterPath(bestPath, cd.DependencyPath);
+                                if (hasScanInfo)
+                                    bestPath = ComponentIngestion.PickShorterPath(bestPath, scanPkg.Info.DependencyPath);
+                            }
+                            dep.DependencyPath = bestPath;
                         }
                         else if (hasScanInfo)
                         {
                             dep.IsTransitive = scanPkg.Info.IsTransitive;
+                            dep.DependencyPath = dep.IsTransitive ? scanPkg.Info.DependencyPath : null;
                         }
                     }
 
@@ -639,6 +650,8 @@ public sealed class ScanIngestionService(
                     {
                         existing.Type = incoming.Type;
                         ApplySeverity(existing, incoming);
+                        existing.Summary = incoming.Summary ?? existing.Summary;
+                        existing.CvssScore = incoming.CvssScore ?? existing.CvssScore;
                         existing.FixedVersion = incoming.FixedVersion;
                         existing.Aliases = incoming.Aliases;
                         ApplyThreatIntel(existing, incoming);
@@ -659,6 +672,8 @@ public sealed class ScanIngestionService(
                             ExternalId = incoming.ExternalId,
                             Severity = incoming.Severity,
                             SeveritySource = ReportedSource(incoming),
+                            Summary = incoming.Summary,
+                            CvssScore = incoming.CvssScore,
                             FixedVersion = incoming.FixedVersion,
                             Aliases = incoming.Aliases,
                             EpssScore = incoming.EpssScore,
@@ -896,6 +911,7 @@ public sealed class ScanIngestionService(
                         ProjectId = project.Id,
                         PackageId = packageIdMap[pkgKey],
                         IsTransitive = pkgInfo.IsTransitive,
+                        DependencyPath = pkgInfo.IsTransitive ? pkgInfo.DependencyPath : null,
                         LastSeenScanId = scan.Id,
                         License = pkgInfo.License
                     };
@@ -931,6 +947,7 @@ public sealed class ScanIngestionService(
                             PackageId = packageIdMap[pkgKey],
                             IsTransitive = pkgInfo.IsTransitive,
                             IsDev = pkgInfo.Scope?.IsDev,
+                            DependencyPath = pkgInfo.IsTransitive ? pkgInfo.DependencyPath : null,
                             LastSeenScanId = scan.Id
                         });
                     }
@@ -983,6 +1000,8 @@ public sealed class ScanIngestionService(
                         {
                             existing.Type = incoming.Type;
                             ApplySeverity(existing, incoming);
+                            existing.Summary = incoming.Summary ?? existing.Summary;
+                            existing.CvssScore = incoming.CvssScore ?? existing.CvssScore;
                             existing.FixedVersion = incoming.FixedVersion;
                             existing.Aliases = incoming.Aliases;
                             ApplyThreatIntel(existing, incoming);
@@ -1004,6 +1023,8 @@ public sealed class ScanIngestionService(
                                 ExternalId = incoming.ExternalId,
                                 Severity = incoming.Severity,
                                 SeveritySource = ReportedSource(incoming),
+                                Summary = incoming.Summary,
+                                CvssScore = incoming.CvssScore,
                                 FixedVersion = incoming.FixedVersion,
                                 Aliases = incoming.Aliases,
                                 EpssScore = incoming.EpssScore,
@@ -1521,18 +1542,22 @@ public sealed class ScanIngestionService(
                 license = license[..200];
             }
 
+            var depPath = pkg.IsTransitive ? ComponentIngestion.NormalizeDependencyPath(pkg.DependencyPath) : null;
+
             if (result.TryGetValue(key, out var existing))
             {
                 // If a package appears as both direct and transitive, treat it as direct.
+                var isTransitive = existing.IsTransitive && pkg.IsTransitive;
                 result[key] = new NormalizedPackageInfo(
-                    IsTransitive: existing.IsTransitive && pkg.IsTransitive,
+                    IsTransitive: isTransitive,
                     License: existing.License ?? license,
                     Evidence: LicenseEvidence.Merge(existing.Evidence, LicenseEvidence.Normalize(pkg)),
-                    Scope: AssessmentEvidence.Merge(existing.Scope, AssessmentEvidence.NormalizeScope(pkg)));
+                    Scope: AssessmentEvidence.Merge(existing.Scope, AssessmentEvidence.NormalizeScope(pkg)),
+                    DependencyPath: isTransitive ? ComponentIngestion.PickShorterPath(existing.DependencyPath, depPath) : null);
             }
             else
             {
-                result[key] = new NormalizedPackageInfo(pkg.IsTransitive, license, LicenseEvidence.Normalize(pkg), AssessmentEvidence.NormalizeScope(pkg));
+                result[key] = new NormalizedPackageInfo(pkg.IsTransitive, license, LicenseEvidence.Normalize(pkg), AssessmentEvidence.NormalizeScope(pkg), depPath);
             }
         }
 
@@ -1580,13 +1605,16 @@ public sealed class ScanIngestionService(
     }
 
     private static Dictionary<(PackageKey PackageKey, string ExternalId), NormalizedFinding> DeduplicateFindings(
-        IReadOnlyList<ScanFindingInput>? findings)
+        IReadOnlyList<ScanFindingInput>? findings,
+        List<string> warnings)
     {
         var result = new Dictionary<(PackageKey PackageKey, string ExternalId), NormalizedFinding>();
         if (findings is null)
         {
             return result;
         }
+
+        var invalidCvssCount = 0;
 
         foreach (var finding in findings)
         {
@@ -1595,6 +1623,19 @@ public sealed class ScanIngestionService(
             var fixedVersion = string.IsNullOrWhiteSpace(finding.FixedVersion) ? null : finding.FixedVersion.Trim();
             var compositeKey = (pkgKey, externalId);
             var aliases = (finding.Aliases ?? []).Select(a => a.Trim()).Where(a => a.Length > 0).ToArray();
+            var summary = NormalizeSummary(finding.Summary);
+            decimal? cvssScore = null;
+            if (finding.CvssScore is { } rawCvss)
+            {
+                if (rawCvss is >= 0m and <= 10m)
+                {
+                    cvssScore = Math.Round(rawCvss, 1, MidpointRounding.AwayFromZero);
+                }
+                else
+                {
+                    invalidCvssCount++;
+                }
+            }
 
             if (result.TryGetValue(compositeKey, out var existing))
             {
@@ -1611,7 +1652,13 @@ public sealed class ScanIngestionService(
                     IsSuppressed = existing.IsSuppressed && finding.IsSuppressed,
                     // Only what both advisories share, so a suppression of one does not hide the other.
                     Aliases = existing.Aliases.Intersect(aliases, StringComparer.OrdinalIgnoreCase).ToArray(),
-                    Reachability = ReachabilityRollup.Merge(existing.Reachability, ReachabilityRollup.Normalize(finding.Reachability))
+                    Reachability = ReachabilityRollup.Merge(existing.Reachability, ReachabilityRollup.Normalize(finding.Reachability)),
+                    Summary = existing.Summary ?? summary,
+                    CvssScore = existing.CvssScore is null
+                        ? cvssScore
+                        : cvssScore is null
+                            ? existing.CvssScore
+                            : Math.Max(existing.CvssScore.Value, cvssScore.Value)
                 };
             }
             else
@@ -1626,11 +1673,26 @@ public sealed class ScanIngestionService(
                     finding.IsKev,
                     finding.IsSuppressed,
                     ReachabilityRollup.Normalize(finding.Reachability),
-                    aliases);
+                    aliases,
+                    summary,
+                    cvssScore);
             }
         }
 
+        if (invalidCvssCount > 0)
+        {
+            warnings.Add($"findings[].cvssScore: {invalidCvssCount} value(s) outside 0.0–10.0 were ignored.");
+        }
+
         return result;
+    }
+
+    private static string? NormalizeSummary(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var clean = new string(raw.Select(ch => char.IsControl(ch) ? ' ' : ch).ToArray()).Trim();
+        if (clean.Length == 0) return null;
+        return clean.Length > 500 ? clean[..500].TrimEnd() : clean;
     }
 
     private static ScanSummary BuildSummary(
@@ -1879,7 +1941,8 @@ public sealed class ScanIngestionService(
         bool IsTransitive,
         string? License,
         NormalizedLicenseEvidence? Evidence = null,
-        NormalizedPackageScope? Scope = null);
+        NormalizedPackageScope? Scope = null,
+        string[]? DependencyPath = null);
 
     private sealed record NormalizedFinding(
         PackageKey PackageKey,
@@ -1891,7 +1954,9 @@ public sealed class ScanIngestionService(
         bool IsKev,
         bool IsSuppressed,
         NormalizedReachability? Reachability,
-        string[] Aliases);
+        string[] Aliases,
+        string? Summary = null,
+        decimal? CvssScore = null);
 }
 
 public sealed class ScanIngestionResult

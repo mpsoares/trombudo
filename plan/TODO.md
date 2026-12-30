@@ -37,6 +37,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `plan/specs/company-profile.md` — Company name, website and contact in Admin, used in SBOMs and products (`ADM-02`).
 * `plan/specs/monitoring.md` — OpenTelemetry, health and redaction (`OBS-01`).
 * `plan/specs/reporting.md` — `/reports` workspace, `ReportModel`, report jobs (`REP-01`).
+* `plan/specs/interactive-reports.md` — Advisory/path enrichment, separate `interactive-html` reports across Technical/Executive/License, and in-app Remediation Plan view (`REP-09`, `REP-10`).
 * `plan/specs/spdx3-export.md` — SPDX 3.0.1 SBOM export and what BSI TR-03183-2 asks for (`REP-07`).
 * `plan/specs/cyclonedx-16-export.md` — CycloneDX export moves from 1.5 to 1.6, with the facts of the SPDX 3 file (`REP-08`).
 * `plan/specs/cli-embedding.md` — The CLI under `cli/`: boundary, import record, pull procedure (`MONO-01`).
@@ -71,6 +72,8 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **AI-13** | `[~]` | `[backend]` `[frontend]` `[docs]` | feat/ai-13-benchmark-diagnostics | Codex | [ai-pr-security-review.md](specs/ai-pr-security-review.md) §3.12 | Explain benchmark results, normalize CWE IDs and offer temporary Admin previews. |
 | **GH-01** | `[~]` | `[backend]` `[frontend]` `[docs]` | `feat/gh-01-github-integration` | `claude` | [github-integration.md](specs/github-integration.md) | Company-wide provider selection supports GitHub Issues and AI PR comments with safe routing and preserved Azure DevOps links. |
 | **GH-02** | `[ ]` | `[cli]` `[docs]` | — | — | [github-integration.md](specs/github-integration.md) §5 | `tromba ai-review` submits GitHub Actions and explicit CI reviews with the correct repository, PR and head SHA while preserving Azure behavior. Release after GH-01. |
+| **REP-09** | `[x]` | `[backend]` `[frontend]` `[cli]` `[docs]` | tromba_interactive_report_portal | Antigravity | [interactive-reports.md](specs/interactive-reports.md) | Persist advisory summary, CVSS score and `Introduced By` paths (CLI + SBOM import), and ship separate `interactive-html` reports for Technical, Executive and License & Compliance. |
+| **REP-10** | `[ ]` | `[backend]` `[frontend]` `[docs]` | — | — | [interactive-reports.md](specs/interactive-reports.md) | Expose the shared Remediation Plan API and add the in-app interactive Remediation Plan view on Project Detail and Global Findings. |
 | **DASH-09** | `[x]` | `[frontend]` `[docs]` | feat/dash-09-dashboard-declutter | Antigravity | [dashboard-declutter.md](specs/dashboard-declutter.md) | Executive Dashboard removes Row 5 cards, surfaces exception-only incomplete scan alerts + inline badges + Scan Gaps tab, and folds dependency scope into Org License & SBOM Posture. |
 
 ## Completed Milestones (Summary)

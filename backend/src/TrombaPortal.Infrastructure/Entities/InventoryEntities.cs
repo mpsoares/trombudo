@@ -152,6 +152,8 @@ public sealed class ProjectDependency
     public string? ExcludedBy { get; set; }
     /// <summary>Integrity digests read from the lockfile, as <c>SHA-512:hex</c>. Stored per project, never on the shared package.</summary>
     public string[]? Hashes { get; set; }
+    /// <summary>Shortest transitive introduction chain from manifest/subject root to this package, when available.</summary>
+    public string[]? DependencyPath { get; set; }
 
     /// <summary>Canonical compliance obligations, for example attribution or disclose-source. Null when the scan sent none.</summary>
     public string[]? Obligations { get; set; }
@@ -211,6 +213,10 @@ public sealed class Finding
     public FindingSeverity Severity { get; set; }
     /// <summary>Null for a license finding, for one without a severity, and for a severity from before this was recorded.</summary>
     public FindingSeveritySource? SeveritySource { get; set; }
+    /// <summary>Short advisory description (max 500 chars), populated from CLI upload or OSV/NVD hydration.</summary>
+    public string? Summary { get; set; }
+    /// <summary>Numeric CVSS base score (0.0–10.0), populated from CLI upload or OSV/NVD hydration.</summary>
+    public decimal? CvssScore { get; set; }
     public string? FixedVersion { get; set; }
     public decimal? EpssScore { get; set; }
     public bool IsKev { get; set; }

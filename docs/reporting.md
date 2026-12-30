@@ -10,9 +10,9 @@ All new exports and snapshots are generated from a single normalized `ReportMode
 
 | Tab | Report Type | Supported Formats | Notes |
 | --- | --- | --- | --- |
-| **Executive Summary** | `executive` | `pdf`, `html`, `json`, `csv` | Posture by org/group/tier/team, burn-down trend, SLA/MTTR, blast-radius hotspots, quick wins, plus Weekly Executive Digest settings. |
-| **Technical & Vulnerabilities** | `technical` | `pdf`, `html`, `json`, `csv`, `sarif` | CLI-parity findings: severity, reachability (`reachable` / `unreachable` / `unknown`), EPSS/KEV, `fixedVersion`, `isDev` / `isTestProject` / `isExcluded`, and VEX status. |
-| **License & Compliance** | `license-compliance` | `pdf`, `html`, `notice` (`NOTICE.txt`), `csv`, `json` | License inventory with `licenseSource`, `obligations`, curation status, policy violations, risk-acceptance / VEX register, upstream attribution notices, and the **Decision register** for License Auditors, Auditors and Admins (HTML/CSV/JSON). |
+| **Executive Summary** | `executive` | `interactive-html`, `pdf`, `html`, `json`, `csv` | Posture by org/group/tier/team, burn-down trend, SLA/MTTR, blast-radius hotspots, quick wins, plus Weekly Executive Digest settings. |
+| **Technical & Vulnerabilities** | `technical` | `interactive-html`, `pdf`, `html`, `json`, `csv`, `sarif` | CLI-parity findings: severity, CVSS/summary, reachability (`reachable` / `unreachable` / `unknown`), EPSS/KEV, `fixedVersion`, `Introduced By` chains, `isDev` / `isTestProject` / `isExcluded`, and VEX status. |
+| **License & Compliance** | `license-compliance` | `interactive-html`, `pdf`, `html`, `notice` (`NOTICE.txt`), `csv`, `json` | License inventory with `licenseSource`, `obligations`, curation status, policy violations, risk-acceptance / VEX register, upstream attribution notices, and the **Decision register** for License Auditors, Auditors and Admins (HTML/CSV/JSON). |
 | **SBOM & Interop** | `sbom` | `cyclonedx`, `spdx`, `spdx3`, `csv`, `json`, `html`, `pdf` | CycloneDX 1.6 JSON, SPDX 2.3 JSON, SPDX 3.0.1 JSON, CSV, or printable HTML/PDF snapshots with lockfile hashes and dependency scope. |
 | **History & Snapshots** | — | Download / Preview | Lists queued, completed, failed, and expired `ReportArtifacts` with `sourceRevision`, `assessmentId`, author, size, and expiration. |
 
@@ -25,6 +25,16 @@ Every report lists all rows that match its scope and filters, in every format. T
 The health grade in every report is the [dashboard's](dashboard.md) grade for the projects in scope: open findings only, development and test findings only when the project's SLA settings include them, and several projects averaged by tier. Status, severity, KEV and dependency filters change which findings are listed and counted, not the grade. HTML and PDF reports print the filters and say this next to the figures. A saved snapshot keeps the grade it was generated with.
 
 A technical report gives a finding a VEX status when an approved, unexpired suppression covers it, using the same [matching rules](suppression-taxonomy.md#how-a-rule-is-matched) as the finding itself. If several approvals cover it, the one that lasts longest is shown. Requests awaiting review and rejected or expired rules give no VEX status.
+
+### Interactive Reports (`interactive-html`)
+
+Alongside the static, script-free **HTML** export, the **Executive Summary**, **Technical & Vulnerabilities**, and **License & Compliance** tabs offer a separate **Interactive Report** (`interactive-html`, `.interactive.html`):
+
+- **Self-contained & offline:** Zero external CDN, script, or font links; works directly from disk or via the **Preview** button in `/reports` and **History & Snapshots** (`GET /api/v1/reports/artifacts/{id}/download?inline=true`).
+- **Compact data island:** Embeds a deduplicated JSON string-table payload so multi-project organization reports stay compact and fast to filter.
+- **Interactive filtering & sorting:** Live text search, clickable KPI cards, URL-hash filter persistence, sortable tables, **Expand all / Collapse all**, and dynamic facet dropdowns (Project, Component, Classification, Severity, KEV, Upgrade type, Ecosystem, Reachability, Status, SLA, Policy Decision, Obligation, and more).
+- **Package-grouped Remediation Queue (Technical):** Groups vulnerabilities by package, ranked `P0`–`P3` with CVSS scores, advisory summaries, clickable **GitHub (GHSA) / NVD (CVE) / OSV** links, `Introduced By` transitive chains (from CLI scans and SBOM imports that carry a dependency graph), Package Health badges, starter fix guidance, and collapsible License Summary / Package Health / Suppressions sections.
+- **Print-ready:** Printing automatically expands collapsed sections and hides idle filter controls. For email attachments or script-stripped viewers, continue using the standard **HTML** or **PDF** format.
 
 ### Which SPDX version to choose
 

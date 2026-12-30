@@ -65,17 +65,24 @@ public sealed class FeedSyncService(TrombaDbContext db, IVulnerabilityFeedClient
         foreach (var entry in loaded.Values)
             foreach (var score in entry.Scores) scores[score.Key] = score.Value;
         // Applied here and not to the cached package, so that a failure of NVD does not last as long as that entry.
-        var ratings = await nvd.GetAsync(UnratedCves(loaded.Values.SelectMany(p => p.Advisories)), advisories.ReadNvdKeyAsync, ct);
+        var ratings = await nvd.GetDetailsAsync(UnratedCves(loaded.Values.SelectMany(p => p.Advisories)), advisories.ReadNvdKeyAsync, ct);
         return new FeedSnapshot(loaded.ToDictionary(k => k.Key, k => Rate(k.Value.Advisories, ratings)), kev, scores);
     }
 
     private static IEnumerable<string> UnratedCves(IEnumerable<FeedAdvisory> advisories) =>
         advisories.Where(a => a.Severity == FindingSeverity.Unknown).Select(a => a.CveId).OfType<string>();
 
-    private static IReadOnlyList<FeedAdvisory> Rate(IReadOnlyList<FeedAdvisory> advisories, Dictionary<string, FindingSeverity> ratings) =>
+    private static IReadOnlyList<FeedAdvisory> Rate(IReadOnlyList<FeedAdvisory> advisories, Dictionary<string, NvdCveRating> ratings) =>
         [.. advisories.Select(a => a.Severity == FindingSeverity.Unknown && a.CveId is { } cve
-            && ratings.GetValueOrDefault(cve) is var severity and not FindingSeverity.Unknown
-                ? a with { Severity = severity, IsRatedByNvd = true } : a)];
+            && ratings.TryGetValue(cve, out var nvdRating) && nvdRating.Severity != FindingSeverity.Unknown
+                ? a with
+                {
+                    Severity = nvdRating.Severity,
+                    IsRatedByNvd = true,
+                    CvssScore = a.CvssScore ?? nvdRating.CvssScore,
+                    Summary = a.Summary ?? nvdRating.Summary
+                }
+                : a)];
 
     private async Task<Dictionary<Guid, CachedPackage>> FetchAsync(IReadOnlyList<FeedPackageQuery> packages, CancellationToken ct)
     {

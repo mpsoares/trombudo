@@ -261,7 +261,7 @@ export function ReportsHistoryTab() {
                   </TableCell>
                   <TableCell>
                     <Badge variant="secondary" className="font-mono text-[11px] uppercase">
-                      {art.format}
+                      {art.format === 'interactive-html' ? 'INTERACTIVE HTML' : art.format}
                     </Badge>
                   </TableCell>
                   <TableCell>
@@ -292,7 +292,7 @@ export function ReportsHistoryTab() {
                   <TableCell className="text-right">
                     {art.status === 'Completed' && (
                       <div className="inline-flex items-center gap-1.5">
-                        {art.format === 'html' && (
+                        {(art.format === 'html' || art.format === 'interactive-html') && (
                           <Button
                             type="button"
                             size="sm"

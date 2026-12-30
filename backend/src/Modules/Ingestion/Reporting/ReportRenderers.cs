@@ -42,6 +42,7 @@ public static class ReportRenderers
             ReportFormats.Json => Encoding.UTF8.GetBytes(RenderJson(model)),
             ReportFormats.Csv => Encoding.UTF8.GetBytes(RenderCsv(model)),
             ReportFormats.Html => Encoding.UTF8.GetBytes(RenderHtml(model)),
+            ReportFormats.InteractiveHtml => Encoding.UTF8.GetBytes(InteractiveReportRenderer.Render(model)),
             ReportFormats.Pdf => ReportPdfRenderer.Render(model),
             ReportFormats.Sarif => Encoding.UTF8.GetBytes(RenderSarif(model)),
             ReportFormats.Notice => Encoding.UTF8.GetBytes(RenderNoticeTxt(model)),

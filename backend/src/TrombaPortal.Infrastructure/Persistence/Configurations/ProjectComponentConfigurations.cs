@@ -63,6 +63,8 @@ public sealed class ComponentDependencyConfiguration : IEntityTypeConfiguration<
         builder.ToTable("component_dependencies");
         builder.HasKey(x => new { x.ComponentId, x.PackageId });
 
+        builder.Property(x => x.DependencyPath).HasColumnType("text[]");
+
         builder.HasOne(x => x.Component)
             .WithMany(c => c.Dependencies)
             .HasForeignKey(x => x.ComponentId)

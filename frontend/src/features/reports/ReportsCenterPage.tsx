@@ -4,6 +4,7 @@ import {
   Archive,
   Bug,
   Download,
+  ExternalLink,
   FileCode2,
   FileSpreadsheet,
   FileText,
@@ -12,6 +13,7 @@ import {
   Printer,
   Scale,
   ShieldCheck,
+  Sparkles,
 } from 'lucide-react'
 import type { components } from '@/api/schema'
 import { Badge } from '@/components/ui/badge'
@@ -29,6 +31,7 @@ import {
   downloadAuthenticatedReport,
   extractErrorMessage,
   openAuthenticatedHtmlReport,
+  openAuthenticatedPostHtmlReport,
 } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { Link } from '@/lib/router'
@@ -351,12 +354,34 @@ export function ReportsCenterPage() {
                     Generate Saved Snapshot (Async via ReportGenerator)
                   </p>
                   <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="default"
+                      disabled={missingGroup(execGroupId) || queueArtifactMutation.isPending}
+                      onClick={() =>
+                        queueArtifactMutation.mutate({
+                          reportType: 'executive',
+                          format: 'interactive-html',
+                          days: execDays,
+                          groupId: execGroupId || null,
+                          tier: execTier || null,
+                          team: execTeam.trim() || null,
+                          includeDev: true,
+                          includeTest: true,
+                          includeExcluded: true,
+                        })
+                      }
+                    >
+                      <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+                      Generate Interactive Report
+                    </Button>
                     {(['pdf', 'html', 'json', 'csv'] as const).map((fmt) => (
                       <Button
                         key={fmt}
                         type="button"
                         size="sm"
-                        variant={fmt === 'pdf' ? 'default' : 'outline'}
+                        variant="outline"
                         disabled={missingGroup(execGroupId) || queueArtifactMutation.isPending}
                         onClick={() =>
                           queueArtifactMutation.mutate({
@@ -590,6 +615,47 @@ export function ReportsCenterPage() {
                   Instant Single-Project Export (Synchronous)
                 </p>
                 <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="default"
+                    disabled={busyAction !== null}
+                    onClick={() =>
+                      void runExport(
+                        'tech-sync-interactive-preview',
+                        () =>
+                          openAuthenticatedPostHtmlReport(
+                            '/api/v1/reports/export',
+                            buildTechnicalRequest('interactive-html'),
+                          ),
+                        'Opened Interactive Technical Report in a new tab.',
+                      )
+                    }
+                  >
+                    <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+                    Preview Interactive Report
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    disabled={busyAction !== null}
+                    onClick={() =>
+                      void runExport(
+                        'tech-sync-interactive-dl',
+                        () =>
+                          downloadAuthenticatedPostReport(
+                            '/api/v1/reports/export',
+                            buildTechnicalRequest('interactive-html'),
+                            `${selectedTechProject?.slug ?? 'project'}-technical-${dateStamp}.interactive.html`,
+                          ),
+                        'Downloaded Interactive Technical Report.',
+                      )
+                    }
+                  >
+                    <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+                    Download Interactive Report
+                  </Button>
                   {(['csv', 'json', 'sarif', 'html'] as const).map((fmt) => (
                     <Button
                       key={fmt}
@@ -623,12 +689,22 @@ export function ReportsCenterPage() {
                 Saved Snapshots &amp; PDF (Async via ReportGenerator)
               </p>
               <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="default"
+                  disabled={queueArtifactMutation.isPending || missingTechProject || (!techProjectId && (!auth.isAnyAuditor || missingGroup(techGroupId)))}
+                  onClick={() => queueArtifactMutation.mutate(buildTechnicalRequest('interactive-html'))}
+                >
+                  <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+                  Generate Interactive Report
+                </Button>
                 {(['pdf', 'html', 'json', 'csv', 'sarif'] as const).map((fmt) => (
                   <Button
                     key={fmt}
                     type="button"
                     size="sm"
-                    variant={fmt === 'pdf' ? 'default' : 'secondary'}
+                    variant="secondary"
                     disabled={queueArtifactMutation.isPending || missingTechProject || (!techProjectId && (!auth.isAnyAuditor || missingGroup(techGroupId)))}
                     onClick={() => queueArtifactMutation.mutate(buildTechnicalRequest(fmt))}
                   >
@@ -697,13 +773,90 @@ export function ReportsCenterPage() {
                     )}
                   </div>
 
+                  {selectedLicProject && (
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="default"
+                        disabled={busyAction !== null}
+                        onClick={() =>
+                          void runExport(
+                            'lic-sync-interactive-preview',
+                            () =>
+                              openAuthenticatedPostHtmlReport('/api/v1/reports/export', {
+                                reportType: 'license-compliance',
+                                format: 'interactive-html',
+                                projectId: licProjectId,
+                                includeDev: true,
+                                includeTest: true,
+                                includeExcluded: true,
+                              }),
+                            'Opened Interactive License Report in a new tab.',
+                          )
+                        }
+                      >
+                        <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+                        Preview Interactive Report
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        disabled={busyAction !== null}
+                        onClick={() =>
+                          void runExport(
+                            'lic-sync-interactive-dl',
+                            () =>
+                              downloadAuthenticatedPostReport(
+                                '/api/v1/reports/export',
+                                {
+                                  reportType: 'license-compliance',
+                                  format: 'interactive-html',
+                                  projectId: licProjectId,
+                                  includeDev: true,
+                                  includeTest: true,
+                                  includeExcluded: true,
+                                },
+                                `${selectedLicProject.slug}-license-compliance-${dateStamp}.interactive.html`,
+                              ),
+                            'Downloaded Interactive License Report.',
+                          )
+                        }
+                      >
+                        <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+                        Download Interactive Report
+                      </Button>
+                    </div>
+                  )}
+
                   <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={selectedLicProject ? 'outline' : 'default'}
+                      disabled={queueArtifactMutation.isPending || missingLicProject || (!licProjectId && missingGroup(licGroupId))}
+                      onClick={() =>
+                        queueArtifactMutation.mutate({
+                          reportType: 'license-compliance',
+                          format: 'interactive-html',
+                          projectId: licProjectId || null,
+                          groupId: licProjectId ? null : licGroupId || null,
+                          includeDev: true,
+                          includeTest: true,
+                          includeExcluded: true,
+                        })
+                      }
+                    >
+                      <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+                      Generate Interactive Report
+                    </Button>
                     {(['pdf', 'html', 'notice', 'csv', 'json'] as const).map((fmt) => (
                       <Button
                         key={fmt}
                         type="button"
                         size="sm"
-                        variant={fmt === 'pdf' ? 'default' : 'outline'}
+                        variant="outline"
                         disabled={queueArtifactMutation.isPending || missingLicProject || (!licProjectId && missingGroup(licGroupId))}
                         onClick={() =>
                           queueArtifactMutation.mutate({

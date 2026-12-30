@@ -41,6 +41,8 @@ public sealed class ComponentDependency
     public Guid PackageId { get; set; }
     public bool IsTransitive { get; set; }
     public bool? IsDev { get; set; }
+    /// <summary>Shortest transitive introduction chain from this component manifest to this package, when available.</summary>
+    public string[]? DependencyPath { get; set; }
     public Guid LastSeenScanId { get; set; }
 
     public ProjectComponent Component { get; set; } = null!;

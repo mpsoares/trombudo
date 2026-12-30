@@ -112,6 +112,38 @@ export async function openAuthenticatedHtmlReport(relativeUrl: string): Promise<
   window.open(objectUrl, '_blank', 'noopener,noreferrer')
 }
 
+export async function openAuthenticatedPostHtmlReport(
+  relativeUrl: string,
+  body: unknown,
+): Promise<void> {
+  const url = `${apiBaseUrl.replace(/\/+$/, '')}${relativeUrl}`
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAuthHeaders(),
+      traceparent: createTraceParent(),
+    },
+    credentials: 'include',
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) {
+    let message = `Report preview failed (HTTP ${response.status})`
+    try {
+      const json = (await response.json()) as ProblemLike
+      message = extractErrorMessage(json, message)
+    } catch {
+      const text = await response.text().catch(() => '')
+      if (text) message = text
+    }
+    throw new Error(message)
+  }
+  const html = await response.text()
+  const blob = new Blob([html], { type: 'text/html;charset=utf-8' })
+  const objectUrl = URL.createObjectURL(blob)
+  window.open(objectUrl, '_blank', 'noopener,noreferrer')
+}
+
 type ProblemLike =
   | components['schemas']['ProblemDetails']
   | components['schemas']['HttpValidationProblemDetails']

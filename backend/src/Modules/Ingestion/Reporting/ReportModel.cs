@@ -46,6 +46,7 @@ public static class ReportTypes
 public static class ReportFormats
 {
     public const string Html = "html";
+    public const string InteractiveHtml = "interactive-html";
     public const string Pdf = "pdf";
     public const string Json = "json";
     public const string Csv = "csv";
@@ -64,6 +65,7 @@ public static class ReportFormats
         return v switch
         {
             Html => Html,
+            InteractiveHtml or "interactive" or "interactive_html" => InteractiveHtml,
             Pdf => Pdf,
             Json => Json,
             Csv => Csv,
@@ -80,9 +82,9 @@ public static class ReportFormats
 
     public static bool IsSupportedFor(string reportType, string format) => reportType switch
     {
-        ReportTypes.Executive => format is Html or Pdf or Json or Csv,
-        ReportTypes.Technical => format is Html or Pdf or Json or Csv or Sarif,
-        ReportTypes.LicenseCompliance => format is Html or Pdf or Json or Csv or Notice,
+        ReportTypes.Executive => format is Html or InteractiveHtml or Pdf or Json or Csv,
+        ReportTypes.Technical => format is Html or InteractiveHtml or Pdf or Json or Csv or Sarif,
+        ReportTypes.LicenseCompliance => format is Html or InteractiveHtml or Pdf or Json or Csv or Notice,
         ReportTypes.Sbom => format is CycloneDx or Spdx or Spdx3 or Csv or Json or Html or Pdf,
         _ => false
     };
@@ -90,6 +92,7 @@ public static class ReportFormats
     public static (string ContentType, string Extension) FileMetadata(string format) => format switch
     {
         Html => ("text/html; charset=utf-8", "html"),
+        InteractiveHtml => ("text/html; charset=utf-8", "interactive.html"),
         Pdf => ("application/pdf", "pdf"),
         Json => ("application/json; charset=utf-8", "json"),
         Csv => ("text/csv; charset=utf-8", "csv"),
@@ -131,7 +134,29 @@ public sealed record ReportModel(
     /// <summary>Set only for a format that describes one project (<see cref="ReportFormats.NeedsOneProject"/>). Not part of the JSON report.</summary>
     [JsonIgnore]
     public SbomSource? Sbom { get; init; }
+
+    /// <summary>Package health signals for scoped packages (populated for interactive reports).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ReportPackageHealthItem>? PackageHealth { get; init; }
 }
+
+public sealed record ReportPackageHealthItem(
+    string ProjectSlug,
+    string Ecosystem,
+    string PackageName,
+    string PackageVersion,
+    IReadOnlyList<string> Signals,
+    string? DeprecationMessage,
+    string? AlternatePackage,
+    string? TyposquatTarget,
+    DateTimeOffset? LastReleaseAt);
+
+public sealed record ReportFindingComponentInfo(
+    string Path,
+    string Name,
+    string Classification,
+    bool IsDirect,
+    IReadOnlyList<string>? DependencyPath = null);
 
 public sealed record ReportMetadata(
     string ReportType,
@@ -205,7 +230,11 @@ public sealed record ReportHotspot(
     decimal? MaxEpssScore,
     int AffectedProjectsCount,
     int OpenFindingCount,
-    IReadOnlyList<string> PackageNames);
+    IReadOnlyList<string> PackageNames,
+    IReadOnlyList<string>? Aliases = null,
+    string? Summary = null,
+    decimal? MaxCvssScore = null,
+    IReadOnlyList<string>? ProjectSlugs = null);
 
 public sealed record ReportGroupBreakdown(
     string Name,
@@ -258,7 +287,15 @@ public sealed record ReportTechnicalFinding(
     DateTimeOffset FirstSeenAt,
     IReadOnlyList<string>? ComponentPaths = null,
     string? WorkItemProvider = null,
-    string? WorkItemUrl = null);
+    string? WorkItemUrl = null,
+    IReadOnlyList<string>? Aliases = null,
+    string? Summary = null,
+    decimal? CvssScore = null,
+    string? SeveritySource = null,
+    IReadOnlyList<ReportFindingComponentInfo>? ComponentDetails = null,
+    IReadOnlyList<string>? PackageDependencyPath = null,
+    IReadOnlyList<string>? HealthSignals = null,
+    IReadOnlyList<string>? ReachabilityEvidence = null);
 
 public sealed record ReportLicenseItem(
     string ProjectSlug,
@@ -275,7 +312,8 @@ public sealed record ReportLicenseItem(
     bool IsTransitive,
     string DependencyScope,
     string? LicenseText,
-    string? NoticeText);
+    string? NoticeText,
+    IReadOnlyList<string>? ComponentPaths = null);
 
 public sealed record ReportSuppressionItem(
     Guid Id,

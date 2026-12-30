@@ -38,7 +38,8 @@ public sealed record ScanComponentInput(
 public sealed record ScanPackageComponentInput(
     string Path,
     bool IsTransitive = false,
-    bool? IsDev = null);
+    bool? IsDev = null,
+    IReadOnlyList<string>? DependencyPath = null);
 
 public sealed record ComponentOutcome(
     string ScanRoot,
@@ -96,7 +97,8 @@ public sealed record ScanPackageInput(
     bool Excluded = false,
     string? ExcludedBy = null,
     IReadOnlyList<PackageHashInput>? Hashes = null,
-    IReadOnlyList<ScanPackageComponentInput>? Components = null);
+    IReadOnlyList<ScanPackageComponentInput>? Components = null,
+    IReadOnlyList<string>? DependencyPath = null);
 
 /// <summary>
 /// What a license curation rule decided for a package. <see cref="Status"/> is curated, preserved, conflict, overdue or expired.
@@ -134,7 +136,9 @@ public sealed record ScanFindingInput(
     bool IsKev = false,
     bool IsSuppressed = false,
     ReachabilityInput? Reachability = null,
-    IReadOnlyList<string>? Aliases = null);
+    IReadOnlyList<string>? Aliases = null,
+    string? Summary = null,
+    decimal? CvssScore = null);
 
 /// <summary>
 /// The CLI's static reachability verdict for a finding (report schema 1.4.0, <c>reachability</c>). The status is

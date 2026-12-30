@@ -141,6 +141,12 @@ public sealed class ActiveScanCoordinator(
                             existing.FixedVersion = isImportFed
                                 ? adv.FixedVersion ?? existing.FixedVersion
                                 : existing.FixedVersion ?? adv.FixedVersion;
+                            existing.Summary = isImportFed
+                                ? adv.Summary ?? existing.Summary
+                                : existing.Summary ?? adv.Summary;
+                            existing.CvssScore = isImportFed
+                                ? adv.CvssScore ?? existing.CvssScore
+                                : existing.CvssScore ?? adv.CvssScore;
                             existing.IsKev = existing.IsKev || isKev;
                             if (newEpss is not null)
                             {
@@ -207,6 +213,8 @@ public sealed class ActiveScanCoordinator(
                                 ExternalId = adv.ExternalId,
                                 Severity = severity,
                                 SeveritySource = severitySource,
+                                Summary = adv.Summary,
+                                CvssScore = adv.CvssScore,
                                 FixedVersion = adv.FixedVersion,
                                 EpssScore = newEpss,
                                 IsKev = isKev,

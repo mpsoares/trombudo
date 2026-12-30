@@ -408,4 +408,41 @@ public sealed class PortalComponentPayloadTests
             if (repoParent.Exists) repoParent.Delete(true);
         }
     }
+
+    [Fact]
+    public void BuildUploadRequest_IncludesDependencyPathSummaryAndCvssScore()
+    {
+        using var repo = new PortalSuppressionTests.Repo("vite", "5.1.5");
+        var context = PortalContext.Resolve(new ScanOptions { PortalUrl = "https://portal.test", ApiKey = "test-key" }, repo.Root, null, _ => null, [])!;
+
+        var occ = Occ("npm", "vite", "5.1.5", "package.json", ".", DependencyRelationships.Transitive, isDev: true);
+        occ.DependencyPath = ["package.json", "@angular-devkit/build-angular@17.3.2", "vite@5.1.5"];
+
+        var finding = new Finding
+        {
+            Package = new FindingPackage { Ecosystem = "npm", Name = "vite", ResolvedVersion = "5.1.5" },
+            DependencyContext = new FindingDependencyContext { Relationship = DependencyRelationships.Transitive, IsDev = true },
+            Advisory = new FindingAdvisory
+            {
+                Id = "GHSA-p4f5-76q4-ffq7",
+                Aliases = ["CVE-2026-140097"],
+                Summary = "Vite dev server RCE"
+            },
+            Severity = new SeverityInfo { Normalized = Severities.Critical, RawScore = 9.1 },
+            RecommendedFix = "6.4.6",
+            ThreatIntel = new ThreatIntel { KnownExploited = true, EpssScore = 0.76 }
+        };
+
+        var payload = PortalClient.BuildUploadRequest(context, [occ], [finding], null, null, null, TestSupport.FixedNow);
+
+        var pkg = Assert.Single(payload.Packages);
+        Assert.Equal(["package.json", "@angular-devkit/build-angular@17.3.2", "vite@5.1.5"], pkg.DependencyPath);
+        Assert.NotNull(pkg.Components);
+        Assert.Equal(["package.json", "@angular-devkit/build-angular@17.3.2", "vite@5.1.5"], Assert.Single(pkg.Components!).DependencyPath);
+
+        var uploadedFinding = Assert.Single(payload.Findings);
+        Assert.Equal("CVE-2026-140097", uploadedFinding.ExternalId);
+        Assert.Equal("Vite dev server RCE", uploadedFinding.Summary);
+        Assert.Equal(9.1m, uploadedFinding.CvssScore);
+    }
 }

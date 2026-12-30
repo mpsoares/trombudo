@@ -6050,6 +6050,9 @@ export interface components {
             isSuppressed: boolean;
             reachability?: null | components["schemas"]["ReachabilityInput"];
             aliases?: null | string[];
+            summary?: null | string;
+            /** Format: double */
+            cvssScore?: null | number | string;
         };
         ScanImportInfo: {
             format: string;
@@ -6087,6 +6090,7 @@ export interface components {
             /** @default false */
             isTransitive: boolean;
             isDev?: null | boolean;
+            dependencyPath?: null | string[];
         };
         ScanPackageInput: {
             ecosystem: string;
@@ -6108,6 +6112,7 @@ export interface components {
             excludedBy?: null | string;
             hashes?: null | components["schemas"]["PackageHashInput"][];
             components?: null | components["schemas"]["ScanPackageComponentInput"][];
+            dependencyPath?: null | string[];
         };
         /** @enum {unknown} */
         ScanSource: "CI" | "ActiveScan" | "SbomImport";
