@@ -60,6 +60,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `plan/specs/auditor-roles.md` — Separate roles for license and security decisions, and no approval of one's own suppression (`AUTH-03`).
 * `plan/specs/cli-upload-parity.md` — The CLI uses the portal's VEX kinds and uploads package digests (`CLI-02`).
 * `plan/specs/ai-pr-security-review.md` — AI PR reviews, triage, project guidance, context and quality measurement (`AI-01`..`AI-12`).
+* `plan/specs/github-integration.md` — One provider per company, GitHub Issues and AI PR comments (`GH-01`).
 * `plan/specs/_TEMPLATE.md` — Template for new specs.
 
 ## Active & Next Tasks
