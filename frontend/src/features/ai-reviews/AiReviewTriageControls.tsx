@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ExternalLink, Ticket } from 'lucide-react'
+import { Ticket } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -8,6 +8,8 @@ import { Select } from '@/components/ui/select'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { formatDateTime } from '@/lib/format'
+import { TicketLink } from '@/features/findings/TicketLink'
+import { useTicketDestination } from '@/lib/use-work-item-destinations'
 import { validationFor } from './triage-feedback'
 
 export const TRIAGE_STATUSES = ['Open', 'Confirmed', 'FalsePositive', 'RiskAccepted', 'Fixed'] as const
@@ -42,43 +44,20 @@ export function triageBadgeVariant(status?: string | null): 'default' | 'seconda
   }
 }
 
-export function isSafeHttpsUrl(url: string | null | undefined): url is string {
-  if (!url) return false
-  try {
-    return new URL(url).protocol === 'https:'
-  } catch {
-    return false
-  }
-}
-
 export function WorkItemBadge({
   workItemId,
   workItemUrl,
+  workItemProvider,
   workItemStatus,
 }: {
   workItemId?: string | null
   workItemUrl?: string | null
+  workItemProvider?: string | null
   workItemStatus?: string | null
 }) {
-  if (workItemId) {
-    if (isSafeHttpsUrl(workItemUrl)) {
-      return (
-        <a
-          href={workItemUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-        >
-          <Ticket className="h-3.5 w-3.5" />
-          Work item #{workItemId}
-          <ExternalLink className="h-3 w-3" />
-        </a>
-      )
-    }
-    return <Badge variant="secondary">Work item #{workItemId}</Badge>
-  }
+  if (workItemId) return <TicketLink workItemId={workItemId} workItemUrl={workItemUrl} workItemProvider={workItemProvider} />
   if (workItemStatus === 'Queued') {
-    return <Badge variant="default" title="Queued for Outbox delivery to Azure DevOps.">Work item queued</Badge>
+    return <Badge variant="default" title="Waiting for delivery to the selected provider.">Work item queued</Badge>
   }
   if (workItemStatus === 'Failed') {
     return <Badge variant="destructive" title="Work item creation dead-lettered. Retry from Admin → Operations.">Work item failed</Badge>
@@ -88,6 +67,7 @@ export function WorkItemBadge({
 
 export function AiReviewTriageControls({
   findingId,
+  projectId,
   triageStatus,
   validationOutcome,
   triageNote,
@@ -95,9 +75,11 @@ export function AiReviewTriageControls({
   triagedAt,
   workItemId,
   workItemUrl,
+  workItemProvider,
   workItemStatus,
 }: {
   findingId: string
+  projectId: string
   triageStatus?: string | null
   validationOutcome?: string | null
   triageNote?: string | null
@@ -105,10 +87,12 @@ export function AiReviewTriageControls({
   triagedAt?: string | null
   workItemId?: string | null
   workItemUrl?: string | null
+  workItemProvider?: string | null
   workItemStatus?: string | null
 }) {
   const queryClient = useQueryClient()
   const { canDecideAppSec } = useAuth()
+  const destination = useTicketDestination(projectId)
   const [status, setStatus] = useState<string>(triageStatus || 'Open')
   const [validation, setValidation] = useState<string>()
   const [note, setNote] = useState<string>(triageNote ?? '')
@@ -155,12 +139,12 @@ export function AiReviewTriageControls({
         params: { path: { findingId } },
       })
       if (error || !data) {
-        throw new Error(extractErrorMessage(error, 'Could not queue Azure DevOps work item.'))
+        throw new Error(extractErrorMessage(error, 'Could not queue the work item.'))
       }
       return data
     },
     onSuccess: () => {
-      setFeedback({ kind: 'ok', text: 'Azure DevOps work item queued via Outbox.' })
+      setFeedback({ kind: 'ok', text: 'Work item queued for delivery.' })
       refreshFindings()
     },
     onError: (err) => {
@@ -246,15 +230,20 @@ export function AiReviewTriageControls({
             type="button"
             size="sm"
             variant="secondary"
-            disabled={workItemMutation.isPending}
+            disabled={workItemMutation.isPending || Boolean(destination?.blocked)}
             onClick={() => workItemMutation.mutate()}
           >
             <Ticket className="mr-1.5 h-3.5 w-3.5" />
             {workItemMutation.isPending ? 'Queuing…' : 'Create Work Item'}
           </Button>
         )}
-        <WorkItemBadge workItemId={workItemId} workItemUrl={workItemUrl} workItemStatus={workItemStatus} />
+        <WorkItemBadge workItemId={workItemId} workItemUrl={workItemUrl} workItemProvider={workItemProvider} workItemStatus={workItemStatus} />
       </div>
+      {canCreateWorkItem && (destination?.blocked || destination?.name) && (
+        <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+          {destination.blocked ? `No work item can be created: ${destination.blocked}` : `The work item goes to ${destination.name}.`}
+        </p>
+      )}
       {(triagedBy || feedback) && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           {triagedBy && (

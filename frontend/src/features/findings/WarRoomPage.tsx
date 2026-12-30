@@ -104,7 +104,7 @@ function IncidentSearch({ query }: { query: string }) {
       {preview.isError && <p role="alert" className="text-sm text-destructive">{preview.error.message}</p>}
       {respond.isError && <p role="alert" className="text-sm text-destructive">{respond.error.message}</p>}
       {respond.data && <p role="status" className="rounded-md border bg-muted p-3 text-sm">
-        Queued {respond.data.ticketsQueued} Azure DevOps work items and {respond.data.alertsQueued} Teams alerts.
+        Queued {respond.data.ticketsQueued} work items and {respond.data.alertsQueued} Teams alerts.
         Refresh impact to check delivery.
       </p>}
       {impact && !preview.isError && (
@@ -164,14 +164,16 @@ function IncidentSearch({ query }: { query: string }) {
         <Dialog open title="Confirm emergency response" onClose={() => { if (!respond.isPending) setReview(null) }}
           description={review.query} className="max-h-[90dvh] overflow-y-auto">
           <div className="space-y-4 text-sm">
-            <p>Queue {review.ticketsToQueue} Azure DevOps work items and {review.alertsToQueue} Teams alerts.
-              Each listed project uses its configured destinations. Delivery runs in the background.</p>
+            <p>Queue {review.ticketsToQueue} work items and {review.alertsToQueue} Teams alerts.
+              Each listed project uses the destination shown here. If a destination changes before delivery, nothing is sent and you review it again.</p>
             {review.warnings.map(text => <p key={text} className="font-medium">{text}</p>)}
             <ul className="max-h-52 divide-y overflow-auto rounded border">
               {review.projects.filter(p => p.ticketStatus === 'Ready' || p.teamsStatus === 'Ready').map(p => (
                 <li key={p.projectId} className="flex justify-between gap-2 p-2">
                   <strong>{p.projectSlug}</strong>
-                  {[p.ticketStatus === 'Ready' && 'Work item', p.teamsStatus === 'Ready' && 'Teams'].filter(Boolean).join(' + ')}
+                  <span className="text-right [overflow-wrap:anywhere]">
+                    {[p.ticketStatus === 'Ready' && `Work item${p.destination ? ` in ${p.destination}` : ''}`, p.teamsStatus === 'Ready' && 'Teams'].filter(Boolean).join(' + ')}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -197,7 +199,11 @@ function ProjectImpact({ project }: { project: Project }) {
             {project.projectSlug} <ArrowUpRight className="size-4" />
           </Link>
           <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
-            <span>Azure DevOps · {project.incidentTicket ? '#' + project.incidentTicket : project.ticketStatus}</span>
+            <span className="[overflow-wrap:anywhere]">
+              Ticket · {project.incidentTicket
+                ? <TicketLink projectId={project.projectId} workItemId={project.incidentTicket} workItemUrl={project.incidentTicketUrl} />
+                : [project.ticketStatus, project.destination ?? project.blockedReason].filter(Boolean).join(' · ')}
+            </span>
             <span>Teams · {project.teamsStatus}</span>
           </div>
         </div>
@@ -213,7 +219,7 @@ function ProjectImpact({ project }: { project: Project }) {
                 <div key={f.id} className="flex flex-wrap items-center gap-2">
                   <ReferenceLinks id={f.externalId} />
                   <Badge variant="outline">{f.status}</Badge>
-                  {f.workItemId && <TicketLink projectId={project.projectId} workItemId={f.workItemId} />}
+                  {f.workItemId && <TicketLink projectId={project.projectId} workItemId={f.workItemId} workItemUrl={f.workItemUrl} />}
                 </div>
               ))}
             </div>

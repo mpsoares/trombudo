@@ -4,13 +4,19 @@ import { SystemDiagnosticsCard } from '@/features/admin/SystemDiagnosticsCard'
 import { AzureDevOpsCard } from '@/features/integrations/AzureDevOpsCard'
 import { EmailContactsCard } from '@/features/integrations/EmailContactsCard'
 import { ExecutiveDigestCard } from '@/features/integrations/ExecutiveDigestCard'
+import { GitHubCard } from '@/features/integrations/GitHubCard'
+import { GitHubProjectsCard } from '@/features/integrations/GitHubProjectsCard'
+import { IntegrationProviderCard } from '@/features/integrations/IntegrationProviderCard'
 import { Link } from '@/lib/router'
 
 export function AdminIntegrationsSection() {
   return (
     <div className="space-y-6">
       <SystemDiagnosticsCard />
+      <IntegrationProviderCard />
       <AzureDevOpsCard />
+      <GitHubCard />
+      <GitHubProjectsCard />
       <EmailContactsCard />
       <ExecutiveDigestCard />
 

@@ -134,7 +134,7 @@ export function FindingDrawer({ finding, slaIncludesNonProduction, onClose, onTi
             </div>
             <SlaDetails sla={finding.sla} />
             {finding.workItemId && <div><dt className="text-muted-foreground">Ticket</dt>
-              <dd><TicketLink projectId={finding.projectId} workItemId={finding.workItemId} /></dd></div>}
+              <dd><TicketLink projectId={finding.projectId} workItemId={finding.workItemId} workItemUrl={finding.workItemUrl} workItemProvider={finding.workItemProvider} /></dd></div>}
             {!license && <>
               <div><dt className="text-muted-foreground">Severity from</dt><dd>
                 {finding.severitySource ? severitySources[finding.severitySource]

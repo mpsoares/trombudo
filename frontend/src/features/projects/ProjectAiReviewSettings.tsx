@@ -8,6 +8,7 @@ import { Select } from '@/components/ui/select'
 import { Field } from '@/features/licenses/package-approval-ui'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { Link } from '@/lib/router'
+import { providerName } from '@/lib/work-items'
 
 type Settings = components['schemas']['ProjectAiReviewSettingsResponse']
 const endpoint = '/api/v1/projects/{id}/ai-review/settings'
@@ -42,6 +43,8 @@ export function ProjectAiReviewSettings({ projectId }: { projectId: string }) {
 function ProjectForm({ id, saved }: { id: string; saved: Settings }) {
   const client = useQueryClient()
   const [comments, setComments] = useState(saved.postPrComments)
+  const azure = saved.provider === 'AzureDevOps'
+  const canPost = azure || (saved.provider === 'GitHub' && saved.gitHubRepository != null)
   const metadataOnly = saved.snippetRetentionMode !== 'FlaggedSnippets'
   const contextDisallowed = !saved.globalAllowCodeContext
   const save = useMutation({
@@ -64,9 +67,10 @@ function ProjectForm({ id, saved }: { id: string; saved: Settings }) {
       includeCodeContext: contextDisallowed ? saved.includeCodeContext : fields.has('includeCodeContext'),
       dailyReviewLimit: text('dailyReviewLimit')!,
       monthlyTokenLimit: text('monthlyTokenLimit'),
-      postPrComments: comments,
-      azureRepositoryProject: text('azureRepositoryProject'),
-      azureRepositoryId: text('azureRepositoryId'),
+      postPrComments: comments && canPost,
+      // The fields are only shown for Azure DevOps. The saved values stay for switching back.
+      azureRepositoryProject: azure ? text('azureRepositoryProject') : saved.azureRepositoryProject,
+      azureRepositoryId: azure ? text('azureRepositoryId') : saved.azureRepositoryId,
       minInlineCommentSeverity: text('minInlineCommentSeverity')!,
       maxInlineComments: text('maxInlineComments')!,
     })
@@ -104,19 +108,21 @@ function ProjectForm({ id, saved }: { id: string; saved: Settings }) {
         </label>
         {contextDisallowed && <p className="text-xs text-muted-foreground">Global privacy settings disable code context. {saved.includeCodeContext && 'The saved opt-in will resume if this changes.'}</p>}
         <div className="space-y-3 border-t pt-4">
-          <h4 className="font-semibold">Azure DevOps PR comments</h4>
-          <p className="text-muted-foreground">Comments are delivered via the Outbox only when the submitted repository matches the bound Azure DevOps project and repository ID. Configure the Azure DevOps connection and Code (Read &amp; write) PAT under <Link className="text-primary hover:underline" to="/admin/integrations">Admin → Integrations</Link>.</p>
+          <h4 className="font-semibold">Pull request comments{saved.provider === 'None' ? '' : ` in ${providerName(saved.provider)}`}</h4>
+          <PostingHint saved={saved} />
           <label className="flex items-center gap-2">
-            <input type="checkbox" name="postPrComments" checked={comments} onChange={e => setComments(e.target.checked)} />
+            <input type="checkbox" name="postPrComments" checked={comments && canPost} disabled={!canPost} onChange={e => setComments(e.target.checked)} />
             Post PR comments for this repository
           </label>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="azureRepositoryProject" label="Azure DevOps project">
-              <Input id="azureRepositoryProject" name="azureRepositoryProject" required={comments} maxLength={200} defaultValue={saved.azureRepositoryProject ?? ''} />
-            </Field>
-            <Field id="azureRepositoryId" label="Repository ID">
-              <Input id="azureRepositoryId" name="azureRepositoryId" required={comments} maxLength={200} defaultValue={saved.azureRepositoryId ?? ''} />
-            </Field>
+            {azure && <>
+              <Field id="azureRepositoryProject" label="Azure DevOps project">
+                <Input id="azureRepositoryProject" name="azureRepositoryProject" required={comments} maxLength={200} defaultValue={saved.azureRepositoryProject ?? ''} />
+              </Field>
+              <Field id="azureRepositoryId" label="Repository ID">
+                <Input id="azureRepositoryId" name="azureRepositoryId" required={comments} maxLength={200} defaultValue={saved.azureRepositoryId ?? ''} />
+              </Field>
+            </>}
             <Field id="minInlineCommentSeverity" label="Minimum inline severity">
               <Select id="minInlineCommentSeverity" name="minInlineCommentSeverity" defaultValue={saved.minInlineCommentSeverity}>
                 {['Critical', 'High', 'Medium', 'Low', 'Info'].map(value => <option key={value}>{value}</option>)}
@@ -135,4 +141,26 @@ function ProjectForm({ id, saved }: { id: string; saved: Settings }) {
       </fieldset>
     </form>
   )
+}
+
+function PostingHint({ saved }: { saved: Settings }) {
+  const setup = <Link className="text-primary hover:underline" to="/admin/integrations">Admin → Integrations</Link>
+  if (saved.provider === 'GitHub') {
+    return (
+      <p className="text-muted-foreground [overflow-wrap:anywhere]">
+        {saved.gitHubRepository
+          ? <>Comments are posted to {saved.gitHubRepository}, and only for reviews of that repository. Pull requests from forks are skipped. Change the repository under {setup}.</>
+          : <>No GitHub repository is bound to this project. Bind one under {setup}.</>}
+      </p>
+    )
+  }
+  if (saved.provider === 'AzureDevOps') {
+    return (
+      <p className="text-muted-foreground">
+        Comments are posted only when the submitted repository matches the Azure DevOps project and repository ID below.
+        Configure the connection and the Code (Read &amp; write) PAT under {setup}.
+      </p>
+    )
+  }
+  return <p className="text-muted-foreground">No provider is selected, so no comments are posted. Select one under {setup}.</p>
 }

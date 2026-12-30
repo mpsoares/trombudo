@@ -131,7 +131,7 @@ export const projectDetailTour: Tour = {
     {
       id: 'project.ai-reviews',
       title: 'AI Reviews',
-      shows: 'Advisory pull request reviews, coverage, findings, token usage and Azure DevOps PR comment delivery.',
+      shows: 'Advisory pull request reviews, coverage, findings, token usage and PR comment delivery.',
       read: 'A cache hit reuses an earlier result and consumes no tokens.',
       act: 'Select a pull request or local review to inspect the findings for that commit.',
     },

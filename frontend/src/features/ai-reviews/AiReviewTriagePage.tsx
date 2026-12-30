@@ -469,6 +469,7 @@ export function AiReviewTriagePage() {
 
               <AiReviewTriageControls
                 findingId={item.id}
+                projectId={item.projectId}
                 triageStatus={item.triageStatus}
                 validationOutcome={item.validationOutcome}
                 triageNote={item.triageNote}
@@ -476,6 +477,7 @@ export function AiReviewTriagePage() {
                 triagedAt={item.triagedAt}
                 workItemId={item.workItemId}
                 workItemUrl={item.workItemUrl}
+                workItemProvider={item.workItemProvider}
                 workItemStatus={item.workItemStatus}
               />
             </CardContent>

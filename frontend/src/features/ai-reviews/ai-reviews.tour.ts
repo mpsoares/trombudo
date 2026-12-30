@@ -1,7 +1,7 @@
 import type { Tour } from '@/features/tour/tour-types'
 
 export const aiReviewsTour: Tour = {
-  about: 'Review AI findings across projects, track precision and create Azure DevOps work items.',
+  about: 'Review AI findings across projects, track precision and create work items.',
   steps: [
     {
       id: 'ai-reviews.precision',

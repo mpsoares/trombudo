@@ -16,6 +16,7 @@ import { apiClient } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { formatDateTime, toNumber } from '@/lib/format'
 import { Link } from '@/lib/router'
+import { providerName } from '@/lib/work-items'
 import { AppliedGuidance } from './ProjectAiGuidance'
 import { coverageLabel, hasReviewResult, resultText, reviewedFiles } from './review-coverage'
 
@@ -74,14 +75,22 @@ function CoverageDetails({ review }: { review: Review }) {
   )
 }
 
-function PrCommentStatus({ status }: { status?: string }) {
-  switch (status) {
+function PrCommentStatus({ review }: { review: Review }) {
+  const provider = providerName(review.provider)
+  switch (review.prCommentStatus) {
     case 'Delivered':
-      return <Badge variant="secondary" title="PR comments posted to Azure DevOps.">Delivered</Badge>
+      return <Badge variant="secondary" title={`PR comments posted to ${provider}.`}>Delivered</Badge>
     case 'Queued':
-      return <Badge variant="default" title="Waiting for Outbox delivery to Azure DevOps.">Queued</Badge>
+      return <Badge variant="default" title={`Waiting for delivery to ${provider}.`}>Queued</Badge>
+    case 'Skipped':
+      return (
+        <span className="inline-flex flex-wrap items-center gap-1.5">
+          <Badge variant="outline">Skipped</Badge>
+          <span className="text-xs font-normal text-muted-foreground">{review.prCommentReason}</span>
+        </span>
+      )
     case 'Failed':
-      return <Badge variant="destructive" title="Delivery moved to Outbox dead letters. Fix the Azure DevOps configuration or token and retry from Admin → Operations.">Failed</Badge>
+      return <Badge variant="destructive" title={`Delivery moved to the dead letters. Fix the ${provider} connection and retry from Admin → Operations.`}>Failed</Badge>
     default:
       return <Badge variant="outline" title="PR comment delivery was not requested for this review.">Not requested</Badge>
   }
@@ -131,7 +140,7 @@ export function ProjectAiReviews({ projectId, reviewId }: { projectId: string; r
                 </TableCell>
                 <TableCell>{hasReviewResult(review) ? review.findingsCount : '—'}</TableCell>
                 <TableCell>{tokens(review)}</TableCell>
-                <TableCell><PrCommentStatus status={review.prCommentStatus} /></TableCell>
+                <TableCell><PrCommentStatus review={review} /></TableCell>
               </TableRow>
             ))}</TableBody>
           </Table>)}
@@ -176,7 +185,7 @@ function ReviewDetail({ projectId, reviewId }: { projectId: string; reviewId: st
         <Card>
           <CardHeader>
             <CardTitle className="flex flex-wrap items-center gap-3 text-base">
-              {pr(review)} <Status review={review} /> <PrCommentStatus status={review.prCommentStatus} />
+              {pr(review)} <Status review={review} /> <PrCommentStatus review={review} />
             </CardTitle>
             <CardDescription className="break-all">{review.sourceBranch} → {review.targetBranch} · {review.commitSha} · {formatDateTime(review.requestedAt)}</CardDescription>
           </CardHeader>
@@ -198,7 +207,7 @@ function ReviewDetail({ projectId, reviewId }: { projectId: string; reviewId: st
                 <span>{finding.category} · {finding.confidence} confidence</span>
                 {!inLatestReview && <Badge variant="outline">Not in latest review</Badge>}
                 {!canTriageAiReviews && (
-                  <WorkItemBadge workItemId={finding.workItemId} workItemUrl={finding.workItemUrl} workItemStatus={workItemStatus} />
+                  <WorkItemBadge workItemId={finding.workItemId} workItemUrl={finding.workItemUrl} workItemProvider={finding.workItemProvider} workItemStatus={workItemStatus} />
                 )}
               </div>
               <CardTitle className="text-base">{finding.title}</CardTitle>
@@ -222,6 +231,7 @@ function ReviewDetail({ projectId, reviewId }: { projectId: string; reviewId: st
               {canTriageAiReviews && finding.id && (
                 <AiReviewTriageControls
                   findingId={finding.id}
+                  projectId={projectId}
                   triageStatus={finding.triageStatus}
                   validationOutcome={finding.validationOutcome}
                   triageNote={finding.triageNote}
@@ -229,6 +239,7 @@ function ReviewDetail({ projectId, reviewId }: { projectId: string; reviewId: st
                   triagedAt={finding.triagedAt}
                   workItemId={finding.workItemId}
                   workItemUrl={finding.workItemUrl}
+                  workItemProvider={finding.workItemProvider}
                   workItemStatus={workItemStatus}
                 />
               )}
