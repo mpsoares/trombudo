@@ -74,6 +74,8 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
       - name: Submit the review
+        # The review is advice, so a portal that refuses or does not answer must not fail the check.
+        continue-on-error: true
         env:
           TROMBA_PORTAL_URL: ${{ vars.TROMBA_PORTAL_URL }}
           TROMBA_PORTAL_PROJECT: ${{ vars.TROMBA_PORTAL_PROJECT }}
@@ -85,20 +87,25 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
+          reviews="$TROMBA_PORTAL_URL/api/v1/projects/$TROMBA_PORTAL_PROJECT/pr-reviews"
+          # Send no code when reviews are switched off.
+          enabled=$(curl --fail-with-body -sS -H "X-Api-Key: $TROMBA_API_KEY" "$reviews/config" | jq -r .enabled)
+          if [ "$enabled" != true ]; then echo "AI reviews are off for this project."; exit 0; fi
           # Send only source code. Adapt the list to your repository.
           git diff --name-only -z --diff-filter=AM "$BASE_SHA...$HEAD_SHA" -- '*.cs' '*.ts' '*.tsx' '*.js' '*.py' '*.java' '*.go' |
             while IFS= read -r -d '' file; do
               git diff -U5 "$BASE_SHA...$HEAD_SHA" -- "$file" | sed -n '/^@@/,$p' |
-                jq -Rs --arg path "$file" '{path: $path, priorityBucket: "SecurityHotspot", diffHunks: .}'
+                jq -Rs --arg path "$file" '{path: $path, priorityBucket: "General", diffHunks: .}'
             done | jq -s --arg sha "$HEAD_SHA" --arg source "$SOURCE" --arg target "$TARGET" --arg pr "$PR" \
               --arg id "$GITHUB_REPOSITORY_ID" --arg name "$GITHUB_REPOSITORY" \
               '{provider: "GitHub", repositoryId: $id, repositoryName: $name, pullRequestId: $pr,
                 commitSha: $sha, sourceBranch: $source, targetBranch: $target, files: .}' > review.json
+          if [ "$(jq '.files | length' review.json)" = 0 ]; then echo "No source code changed."; exit 0; fi
           curl --fail-with-body -sS -H "X-Api-Key: $TROMBA_API_KEY" -H 'Content-Type: application/json' \
-            --data @review.json "$TROMBA_PORTAL_URL/api/v1/projects/$TROMBA_PORTAL_PROJECT/pr-reviews"
+            --data @review.json "$reviews"
 ```
 
-The workflow sends the changed code of those files to the portal, which removes common secrets and passes it to the AI provider. That removal cannot catch everything. The portal refuses a review that is larger than its [limits](ai-pr-review.md).
+The workflow sends the changed code of those files to the portal, which removes common secrets and passes it to the AI provider. That removal cannot catch everything. All files are marked `General`, so a project with the scope *Hotspots and dependencies only* reviews none of them. The portal refuses a review that is larger than its [limits](ai-pr-review.md).
 
 ## Change the provider
 
