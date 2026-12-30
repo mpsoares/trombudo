@@ -14,6 +14,7 @@ import { useAuth } from '@/lib/auth-context'
 import { tierBadgeClass, tierLabel, toNumber } from '@/lib/format'
 import { Link, useRouter } from '@/lib/router'
 import { CampaignFormDialog, type CampaignDraft } from './CampaignFormDialog'
+import { supportsCampaign } from './campaign-options'
 
 type Item = components['schemas']['FragmentedPackageItem']
 type Tier = components['schemas']['ProjectCriticalityTier']
@@ -216,6 +217,7 @@ function VersionBreakdownDialog({ item, canStart, onClose, onStart }: {
 }) {
   const detail = useQuery({
     queryKey: ['fragmentation', 'versions', item.ecosystem, item.name],
+    staleTime: 0,
     queryFn: async () => {
       const { data, error } = await apiClient.GET('/api/v1/dependencies/fragmentation/versions', {
         params: { query: { ecosystem: item.ecosystem, name: item.name } },
@@ -264,8 +266,15 @@ function VersionBreakdownDialog({ item, canStart, onClose, onStart }: {
                 <Link className="text-primary underline" to={`/campaigns?campaign=${item.activeCampaignId}`}>
                   View the active campaign (target {item.activeCampaignTarget})
                 </Link>
-              ) : canStart && data.latestVersion ? (
-                <Button onClick={() => onStart(data.latestVersion!)}><Flag /> Start campaign</Button>
+              ) : !supportsCampaign(item.ecosystem) ? (
+                <span className="text-xs text-muted-foreground">Campaigns are available for npm and NuGet packages only.</span>
+              ) : canStart ? (
+                <div className="space-y-1">
+                  <Button onClick={() => onStart(data.latestVersion ?? '')}><Flag /> Start campaign</Button>
+                  {!data.latestVersion && (
+                    <p className="text-xs text-muted-foreground">No comparable version in use. Enter a target when starting the campaign.</p>
+                  )}
+                </div>
               ) : <span className="text-xs text-muted-foreground">Only an AppSec Auditor, Auditor or Admin starts campaigns.</span>}
               <Button variant="outline" onClick={onClose}>Close</Button>
             </div>

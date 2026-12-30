@@ -37,7 +37,9 @@ public static class UpgradeCampaignProgress
     {
         var parsed = versions.Select(v => (Text: v, Version: ParseVersion(v))).Where(v => v.Version is not null).ToList();
         var pool = parsed.Any(v => !v.Version!.IsPrerelease) ? parsed.Where(v => !v.Version!.IsPrerelease).ToList() : parsed;
-        return pool.OrderByDescending(v => v.Version!, VersionComparer.VersionRelease).Select(v => v.Text).FirstOrDefault();
+        return pool.OrderByDescending(v => v.Version!, VersionComparer.VersionRelease)
+            .ThenBy(v => v.Text, StringComparer.Ordinal)
+            .Select(v => v.Text).FirstOrDefault();
     }
 
     /// <summary>Newest first. Versions that cannot be parsed come last in ordinal order.</summary>

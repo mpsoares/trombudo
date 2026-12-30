@@ -23,6 +23,7 @@ Owner decisions (`ENV`, `A1`..`A7`, `B1`..`B6`, `MONO-01`, `MONO-COMP`, ...) liv
 A spec's `Status:` header is the spec's status; the row below is the task's (`plan/WORKFLOW.md`, section 3). New specs start from `plan/specs/_TEMPLATE.md`.
 
 * `plan/specs/project-selection-and-approvals.md` — Complete project selection and license review corrections.
+* `plan/specs/upgrade-campaigns.md` — Dependency sprawl and upgrade campaign corrections.
 * `plan/specs/cli-portal-architecture-alignment.md` — CLI vs. Portal responsibilities.
 * `plan/specs/reachability-analysis-async-sync-spec.md` — Async/surgical CI reachability & persistence across scans.
 * `plan/specs/background-jobs.md` — `BackgroundService` loops, advisory locks, `JobRuns`, hardened Outbox (`BG-01`).
@@ -65,7 +66,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 
 | ID | Status | Scope | Branch | Owner | Spec / Ref | Done When |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **BUG-04** | `[x]` | `[backend]` `[frontend]` `[docs]` | `feat/bug-04-watchlist` | `codex` | `watchlist.md`, `watchlist-enrichment.md` | Correct version evidence, advisory review and watchlist UI state |
+| **BUG-05** | `[x]` | `[backend]` `[frontend]` `[docs]` | `feat/bug-05-upgrade-campaigns` | `codex` | `upgrade-campaigns.md` | Correct fragmentation counts, campaign creation and live progress |
 | **P4-10** | `[x]` | `[backend]` `[frontend]` | `feat/p4-10-watchlist` | `gemini` | `watchlist.md` | Rules, the `WatchlistSync` job over NVD, EUVD and KEV, `/watchlist` and work items as specified |
 | **WL-01** | `[x]` | `[backend]` `[frontend]` | `feat/wl-01-watchlist-enrichment` | `gemini` | `watchlist-enrichment.md` | Watchlist rules support optional local `Vendor`, `Product`, and `VersionScope` refinements, NVD CPE & EUVD version extraction, and dropping provably out-of-scope versions |
 | **AUTH-03** | `[x]` | `[backend]` `[frontend]` | `feat/auth-03-auditor-roles` | `claude` | `auditor-roles.md` | License and AppSec auditors decide only in their area, and nobody but an Admin approves their own suppression |
@@ -86,6 +87,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 
 ## Completed Milestones (Summary)
 
+* `[x]` **Bug sprint 4 (`BUG-04`)** — Corrected watchlist version matching, advisory reviews and pending actions.
 * `[x]` **Bug sprint 3 (`BUG-03`)** — Completed project selectors and corrected license review results, decisions and pagination.
 * `[x]` **Bug sprint 2 (`BUG-02`)** — Corrected report scope selection, history, expiry and retention editing.
 * `[x]` **Bug sprint 1 (`BUG-01`)** — Corrected AI benchmark comparison inputs, scoring and results.

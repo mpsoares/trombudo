@@ -188,6 +188,63 @@ public sealed class UpgradeCampaignTests(WebApplicationFactory<Program> root)
     }
 
     [Fact]
+    public async Task CaseVariantsCountOneProjectAndOneDirectUsePerVersion()
+    {
+        await using var app = Start();
+        using var scope = app.Services.CreateScope();
+        var inventory = await SeedAsync(app, scope);
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        inventory.Use("core-api", "nuget", "newtonsoft.json", "12.0.1", transitive: true);
+        await db.SaveChangesAsync();
+        using var client = Client(app, AuthRoles.Auditor);
+        var breakdown = await Read<PackageVersionBreakdown>(await client.GetAsync(
+            $"{Fragmentation}/versions?ecosystem=nuget&name=newtonsoft.json"));
+        var old = breakdown.Versions.Single(v => v.Version == "12.0.1");
+        Assert.Equal(1, old.ProjectCount);
+        Assert.False(Assert.Single(old.Projects).IsTransitive);
+
+        var request = new CreateUpgradeCampaignRequest("nuget", "Newtonsoft.Json", "13.0.3",
+            DateOnly.FromDateTime(DateTime.UtcNow).AddDays(1), null);
+        var created = await Read<UpgradeCampaignDetail>(await client.PostAsJsonAsync(Campaigns, request), HttpStatusCode.Created);
+        var core = created.Projects.Single(p => p.ProjectSlug == "core-api");
+        Assert.Equal((1, 0), (core.DirectBehind, core.TransitiveBehind));
+    }
+
+    [Fact]
+    public async Task Fragmentation_TrimsStoredTeamsLikeCampaignProgress()
+    {
+        await using var app = Start();
+        using var scope = app.Services.CreateScope();
+        var inventory = await SeedAsync(app, scope);
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        (await db.Projects.SingleAsync(p => p.Id == inventory.Id("core-api"))).OwnerTeam = " Core ";
+        await db.SaveChangesAsync();
+        using var client = Client(app, AuthRoles.Dev);
+        var page = await Read<FragmentationResponse>(await client.GetAsync($"{Fragmentation}?team=core"));
+        Assert.Equal("Newtonsoft.Json", Assert.Single(page.Items).Name);
+    }
+
+    [Fact]
+    public async Task Fragmentation_PagesTiedEcosystemsAndDoesNotWrapLargeOffsets()
+    {
+        await using var app = Start();
+        using var scope = app.Services.CreateScope();
+        var inventory = await SeedAsync(app, scope);
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        inventory.Use("web", "nuget", "left-pad", "2.0.0");
+        inventory.Use("core-api", "nuget", "left-pad", "3.0.0");
+        await db.SaveChangesAsync();
+        using var client = Client(app, AuthRoles.Dev);
+        var beyond = await Read<FragmentationResponse>(await client.GetAsync($"{Fragmentation}?pageSize=2&page={int.MaxValue}"));
+        Assert.Equal(3, beyond.Total);
+        Assert.Empty(beyond.Items);
+        var first = await Read<FragmentationResponse>(await client.GetAsync($"{Fragmentation}?search=left-pad&pageSize=1"));
+        var second = await Read<FragmentationResponse>(await client.GetAsync($"{Fragmentation}?search=left-pad&pageSize=1&page=2"));
+        Assert.Equal("npm", Assert.Single(first.Items).Ecosystem);
+        Assert.Equal("nuget", Assert.Single(second.Items).Ecosystem);
+    }
+
+    [Fact]
     public async Task Campaign_EnforcesRoles_Validates_TracksLiveProgress_AndAuditsEveryChange()
     {
         await using var app = Start();

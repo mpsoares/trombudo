@@ -66,6 +66,7 @@ export function CampaignFormDialog({ open, onClose, campaign, draft, onSaved }: 
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
+    if (save.isPending) return
     setError(null)
     save.mutate()
   }
@@ -81,32 +82,32 @@ export function CampaignFormDialog({ open, onClose, campaign, draft, onSaved }: 
         <div className="grid gap-3 sm:grid-cols-[8rem_1fr]">
           <label className="space-y-1 text-sm font-medium">
             Ecosystem
-            <Select value={ecosystem} disabled={!!campaign} onChange={(e) => setEcosystem(e.target.value)}>
+            <Select value={ecosystem} disabled={!!campaign || save.isPending} onChange={(e) => setEcosystem(e.target.value)}>
               <option value="nuget">nuget</option>
               <option value="npm">npm</option>
             </Select>
           </label>
           <label className="space-y-1 text-sm font-medium">
             Package
-            <Input required maxLength={300} value={packageName} disabled={!!campaign} className="font-mono"
+            <Input required maxLength={300} value={packageName} disabled={!!campaign || save.isPending} className="font-mono"
               placeholder="Newtonsoft.Json" onChange={(e) => setPackageName(e.target.value)} />
           </label>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="space-y-1 text-sm font-medium">
             Target version
-            <Input required maxLength={100} value={targetVersion} className="font-mono" placeholder="13.0.3"
+            <Input required disabled={save.isPending} maxLength={100} value={targetVersion} className="font-mono" placeholder="13.0.3"
               onChange={(e) => setTargetVersion(e.target.value)} />
             <span className="block text-xs font-normal text-muted-foreground">Projects on this version or newer are done.</span>
           </label>
           <label className="space-y-1 text-sm font-medium">
             Due date
-            <Input required type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+            <Input required disabled={save.isPending} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
           </label>
         </div>
         <label className="block space-y-1 text-sm font-medium">
           Notes <span className="font-normal text-muted-foreground">(optional)</span>
-          <Textarea maxLength={1000} rows={3} value={notes} onChange={(e) => setNotes(e.target.value)}
+          <Textarea disabled={save.isPending} maxLength={1000} rows={3} value={notes} onChange={(e) => setNotes(e.target.value)}
             placeholder="Why this upgrade, and anything teams should know" />
         </label>
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
