@@ -50,6 +50,9 @@ public static class AuthPolicies
     /// <summary>Admin PAT management: Admin local cookie session with completed password change (rejects PATs with <c>pat_cannot_manage_tokens</c>).</summary>
     public const string RequireAdminTokenManagement = "RequireAdminTokenManagement";
 
+    /// <summary>CLI AI Fix routes: requires a live <c>UserPat</c> owned by a Dev, AppSecAuditor, Auditor or Admin user.</summary>
+    public const string RequireAiFix = "RequireAiFix";
+
     /// <summary>Policy sync: pipeline API keys or signed-in users (excluding PATs; users must not still be on a temporary password).</summary>
     public const string RequirePolicyRead = "RequirePolicyRead";
     public const string RequireDev = "RequireDev";

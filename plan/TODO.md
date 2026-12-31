@@ -73,8 +73,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **AI-13** | `[~]` | `[backend]` `[frontend]` `[docs]` | feat/ai-13-benchmark-diagnostics | Codex | [ai-pr-security-review.md](specs/ai-pr-security-review.md) §3.12 | Explain benchmark results, normalize CWE IDs and offer temporary Admin previews. |
 | **GH-01** | `[~]` | `[backend]` `[frontend]` `[docs]` | `feat/gh-01-github-integration` | `claude` | [github-integration.md](specs/github-integration.md) | Company-wide provider selection supports GitHub Issues and AI PR comments with safe routing and preserved Azure DevOps links. |
 | **GH-02** | `[ ]` | `[cli]` `[docs]` | — | — | [github-integration.md](specs/github-integration.md) §5 | `tromba ai-review` submits GitHub Actions and explicit CI reviews with the correct repository, PR and head SHA while preserving Azure behavior. Release after GH-01. |
-| **AUTH-04** | `[x]` | `[backend]` `[frontend]` `[docs]` | feat/auth-04-personal-access-tokens | Antigravity | [ai-assisted-fix.md](specs/ai-assisted-fix.md) §3.1 | Session-managed, expiring PATs limited to identity and AI Fix. Enforce live account checks, revocation and the ten-token limit. |
-| **AI-14** | `[ ]` | `[backend]` `[frontend]` `[docs]` | — | — | [ai-assisted-fix.md](specs/ai-assisted-fix.md) §3.2 | PAT-only gateway with separate global and developer budgets (default zero), daily limits, metadata-only usage and revision-aware findings. Depends on AUTH-04. |
+| **AI-14** | `[x]` | `[backend]` `[frontend]` `[docs]` | feat/ai-14-portal-ai-fix-gateway | Antigravity | [ai-assisted-fix.md](specs/ai-assisted-fix.md) §3.2 | PAT-only gateway with separate global and developer budgets (default zero), daily limits, metadata-only usage and revision-aware findings. Depends on AUTH-04. |
 | **AI-15** | `[ ]` | `[cli]` `[docs]` | — | — | [ai-assisted-fix.md](specs/ai-assisted-fix.md) §3.3–3.4 | CLI and TUI share read-only preview, approved source edits, mandatory verification and per-phase rollback for upgrades, security or both. Portal mode depends on AI-14. |
 | **REP-09** | `[x]` | `[backend]` `[frontend]` `[cli]` `[docs]` | tromba_interactive_report_portal | Antigravity | [interactive-reports.md](specs/interactive-reports.md) | Persist advisory summary, CVSS score and `Introduced By` paths (CLI + SBOM import), and ship separate `interactive-html` reports for Technical, Executive and License & Compliance. |
 | **REP-10** | `[x]` | `[backend]` `[frontend]` `[docs]` | tromba_interactive_report_portal | Antigravity | [interactive-reports.md](specs/interactive-reports.md) | Expose the shared Remediation Plan API and add the in-app interactive Remediation Plan view on Project Detail and Global Findings. |
@@ -82,6 +81,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 
 ## Completed Milestones (Summary)
 
+* `[x]` **AUTH-04** — Session-managed, expiring user Personal Access Tokens (`tromba_pat_*`, `UserPat` scheme) limited to identity and AI Fix, with live account checks, transactional revocation and 10-token cap.
 * `[x]` **BUG-05** — Upgrade campaigns report fragmentation and live progress correctly and support campaign creation.
 * `[x]` **P4-10, WL-01** — Watchlist rules match advisories by vendor, product and version and support work items.
 * `[x]` **AUTH-03, GOV-10** — Separate auditor roles, suppression approval safeguards and an exportable decision register.

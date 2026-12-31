@@ -1182,6 +1182,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{slug}/ai-fix/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetProjectAiFixFindings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/ai-fix/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAdminAiFixUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/teams": {
         parameters: {
             query?: never;
@@ -1547,6 +1579,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["ResetAdminUserPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{userId}/ai-fix-budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["UpdateAdminUserAiFixBudget"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2563,6 +2611,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai-fix/budget": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAiFixBudget"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai-fix/propose": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ProposeAiFix"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/outbox/dead-letter": {
         parameters: {
             query?: never;
@@ -2927,6 +3007,21 @@ export interface components {
              * @default 0
              */
             activePatCount: number | string;
+            /**
+             * Format: int64
+             * @default 0
+             */
+            aiFixMonthlyTokenLimit: number | string;
+            /**
+             * Format: int32
+             * @default 50
+             */
+            aiFixDailyRequestLimit: null | number | string;
+            /**
+             * Format: int64
+             * @default 0
+             */
+            aiFixMonthlyTokensUsed: number | string;
         };
         AdvisoryDetails: {
             externalId: string;
@@ -2963,6 +3058,150 @@ export interface components {
             packages: string[];
             isCurrent: boolean;
             isDevOnly: boolean;
+        };
+        AiFixBudgetResponse: {
+            configured: boolean;
+            hasBudget: boolean;
+            model: null | string;
+            /** Format: int64 */
+            userMonthlyTokenLimit: number | string;
+            /** Format: int64 */
+            userMonthlyTokensUsed: number | string;
+            /** Format: int64 */
+            userMonthlyTokensRemaining: number | string;
+            /** Format: int32 */
+            userDailyRequestLimit: null | number | string;
+            /** Format: int32 */
+            userDailyRequestsUsed: number | string;
+            /** Format: int64 */
+            globalMonthlyTokenLimit: number | string;
+            /** Format: int64 */
+            globalMonthlyTokensRemaining: number | string;
+            /** Format: int32 */
+            maxPatchFiles: number | string;
+            /** Format: int32 */
+            maxPayloadBytes: number | string;
+            /** Format: int32 */
+            maxOutputTokens: number | string;
+        };
+        AiFixDeveloperUsage: {
+            /** Format: uuid */
+            userId: string;
+            email: string;
+            displayName: string;
+            /** Format: int64 */
+            tokens: number | string;
+            /** Format: int64 */
+            monthlyTokenLimit: number | string;
+            /** Format: int32 */
+            dailyRequestLimit: null | number | string;
+            /** Format: int32 */
+            requests: number | string;
+            /** Format: double */
+            estimatedCostUsd: null | number | string;
+        };
+        AiFixFileExcerpt: {
+            path: string;
+            /** Format: int32 */
+            startLine: number | string;
+            text: string;
+        };
+        AiFixFindingInput: {
+            /** Format: uuid */
+            id: string;
+            filePath?: null | string;
+            /** Format: int32 */
+            startLine?: null | number | string;
+            /** Format: int32 */
+            endLine?: null | number | string;
+            title?: null | string;
+            cweId?: null | string;
+            severity?: null | string;
+        };
+        AiFixFindingItem: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            reviewId: string;
+            commitSha: string;
+            filePath: string;
+            /** Format: int32 */
+            startLine: number | string;
+            /** Format: int32 */
+            endLine: number | string;
+            cweId: null | string;
+            severity: string;
+            confidence: string;
+            title: string;
+            triageStatus: string;
+            explanation?: null | string;
+            suggestedFix?: null | string;
+            flaggedSnippet?: null | string;
+        };
+        AiFixLocalFinding: {
+            path: string;
+            /** Format: int32 */
+            startLine: number | string;
+            /** Format: int32 */
+            endLine: number | string;
+            title: string;
+            severity: string;
+            cweId?: null | string;
+        };
+        /** @enum {unknown} */
+        AiFixMode: "UpgradeRepair" | "SecurityFix" | "LocalSecurityScan";
+        AiFixPatch: {
+            path: string;
+            search: string;
+            replace: string;
+            rationale: string;
+        };
+        AiFixProposeRequest: {
+            projectSlug: null | string;
+            mode: components["schemas"]["AiFixMode"];
+            files: components["schemas"]["AiFixFileExcerpt"][];
+            upgrades?: null | components["schemas"]["AiFixUpgradeDelta"][];
+            diagnostics?: null | string[];
+            finding?: null | components["schemas"]["AiFixFindingInput"];
+        };
+        AiFixProposeResponse: {
+            model: string;
+            mode: components["schemas"]["AiFixMode"];
+            patches: components["schemas"]["AiFixPatch"][];
+            findings: components["schemas"]["AiFixLocalFinding"][];
+            usage: components["schemas"]["AiFixUsageSummary"];
+            /** Format: int64 */
+            remainingUserMonthlyTokens: number | string;
+        };
+        AiFixUpgradeDelta: {
+            ecosystem: string;
+            package: string;
+            from: string;
+            to: string;
+        };
+        AiFixUsageDay: {
+            /** Format: date */
+            date: string;
+            /** Format: int64 */
+            tokens: number | string;
+        };
+        AiFixUsageResponse: {
+            /** Format: int64 */
+            tokens: number | string;
+            /** Format: int64 */
+            monthlyTokenLimit: number | string;
+            /** Format: double */
+            estimatedCostUsd: null | number | string;
+            developers: components["schemas"]["AiFixDeveloperUsage"][];
+            days: components["schemas"]["AiFixUsageDay"][];
+        };
+        AiFixUsageSummary: {
+            /** Format: int32 */
+            inputTokens: number | string;
+            /** Format: int32 */
+            outputTokens: number | string;
+            /** Format: double */
+            estimatedCostUsd: null | number | string;
         };
         AiReview: {
             /** Format: uuid */
@@ -3231,6 +3470,27 @@ export interface components {
             maxContextBytes: number | string;
             /** Format: int32 */
             maxContextEntries: number | string;
+            /**
+             * Format: int64
+             * @default 0
+             */
+            aiFixMonthlyTokenLimit: number | string;
+            aiFixModel?: null | string;
+            /**
+             * Format: int32
+             * @default 4000
+             */
+            aiFixMaxOutputTokens: number | string;
+            /**
+             * Format: int32
+             * @default 8
+             */
+            aiFixMaxPatchFiles: number | string;
+            /**
+             * Format: int32
+             * @default 65536
+             */
+            aiFixMaxPayloadBytes: number | string;
         };
         ApiKeyListItem: {
             /** Format: uuid */
@@ -6877,6 +7137,15 @@ export interface components {
              * @default 10
              */
             maxContextEntries: number | string;
+            /** Format: int64 */
+            aiFixMonthlyTokenLimit?: null | number | string;
+            aiFixModel?: null | string;
+            /** Format: int32 */
+            aiFixMaxOutputTokens?: null | number | string;
+            /** Format: int32 */
+            aiFixMaxPatchFiles?: null | number | string;
+            /** Format: int32 */
+            aiFixMaxPayloadBytes?: null | number | string;
         };
         UpdateCraCaseDetailsRequest: {
             /** Format: int32 */
@@ -7034,6 +7303,12 @@ export interface components {
             /** Format: date */
             dueDate: string;
             notes: null | string;
+        };
+        UpdateUserAiFixBudgetRequest: {
+            /** Format: int64 */
+            monthlyTokenLimit: number | string;
+            /** Format: int32 */
+            dailyRequestLimit?: null | number | string;
         };
         UpdateWatchlistRuleRequest: {
             minSeverity: components["schemas"]["FindingSeverity"];
@@ -11509,6 +11784,91 @@ export interface operations {
             };
         };
     };
+    GetProjectAiFixFindings: {
+        parameters: {
+            query?: {
+                branch?: string;
+                pullRequestKey?: string;
+                findingId?: string[];
+                minSeverity?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiFixFindingItem"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetAdminAiFixUsage: {
+        parameters: {
+            query?: {
+                days?: number | string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiFixUsageResponse"];
+                };
+            };
+        };
+    };
     GetTeamsIntegrations: {
         parameters: {
             query?: {
@@ -12583,6 +12943,50 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdateAdminUserAiFixBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUserAiFixBudgetRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -15870,6 +16274,140 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetAiFixBudget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiFixBudgetResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ProposeAiFix: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiFixProposeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiFixProposeResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Gateway Timeout */
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };

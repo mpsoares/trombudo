@@ -110,13 +110,42 @@ internal static partial class ReviewEndpoints
             body.InputCostPerMillionUsd is < 0 or > 999999.9999m || body.OutputCostPerMillionUsd is < 0 or > 999999.9999m ||
             body.CustomOrgGuidance is { Length: > 2000 } || body.CustomOrgGuidance?.Contains('\0') == true)
             return Invalid("limits");
+        var aiFixModel = string.IsNullOrWhiteSpace(body.AiFixModel) ? null : body.AiFixModel.Trim();
+        if (aiFixModel is { Length: > 120 } || aiFixModel?.Any(char.IsControl) == true ||
+            body.AiFixMonthlyTokenLimit is < 0 ||
+            body.AiFixMaxOutputTokens is < 256 or > 32000 ||
+            body.AiFixMaxPatchFiles is < 1 or > 25 ||
+            body.AiFixMaxPayloadBytes is < 4096 or > 262144)
+            return Invalid("aiFix");
         if (!ValidKey(body.ApiKey) || body.ClearApiKey && body.ApiKey != null) return Invalid("apiKey");
         if (settings.BaseUrl != null && settings.BaseUrl != url && body.ApiKey == null && !body.ClearApiKey)
             return Invalid("apiKey", "Supply a new key or explicitly clear the previous key when changing the base URL.");
         if (db.Entry(settings).State == EntityState.Detached) db.Add(settings);
         if (settings.CustomOrgGuidance != body.CustomOrgGuidance) settings.OrgGuidanceVersion++;
-        db.Entry(settings).CurrentValues.SetValues(body);
+        settings.Enabled = body.Enabled;
         settings.BaseUrl = url;
+        settings.AuthHeaderName = body.AuthHeaderName;
+        settings.ApiVersionQuery = body.ApiVersionQuery;
+        settings.Model = body.Model;
+        settings.SnippetRetentionMode = body.SnippetRetentionMode;
+        settings.SnippetRetentionDays = body.SnippetRetentionDays;
+        settings.MonthlyTokenLimit = body.MonthlyTokenLimit;
+        settings.InputCostPerMillionUsd = body.InputCostPerMillionUsd;
+        settings.OutputCostPerMillionUsd = body.OutputCostPerMillionUsd;
+        settings.MaxDiffBytes = body.MaxDiffBytes;
+        settings.MaxFilesPerReview = body.MaxFilesPerReview;
+        settings.MaxOutputTokens = body.MaxOutputTokens;
+        settings.OutputTokenParameter = body.OutputTokenParameter;
+        settings.Temperature = body.Temperature;
+        settings.CustomOrgGuidance = body.CustomOrgGuidance;
+        settings.AllowCodeContext = body.AllowCodeContext;
+        settings.MaxContextBytes = body.MaxContextBytes;
+        settings.MaxContextEntries = body.MaxContextEntries;
+        if (body.AiFixMonthlyTokenLimit.HasValue) settings.AiFixMonthlyTokenLimit = body.AiFixMonthlyTokenLimit.Value;
+        if (body.AiFixModel is not null) settings.AiFixModel = aiFixModel;
+        if (body.AiFixMaxOutputTokens.HasValue) settings.AiFixMaxOutputTokens = body.AiFixMaxOutputTokens.Value;
+        if (body.AiFixMaxPatchFiles.HasValue) settings.AiFixMaxPatchFiles = body.AiFixMaxPatchFiles.Value;
+        if (body.AiFixMaxPayloadBytes.HasValue) settings.AiFixMaxPayloadBytes = body.AiFixMaxPayloadBytes.Value;
         if (body.ClearApiKey) settings.ApiKeyProtected = null;
         if (body.ApiKey != null) settings.ApiKeyProtected = keys.Protect(url!, body.ApiKey);
         settings.UpdatedBy = Actor(user);

@@ -19,7 +19,14 @@ public sealed record AdminUserResponse(
     DateTimeOffset? LastLoginAtUtc,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset UpdatedAtUtc,
-    int ActivePatCount = 0);
+    int ActivePatCount = 0,
+    long AiFixMonthlyTokenLimit = 0,
+    int? AiFixDailyRequestLimit = 50,
+    long AiFixMonthlyTokensUsed = 0);
+
+public sealed record UpdateUserAiFixBudgetRequest(
+    long MonthlyTokenLimit,
+    int? DailyRequestLimit = null);
 
 public sealed record CreateAdminUserRequest(
     string? Email,
@@ -77,6 +84,12 @@ public static class AdminUserEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
+        group.MapPut("{userId:guid}/ai-fix-budget", UpdateAiFixBudgetAsync)
+            .WithName("UpdateAdminUserAiFixBudget")
+            .Produces<AdminUserResponse>(StatusCodes.Status200OK)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         return endpoints;
     }
 
@@ -84,13 +97,29 @@ public static class AdminUserEndpoints
     {
         var rows = await db.Users.AsNoTracking().OrderBy(u => u.Email).ToListAsync(ct);
         var now = clock.GetUtcNow();
+        var utcToday = DateOnly.FromDateTime(now.UtcDateTime);
+        var monthStart = new DateTimeOffset(new DateOnly(utcToday.Year, utcToday.Month, 1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        var nextMonthStart = new DateTimeOffset(new DateOnly(utcToday.Year, utcToday.Month, 1).AddMonths(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+
         var patCounts = await db.UserPersonalTokens
             .AsNoTracking()
             .Where(t => t.RevokedAtUtc == null && t.ExpiresAtUtc > now)
             .GroupBy(t => t.UserId)
             .Select(g => new { g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Key, x => x.Count, ct);
-        return Results.Ok(rows.Select(u => ToResponse(u, now, patCounts.GetValueOrDefault(u.Id))).ToList());
+
+        var aiFixTokens = await db.AiFixUsageLogs
+            .AsNoTracking()
+            .Where(x => x.OccurredAtUtc >= monthStart && x.OccurredAtUtc < nextMonthStart)
+            .GroupBy(x => x.UserId)
+            .Select(g => new { g.Key, Tokens = g.Sum(x => (long)x.InputTokens + x.OutputTokens) })
+            .ToDictionaryAsync(x => x.Key, x => x.Tokens, ct);
+
+        return Results.Ok(rows.Select(u => ToResponse(
+            u,
+            now,
+            patCounts.GetValueOrDefault(u.Id),
+            aiFixTokens.GetValueOrDefault(u.Id))).ToList());
     }
 
     private static async Task<IResult> CreateUserAsync(
@@ -291,7 +320,8 @@ public static class AdminUserEndpoints
 
         var activePatCount = await db.UserPersonalTokens.AsNoTracking()
             .CountAsync(t => t.UserId == user.Id && t.RevokedAtUtc == null && t.ExpiresAtUtc > now, ct);
-        return Results.Ok(ToResponse(user, now, activePatCount));
+        var aiFixUsed = await UserAiFixMonthTokensAsync(db, user.Id, now, ct);
+        return Results.Ok(ToResponse(user, now, activePatCount, aiFixUsed));
     }
 
     private static async Task<IResult> ResetPasswordAsync(
@@ -355,10 +385,78 @@ public static class AdminUserEndpoints
         }
 
         var emailError = request.SendLink ? await links.SendForAdminAsync(user, isNew: false, Actor(caller), ct) : null;
-        return Results.Ok(new ResetPasswordResponse(ToResponse(user, now, 0), generated && !request.SendLink ? password : null, emailError));
+        var aiFixUsed = await UserAiFixMonthTokensAsync(db, user.Id, now, ct);
+        return Results.Ok(new ResetPasswordResponse(ToResponse(user, now, 0, aiFixUsed), generated && !request.SendLink ? password : null, emailError));
     }
 
-    private static AdminUserResponse ToResponse(User u, DateTimeOffset now, int activePatCount = 0) => new(
+    private static async Task<IResult> UpdateAiFixBudgetAsync(
+        Guid userId,
+        UpdateUserAiFixBudgetRequest request,
+        ClaimsPrincipal caller,
+        TrombaDbContext db,
+        TimeProvider clock,
+        CancellationToken ct)
+    {
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        if (request.MonthlyTokenLimit < 0)
+        {
+            errors["monthlyTokenLimit"] = ["Monthly token limit must be 0 or greater."];
+        }
+
+        if (request.DailyRequestLimit is < 1 or > 500)
+        {
+            errors["dailyRequestLimit"] = ["Daily request limit must be between 1 and 500, or null for unlimited."];
+        }
+
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
+        }
+
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
+        if (user is null)
+        {
+            return NotFound(userId);
+        }
+
+        var now = clock.GetUtcNow();
+        var oldMonthly = user.AiFixMonthlyTokenLimit;
+        var oldDaily = user.AiFixDailyRequestLimit;
+
+        if (oldMonthly != request.MonthlyTokenLimit || oldDaily != request.DailyRequestLimit)
+        {
+            user.AiFixMonthlyTokenLimit = request.MonthlyTokenLimit;
+            user.AiFixDailyRequestLimit = request.DailyRequestLimit;
+            user.UpdatedAtUtc = now;
+
+            AuthAudit.Add(db, Actor(caller), "User.AiFixBudgetUpdated", "User", user.Id.ToString(), now, new
+            {
+                targetUserId = user.Id,
+                oldMonthlyTokenLimit = oldMonthly,
+                newMonthlyTokenLimit = user.AiFixMonthlyTokenLimit,
+                oldDailyRequestLimit = oldDaily,
+                newDailyRequestLimit = user.AiFixDailyRequestLimit
+            });
+            await db.SaveChangesAsync(ct);
+        }
+
+        var activePatCount = await db.UserPersonalTokens.AsNoTracking()
+            .CountAsync(t => t.UserId == user.Id && t.RevokedAtUtc == null && t.ExpiresAtUtc > now, ct);
+        var aiFixUsed = await UserAiFixMonthTokensAsync(db, user.Id, now, ct);
+        return Results.Ok(ToResponse(user, now, activePatCount, aiFixUsed));
+    }
+
+    private static Task<long> UserAiFixMonthTokensAsync(TrombaDbContext db, Guid userId, DateTimeOffset now, CancellationToken ct)
+    {
+        var utcToday = DateOnly.FromDateTime(now.UtcDateTime);
+        var monthStart = new DateTimeOffset(new DateOnly(utcToday.Year, utcToday.Month, 1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        var nextMonthStart = new DateTimeOffset(new DateOnly(utcToday.Year, utcToday.Month, 1).AddMonths(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        return db.AiFixUsageLogs.AsNoTracking()
+            .Where(x => x.UserId == userId && x.OccurredAtUtc >= monthStart && x.OccurredAtUtc < nextMonthStart)
+            .SumAsync(x => (long)x.InputTokens + x.OutputTokens, ct);
+    }
+
+    private static AdminUserResponse ToResponse(User u, DateTimeOffset now, int activePatCount = 0, long aiFixMonthlyTokensUsed = 0) => new(
         u.Id,
         u.Email,
         u.DisplayName,
@@ -370,7 +468,10 @@ public static class AdminUserEndpoints
         u.LastLoginAtUtc,
         u.CreatedAtUtc,
         u.UpdatedAtUtc,
-        activePatCount);
+        activePatCount,
+        u.AiFixMonthlyTokenLimit,
+        u.AiFixDailyRequestLimit,
+        aiFixMonthlyTokensUsed);
 
     private static bool IsValidEmail(string email)
     {

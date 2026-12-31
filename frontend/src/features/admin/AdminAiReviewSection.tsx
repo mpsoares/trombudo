@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Gauge, GitPullRequest, ShieldCheck } from 'lucide-react'
+import { Gauge, GitPullRequest, ShieldCheck, Wrench } from 'lucide-react'
 import type { components } from '@/api/schema'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -10,6 +10,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Field } from '@/features/licenses/package-approval-ui'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { probeDraft, providerDraft } from './ai-review'
+import { AiFixUsagePanel } from './AiFixUsagePanel'
 import { AiUsagePanel } from './AiUsagePanel'
 
 type Settings = components['schemas']['AiReviewSettingsResponse']
@@ -39,6 +40,7 @@ export function AdminAiReviewSection() {
   return (
     <div className="space-y-6">
       <AiUsagePanel />
+      <AiFixUsagePanel />
       {settings.isPending && <p role="status">Loading settings…</p>}
       {settings.isError && <p role="alert" className="text-destructive">{settings.error.message}</p>}
       {settings.data && <SettingsForm saved={settings.data} />}
@@ -80,6 +82,7 @@ function SettingsForm({ saved }: { saved: Settings }) {
         setFeedback({ test, ok: true, message: 'AI Review settings saved.' })
       }
       void client.invalidateQueries({ queryKey: ['ai-review', 'usage'] })
+      void client.invalidateQueries({ queryKey: ['ai-fix', 'usage'] })
     } catch (error) {
       setFeedback({ test, ok: false, message: error instanceof Error ? error.message : 'Request failed.' })
     } finally {
@@ -197,6 +200,37 @@ function SettingsForm({ saved }: { saved: Settings }) {
             <Field id="customOrgGuidance" label="Organization security guidance (optional)" hint="Sent to the provider with every review. Keep secrets out.">
               <Textarea id="customOrgGuidance" name="customOrgGuidance" maxLength={2000} defaultValue={saved.customOrgGuidance ?? ''} />
             </Field>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base"><Wrench className="size-4 text-primary" /> Developer AI Fix Pool</CardTitle>
+            <CardDescription>
+              Controls local CLI AI Fix proposals authenticated with user Personal Access Tokens. Separate from CI PR review budgets and the CI review enable switch.
+              Setting the global cap to 0 pauses Portal AI Fix for all developers without clearing individual developer budgets.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="rounded-md border border-muted bg-muted/40 p-3 text-xs text-muted-foreground">
+              Portal AI Fix processes source excerpts and patches strictly in memory and logs token metadata only. Each request reserves the full serialized prompt UTF-8 byte count plus output tokens on admission — size developer budgets accordingly.
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <Field id="aiFixMonthlyTokenLimit" label="Global AI Fix monthly token cap" hint="0 pauses Portal AI Fix globally.">
+                <Input type="number" name="aiFixMonthlyTokenLimit" id="aiFixMonthlyTokenLimit" min={0} max={Number.MAX_SAFE_INTEGER} required defaultValue={saved.aiFixMonthlyTokenLimit ?? 0} />
+              </Field>
+              <Field id="aiFixModel" label="AI Fix model (optional)" hint="Leave blank to reuse the AI Review model.">
+                <Input id="aiFixModel" name="aiFixModel" maxLength={120} placeholder="Reuse AI Review model" defaultValue={saved.aiFixModel ?? ''} />
+              </Field>
+              <Field id="aiFixMaxOutputTokens" label="Max output tokens" hint="256 to 32,000.">
+                <Input type="number" name="aiFixMaxOutputTokens" id="aiFixMaxOutputTokens" min={256} max={32000} required defaultValue={saved.aiFixMaxOutputTokens ?? 4000} />
+              </Field>
+              <Field id="aiFixMaxPatchFiles" label="Max files per proposal" hint="1 to 25.">
+                <Input type="number" name="aiFixMaxPatchFiles" id="aiFixMaxPatchFiles" min={1} max={25} required defaultValue={saved.aiFixMaxPatchFiles ?? 8} />
+              </Field>
+              <Field id="aiFixMaxPayloadBytes" label="Max payload bytes" hint="4,096 to 262,144.">
+                <Input type="number" name="aiFixMaxPayloadBytes" id="aiFixMaxPayloadBytes" min={4096} max={262144} required defaultValue={saved.aiFixMaxPayloadBytes ?? 65536} />
+              </Field>
+            </div>
           </CardContent>
         </Card>
         <div className="flex flex-wrap items-center gap-3">

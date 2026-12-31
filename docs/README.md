@@ -17,6 +17,7 @@ The CLI has its own documentation in `cli/docs/` (imported from upstream; see `p
 | [project-creation.md](project-creation.md) | Explicit project creation, missing slugs and migration for older clients |
 | [scan-upload.md](scan-upload.md) | Pipeline API keys, policy sync and scan upload |
 | [ai-pr-review.md](ai-pr-review.md) | Opt-in PR review API and CLI, Azure Pipelines, PR comments, provider setup, privacy, quotas and cleanup |
+| [ai-fix.md](ai-fix.md) | Developer-local Portal AI Fix gateway, PAT authentication, separate global/developer budgets and privacy |
 | [sbom-import.md](sbom-import.md) | CycloneDX/SPDX JSON SBOM import, purl mapping, inventory-only reconciliation and pipeline curl usage |
 | [protected-branches.md](protected-branches.md) | Protected branches, baseline selection and tolerant ingestion warnings |
 | [dashboard.md](dashboard.md) | Executive dashboard, triage inbox and executive digest |

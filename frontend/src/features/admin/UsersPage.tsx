@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, KeyRound, Mail, Plus, Shield, Trash2, UserCheck, UserX } from 'lucide-react'
+import { Copy, Gauge, KeyRound, Mail, Plus, Shield, Trash2, UserCheck, UserX } from 'lucide-react'
 import type { components } from '@/api/schema'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -10,6 +10,12 @@ import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { canRevokePersonalToken, personalTokenBadgeVariant } from '@/features/account/personal-token-utils'
+import {
+  formatUserAiFixBudget,
+  MAX_AI_FIX_DAILY_REQUESTS,
+  MIN_AI_FIX_DAILY_REQUESTS,
+  validateAiFixBudgetInput,
+} from '@/features/admin/ai-fix-budget-utils'
 import { FormError } from '@/features/auth/AuthLayout'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
@@ -41,6 +47,7 @@ export function UsersPage() {
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [resetUser, setResetUser] = useState<AdminUser | null>(null)
   const [tokensUser, setTokensUser] = useState<AdminUser | null>(null)
+  const [budgetUser, setBudgetUser] = useState<AdminUser | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
 
   const usersQuery = useQuery({
@@ -128,6 +135,7 @@ export function UsersPage() {
                 <TableHead>Role</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Active PATs</TableHead>
+                <TableHead>AI Fix budget (UTC mo)</TableHead>
                 <TableHead>Last sign-in</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
@@ -135,14 +143,14 @@ export function UsersPage() {
             <TableBody>
               {usersQuery.isPending && (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-muted-foreground">
+                  <TableCell colSpan={7} className="text-muted-foreground">
                     Loading…
                   </TableCell>
                 </TableRow>
               )}
               {!usersQuery.isPending && users.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-muted-foreground">
+                  <TableCell colSpan={7} className="text-muted-foreground">
                     No local users yet.
                   </TableCell>
                 </TableRow>
@@ -151,6 +159,11 @@ export function UsersPage() {
                 const isSelf = user.email === me
                 const busy = updateUser.isPending || resetPassword.isPending
                 const activePatCount = Number(user.activePatCount ?? 0)
+                const aiFix = formatUserAiFixBudget(
+                  user.aiFixMonthlyTokenLimit,
+                  user.aiFixMonthlyTokensUsed,
+                  user.aiFixDailyRequestLimit,
+                )
                 return (
                   <TableRow key={user.id}>
                     <TableCell>
@@ -186,10 +199,29 @@ export function UsersPage() {
                     <TableCell>
                       <Badge variant={activePatCount > 0 ? 'secondary' : 'outline'}>{activePatCount}</Badge>
                     </TableCell>
+                    <TableCell>
+                      {aiFix.enabled ? (
+                        <div>
+                          <div className="text-xs font-medium">{aiFix.summary}</div>
+                          <div className="text-xs text-muted-foreground">{aiFix.dailyLabel}</div>
+                        </div>
+                      ) : (
+                        <Badge variant="outline">Off</Badge>
+                      )}
+                    </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
                       {user.lastLoginAtUtc ? formatDateTime(user.lastLoginAtUtc) : 'Never'}
                     </TableCell>
                     <TableCell className="space-x-2 text-right">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => setBudgetUser(user)}
+                      >
+                        <Gauge className="h-3.5 w-3.5" />
+                        AI budget
+                      </Button>
                       <Button
                         size="sm"
                         variant="outline"
@@ -256,6 +288,16 @@ export function UsersPage() {
         user={tokensUser}
         onClose={() => setTokensUser(null)}
         onChanged={() => void queryClient.invalidateQueries({ queryKey: USERS_KEY })}
+      />
+
+      <EditAiFixBudgetDialog
+        user={budgetUser}
+        onClose={() => setBudgetUser(null)}
+        onSaved={() => {
+          setBudgetUser(null)
+          void queryClient.invalidateQueries({ queryKey: USERS_KEY })
+          void queryClient.invalidateQueries({ queryKey: ['ai-fix', 'usage'] })
+        }}
       />
 
       <Dialog
@@ -370,6 +412,120 @@ function ResetPasswordDialog({
           </Button>
         </div>
       </div>
+    </Dialog>
+  )
+}
+
+function EditAiFixBudgetDialog({
+  user,
+  onClose,
+  onSaved,
+}: {
+  user: AdminUser | null
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const [monthly, setMonthly] = useState('')
+  const [daily, setDaily] = useState('')
+  const [loadedId, setLoadedId] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  if (user && loadedId !== user.id) {
+    setLoadedId(user.id)
+    setMonthly(String(user.aiFixMonthlyTokenLimit ?? 0))
+    setDaily(user.aiFixDailyRequestLimit == null ? '' : String(user.aiFixDailyRequestLimit))
+    setError(null)
+  } else if (!user && loadedId !== null) {
+    setLoadedId(null)
+  }
+
+  const save = useMutation({
+    mutationFn: async (input: { monthlyTokenLimit: number; dailyRequestLimit: number | null }) => {
+      if (!user) return
+      const { data, error: problem } = await apiClient.PUT('/api/v1/admin/users/{userId}/ai-fix-budget', {
+        params: { path: { userId: user.id } },
+        body: input,
+      })
+      if (!data) {
+        throw new Error(extractErrorMessage(problem, 'Failed to update AI Fix budget'))
+      }
+      return data
+    },
+    onSuccess: () => {
+      setError(null)
+      onSaved()
+    },
+    onError: (e: Error) => setError(e.message),
+  })
+
+  function onSubmit(event: FormEvent) {
+    event.preventDefault()
+    setError(null)
+    const validated = validateAiFixBudgetInput(monthly, daily)
+    if (!validated.ok) {
+      setError(validated.error)
+      return
+    }
+    save.mutate({
+      monthlyTokenLimit: validated.monthlyTokenLimit,
+      dailyRequestLimit: validated.dailyRequestLimit,
+    })
+  }
+
+  return (
+    <Dialog
+      open={user !== null}
+      onClose={onClose}
+      title={user ? `AI Fix budget — ${user.displayName}` : 'AI Fix budget'}
+      description={
+        user
+          ? `Assign monthly token and UTC daily request limits for ${user.email}. Set monthly tokens to 0 to disable Portal AI Fix for this user.`
+          : undefined
+      }
+    >
+      <form onSubmit={onSubmit} className="space-y-4" noValidate>
+        <div className="space-y-1.5">
+          <label htmlFor="aifix-monthly" className="text-sm font-medium">
+            Monthly token budget (UTC)
+          </label>
+          <Input
+            id="aifix-monthly"
+            type="number"
+            min={0}
+            value={monthly}
+            onChange={(e) => setMonthly(e.target.value)}
+          />
+          <p className="text-xs text-muted-foreground">
+            Used this month: {Number(user?.aiFixMonthlyTokensUsed ?? 0).toLocaleString()} tokens.
+          </p>
+        </div>
+        <div className="space-y-1.5">
+          <label htmlFor="aifix-daily" className="text-sm font-medium">
+            Daily request limit (optional)
+          </label>
+          <Input
+            id="aifix-daily"
+            type="number"
+            min={MIN_AI_FIX_DAILY_REQUESTS}
+            max={MAX_AI_FIX_DAILY_REQUESTS}
+            placeholder="Leave blank for unlimited within monthly tokens"
+            value={daily}
+            onChange={(e) => setDaily(e.target.value)}
+          />
+          <p className="text-xs text-muted-foreground">
+            {MIN_AI_FIX_DAILY_REQUESTS} to {MAX_AI_FIX_DAILY_REQUESTS} requests per UTC day, or blank for unlimited.
+          </p>
+        </div>
+        <FormError message={error} />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={save.isPending}>
+            {save.isPending ? 'Saving…' : 'Save budget'}
+          </Button>
+        </div>
+      </form>
     </Dialog>
   )
 }

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using TrombaPortal.Modules.Scanning.AiFix;
 using TrombaPortal.Modules.Scanning.Endpoints;
 using TrombaPortal.Modules.Scanning.Reviews;
 using TrombaPortal.Modules.Scanning.Services;
@@ -85,6 +86,8 @@ public static class ScanningModule
         services.AddSingleton<BenchmarkQueue>();
         services.AddSingleton<BenchmarkPreviews>();
         services.AddSingleton<ReviewProvider>();
+        services.AddSingleton<AiFixQuotaCoordinator>();
+        services.AddSingleton<AiFixProvider>();
         services.AddScoped<ReviewFindings>();
         services.AddScoped<ReviewAdmission>();
         services.AddHttpClient("AiReview", client =>
@@ -111,6 +114,7 @@ public static class ScanningModule
         endpoints.MapNvdEndpoints();
         endpoints.MapWatchlistEndpoints();
         endpoints.MapAiReviews();
+        endpoints.MapAiFix();
         return endpoints;
     }
 }
