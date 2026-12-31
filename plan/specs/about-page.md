@@ -1,6 +1,6 @@
 # About Page (`UX-02`)
 
-Status: planned
+Status: built
 Scope: `[backend]` `[frontend]` `[infra]` `[docs]`
 Depends on: none
 Locks: `openapi-client`, `route:/about`
@@ -137,4 +137,4 @@ None.
 
 ## 12. As Built
 
-*(To be filled when implemented.)*
+Implemented `GET /api/v1/about` (`AboutEndpoints.cs`, `RequireDev`) returning product metadata, parsed `InformationalVersion` + `.NET` runtime + PostgreSQL version, live non-sensitive enabled module states, embedded MIT `LICENSE`, and embedded `THIRD-PARTY-NOTICES.txt` generated via `tromba licenses . --prod-only --exclude-test-projects --exclude-path "cli/**,operator/**" --allow-restore --format notices`. Wired `VERSION`/`GIT_SHA` through `backend/Dockerfile`, `frontend/Dockerfile`, and `.github/workflows/release-images.yml`, regenerated `frontend/src/api/schema.d.ts`, added discreet sidebar footer link in `AppShell.tsx` and collapsible `/about` UI (`AboutPage.tsx`) with version copy and notice filter/download, documented in `docs/about.md`, and verified with `AboutEndpointTests` and frontend unit tests.

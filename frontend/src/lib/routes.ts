@@ -26,6 +26,7 @@ export type AppRoute =
   | { page: 'audit' }
   | { page: 'compliance' }
   | { page: 'notifications' }
+  | { page: 'about' }
   | { page: 'not-found' }
 
 export function parseRoute(pathname: string): AppRoute {
@@ -88,5 +89,6 @@ export function parseRoute(pathname: string): AppRoute {
   }
   if (clean === '/compliance') return { page: 'compliance' }
   if (clean === '/notifications') return { page: 'notifications' }
+  if (clean === '/about') return { page: 'about' }
   return { page: 'not-found' }
 }

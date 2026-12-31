@@ -12,6 +12,7 @@ import {
   FolderGit2,
   History,
   Inbox,
+  Info,
   KeyRound,
   LogOut,
   Mail,
@@ -196,6 +197,7 @@ const PAGE_TITLES: Record<AppRoute['page'], string> = {
   audit: 'Audit Logs',
   compliance: 'Compliance',
   notifications: 'Notifications',
+  about: 'About',
   'not-found': 'Page not found',
 }
 
@@ -418,6 +420,23 @@ export function AppShell({ children }: { children: ReactNode }) {
               </Badge>
             )}
           </div>
+          <Link
+            to="/about"
+            className={cn(
+              'flex items-center justify-between gap-2 rounded-md px-1.5 py-1 text-xs transition-colors',
+              route.page === 'about'
+                ? 'bg-accent font-medium text-accent-foreground'
+                : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+            )}
+          >
+            <span className="flex items-center gap-1.5">
+              <Info className="h-3.5 w-3.5" />
+              About
+            </span>
+            {import.meta.env.VITE_APP_VERSION && (
+              <span className="font-mono text-[11px] opacity-80">v{import.meta.env.VITE_APP_VERSION}</span>
+            )}
+          </Link>
         </div>
       </aside>
 
