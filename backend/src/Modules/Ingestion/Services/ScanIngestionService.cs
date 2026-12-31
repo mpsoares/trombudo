@@ -1380,11 +1380,13 @@ public sealed class ScanIngestionService(
 
             if (aligned.TryGetValue(effectiveKey, out var existing))
             {
+                var isTransitive = existing.IsTransitive && info.IsTransitive;
                 aligned[effectiveKey] = new NormalizedPackageInfo(
-                    IsTransitive: existing.IsTransitive && info.IsTransitive,
+                    IsTransitive: isTransitive,
                     License: existing.License ?? info.License,
                     Evidence: existing.Evidence ?? info.Evidence,
-                    Scope: existing.Scope ?? info.Scope);
+                    Scope: existing.Scope ?? info.Scope,
+                    DependencyPath: isTransitive ? ComponentIngestion.PickShorterPath(existing.DependencyPath, info.DependencyPath) : null);
             }
             else
             {
