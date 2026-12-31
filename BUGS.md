@@ -14,7 +14,7 @@ Each regression test failed before its fix and passes after it.
 | BUG-004 | Medium | backend/src/TrombaPortal.Infrastructure/Persistence/TrombaDbContext.cs:61 | Timestamps with an offset other than UTC reached Npgsql unconverted: 500 on API keys, suppressions, scan uploads and audit filters. The Tromba CLI sends its rule expiries in UTC; other clients are affected. | `TimestampOffsetTests` | 83a6a24 | Fixed, in review |
 | BUG-005 | Medium | backend/src/Modules/Ingestion/Reporting/ReportJobService.cs:48, :75 | A report interrupted by a restart stayed Running for ever. It was never generated, failed or cleaned up. | `InterruptedReportTests` | bba9dab | Fixed, in review |
 | BUG-006 | Medium | backend/src/Modules/Ingestion/Endpoints/RemediationPlanEndpoints.cs:276 | The component filter compared only the path, so other projects with the same path were included. | `RemediationComponentFilterTests` | 7085aa6 | Fixed, in review |
-| BUG-007 | Medium | backend/src/Modules/Ingestion/Endpoints/ReportWorkspaceEndpoints.cs (`RequestArtifactAsync`) | Report type plus a valid long project name exceeded the 200-character title column: 500. | `ReportTitleLengthTests` | a9974fd | Fixed, in review |
+| BUG-007 | Medium | backend/src/Modules/Ingestion/Endpoints/ReportWorkspaceEndpoints.cs (`RequestArtifactAsync`) | Report type plus a valid long project name exceeded the 200-character title column: 500. A long slug did the same to the file name, so the finished report could not be saved. | `ReportTitleLengthTests` | a9974fd, b854ff1 | Fixed, in review |
 | BUG-008 | Low | backend/src/Modules/Ingestion/Reporting/ReportModelBuilder.cs:332 | Technical reports computed health signals themselves and showed them while package health is switched off. | `ReportHealthSignalTests` | 8ff2419 | Fixed, in review |
 | BUG-009 | Low | backend/src/Modules/Ingestion/Endpoints/ProjectManagementEndpoints.cs, backend/src/Modules/Integrations/Endpoints/IntegrationsEndpoints.cs:466 | No length check on project, group description and Azure DevOps fields: 500 instead of 400. | `FieldLengthValidationTests` | dbd446b | Fixed, in review |
 | BUG-010 | Low | backend/src/Modules/Governance/Endpoints/AuditLogEndpoints.cs:100 and the other lists with the same line | `(page - 1) * pageSize` overflowed into a negative offset: 500. | `PagingOverflowTests` | d884780 | Fixed, in review |
@@ -25,7 +25,7 @@ Each regression test failed before its fix and passes after it.
 |---|---|---|
 | Backend build (Release) | 0 warnings, 0 errors | 0 warnings, 0 errors |
 | Backend unit tests | 870 passed, 0 failed | 877 passed, 0 failed |
-| Backend integration tests | 720 passed, 0 failed | 749 passed, 0 failed |
+| Backend integration tests | 720 passed, 0 failed | 749 passed, 0 failed (full run before the second BUG-007 commit, which adds one test; affected classes passed again after it) |
 | Frontend typecheck, tests, build | passed, 76 tests | not run again, no frontend change |
 
 ### Coverage
