@@ -289,8 +289,8 @@ public static class ComplianceReportEndpoints
         if (projectId.HasValue) query = query.Where(f => f.ProjectId == projectId.Value);
         if (!string.IsNullOrWhiteSpace(team))
         {
-            var pattern = $"%{team.Trim()}%";
-            query = query.Where(f => f.Project.OwnerTeam != null && EF.Functions.ILike(f.Project.OwnerTeam, pattern));
+            var pattern = $"%{IngestionReadEndpoints.EscapeLike(team.Trim())}%";
+            query = query.Where(f => f.Project.OwnerTeam != null && EF.Functions.ILike(f.Project.OwnerTeam, pattern, "\\"));
         }
 
         var rows = await query

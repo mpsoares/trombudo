@@ -1204,6 +1204,6 @@ internal static class IngestionReadEndpoints
         return new FindingSeverityCounts(total, critical, high, medium, low, unknown);
     }
 
-    private static string EscapeLike(string value) =>
+    internal static string EscapeLike(string value) =>
         value.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
 }

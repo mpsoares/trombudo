@@ -93,8 +93,8 @@ public static class DashboardAndTriageEndpoints
 
         if (!string.IsNullOrWhiteSpace(team))
         {
-            var teamPattern = $"%{team.Trim()}%";
-            projectsQuery = projectsQuery.Where(p => p.OwnerTeam != null && EF.Functions.ILike(p.OwnerTeam, teamPattern));
+            var teamPattern = $"%{IngestionReadEndpoints.EscapeLike(team.Trim())}%";
+            projectsQuery = projectsQuery.Where(p => p.OwnerTeam != null && EF.Functions.ILike(p.OwnerTeam, teamPattern, "\\"));
         }
 
         if (tier.HasValue)
@@ -665,8 +665,8 @@ public static class DashboardAndTriageEndpoints
 
         if (!string.IsNullOrWhiteSpace(filter.Team))
         {
-            var teamPattern = $"%{filter.Team.Trim()}%";
-            query = query.Where(f => f.Project.OwnerTeam != null && EF.Functions.ILike(f.Project.OwnerTeam, teamPattern));
+            var teamPattern = $"%{IngestionReadEndpoints.EscapeLike(filter.Team.Trim())}%";
+            query = query.Where(f => f.Project.OwnerTeam != null && EF.Functions.ILike(f.Project.OwnerTeam, teamPattern, "\\"));
         }
 
         if (filter.Tier.HasValue)
@@ -681,12 +681,12 @@ public static class DashboardAndTriageEndpoints
 
         if (!string.IsNullOrWhiteSpace(filter.Search))
         {
-            var pattern = $"%{filter.Search.Trim()}%";
+            var pattern = $"%{IngestionReadEndpoints.EscapeLike(filter.Search.Trim())}%";
             query = query.Where(f =>
-                EF.Functions.ILike(f.ExternalId, pattern) ||
-                EF.Functions.ILike(f.Package.Name, pattern) ||
-                EF.Functions.ILike(f.Project.Name, pattern) ||
-                EF.Functions.ILike(f.Project.Slug, pattern));
+                EF.Functions.ILike(f.ExternalId, pattern, "\\") ||
+                EF.Functions.ILike(f.Package.Name, pattern, "\\") ||
+                EF.Functions.ILike(f.Project.Name, pattern, "\\") ||
+                EF.Functions.ILike(f.Project.Slug, pattern, "\\"));
         }
 
         SlaHistory? policies = null;

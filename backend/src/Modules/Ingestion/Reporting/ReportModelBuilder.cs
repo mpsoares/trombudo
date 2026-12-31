@@ -33,8 +33,8 @@ public static class ReportModelBuilder
             projectsQuery = projectsQuery.Where(p => p.CriticalityTier == scope.Tier.Value);
         if (!string.IsNullOrWhiteSpace(scope.Team))
         {
-            var pattern = $"%{scope.Team.Trim()}%";
-            projectsQuery = projectsQuery.Where(p => p.OwnerTeam != null && EF.Functions.ILike(p.OwnerTeam, pattern));
+            var pattern = $"%{IngestionReadEndpoints.EscapeLike(scope.Team.Trim())}%";
+            projectsQuery = projectsQuery.Where(p => p.OwnerTeam != null && EF.Functions.ILike(p.OwnerTeam, pattern, "\\"));
         }
 
         var projects = await projectsQuery.OrderBy(p => p.Name).ToListAsync(ct);
