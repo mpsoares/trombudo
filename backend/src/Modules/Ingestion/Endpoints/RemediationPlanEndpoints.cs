@@ -273,28 +273,25 @@ public static class RemediationPlanEndpoints
                 .ToListAsync(ct)
             : [];
 
-        string? selectedComponentPath = null;
-        if (componentId.HasValue)
-        {
-            selectedComponentPath = componentOptions.FirstOrDefault(c => c.Id == componentId.Value)?.Path
-                ?? await db.ProjectComponents.AsNoTracking()
-                    .Where(c => c.Id == componentId.Value && c.Status == ComponentStatus.Active)
-                    .Select(c => c.Path)
-                    .FirstOrDefaultAsync(ct);
-        }
+        var selectedComponent = componentId.HasValue
+            ? await db.ProjectComponents.AsNoTracking()
+                .Where(c => c.Id == componentId.Value && c.Status == ComponentStatus.Active)
+                .Select(c => new { c.ProjectId, c.Path })
+                .FirstOrDefaultAsync(ct)
+            : null;
 
         IEnumerable<ReportTechnicalFinding> filteredFindings = model.TechnicalFindings;
 
         if (componentId.HasValue)
         {
-            if (selectedComponentPath is null)
+            if (selectedComponent is null)
             {
                 filteredFindings = [];
             }
             else
             {
-                filteredFindings = filteredFindings.Where(f =>
-                    f.ComponentDetails?.Any(c => string.Equals(c.Path, selectedComponentPath, StringComparison.OrdinalIgnoreCase)) == true);
+                filteredFindings = filteredFindings.Where(f => f.ProjectId == selectedComponent.ProjectId &&
+                    f.ComponentDetails?.Any(c => string.Equals(c.Path, selectedComponent.Path, StringComparison.OrdinalIgnoreCase)) == true);
             }
         }
 
