@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Governance;
 
@@ -57,6 +58,12 @@ public sealed class TrombaDbContext(DbContextOptions<TrombaDbContext> options) :
     public DbSet<ProjectComponent> ProjectComponents => Set<ProjectComponent>();
     public DbSet<ComponentDependency> ComponentDependencies => Set<ComponentDependency>();
     public DbSet<FindingComponent> FindingComponents => Set<FindingComponent>();
+
+    /// <summary>PostgreSQL stores a moment, and Npgsql refuses one that is not written in UTC. Clients may send any offset.</summary>
+    protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder) =>
+        configurationBuilder.Properties<DateTimeOffset>().HaveConversion<UtcConverter>();
+
+    private sealed class UtcConverter() : ValueConverter<DateTimeOffset, DateTimeOffset>(value => value.ToUniversalTime(), value => value);
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
