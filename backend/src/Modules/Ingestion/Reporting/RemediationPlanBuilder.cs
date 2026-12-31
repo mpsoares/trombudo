@@ -1,8 +1,9 @@
 using System.Globalization;
-using System.Text.RegularExpressions;
+using NuGet.Versioning;
 using TrombaPortal.Infrastructure.Assessments;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Governance;
+using TrombaPortal.Modules.Ingestion.Services;
 
 namespace TrombaPortal.Modules.Ingestion.Reporting;
 
@@ -99,7 +100,7 @@ public sealed record RemediationPackageItem(
 /// Shared package-grouped remediation plan projection used by both the Interactive HTML report (<c>REP-09</c>)
 /// and the in-app Remediation Plan API (<c>REP-10</c>).
 /// </summary>
-public static partial class RemediationPlanBuilder
+public static class RemediationPlanBuilder
 {
     public static RemediationPlan Build(IReadOnlyList<ReportTechnicalFinding> findings)
     {
@@ -453,7 +454,7 @@ public static partial class RemediationPlanBuilder
     internal static (string UpgradeType, string Label) ClassifyUpgrade(string currentVersion, string? targetFix)
     {
         if (string.IsNullOrWhiteSpace(targetFix)) return ("NoFix", "No fix");
-        if (TryParseSemVer(currentVersion, out var cur) && TryParseSemVer(targetFix, out var fix))
+        if (ParseVersion(currentVersion) is { } cur && ParseVersion(targetFix) is { } fix)
         {
             if (fix.Major > cur.Major) return ("MajorUpgrade", "Major upgrade");
             return ("QuickWin", "Quick win");
@@ -461,65 +462,14 @@ public static partial class RemediationPlanBuilder
         return ("Upgrade", "Upgrade");
     }
 
-    private static string? SelectHighestVersion(List<string> candidates)
-    {
-        if (candidates.Count == 0) return null;
-        string best = candidates[0];
-        var bestParsed = TryParseSemVer(best, out var bestSemVer);
-        for (var i = 1; i < candidates.Count; i++)
-        {
-            var c = candidates[i];
-            var cParsed = TryParseSemVer(c, out var cSemVer);
-            if (cParsed && bestParsed)
-            {
-                if (cSemVer.CompareTo(bestSemVer) > 0)
-                {
-                    best = c;
-                    bestSemVer = cSemVer;
-                }
-            }
-            else if (cParsed && !bestParsed)
-            {
-                best = c;
-                bestSemVer = cSemVer;
-                bestParsed = true;
-            }
-            else if (!cParsed && !bestParsed && string.Compare(c, best, StringComparison.OrdinalIgnoreCase) > 0)
-            {
-                best = c;
-            }
-        }
-        return best;
-    }
+    private static string? SelectHighestVersion(List<string> candidates) => candidates
+        .OrderBy(v => ParseVersion(v) is null)
+        .ThenByDescending(v => ParseVersion(v)!, VersionComparer.VersionRelease)
+        .ThenByDescending(v => v, StringComparer.OrdinalIgnoreCase)
+        .FirstOrDefault();
 
-    private readonly record struct SimpleSemVer(int Major, int Minor, int Patch, bool IsPreRelease) : IComparable<SimpleSemVer>
-    {
-        public int CompareTo(SimpleSemVer other)
-        {
-            var c = Major.CompareTo(other.Major);
-            if (c != 0) return c;
-            c = Minor.CompareTo(other.Minor);
-            if (c != 0) return c;
-            c = Patch.CompareTo(other.Patch);
-            if (c != 0) return c;
-            // Stable > pre-release for same numeric core.
-            return (!IsPreRelease).CompareTo(!other.IsPreRelease);
-        }
-    }
-
-    private static bool TryParseSemVer(string raw, out SimpleSemVer version)
-    {
-        version = default;
-        if (string.IsNullOrWhiteSpace(raw)) return false;
-        var m = SemVerRegex().Match(raw.Trim());
-        if (!m.Success) return false;
-        if (!int.TryParse(m.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var major)) return false;
-        var minor = m.Groups[2].Success && int.TryParse(m.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var mn) ? mn : 0;
-        var patch = m.Groups[3].Success && int.TryParse(m.Groups[3].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var pt) ? pt : 0;
-        var pre = m.Groups[4].Success && m.Groups[4].Length > 0;
-        version = new SimpleSemVer(major, minor, patch, pre);
-        return true;
-    }
+    private static NuGetVersion? ParseVersion(string version) =>
+        UpgradeCampaignProgress.ParseVersion(version.Trim().TrimStart('v'));
 
     private static int PriorityRank(string p) => p switch { "P0" => 0, "P1" => 1, "P2" => 2, _ => 3 };
 
@@ -564,9 +514,6 @@ public static partial class RemediationPlanBuilder
 
     private static string SafeQuotePath(string path) =>
         string.Concat(path.Replace('\\', '/').Where(c => !char.IsControl(c) && c is not ('"' or '\u201C' or '\u201D' or '\u201E' or '$' or '`')));
-
-    [GeneratedRegex(@"^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:\.\d+)?(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$", RegexOptions.CultureInvariant)]
-    private static partial Regex SemVerRegex();
 
     private sealed class PackageGroupKeyComparer : IEqualityComparer<(string Ecosystem, string Name, string Version)>
     {
