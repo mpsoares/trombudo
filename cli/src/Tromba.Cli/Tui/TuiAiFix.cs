@@ -706,6 +706,13 @@ public sealed partial class TuiApp
                 {
                     var label = chk.Skipped ? "skipped" : $"{chk.Status} (exit {chk.ExitCode}, {chk.DurationMs}ms)";
                     raw.Add($"    - {S(chk.Command)} [{S(label)}]");
+                    if (chk.OutputTail is { Count: > 0 } tail)
+                    {
+                        foreach (var line in tail.TakeLast(10))
+                        {
+                            raw.Add(_theme.Dim("      | " + S(line)));
+                        }
+                    }
                 }
             }
 
