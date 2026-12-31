@@ -45,6 +45,7 @@ public sealed partial class TuiApp
             TuiScreen.Curate => "Review license override",
             TuiScreen.Tiers => "License tiers",
             TuiScreen.Suppress => "Suppress finding",
+            TuiScreen.AiFix => AiFixScreenTitle(),
             _ => "Export report",
         };
         var title = _theme.Title(Pad($" {ToolInfo.Name} {ToolInfo.Version}  ·  {screenName}", width));
@@ -72,6 +73,7 @@ public sealed partial class TuiApp
                 case TuiScreen.Tiers: status = RenderTiers(body, width, bodyHeight); break;
                 case TuiScreen.Suppress: RenderSuppress(body, width, bodyHeight); break;
                 case TuiScreen.Export: RenderExport(body, width); break;
+                case TuiScreen.AiFix: RenderAiFix(body, width, bodyHeight); break;
             }
         }
 
@@ -128,6 +130,7 @@ public sealed partial class TuiApp
             TuiScreen.Detail => " ↑↓ Scroll   Space Actions   y Paths   s Suppress   e Export   Esc Back",
             TuiScreen.Why => " ↑↓/PgUp/PgDn Scroll  m Tree/paths  a Versions  e Export  Esc Back  ? Help",
             TuiScreen.Suppress => " ↑↓/Tab: field  Enter: next/save  Ctrl+S/F2: save  Esc: cancel",
+            TuiScreen.AiFix => AiFixKeyHints(),
             _ => (ExportSupportsScope ? " Tab Scope  " : " ") + "↑↓ Format   Type path   Enter Export   Esc Cancel",
         };
     }
@@ -209,6 +212,12 @@ public sealed partial class TuiApp
             {
                 section = e.Section;
                 rows.Add((_theme.Accent("── " + section + " "), -1));
+                if (section == "AI Fix (per run)")
+                {
+                    var patSet = !string.IsNullOrWhiteSpace(_deps.GetEnvironmentVariable("TROMBA_USER_TOKEN"));
+                    var directKeySet = !string.IsNullOrWhiteSpace(_deps.GetEnvironmentVariable("TROMBA_AI_API_KEY"));
+                    rows.Add((_theme.Dim($"   Credentials: TROMBA_USER_TOKEN {(patSet ? "set" : "not set")} · TROMBA_AI_API_KEY {(directKeySet ? "set" : "not set")} (never shown or saved)"), -1));
+                }
             }
             else if (e.Kind == FieldKind.Button)
             {

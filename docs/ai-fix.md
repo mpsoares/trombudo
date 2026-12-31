@@ -35,3 +35,57 @@ Portal AI Fix (`AUTH-04`, `AI-14`) lets developers with an assigned monthly toke
 ## Endpoints
 
 See [contracts/2026-12-31-ai-assisted-fix.md](../contracts/2026-12-31-ai-assisted-fix.md) for full request/response schemas and `ProblemDetails` error codes.
+
+## Local CLI usage (`tromba fix --ai`)
+
+AI-assisted auto-fix is strictly opt-in and local-only (never run in CI pipelines). Deterministic dependency planning remains unchanged; AI only proposes source edits after explicit developer approval and mandatory `--verify` rollback.
+
+### Portal-routed mode
+
+```bash
+export TROMBA_PORTAL_URL="https://portal.example.com"
+export TROMBA_PORTAL_PROJECT="payments-api"
+export TROMBA_USER_TOKEN="tromba_pat_..."
+
+# Preview (read-only: never writes files or runs build/test commands)
+tromba fix . --ai --ai-scope upgrades
+
+# Apply deterministic upgrades + AI compile repair + tests + re-scan (rolls back on any failure)
+tromba fix . --ai --ai-scope upgrades --verify
+
+# Remediate code security findings (auto: Portal open/confirmed findings first, then local Git diff)
+tromba fix . --ai-scope security --verify
+
+# Run both upgrades (Phase 1) and security (Phase 2) with independent rollback checkpoints
+tromba fix . --ai-scope all --verify
+```
+
+### Direct OpenAI-compatible provider mode (no Portal required)
+
+```bash
+export TROMBA_AI_ENDPOINT="http://127.0.0.1:11434/v1" # https:// or loopback http:// only
+export TROMBA_AI_MODEL="qwen2.5-coder:14b"
+export TROMBA_AI_API_KEY="..." # optional for local endpoints
+
+tromba fix . --ai-scope security --ai-provider direct --verify
+```
+
+### Key CLI flags
+
+| Flag | Purpose |
+| :--- | :--- |
+| `--ai` | Enable AI assistance (defaults to `--ai-scope upgrades`). Refuses `--apply` without `--verify`. |
+| `--ai-scope upgrades\|security\|all` | Choose dependency upgrade compile repair, code security remediation, or both sequentially. |
+| `--ai-provider portal\|direct` | Explicit destination (required if both Portal and Direct settings are configured; no silent fallback). |
+| `--ai-security-source auto\|portal\|local-diff` | Option C security sourcing (default `auto`). |
+| `--finding <uuid>` | Target specific Portal AI review finding IDs (repeatable; Portal mode only). |
+| `--target-branch <ref>` | Base branch/ref for `local-diff` (defaults to `HEAD`, capturing staged + unstaged tracked changes). |
+| `--ai-max-retries <0-3>` | Bounded AI repair attempts after build/test failure (default `2`). |
+| `--ai-run-tests` / `--no-tests` | Require detected tests to run, or explicitly skip tests (mutually exclusive). |
+| `--json` | Emit parseable JSON including the `ai` summary object on stdout; progress and prompts go to stderr. |
+
+## CLI TUI parity (`tromba tui`)
+
+- Open **F3 (Options)** and scroll to **AI Fix (per run)** to configure provider (`off` / `portal` / `direct`), scope, upgrade limit, security source, project, branch/base, finding IDs, URL, endpoint, model, test mode, and retries. All fields are run-only (`ConfigKey = null`) and are never written to `.tromba/config.yaml`. Only credential presence (`set` / `not set`) is displayed; raw tokens and keys are never rendered.
+- From **Results**, press `Space` (Actions) to keep using the offline **Preview fix · read only**, or launch **AI fix preview (dry-run)…** / **AI fix + verify (apply with rollback)…**.
+- Both TUI flows confirm destination, scope, potential token cost, and available Portal budget before requesting proposals. **AI fix + verify** pauses on every proposed diff for explicit approval (`y`/`Enter` to apply, `n`/`Esc` to decline and roll back), cancels with byte-for-byte rollback on `Esc`/`Ctrl+C`, and always displays the manual security review notice for security edits.

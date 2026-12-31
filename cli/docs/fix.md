@@ -71,3 +71,14 @@ Tromba does not create branches or commits; do that in your script or pipeline.
 Run `tromba fix . --check-feeds` after [configuring Azure Artifacts](azure-devops.md#check-approved-versions-before-restore). The plan keeps published advisory fixes separate from eligible feed versions. It checks up to 12 ordered alternatives per package against the selected advisory sources. A candidate must satisfy all applicable advisory ranges and upgrade limits. Missing or uncertain alternatives require manual review.
 
 `--apply` rechecks planned versions immediately before writing. Refresh lockfiles and rerun `tromba feeds check .` afterwards. `--verify` also checks the actual refreshed graph and rolls back if any resulting package is absent or unverified. Restore tools use their own configured credentials. Keep the CI restore private-only.
+
+## AI-assisted local auto-fix (`--ai`)
+
+Pass `--ai` or `--ai-scope <upgrades|security|all>` for opt-in local developer remediation.
+
+- **Explicit approval & mandatory `--verify`:** `--apply` without `--verify` is refused when AI is active. Preview mode never writes files or executes build/test tools. In `--verify` mode every AI source patch is printed as a unified diff and requires interactive approval before files are written or commands execute (no `--yes` bypass).
+- **Source-file allowlist & limits:** AI may only patch existing source files (`.cs`, `.js`, `.jsx`, `.ts`, `.tsx`, `.mjs`, `.cjs`, `.mts`, `.cts`, `.razor`, `.cshtml`, `.vue`) using exact unique non-overlapping anchors inside submitted excerpts, capped at 8 distinct files and 400 changed lines per phase. Manifests, lockfiles, `.env*`, `.github/`, symlinks, path traversal, and file creation are always blocked.
+- **Provider routing:** Route through Tromba Portal using `TROMBA_PORTAL_URL` + `TROMBA_USER_TOKEN` (`tromba_pat_*`; pipeline `TROMBA_API_KEY` is rejected) or directly to an OpenAI-compatible endpoint (`--ai-endpoint` / `TROMBA_AI_ENDPOINT` + `--ai-model` / `TROMBA_AI_MODEL`, optional `TROMBA_AI_API_KEY`). Non-loopback `http://` and HTTP redirects are rejected; there is never a silent fallback between providers.
+- **Independent phase rollback:** In `--ai-scope all --verify`, Phase 1 (`upgrades`) is verified and committed before Phase 2 (`security`) begins; if Phase 2 fails or is declined, Phase 2 rolls back while the verified Phase 1 upgrade stays intact. Concurrent external edits are preserved and explicitly reported as incomplete rollback.
+- **Manual security review:** Verified security edits prove compilation/tests only and always emit a manual security review notice; findings are never closed automatically.
+- **TUI parity:** Configure run-only AI options in `F3` under **AI Fix (per run)** (never saved to `.tromba/config.yaml`; raw credentials never displayed) and run **AI fix preview (dry-run)…** or **AI fix + verify (apply with rollback)…** from the Results `Space` Actions menu.

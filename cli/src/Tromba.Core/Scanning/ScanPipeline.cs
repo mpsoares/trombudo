@@ -91,6 +91,8 @@ public sealed class ScanDependencies
     public Func<Fix.IToolRunner>? ToolRunnerFactory { get; init; }
     /// <summary>Override the managed-scanner invocation seam (tests inject a fake; ordinary tests never launch Trivy).</summary>
     public Func<ScanOptions, Action<string>, Managed.IManagedScanner>? ManagedScannerFactory { get; init; }
+    /// <summary>Override the interactive AI Fix diff approval callback (tests/TUI inject a handler).</summary>
+    public Func<Fix.AiFixApprovalRequest, CancellationToken, Task<bool>>? ConfirmAiFix { get; init; }
 }
 
 public static class ScanPipeline
