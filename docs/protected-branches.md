@@ -25,7 +25,7 @@ Check `defaultBranchUpdated` in the [upload response](scan-upload.md). Despite t
 
 | Upload | Outcome |
 | --- | --- |
-| First protected scan or one at least as recent as the latest scan on any currently protected branch | `true`. The portal processes the new baseline. |
+| First protected scan or one at least as recent as the latest scan on any currently protected branch (Active Scans do not count) | `true`. The portal processes the new baseline. |
 | Older protected scan | `false`. The scan is recorded in history. |
 | Unprotected scan | `false`. History and last scan time can advance. Its local suppressions still become pending requests. If no protected scan exists, the response warns that the project has no baseline. |
 

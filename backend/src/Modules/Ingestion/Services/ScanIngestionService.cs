@@ -309,8 +309,9 @@ public sealed class ScanIngestionService(
         }
         else
         {
+            // An Active Scan is stored under the default branch but only reads the inventory, so it makes no upload late.
             var lastBaselineScan = isNewProject ? null : await db.Scans.AsNoTracking()
-                .Where(s => s.ProjectId == project.Id && protectedBranches.Contains(s.Branch))
+                .Where(s => s.ProjectId == project.Id && protectedBranches.Contains(s.Branch) && s.Source != ScanSource.ActiveScan)
                 .MaxAsync(s => (DateTimeOffset?)s.ScannedAt, ct);
             // Keep late uploads in the scan log without reopening or resolving a newer baseline.
             shouldUpdateBaseline = isProtectedBranch && (lastBaselineScan == null || scannedAt >= lastBaselineScan);
