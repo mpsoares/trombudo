@@ -29,7 +29,8 @@ public sealed record AiFixCheckResult(
     string Status,
     int? ExitCode,
     bool Skipped,
-    long DurationMs);
+    long DurationMs,
+    IReadOnlyList<string>? OutputTail = null);
 
 public sealed class AiFixPhaseResult
 {
@@ -848,13 +849,27 @@ public static partial class AiFixOrchestrator
         progress($"verify: {step.Display}  (in {(step.WorkingDirectory is "" ? "." : step.WorkingDirectory)})");
         var r = await runner.RunAsync(step.Tool, step.Args, cwd, timeout, ct).ConfigureAwait(false);
         var status = r.Success ? "ok" : r.NotFound ? "not_found" : r.TimedOut ? "timed_out" : "failed";
+        IReadOnlyList<string>? outputTail = null;
+        if (!r.Success && !string.IsNullOrWhiteSpace(r.Output))
+        {
+            outputTail = r.Output
+                .Replace("\r\n", "\n", StringComparison.Ordinal)
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .TakeLast(20)
+                .Select(l => ReviewFilter.Scrub(Restore.DotnetRestoreRunner.Sanitize(l.TrimEnd())))
+                .Where(l => l.Length > 0)
+                .ToArray();
+            if (outputTail.Count == 0) outputTail = null;
+        }
+
         phase.Checks.Add(new AiFixCheckResult(
             step.Display,
             step.WorkingDirectory is "" ? "." : step.WorkingDirectory,
             status,
             r.NotFound || r.TimedOut ? null : r.ExitCode,
             false,
-            (long)r.Duration.TotalMilliseconds));
+            (long)r.Duration.TotalMilliseconds,
+            outputTail));
         return r;
     }
 

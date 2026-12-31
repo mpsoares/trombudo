@@ -253,9 +253,10 @@ public sealed class AiFixUpgradeRepairTests
             throw new InvalidOperationException("unexpected " + req.Path);
         });
 
+        var secret = "ghp_1234567890abcdefghijklmnopqrstuvwxyzABCD";
         var tools = new FakeToolRunner((tool, args, _, _) =>
             args[0] == "restore"
-                ? new ToolResult(1, false, false, "NU1101: Unable to find package LibA", TimeSpan.Zero)
+                ? new ToolResult(1, false, false, $"error NU1605: Detected package downgrade\nAuth header: {secret}", TimeSpan.Zero)
                 : new ToolResult(0, false, false, "", TimeSpan.Zero));
 
         var deps = AiFixCliTests.MakeDeps(
@@ -272,6 +273,9 @@ public sealed class AiFixUpgradeRepairTests
         Assert.Equal(1, r.ExitCode);
         Assert.Equal(0, proposeCalls);
         Assert.Contains("restore/install failures stop", r.Stderr, StringComparison.Ordinal);
+        Assert.Contains("  | error NU1605: Detected package downgrade", r.Stderr, StringComparison.Ordinal);
+        Assert.DoesNotContain(secret, r.Stderr, StringComparison.Ordinal);
+        Assert.Contains("[REDACTED_SECRET]", r.Stderr, StringComparison.Ordinal);
         AssertSameBytes(before, repo);
     }
 
