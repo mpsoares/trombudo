@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Text;
+using Tromba.Cli;
 using Tromba.Fix;
+using Tromba.Model;
 using Tromba.Scanning;
 
 namespace Tromba.Tests.Fix;
@@ -421,6 +423,104 @@ public sealed class AiFixUpgradeRepairTests
         Assert.Contains("1 AI repair attempt", r2.Stderr, StringComparison.Ordinal);
         AssertSameBytes(before, repo);
         Assert.Contains("OldCall", File.ReadAllText(programPath), StringComparison.Ordinal);
+
+        // A save in the editor while the prompt is open must survive the first AI write.
+        var depsEdited = AiFixCliTests.MakeDeps(
+            new Dictionary<string, string?> { ["TROMBA_PORTAL_URL"] = "https://portal.example.test", ["TROMBA_USER_TOKEN"] = AiFixCliTests.ValidPat },
+            http: handler, tools: MakeTools,
+            confirm: (_, _) =>
+            {
+                File.WriteAllText(programPath, "// saved during approval");
+                return Task.FromResult(true);
+            });
+        var edited = await AiFixCliTests.RunFixAsync(depsEdited, repo, "--ai", "--verify", "--source", "local:" + adv, "--enrich", "none", "--no-cache");
+        Assert.Equal(1, edited.ExitCode);
+        Assert.Contains("changed on disk", edited.Stderr, StringComparison.Ordinal);
+        Assert.Equal("// saved during approval", File.ReadAllText(programPath));
+    }
+
+    [Theory]
+    [InlineData("second-write", "Second.csproj")]
+    [InlineData("coverage", "did not assess targeted project")]
+    [InlineData("transitive", "new dependency vulnerability")]
+    public async Task Upgrade_failure_restores_manifests_and_lockfile(string failure, string expected)
+    {
+        var (repo, adv, project, _) = CreateNugetUpgradeRepo(withTests: false);
+        var ct = TestContext.Current.CancellationToken;
+        var scan = await ScanPipeline.ExecuteAsync(
+            ArgParser.Parse(["scan", repo, "--source", "local:" + adv, "--enrich", "none", "--no-cache"]).Options,
+            AiFixCliTests.MakeDeps(), _ => { }, ct);
+        var plan = FixPlanner.Build(scan.Report, scan.Occurrences, new FixOptions(), scan.AllActiveFindings);
+        Assert.Single(plan.Files);
+        var second = Path.Combine(repo, "Second.csproj");
+        var lockfile = Path.Combine(repo, "App", "packages.lock.json");
+        File.WriteAllText(lockfile, "original lock");
+        if (failure == "second-write")
+        {
+            File.Copy(project, second);
+            var doc = TextDoc.Load("Second.csproj", second);
+            doc.Text += "<!-- planned -->";
+            plan.Files.Add(doc);
+        }
+
+        var before = SnapshotTree(repo);
+        // Keep the second file readable but prevent atomic replacement on Windows.
+        // On Unix an exclusive handle makes the second pre-write read fail instead.
+        using var locked = failure == "second-write"
+            ? File.Open(second, FileMode.Open, FileAccess.Read, OperatingSystem.IsWindows() ? FileShare.Read : FileShare.None)
+            : null;
+        var options = new AiFixOptions { Enabled = true, AiEndpoint = "http://localhost:11434/v1", AiModel = "test" };
+        var routing = AiFixRouting.Resolve(options, _ => null);
+        using var client = AiFixClientFactory.Create(routing, AiFixCliTests.MakeDeps().HttpHandler, 5);
+        var runner = new FakeToolRunner((_, args, _, _) =>
+        {
+            if (args[0] == "restore") File.WriteAllText(lockfile, "new lock");
+            return new ToolResult(0, false, false, "", TimeSpan.Zero);
+        });
+        var report = await AiFixOrchestrator.RunAsync(repo, plan, scan, options, routing, true, client, runner,
+            _ =>
+            {
+                scan.Report.Findings.Clear();
+                scan.AllActiveFindings.Clear();
+                if (failure == "coverage") scan.Report.Coverage.Items.Clear();
+                else scan.AllActiveFindings.Add(new Finding
+                {
+                    Package = new FindingPackage { Ecosystem = Ecosystems.NuGet, Name = "Other", ResolvedVersion = "1.0.0" },
+                    DependencyContext = new FindingDependencyContext { Relationship = DependencyRelationships.Transitive },
+                    Advisory = new FindingAdvisory { Id = "NEW" },
+                    Severity = new SeverityInfo { Normalized = Severities.High },
+                });
+                return Task.FromResult(scan);
+            }, (_, _) => Task.FromResult(true), _ => { }, ct);
+
+        locked?.Dispose();
+        Assert.False(report.Succeeded);
+        Assert.Contains(expected, report.Error, StringComparison.OrdinalIgnoreCase);
+        Assert.True(Assert.Single(report.Phases).RolledBack);
+        AssertSameBytes(before, repo);
+    }
+
+    [Fact]
+    public async Task Missing_tests_fail_when_required_and_are_reported_when_optional()
+    {
+        var (repo, adv, _, _) = CreateNugetUpgradeRepo(withTests: false);
+        var before = SnapshotTree(repo);
+        var deps = AiFixCliTests.MakeDeps(
+            new Dictionary<string, string?> { ["TROMBA_AI_ENDPOINT"] = "http://localhost:11434/v1", ["TROMBA_AI_MODEL"] = "test" },
+            tools: () => new FakeToolRunner((_, args, _, _) =>
+            {
+                if (args[0] == "restore") UpdateAssetsToFixed(repo);
+                return new ToolResult(0, false, false, "", TimeSpan.Zero);
+            }));
+        string[] args = [repo, "--ai", "--verify", "--source", "local:" + adv, "--enrich", "none", "--no-cache"];
+        var required = await AiFixCliTests.RunFixAsync(deps, [.. args, "--ai-run-tests"]);
+        Assert.Equal(1, required.ExitCode);
+        Assert.Contains("no test projects", required.Stderr, StringComparison.Ordinal);
+        AssertSameBytes(before, repo);
+
+        var optional = await AiFixCliTests.RunFixAsync(deps, args);
+        Assert.Equal(0, optional.ExitCode);
+        Assert.Contains("[skipped] tests (none detected)", optional.Stdout, StringComparison.Ordinal);
     }
 
     [Fact]

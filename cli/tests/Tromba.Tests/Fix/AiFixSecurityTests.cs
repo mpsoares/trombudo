@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json;
+using Tromba.Cli;
 using Tromba.Fix;
+using Tromba.Model;
 using Tromba.Scanning;
 
 namespace Tromba.Tests.Fix;
@@ -16,6 +18,20 @@ public sealed class AiFixSecurityTests
             Calls.Add(tool + " " + string.Join(' ', args));
             return Task.FromResult(onRun(tool, args, workingDirectory));
         }
+    }
+
+    internal static void WriteRestoredAssets(string repo, string project)
+    {
+        var obj = Directory.CreateDirectory(Path.Combine(repo, project, "obj"));
+        File.WriteAllText(Path.Combine(obj.FullName, "project.assets.json"), """
+            {
+              "version": 3,
+              "targets": { "net10.0": {} },
+              "libraries": {},
+              "projectFileDependencyGroups": { "net10.0": [] },
+              "project": { "frameworks": { "net10.0": { "dependencies": {} } } }
+            }
+            """);
     }
 
     private static (string Repo, string SrcFile) CreateGitCsRepo()
@@ -34,6 +50,8 @@ public sealed class AiFixSecurityTests
             </Project>
             """);
 
+        WriteRestoredAssets(repo, "src");
+        WriteRestoredAssets(repo, "tests");
         var srcFile = Path.Combine(repo, "src", "SqlRepo.cs");
         File.WriteAllText(srcFile, "public static class SqlRepo\n{\n    public static string Find(string id) => \"SELECT 1\";\n}\n");
 
@@ -145,12 +163,54 @@ public sealed class AiFixSecurityTests
         Assert.Contains("+    public static string Find(string id) => \"SELECT * FROM users WHERE id = @id\";", r.Stdout, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("empty", 0)]
+    [InlineData("unresolved", 1)]
+    [InlineData("empty-retry", 1)]
+    [InlineData("missing-build", 1)]
+    public async Task Security_no_op_or_failed_repair_preserves_source(string scenario, int exitCode)
+    {
+        var (repo, file) = CreateGitCsRepo();
+        File.WriteAllText(file, "class Edited { }\n");
+        var before = File.ReadAllBytes(file);
+        var calls = 0;
+        var handler = new MockHttpHandler(req =>
+        {
+            if (req.Path == "/api/v1/ai-fix/budget") return MockHttpHandler.Json(AiFixCliTests.BudgetJson());
+            Assert.Equal("/api/v1/ai-fix/propose", req.Path);
+            calls++;
+            var patches = calls == 1 && scenario is "empty-retry" or "missing-build"
+                ? """[{"path":"src/SqlRepo.cs","search":"Edited","replace":"Fixed","rationale":"repair"}]"""
+                : "[]";
+            var findings = scenario == "unresolved"
+                ? """[{"path":"src/SqlRepo.cs","startLine":1,"endLine":1,"title":"Review","severity":"high"}]"""
+                : "[]";
+            return MockHttpHandler.Json($$"""
+                {"mode":"LocalSecurityScan","model":"test","patches":{{patches}},"findings":{{findings}},
+                 "usage":{"inputTokens":10,"outputTokens":5},"remainingUserMonthlyTokens":10000}
+                """);
+        });
+        if (scenario == "missing-build") File.Delete(Path.Combine(repo, "src", "App.csproj"));
+        var tools = new FakeToolRunner((_, _, _) => new ToolResult(1, false, false, "build failed", TimeSpan.Zero));
+        var deps = AiFixCliTests.MakeDeps(
+            new Dictionary<string, string?> { ["TROMBA_PORTAL_URL"] = "https://portal.example.test", ["TROMBA_USER_TOKEN"] = AiFixCliTests.ValidPat },
+            http: handler, tools: () => tools, confirm: (_, _) => Task.FromResult(true));
+        var result = await AiFixCliTests.RunFixAsync(deps, repo, "--ai-scope", "security", "--ai-security-source", "local-diff",
+            "--verify", "--source", "local:" + TestSupport.Advisories, "--enrich", "none", "--no-cache");
+        Assert.Equal(exitCode, result.ExitCode);
+        Assert.Equal(scenario == "empty-retry" ? 2 : 1, calls);
+        if (scenario == "missing-build") Assert.Contains("No supported build", result.Stderr, StringComparison.Ordinal);
+        if (scenario is "empty-retry" or "unresolved") Assert.Contains("unresolved", result.Stderr, StringComparison.Ordinal);
+        Assert.Equal(before, File.ReadAllBytes(file));
+    }
+
     [Fact]
     public async Task Security_only_verify_runs_source_build_and_tests_and_reports_manual_review()
     {
         var (repo, srcFile) = CreateGitCsRepo();
         File.WriteAllText(srcFile, "public static class SqlRepo\n{\n    public static string Find(string id) => $\"SELECT * FROM users WHERE id = '{id}'\";\n}\n");
 
+        var before = File.ReadAllBytes(srcFile);
         var tools = new FakeToolRunner((_, _, _) => new ToolResult(0, false, false, "ok", TimeSpan.Zero));
         var handler = new MockHttpHandler(_ => MockHttpHandler.Json("""
             {
@@ -176,16 +236,43 @@ public sealed class AiFixSecurityTests
             confirm: (_, _) => Task.FromResult(true));
 
         var r = await AiFixCliTests.RunFixAsync(deps, repo, "--ai-scope", "security", "--verify", "--json", "--source", "local:" + TestSupport.Advisories, "--enrich", "none", "--no-cache");
-        Assert.Equal(0, r.ExitCode);
+        Assert.True(r.ExitCode == 0, r.Stderr + r.Stdout);
         Assert.Contains("@id", File.ReadAllText(srcFile), StringComparison.Ordinal);
         Assert.Contains(tools.Calls, c => c.StartsWith("dotnet build src/App.csproj", StringComparison.Ordinal));
-        Assert.Contains(tools.Calls, c => c.StartsWith("dotnet test --no-build tests/App.Tests.csproj", StringComparison.Ordinal));
+        Assert.Equal(["dotnet build src/App.csproj", "dotnet build tests/App.Tests.csproj", "dotnet test --no-build tests/App.Tests.csproj"], tools.Calls);
 
         using var doc = JsonDocument.Parse(r.Stdout);
         var phase = doc.RootElement.GetProperty("ai").GetProperty("phases")[0];
         Assert.Equal("security", phase.GetProperty("name").GetString());
         Assert.True(phase.GetProperty("verified").GetBoolean());
         Assert.True(phase.GetProperty("manualSecurityReviewRequired").GetBoolean());
+
+        // The build succeeds, but a partial dependency assessment must undo the patch.
+        File.WriteAllBytes(srcFile, before);
+        var ct = TestContext.Current.CancellationToken;
+        var scan = await ScanPipeline.ExecuteAsync(ArgParser.Parse(["scan", repo, "--source", "local:" + TestSupport.Advisories, "--enrich", "none", "--no-cache"]).Options,
+            deps, _ => { }, ct);
+        var options = new AiFixOptions { Enabled = true, Scope = AiFixScope.Security };
+        var routing = AiFixRouting.Resolve(options, deps.GetEnvironmentVariable);
+        using var client = AiFixClientFactory.Create(routing, handler, 5);
+        var lockfile = Path.Combine(repo, "tests", "packages.lock.json");
+        File.WriteAllText(lockfile, "original");
+        var restoringTools = new FakeToolRunner((_, args, _) =>
+        {
+            if (args[0] == "build" && args[1] == "tests/App.Tests.csproj") File.WriteAllText(lockfile, "restored");
+            return new ToolResult(0, false, false, "", TimeSpan.Zero);
+        });
+        var failed = await AiFixOrchestrator.RunAsync(repo, null, scan, options, routing, true, client, restoringTools,
+            _ =>
+            {
+                Assert.Equal("restored", File.ReadAllText(lockfile));
+                scan.Report.AssessmentStatus = AssessmentStatuses.Partial;
+                return Task.FromResult(scan);
+            }, (_, _) => Task.FromResult(true), _ => { }, ct);
+        Assert.False(failed.Succeeded);
+        Assert.Contains("partial", failed.Error, StringComparison.Ordinal);
+        Assert.Equal("original", File.ReadAllText(lockfile));
+        Assert.Equal(before, File.ReadAllBytes(srcFile));
     }
 
     [Fact]

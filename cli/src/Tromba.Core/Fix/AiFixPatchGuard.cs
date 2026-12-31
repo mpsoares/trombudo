@@ -350,30 +350,35 @@ public sealed class AiFixPhaseSnapshot
         _files[fullPath] = new TrackedFile(relativePath, fullPath, bytes);
     }
 
-    public bool TryWriteEdits(IReadOnlyList<(string RelativePath, string FullPath, byte[] NewBytes)> edits, out string? conflictError)
+    public bool TryWriteEdits(IReadOnlyList<(string RelativePath, string FullPath, byte[]? OriginalBytes, byte[] NewBytes)> edits, out string? conflictError)
     {
         conflictError = null;
-        foreach (var (rel, full, _) in edits)
+        foreach (var (rel, full, original, newBytes) in edits)
         {
-            CaptureIfAbsent(rel, full);
-        }
-
-        // Check every file for intervening concurrent edits before writing anything.
-        foreach (var (rel, full, _) in edits)
-        {
-            var tracked = _files[full];
-            var current = File.Exists(full) ? File.ReadAllBytes(full) : null;
-            if (!BytesEqual(current, tracked.ExpectedCurrentBytes))
+            // The diff was prepared before approval. Never adopt a later external edit as our baseline.
+            if (!_files.TryGetValue(full, out var tracked))
             {
-                conflictError = $"{rel} changed on disk outside this run; aborting write to preserve concurrent edits";
+                tracked = new TrackedFile(rel, full, original);
+                _files.Add(full, tracked);
+            }
+
+            try
+            {
+                var current = File.Exists(full) ? File.ReadAllBytes(full) : null;
+                if (!BytesEqual(current, original) || !BytesEqual(original, tracked.ExpectedCurrentBytes))
+                {
+                    conflictError = $"{rel} changed on disk outside this run; aborting write to preserve concurrent edits";
+                    return false;
+                }
+
+                AtomicFile.Write(full, newBytes);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                conflictError = $"Could not update {rel}: {ex.Message}";
                 return false;
             }
-        }
 
-        foreach (var (_, full, newBytes) in edits)
-        {
-            var tracked = _files[full];
-            AtomicFile.Write(full, newBytes);
             tracked.ExpectedCurrentBytes = newBytes;
             tracked.WrittenByRun = true;
         }

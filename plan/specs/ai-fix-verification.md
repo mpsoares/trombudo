@@ -1,6 +1,6 @@
 # AI Fix verification and rollback (`AI-16`)
 
-Status: planned
+Status: built
 Scope: `[cli]` `[docs]`
 Depends on: AI-15 ([AI-assisted fix](ai-assisted-fix.md))
 Locks: none
@@ -22,4 +22,4 @@ Make CLI and TUI verification reliable across retries. Limit changes to `cli/src
 
 ## As Built
 
-Pending implementation.
+CLI and TUI use the same phase rollback and re-scan checks. An empty retry leaves a failed repair unresolved. Each write checks the bytes used for approval. Verification builds affected projects and .NET test projects, tracks restore outputs and compares all active findings against the phase baseline. The verified upgrade scan supplies the baseline for security in `all` mode.
