@@ -33,9 +33,7 @@ internal sealed record AiFixAdmissionResult(
     AiFixReservation? Reservation,
     AiReviewSettings? Settings,
     string? EffectiveModel,
-    long UserMonthlyLimit,
-    long UserMonthUsedBefore,
-    long UserMonthReservedBefore);
+    long UserMonthlyLimit);
 
 /// <summary>
 /// Single-replica admission and reservation coordinator for Portal AI Fix.
@@ -48,18 +46,46 @@ internal sealed class AiFixQuotaCoordinator(TimeProvider clock, AiReviewOptions 
     private readonly HashSet<Guid> _busyUsers = [];
     private readonly Dictionary<Guid, AiFixReservation> _reservations = [];
 
-    public async Task<(long UserMonthReserved, long GlobalMonthReserved, int UserDayReserved)> SnapshotReservationsAsync(
-        Guid userId, DateOnly utcDay, DateOnly utcMonth, CancellationToken ct)
+    public async Task<(long UserTokens, long GlobalTokens, int DailyRequests)> SnapshotUsageAsync(
+        TrombaDbContext db, Guid userId, CancellationToken ct)
     {
         await _gate.WaitAsync(ct);
         try
         {
-            return ComputeReserved(userId, utcDay, utcMonth);
+            var day = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+            var month = new DateOnly(day.Year, day.Month, 1);
+            return await ReadUsageAsync(db, userId, day, month, ct);
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    // Both callers hold the admission gate until the ledger and reservations have been counted.
+    private async Task<(long UserTokens, long GlobalTokens, int DailyRequests)> ReadUsageAsync(
+        TrombaDbContext db, Guid userId, DateOnly utcDay, DateOnly utcMonth, CancellationToken ct)
+    {
+        var monthStart = new DateTimeOffset(utcMonth.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        var nextMonthStart = new DateTimeOffset(utcMonth.AddMonths(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        var dayStart = new DateTimeOffset(utcDay.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+        var nextDayStart = new DateTimeOffset(utcDay.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
+
+        var totals = await db.AiFixUsageLogs.AsNoTracking()
+            .Where(x => x.OccurredAtUtc >= monthStart && x.OccurredAtUtc < nextMonthStart)
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                GlobalTokens = g.Sum(x => (long)x.InputTokens + x.OutputTokens),
+                UserTokens = g.Where(x => x.UserId == userId).Sum(x => (long)x.InputTokens + x.OutputTokens),
+                Requests = g.Count(x => x.UserId == userId && x.OccurredAtUtc >= dayStart
+                    && x.OccurredAtUtc < nextDayStart && x.Outcome != "QuotaExceeded")
+            })
+            .SingleOrDefaultAsync(ct);
+
+        var (userReserved, globalReserved, dayReserved) = ComputeReserved(userId, utcDay, utcMonth);
+        return ((totals?.UserTokens ?? 0L) + userReserved, (totals?.GlobalTokens ?? 0L) + globalReserved,
+            (totals?.Requests ?? 0) + dayReserved);
     }
 
     public async Task<AiFixAdmissionResult> TryAdmitAsync(
@@ -75,72 +101,47 @@ internal sealed class AiFixQuotaCoordinator(TimeProvider clock, AiReviewOptions 
         {
             if (_busyUsers.Contains(userId))
             {
-                return new(AiFixAdmissionStatus.Busy, null, null, null, 0, 0, 0);
+                return new(AiFixAdmissionStatus.Busy, null, null, null, 0);
             }
 
             var now = clock.GetUtcNow();
             var utcDay = DateOnly.FromDateTime(now.UtcDateTime);
             var utcMonth = new DateOnly(utcDay.Year, utcDay.Month, 1);
-            var monthStart = new DateTimeOffset(utcMonth.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
-            var nextMonthStart = new DateTimeOffset(utcMonth.AddMonths(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
-            var dayStart = new DateTimeOffset(utcDay.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
-            var nextDayStart = new DateTimeOffset(utcDay.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
-
             var settings = await db.Set<AiReviewSettings>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == 1, ct) ?? new();
             var effectiveModel = EffectiveModel(settings);
             if (options.Normalize(settings.BaseUrl) != settings.BaseUrl || settings.BaseUrl == null || effectiveModel == null)
             {
-                return new(AiFixAdmissionStatus.Unconfigured, null, settings, null, 0, 0, 0);
+                return new(AiFixAdmissionStatus.Unconfigured, null, settings, null, 0);
             }
 
             var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == userId, ct);
             if (user == null || settings.AiFixMonthlyTokenLimit <= 0 || user.AiFixMonthlyTokenLimit <= 0)
             {
-                return new(AiFixAdmissionStatus.NoBudget, null, settings, effectiveModel, user?.AiFixMonthlyTokenLimit ?? 0, 0, 0);
+                return new(AiFixAdmissionStatus.NoBudget, null, settings, effectiveModel, user?.AiFixMonthlyTokenLimit ?? 0);
             }
 
-            var monthTotals = await db.AiFixUsageLogs
-                .AsNoTracking()
-                .Where(x => x.OccurredAtUtc >= monthStart && x.OccurredAtUtc < nextMonthStart)
-                .GroupBy(_ => 1)
-                .Select(g => new
-                {
-                    GlobalTokens = g.Sum(x => (long)x.InputTokens + x.OutputTokens),
-                    UserTokens = g.Where(x => x.UserId == userId).Sum(x => (long)x.InputTokens + x.OutputTokens)
-                })
-                .SingleOrDefaultAsync(ct);
-
-            var globalMonthUsed = monthTotals?.GlobalTokens ?? 0L;
-            var userMonthUsed = monthTotals?.UserTokens ?? 0L;
-
-            var userDayUsed = await db.AiFixUsageLogs
-                .AsNoTracking()
-                .CountAsync(x => x.UserId == userId
-                    && x.OccurredAtUtc >= dayStart
-                    && x.OccurredAtUtc < nextDayStart
-                    && x.Outcome != "QuotaExceeded", ct);
-
-            var (userMonthReserved, globalMonthReserved, userDayReserved) = ComputeReserved(userId, utcDay, utcMonth);
+            var (userMonthUsed, globalMonthUsed, userDayUsed) =
+                await ReadUsageAsync(db, userId, utcDay, utcMonth, ct);
 
             long incomingOutput = settings.AiFixMaxOutputTokens;
             var incomingTotal = incomingInputTokens + incomingOutput;
 
-            if (user.AiFixDailyRequestLimit is int dailyCap && userDayUsed + userDayReserved + 1 > dailyCap)
+            if (user.AiFixDailyRequestLimit is int dailyCap && userDayUsed + 1 > dailyCap)
             {
                 await RecordDeniedQuotaAsync(db, userId, projectId, scope, effectiveModel, "daily_limit_exceeded", now, ct);
-                return new(AiFixAdmissionStatus.DailyLimitExceeded, null, settings, effectiveModel, user.AiFixMonthlyTokenLimit, userMonthUsed, userMonthReserved);
+                return new(AiFixAdmissionStatus.DailyLimitExceeded, null, settings, effectiveModel, user.AiFixMonthlyTokenLimit);
             }
 
-            if (userMonthUsed + userMonthReserved + incomingTotal > user.AiFixMonthlyTokenLimit)
+            if (userMonthUsed + incomingTotal > user.AiFixMonthlyTokenLimit)
             {
                 await RecordDeniedQuotaAsync(db, userId, projectId, scope, effectiveModel, "user_quota_exceeded", now, ct);
-                return new(AiFixAdmissionStatus.UserQuotaExceeded, null, settings, effectiveModel, user.AiFixMonthlyTokenLimit, userMonthUsed, userMonthReserved);
+                return new(AiFixAdmissionStatus.UserQuotaExceeded, null, settings, effectiveModel, user.AiFixMonthlyTokenLimit);
             }
 
-            if (globalMonthUsed + globalMonthReserved + incomingTotal > settings.AiFixMonthlyTokenLimit)
+            if (globalMonthUsed + incomingTotal > settings.AiFixMonthlyTokenLimit)
             {
                 await RecordDeniedQuotaAsync(db, userId, projectId, scope, effectiveModel, "global_quota_exceeded", now, ct);
-                return new(AiFixAdmissionStatus.GlobalQuotaExceeded, null, settings, effectiveModel, user.AiFixMonthlyTokenLimit, userMonthUsed, userMonthReserved);
+                return new(AiFixAdmissionStatus.GlobalQuotaExceeded, null, settings, effectiveModel, user.AiFixMonthlyTokenLimit);
             }
 
             var reservation = new AiFixReservation(
@@ -160,9 +161,7 @@ internal sealed class AiFixQuotaCoordinator(TimeProvider clock, AiReviewOptions 
                 reservation,
                 settings,
                 effectiveModel,
-                user.AiFixMonthlyTokenLimit,
-                userMonthUsed,
-                userMonthReserved);
+                user.AiFixMonthlyTokenLimit);
         }
         finally
         {

@@ -308,7 +308,7 @@ public sealed class AiFixEndpointsTests(WebApplicationFactory<Program> root)
 
         var freshHighId = await SeedReviewFindingAsync(projectId, "feat/checkout", "sha-fresh", "src/Cart.cs", 20, 25, "Open",
             severity: "High", storeContent: true, expiresAt: DateTimeOffset.UtcNow.AddDays(5));
-        var expiredMedId = await SeedReviewFindingAsync(projectId, "feat/checkout", "sha-old", "src/Coupon.cs", 40, 44, "Confirmed",
+        var expiredMedId = await SeedReviewFindingAsync(projectId, "refs/heads/feat/checkout", "sha-old", "src/Coupon.cs", 40, 44, "Confirmed",
             severity: "Medium", storeContent: true, expiresAt: DateTimeOffset.UtcNow.AddMinutes(-5));
         var fixedId = await SeedReviewFindingAsync(projectId, "feat/checkout", "sha-fixed", "src/Done.cs", 5, 6, "Fixed",
             severity: "Critical", storeContent: true, expiresAt: DateTimeOffset.UtcNow.AddDays(5));
@@ -328,6 +328,16 @@ public sealed class AiFixEndpointsTests(WebApplicationFactory<Program> root)
         Assert.Null(expired.Explanation);
         Assert.Null(expired.SuggestedFix);
         Assert.Null(expired.FlaggedSnippet);
+
+        var byRef = await devClient.GetFromJsonAsync<List<AiFixFindingItem>>(
+            "/api/v1/projects/shop-api/ai-fix/findings?branch=refs/heads/feat/checkout", Json);
+        Assert.Equal(byBranch.Select(f => f.Id).Order(), byRef!.Select(f => f.Id).Order());
+        foreach (var other in new[] { "feat/Checkout", "checkout", "refs/tags/feat/checkout" })
+        {
+            var unmatched = await devClient.GetFromJsonAsync<List<AiFixFindingItem>>(
+                $"/api/v1/projects/shop-api/ai-fix/findings?branch={other}", Json);
+            Assert.Empty(unmatched!);
+        }
 
         // Filter by minSeverity=High excludes Medium.
         var highOnly = await devClient.GetFromJsonAsync<List<AiFixFindingItem>>("/api/v1/projects/shop-api/ai-fix/findings?branch=feat/checkout&minSeverity=High", Json);

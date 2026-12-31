@@ -24,7 +24,19 @@ public sealed record AiFixBudgetDto(
     long GlobalMonthlyTokensRemaining,
     int MaxPatchFiles,
     int MaxPayloadBytes,
-    int MaxOutputTokens);
+    int MaxOutputTokens)
+{
+    public string? PreflightError()
+    {
+        if (!Configured) return "Portal has no AI provider configured.";
+        if (GlobalMonthlyTokenLimit <= 0) return "Portal global AI Fix pool is paused (0 tokens). Ask an Admin or use the direct provider.";
+        if (UserMonthlyTokenLimit <= 0) return "No Portal AI Fix budget is assigned to your account. Ask an Admin or use the direct provider.";
+        if (UserDailyRequestLimit is int cap && UserDailyRequestsUsed >= cap) return "Your Portal AI Fix daily quota is exhausted.";
+        if (Math.Min(UserMonthlyTokensRemaining, GlobalMonthlyTokensRemaining) <= MaxOutputTokens)
+            return $"Insufficient remaining Portal AI Fix capacity. Both monthly balances must cover {MaxOutputTokens} output tokens plus the prompt.";
+        return HasBudget ? null : "Your Portal AI Fix quota is exhausted.";
+    }
+}
 
 public sealed record AiFixFindingDto(
     Guid Id,

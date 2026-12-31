@@ -355,6 +355,99 @@ public sealed class AiFixSecurityTests
     }
 
     [Fact]
+    public async Task Auto_mode_requests_the_current_branch_and_uses_the_matching_portal_finding()
+    {
+        var (repo, _) = CreateGitCsRepo();
+        AiFixUpgradeRepairTests.RunGit(repo, "checkout", "-b", "feat/Checkout");
+        var head = AiFixUpgradeRepairTests.RunGit(repo, "rev-parse", "HEAD");
+        var id = Guid.NewGuid();
+        var handler = new MockHttpHandler(req =>
+        {
+            if (req.Path == "/api/v1/ai-fix/budget") return MockHttpHandler.Json(AiFixCliTests.BudgetJson());
+            if (req.Path == "/api/v1/projects/my-proj/ai-fix/findings")
+            {
+                Assert.Equal("?branch=feat/Checkout", Uri.UnescapeDataString(req.Uri.Query));
+                return MockHttpHandler.Json($$"""
+                    [{"id":"{{id}}","reviewId":"{{Guid.NewGuid()}}","commitSha":"{{head}}","filePath":"src/SqlRepo.cs",
+                      "startLine":3,"endLine":3,"severity":"High","confidence":"High","title":"Review","triageStatus":"Open"}]
+                    """);
+            }
+            Assert.Equal("/api/v1/ai-fix/propose", req.Path);
+            using var body = JsonDocument.Parse(req.Body);
+            Assert.Equal("SecurityFix", body.RootElement.GetProperty("mode").GetString());
+            Assert.Equal(id, body.RootElement.GetProperty("finding").GetProperty("id").GetGuid());
+            return MockHttpHandler.Json("""
+                {"model":"test","mode":"SecurityFix","patches":[{"path":"src/SqlRepo.cs","search":"SELECT 1","replace":"SELECT 2","rationale":"test"}],
+                 "findings":[],"usage":{"inputTokens":12,"outputTokens":5},"remainingUserMonthlyTokens":9000}
+                """);
+        });
+        var result = await PortalPreviewAsync(repo, handler, "auto");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Contains("SELECT 2", result.Stdout, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(8, 65536, 200, 2)]
+    [InlineData(1, 65536, 200, 1)]
+    [InlineData(8, 4096, 200, 1)]
+    [InlineData(8, 4096, 400, 0)]
+    public async Task Local_diff_sends_distinct_windows_and_reports_omitted_hunks(int maxFiles, int maxBytes, int width, int expected)
+    {
+        var (repo, file) = CreateGitCsRepo();
+        var lines = Enumerable.Range(1, 820).Select(n => $"// {n} {new string('x', width)}").ToArray();
+        lines[400] = "// unrelated middle";
+        File.WriteAllLines(file, lines);
+        AiFixUpgradeRepairTests.RunGit(repo, "commit", "-am", "base for distant changes");
+        lines[19] += " first edit";
+        lines[21] += " nearby edit";
+        lines[799] += " last edit";
+        File.WriteAllLines(file, lines);
+
+        var proposals = 0;
+        var handler = new MockHttpHandler(req =>
+        {
+            if (req.Path == "/api/v1/ai-fix/budget")
+                return MockHttpHandler.Json(AiFixCliTests.BudgetJson(maxFiles: maxFiles, maxBytes: maxBytes));
+
+            Assert.Equal("/api/v1/ai-fix/propose", req.Path);
+            proposals++;
+            using var body = JsonDocument.Parse(req.Body);
+            var files = body.RootElement.GetProperty("files");
+            Assert.Equal(expected, files.GetArrayLength());
+            Assert.Contains("first edit", files[0].GetProperty("text").GetString(), StringComparison.Ordinal);
+            Assert.Contains("nearby edit", files[0].GetProperty("text").GetString(), StringComparison.Ordinal);
+            Assert.DoesNotContain("unrelated middle", req.Body, StringComparison.Ordinal);
+            if (expected == 2)
+            {
+                Assert.Equal(795, files[1].GetProperty("startLine").GetInt32());
+                Assert.Contains("last edit", files[1].GetProperty("text").GetString(), StringComparison.Ordinal);
+            }
+            return MockHttpHandler.Json("""
+                {"model":"test","mode":"LocalSecurityScan","patches":[],"findings":[],
+                 "usage":{"inputTokens":12,"outputTokens":5},"remainingUserMonthlyTokens":9000}
+                """);
+        });
+
+        var result = await PortalPreviewAsync(repo, handler, "local-diff");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected == 0 ? 0 : 1, proposals);
+        if (expected < 2) Assert.Contains($"{2 - expected} local diff hunk(s) omitted", result.Stdout, StringComparison.Ordinal);
+        else Assert.DoesNotContain("omitted", result.Stdout, StringComparison.Ordinal);
+    }
+
+    private static Task<TestSupport.CliResult> PortalPreviewAsync(string repo, MockHttpHandler handler, string source)
+    {
+        var deps = AiFixCliTests.MakeDeps(new Dictionary<string, string?>
+        {
+            ["TROMBA_PORTAL_URL"] = "https://portal.example.test",
+            ["TROMBA_PORTAL_PROJECT"] = "my-proj",
+            ["TROMBA_USER_TOKEN"] = AiFixCliTests.ValidPat,
+        }, http: handler);
+        return AiFixCliTests.RunFixAsync(deps, repo, "--ai-scope", "security", "--ai-security-source", source,
+            "--source", "local:" + TestSupport.Advisories, "--enrich", "none", "--no-cache");
+    }
+
+    [Fact]
     public async Task Auto_mode_stops_on_portal_findings_error_without_falling_back_to_local_diff()
     {
         var (repo, srcFile) = CreateGitCsRepo();

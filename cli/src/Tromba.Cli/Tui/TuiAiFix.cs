@@ -364,21 +364,9 @@ public sealed partial class TuiApp
             return;
         }
 
-        if (!budget.Configured)
+        if (budget.PreflightError() is { } error)
         {
-            _aiFixFatalError = "Portal has no AI provider configured.";
-            AiFixStage = AiFixUiStage.Summary;
-            _aiFixScroll = 0;
-            return;
-        }
-
-        if (!budget.HasBudget)
-        {
-            _aiFixFatalError = budget.GlobalMonthlyTokenLimit <= 0
-                ? "Portal global AI Fix pool is paused (0 tokens). Ask an Admin or switch AI provider to direct."
-                : budget.UserMonthlyTokenLimit <= 0
-                    ? "No Portal AI Fix budget is assigned to your account. Ask an Admin or switch AI provider to direct."
-                    : "Your Portal AI Fix monthly or daily quota is exhausted.";
+            _aiFixFatalError = error;
             AiFixStage = AiFixUiStage.Summary;
             _aiFixScroll = 0;
             return;

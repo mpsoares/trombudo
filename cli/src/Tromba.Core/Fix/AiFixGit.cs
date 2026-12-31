@@ -10,7 +10,7 @@ internal sealed record LocalDiffResult(
     string? HeadCommitSha,
     string? Branch,
     List<AiFixFileExcerptDto> Excerpts,
-    int SkippedByBudget);
+    int OmittedHunks);
 
 /// <summary>
 /// Local Git inspection for AI Fix: branch/HEAD detection, file dirty checks for Portal finding staleness,
@@ -123,37 +123,22 @@ internal static partial class AiFixGit
                 .Replace("\r\n", "\n", StringComparison.Ordinal)
                 .Split('\n');
 
-            var ranges = ExtractChangedRanges(diff, fileLines.Length);
-            if (ranges.Count == 0)
+            // The Portal counts each excerpt against maxPatchFiles, including repeated paths.
+            foreach (var (start, end) in ExtractChangedRanges(diff, fileLines.Length))
             {
-                continue;
-            }
+                var scrubbed = ReviewFilter.Scrub(string.Join('\n', fileLines[(start - 1)..end]));
+                if (string.IsNullOrWhiteSpace(scrubbed)) continue;
 
-            var mergedStart = ranges.Min(r => r.Start);
-            var mergedEnd = ranges.Max(r => r.End);
-            // Keep excerpts bounded; if ranges span a huge file, take the first contiguous hunk window.
-            if (mergedEnd - mergedStart > 220)
-            {
-                mergedStart = ranges[0].Start;
-                mergedEnd = Math.Min(fileLines.Length, Math.Max(ranges[0].End, mergedStart + 120));
-            }
+                var entryBytes = Encoding.UTF8.GetByteCount(path) + Encoding.UTF8.GetByteCount(scrubbed);
+                if (excerpts.Count >= maxFiles || entryBytes > maxPayloadBytes - usedBytes)
+                {
+                    skipped++;
+                    continue;
+                }
 
-            var slice = string.Join('\n', fileLines[(mergedStart - 1)..mergedEnd]);
-            var scrubbed = ReviewFilter.Scrub(slice);
-            if (string.IsNullOrWhiteSpace(scrubbed))
-            {
-                continue;
+                excerpts.Add(new AiFixFileExcerptDto(path, start, scrubbed));
+                usedBytes += entryBytes;
             }
-
-            var entryBytes = Encoding.UTF8.GetByteCount(path) + Encoding.UTF8.GetByteCount(scrubbed);
-            if (excerpts.Count >= maxFiles || usedBytes + entryBytes > maxPayloadBytes)
-            {
-                skipped++;
-                continue;
-            }
-
-            excerpts.Add(new AiFixFileExcerptDto(path, mergedStart, scrubbed));
-            usedBytes += entryBytes;
         }
 
         return new LocalDiffResult(head, branch, excerpts, skipped);
@@ -169,7 +154,11 @@ internal static partial class AiFixGit
             var end = Math.Min(totalLines, start + count - 1);
             if (start <= totalLines && end >= start)
             {
-                ranges.Add((start, end));
+                // Git emits hunks in ascending order, with context already included.
+                if (ranges.Count > 0 && start <= ranges[^1].End)
+                    ranges[^1] = (ranges[^1].Start, Math.Max(ranges[^1].End, end));
+                else
+                    ranges.Add((start, end));
             }
         }
 

@@ -76,7 +76,6 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **AI-13** | `[~]` | `[backend]` `[frontend]` `[docs]` | feat/ai-13-benchmark-diagnostics | Codex | [ai-pr-security-review.md](specs/ai-pr-security-review.md) §3.12 | Explain benchmark results, normalize CWE IDs and offer temporary Admin previews. |
 | **GH-01** | `[~]` | `[backend]` `[frontend]` `[docs]` | `feat/gh-01-github-integration` | `claude` | [github-integration.md](specs/github-integration.md) | Company-wide provider selection supports GitHub Issues and AI PR comments with safe routing and preserved Azure DevOps links. |
 | **GH-02** | `[ ]` | `[cli]` `[docs]` | — | — | [github-integration.md](specs/github-integration.md) §5 | `tromba ai-review` submits GitHub Actions and explicit CI reviews with the correct repository, PR and head SHA while preserving Azure behavior. Release after GH-01. |
-| **AI-17** | `[ ]` | `[backend]` `[cli]` `[docs]` | — | — | [ai-fix-findings-and-budget.md](specs/ai-fix-findings-and-budget.md) | Short and full Git branch names match, omitted hunks are reported and budget preflight consistently counts reserved usage. |
 | **AUTH-05** | `[ ]` | `[backend]` `[frontend]` `[docs]` | — | — | [personal-token-lifecycle.md](specs/personal-token-lifecycle.md) | The one-time PAT stays out of mutation results, copy failures are visible and each revocation is audited once. |
 | **REP-09** | `[x]` | `[backend]` `[frontend]` `[cli]` `[docs]` | tromba_interactive_report_portal | Antigravity | [interactive-reports.md](specs/interactive-reports.md) | Persist advisory summary, CVSS score and `Introduced By` paths (CLI + SBOM import), and ship separate `interactive-html` reports for Technical, Executive and License & Compliance. |
 | **REP-10** | `[x]` | `[backend]` `[frontend]` `[docs]` | tromba_interactive_report_portal | Antigravity | [interactive-reports.md](specs/interactive-reports.md) | Expose the shared Remediation Plan API and add the in-app interactive Remediation Plan view on Project Detail and Global Findings. |
@@ -84,6 +83,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 
 ## Completed Milestones (Summary)
 
+* `[x]` **AI-17** — AI Fix matches short and full branch names, reports omitted diff hunks and counts pending usage consistently during budget checks.
 * `[x]` **AI-16** — AI Fix protects concurrent edits, rolls back failed phases and requires successful builds and complete dependency re-scans.
 * `[x]` **AI-15** — CLI `tromba fix --ai` and TUI parity sharing read-only preview, explicit diff approval, Portal PAT vs. direct OpenAI-compatible routing, Option C security sourcing, mandatory verification and per-phase rollback.
 * `[x]` **AI-14** — PAT-only Portal AI Fix gateway with separate global and developer monthly budgets, daily request caps, metadata-only usage ledger, revision-aware findings lookup and Admin UI.
