@@ -77,7 +77,10 @@ public static partial class AiFixOrchestrator
     private const string LocalExecWarning =
         "Approving will write these source edits and execute local build/test commands on your machine.";
 
-    [GeneratedRegex(@"([A-Za-z0-9_./\\-]+\.(?:cs|js|jsx|ts|tsx|mjs|cjs|mts|cts|razor|cshtml|vue))(?:\(([0-9]+)(?:,[0-9]+)?\)|:([0-9]+)(?::[0-9]+)?)", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    [GeneratedRegex(@"\x1B\[[0-9;?]*[ -/]*[@-~]", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
+    private static partial Regex AnsiEscapeRegex();
+
+    [GeneratedRegex(@"((?:[A-Za-z]:[\\/])?[A-Za-z0-9_@.\[\]/\\-]+\.(?:cshtml|razor|tsx|jsx|mjs|cjs|mts|cts|vue|cs|js|ts))(?![A-Za-z0-9_])(?:\(([0-9]+)(?:,[0-9]+)?\)|:([0-9]+)(?::[0-9]+)?)?", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 500)]
     private static partial Regex DiagnosticLocationRegex();
 
     public static async Task<AiFixRunReport> RunAsync(
@@ -852,7 +855,7 @@ public static partial class AiFixOrchestrator
         IReadOnlyList<string>? outputTail = null;
         if (!r.Success && !string.IsNullOrWhiteSpace(r.Output))
         {
-            outputTail = r.Output
+            outputTail = StripAnsi(r.Output)
                 .Replace("\r\n", "\n", StringComparison.Ordinal)
                 .Split('\n', StringSplitOptions.RemoveEmptyEntries)
                 .TakeLast(20)
@@ -1071,9 +1074,11 @@ public static partial class AiFixOrchestrator
         try { return File.ReadAllText(path); } catch { return null; }
     }
 
+    private static string StripAnsi(string text) => AnsiEscapeRegex().Replace(text, "");
+
     private static string[] ExtractDiagnostics(string rawOutput)
     {
-        var lines = rawOutput
+        var lines = StripAnsi(rawOutput)
             .Replace("\r\n", "\n", StringComparison.Ordinal)
             .Split('\n', StringSplitOptions.RemoveEmptyEntries)
             .Select(l => ReviewFilter.Scrub(l.TrimEnd()))
@@ -1083,7 +1088,7 @@ public static partial class AiFixOrchestrator
         return lines.Length > 0 ? lines : ["Build or test step failed without output."];
     }
 
-    private static List<AiFixFileExcerptDto> ExtractExcerptsFromDiagnostics(
+    internal static List<AiFixFileExcerptDto> ExtractExcerptsFromDiagnostics(
         string repoRoot,
         string failedCwd,
         string rawOutput,
@@ -1092,35 +1097,15 @@ public static partial class AiFixOrchestrator
     {
         var rootFull = Path.GetFullPath(repoRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var refs = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+        var cleanOutput = StripAnsi(rawOutput);
 
-        foreach (Match m in DiagnosticLocationRegex().Matches(rawOutput))
+        foreach (Match m in DiagnosticLocationRegex().Matches(cleanOutput))
         {
             var rawPath = m.Groups[1].Value;
             var lineStr = m.Groups[2].Success ? m.Groups[2].Value : m.Groups[3].Value;
             var line = int.TryParse(lineStr, NumberStyles.Integer, CultureInfo.InvariantCulture, out var l) ? Math.Max(1, l) : 1;
 
-            string? resolved = null;
-            if (Path.IsPathFullyQualified(rawPath))
-            {
-                var full = Path.GetFullPath(rawPath);
-                if (full.StartsWith(rootFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-                {
-                    resolved = Path.GetRelativePath(rootFull, full).Replace('\\', '/');
-                }
-            }
-            else
-            {
-                foreach (var baseDir in new[] { failedCwd, rootFull })
-                {
-                    var candidate = Path.GetFullPath(Path.Combine(baseDir, rawPath));
-                    if (File.Exists(candidate) && candidate.StartsWith(rootFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-                    {
-                        resolved = Path.GetRelativePath(rootFull, candidate).Replace('\\', '/');
-                        break;
-                    }
-                }
-            }
-
+            var resolved = ResolveDiagnosticPath(rootFull, failedCwd, rawPath);
             if (resolved is not null && AiFixPatchGuard.IsAllowedSourcePath(repoRoot, resolved, out _, out _))
             {
                 if (!refs.TryGetValue(resolved, out var list))
@@ -1152,6 +1137,37 @@ public static partial class AiFixOrchestrator
         }
 
         return excerpts;
+    }
+
+    private static string? ResolveDiagnosticPath(string rootFull, string failedCwd, string rawPath)
+    {
+        try
+        {
+            if (Path.IsPathFullyQualified(rawPath))
+            {
+                var full = Path.GetFullPath(rawPath);
+                if (File.Exists(full) && full.StartsWith(rootFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                {
+                    return Path.GetRelativePath(rootFull, full).Replace('\\', '/');
+                }
+            }
+
+            var relCandidate = rawPath.TrimStart('/', '\\');
+            foreach (var baseDir in new[] { failedCwd, rootFull })
+            {
+                var candidate = Path.GetFullPath(Path.Combine(baseDir, relCandidate));
+                if (File.Exists(candidate) && candidate.StartsWith(rootFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                {
+                    return Path.GetRelativePath(rootFull, candidate).Replace('\\', '/');
+                }
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+
+        return null;
     }
 
     private static AiFixFileExcerptDto? ReadExcerptAroundLines(string fullPath, string relativePath, int startLine, int endLine)
