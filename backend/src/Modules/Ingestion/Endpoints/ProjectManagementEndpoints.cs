@@ -157,6 +157,14 @@ internal static class ProjectManagementEndpoints
             entity.Id, entity.Slug, entity.Name, entity.Description, 0, entity.CreatedAt));
     }
 
+    private static void CheckLength(Dictionary<string, string[]> errors, string field, string? value, int max)
+    {
+        if (value?.Trim().Length > max)
+        {
+            errors[field] = [$"{field} must be {max} characters or fewer."];
+        }
+    }
+
     private static async Task<IResult> UpdateGroupAsync(
         Guid id,
         UpdateProjectGroupRequest request,
@@ -176,6 +184,13 @@ internal static class ProjectManagementEndpoints
             {
                 [nameof(request.Name)] = ["Name is required and must be 200 characters or fewer."]
             });
+        }
+
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        CheckLength(errors, nameof(request.Description), request.Description, 1000);
+        if (errors.Count > 0)
+        {
+            return Results.ValidationProblem(errors);
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -226,6 +241,9 @@ internal static class ProjectManagementEndpoints
         {
             errors[nameof(request.DefaultBranch)] = ["DefaultBranch is required and must be 200 characters or fewer."];
         }
+        CheckLength(errors, nameof(request.RepositoryUrl), request.RepositoryUrl, 500);
+        CheckLength(errors, nameof(request.OwnerTeam), request.OwnerTeam, 150);
+        CheckLength(errors, nameof(request.OwnerEmail), request.OwnerEmail, 200);
         if (ProtectedBranches.Validate(request.ProtectedBranches) is { } protectedBranchesError)
         {
             errors[nameof(request.ProtectedBranches)] = [protectedBranchesError];
@@ -345,6 +363,9 @@ internal static class ProjectManagementEndpoints
         {
             errors[nameof(request.DefaultBranch)] = ["DefaultBranch is required and must be 200 characters or fewer."];
         }
+        CheckLength(errors, nameof(request.RepositoryUrl), request.RepositoryUrl, 500);
+        CheckLength(errors, nameof(request.OwnerTeam), request.OwnerTeam, 150);
+        CheckLength(errors, nameof(request.OwnerEmail), request.OwnerEmail, 200);
         if (ProtectedBranches.Validate(request.ProtectedBranches) is { } protectedBranchesError)
         {
             errors[nameof(request.ProtectedBranches)] = [protectedBranchesError];

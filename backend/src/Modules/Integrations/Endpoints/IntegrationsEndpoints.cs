@@ -475,6 +475,18 @@ internal static class IntegrationsEndpoints
         {
             errors[nameof(request.WorkItemType)] = ["WorkItemType is required."];
         }
+        foreach (var (field, value, max) in new[]
+                 {
+                     (nameof(request.OrganizationUrl), request.OrganizationUrl, 500), (nameof(request.AzureProject), request.AzureProject, 200),
+                     (nameof(request.WorkItemType), request.WorkItemType, 100), (nameof(request.AreaPath), request.AreaPath, 300),
+                     (nameof(request.IterationPath), request.IterationPath, 300)
+                 })
+        {
+            if (value?.Trim().Length > max)
+            {
+                errors[field] = [$"{field} must be {max} characters or fewer."];
+            }
+        }
         if (request.AutoCreateEpssThreshold is < 0m or > 1m)
         {
             errors[nameof(request.AutoCreateEpssThreshold)] = ["AutoCreateEpssThreshold must be between 0 and 1."];
