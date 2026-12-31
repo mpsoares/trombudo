@@ -28,8 +28,15 @@ public sealed class ReportJobService(
         return Math.Clamp(options.Value.DefaultRetentionDays, 1, 365);
     }
 
+    /// <summary>Only one run at a time may call this. The job's lock sees to that.</summary>
     public async Task<int> GeneratePendingAsync(CancellationToken ct)
     {
+        // No other run is active, so these belong to one that crashed. They fail instead of starting again, because the report may be what crashed it.
+        await db.ReportArtifacts.Where(a => a.Status == ReportArtifactStatuses.Running)
+            .ExecuteUpdateAsync(a => a.SetProperty(x => x.Status, ReportArtifactStatuses.Failed)
+                .SetProperty(x => x.ErrorMessage, "Interrupted")
+                .SetProperty(x => x.CompletedAtUtc, DateTimeOffset.UtcNow), ct);
+
         var pendingIds = await db.ReportArtifacts.AsNoTracking()
             .Where(a => a.Status == ReportArtifactStatuses.Pending)
             .OrderBy(a => a.CreatedAtUtc)
@@ -72,7 +79,14 @@ public sealed class ReportJobService(
                 await db.SaveChangesAsync(ct);
                 processed++;
             }
-            catch (Exception ex) when (!ct.IsCancellationRequested)
+            catch when (ct.IsCancellationRequested)
+            {
+                // The portal is stopping. The next run starts this report again.
+                await db.ReportArtifacts.Where(a => a.Id == id && a.Status == ReportArtifactStatuses.Running)
+                    .ExecuteUpdateAsync(a => a.SetProperty(x => x.Status, ReportArtifactStatuses.Pending), CancellationToken.None);
+                throw;
+            }
+            catch (Exception ex)
             {
                 artifact.Status = ReportArtifactStatuses.Failed;
                 artifact.ErrorMessage = ex.GetType().Name;
