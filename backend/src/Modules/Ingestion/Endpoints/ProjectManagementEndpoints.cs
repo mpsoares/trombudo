@@ -244,6 +244,7 @@ internal static class ProjectManagementEndpoints
         CheckLength(errors, nameof(request.RepositoryUrl), request.RepositoryUrl, 500);
         CheckLength(errors, nameof(request.OwnerTeam), request.OwnerTeam, 150);
         CheckLength(errors, nameof(request.OwnerEmail), request.OwnerEmail, 200);
+        if (!Enum.IsDefined(request.CriticalityTier)) errors[nameof(request.CriticalityTier)] = ["Choose a criticality tier."];
         if (ProtectedBranches.Validate(request.ProtectedBranches) is { } protectedBranchesError)
         {
             errors[nameof(request.ProtectedBranches)] = [protectedBranchesError];
@@ -366,6 +367,7 @@ internal static class ProjectManagementEndpoints
         CheckLength(errors, nameof(request.RepositoryUrl), request.RepositoryUrl, 500);
         CheckLength(errors, nameof(request.OwnerTeam), request.OwnerTeam, 150);
         CheckLength(errors, nameof(request.OwnerEmail), request.OwnerEmail, 200);
+        if (!Enum.IsDefined(request.CriticalityTier)) errors[nameof(request.CriticalityTier)] = ["Choose a criticality tier."];
         if (ProtectedBranches.Validate(request.ProtectedBranches) is { } protectedBranchesError)
         {
             errors[nameof(request.ProtectedBranches)] = [protectedBranchesError];

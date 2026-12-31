@@ -177,6 +177,13 @@ internal static class IntegrationsEndpoints
             ExecutiveDigestService digestService,
             CancellationToken ct) =>
         {
+            if (!Enum.IsDefined(request.DayOfWeek))
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["dayOfWeek"] = ["Choose a day of the week."]
+                });
+            }
             if (request.HourUtc is < 0 or > 23)
             {
                 return Results.ValidationProblem(new Dictionary<string, string[]>
@@ -266,6 +273,7 @@ internal static class IntegrationsEndpoints
             errors[nameof(request.WebhookUrl)] = ["WebhookUrl must be 1000 characters or fewer."];
         }
 
+        if (!Enum.IsDefined(request.MinimumSeverity)) errors[nameof(request.MinimumSeverity)] = ["Choose a severity."];
         if (request.EpssThreshold is < 0m or > 1m)
         {
             errors[nameof(request.EpssThreshold)] = ["EpssThreshold must be between 0 and 1."];
@@ -487,6 +495,7 @@ internal static class IntegrationsEndpoints
                 errors[field] = [$"{field} must be {max} characters or fewer."];
             }
         }
+        if (!Enum.IsDefined(request.AutoCreateMinSeverity)) errors[nameof(request.AutoCreateMinSeverity)] = ["Choose a severity."];
         if (request.AutoCreateEpssThreshold is < 0m or > 1m)
         {
             errors[nameof(request.AutoCreateEpssThreshold)] = ["AutoCreateEpssThreshold must be between 0 and 1."];

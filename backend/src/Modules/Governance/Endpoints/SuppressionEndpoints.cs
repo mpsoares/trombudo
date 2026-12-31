@@ -298,6 +298,8 @@ internal static class SuppressionEndpoints
             errors[nameof(request.Justification)] = ["Justification must be 2000 characters or fewer."];
         }
 
+        if (!Enum.IsDefined(request.TargetType)) errors[nameof(request.TargetType)] = ["TargetType must be Cve, Package or License."];
+        if (!Enum.IsDefined(request.ReasonType)) errors[nameof(request.ReasonType)] = ["ReasonType must be FalsePositive, NotExploitable, Mitigated or Temporary."];
         if (request.ExpiresAt is null || request.ExpiresAt.Value <= now)
         {
             errors[nameof(request.ExpiresAt)] = ["ExpiresAt is required and must be a future UTC timestamp."];
@@ -426,6 +428,8 @@ internal static class SuppressionEndpoints
             errors[nameof(request.Justification)] = ["Justification must be 2000 characters or fewer."];
         }
 
+        if (!Enum.IsDefined(request.ReasonType)) errors[nameof(request.ReasonType)] = ["ReasonType must be FalsePositive, NotExploitable, Mitigated or Temporary."];
+        if (!Enum.IsDefined(targetStatus)) errors[nameof(request.Status)] = ["Status must be Pending, Approved, Rejected or Expired."];
         if (request.ReviewComment is not null && request.ReviewComment.Trim().Length > 1000)
         {
             errors[nameof(request.ReviewComment)] = ["ReviewComment must be 1000 characters or fewer."];
@@ -558,6 +562,8 @@ internal static class SuppressionEndpoints
             errors[nameof(request.Justification)] = ["Justification must be 2000 characters or fewer."];
         }
 
+        if (!Enum.IsDefined(request.TargetType)) errors[nameof(request.TargetType)] = ["TargetType must be Cve, Package or License."];
+        if (!Enum.IsDefined(request.ReasonType)) errors[nameof(request.ReasonType)] = ["ReasonType must be FalsePositive, NotExploitable, Mitigated or Temporary."];
         if (request.ExpiresAt is null || request.ExpiresAt.Value <= now)
         {
             errors[nameof(request.ExpiresAt)] = ["ExpiresAt is required and must be a future UTC timestamp."];

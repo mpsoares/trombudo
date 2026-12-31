@@ -429,7 +429,7 @@ internal static class WatchlistEndpoints
         }
 
         var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
-        if (request.Status == SystemAdvisoryStatus.TicketCreated)
+        if (request.Status is { } status && (status == SystemAdvisoryStatus.TicketCreated || !Enum.IsDefined(status)))
         {
             errors["status"] = ["Status can only be set to New, Acknowledged, or Dismissed."];
         }
