@@ -84,6 +84,14 @@ tromba fix . --ai-scope security --ai-provider direct --verify
 | `--ai-run-tests` / `--no-tests` | Require detected tests to run, or explicitly skip tests (mutually exclusive). |
 | `--json` | Emit parseable JSON including the `ai` summary object on stdout; progress and prompts go to stderr. |
 
+## What verification checks
+
+Tromba checks the original file bytes again after approval. If another editor saved changes, Tromba stops and preserves them. Check any paths reported as an incomplete rollback before retrying.
+
+Every affected project needs a supported build. JavaScript projects need a package build script. Tromba builds detected .NET test projects before running tests and reports skipped tests. Use `--ai-run-tests` to fail when no tests are detected.
+
+Verification requires a complete dependency re-scan with no new active vulnerabilities, including transitive dependencies. Upgrades must also pass the standard `tromba fix` checks. An empty local scan with no findings needs no edits. If a repair is required and the provider returns no patch, the phase fails and rolls back. Review security edits manually even when checks pass.
+
 ## CLI TUI parity (`tromba tui`)
 
 - Open **F3 (Options)** and scroll to **AI Fix (per run)** to configure provider (`off` / `portal` / `direct`), scope, upgrade limit, security source, project, branch/base, finding IDs, URL, endpoint, model, test mode, and retries. All fields are run-only (`ConfigKey = null`) and are never written to `.tromba/config.yaml`. Only credential presence (`set` / `not set`) is displayed; raw tokens and keys are never rendered.

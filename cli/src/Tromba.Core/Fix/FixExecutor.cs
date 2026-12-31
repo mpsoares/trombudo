@@ -97,137 +97,9 @@ public static class FixExecutor
 
             progress("verify: re-scanning");
             var outcome = await rescan(ct).ConfigureAwait(false);
-            if (outcome.FatalError is not null)
+            ValidateRescan(outcome, plan, result);
+            if (result.Failure is not null)
             {
-                result.Failure = "re-scan failed: " + outcome.FatalError;
-                return result;
-            }
-
-            if (outcome.Report.Feeds is { ExitCode: not 0 } feeds)
-            {
-                result.Failure = "Post-restore private feed check failed. " + feeds.Summary();
-                return result;
-            }
-
-            if (outcome.Report.AssessmentStatus != AssessmentStatuses.Complete)
-            {
-                result.Failure = $"re-scan assessment was {outcome.Report.AssessmentStatus} (expected complete); cannot confirm fixes";
-                return result;
-            }
-
-            var assessedProjects = outcome.Report.Coverage.Items
-                .Where(i => i.Status == CoverageStatuses.Assessed)
-                .Select(i => i.ProjectPath)
-                .ToHashSet(StringComparer.Ordinal);
-            var unassessedTargets = plan.Targets
-                .Select(t => t.ProjectPath)
-                .Distinct(StringComparer.Ordinal)
-                .Where(p => !assessedProjects.Contains(p))
-                .Order(StringComparer.Ordinal)
-                .ToList();
-            if (unassessedTargets.Count > 0)
-            {
-                result.Failure = $"re-scan did not assess targeted project(s): {string.Join(", ", unassessedTargets)}";
-                return result;
-            }
-
-            var findings = outcome.AllActiveFindings.Count > 0 ? outcome.AllActiveFindings : outcome.Report.Findings;
-            // Every occurrence of a targeted package@version counts, not only the projects the plan edited: a pin that does not
-            // flow to a project reached through a ProjectReference must fail verification.
-            foreach (var t in plan.Targets)
-            {
-                if (Present(findings, t))
-                {
-                    result.Remaining.Add(t);
-                }
-            }
-
-            foreach (var group in plan.Targets.DistinctBy(t => (t.Ecosystem, t.Package.ToLowerInvariant(), t.ResolvedVersion)))
-            {
-                foreach (var f in findings.Where(f => Same(f.Package.Ecosystem, f.Package.Name, group.Ecosystem, group.Package) && f.Package.ResolvedVersion == group.ResolvedVersion))
-                {
-                    foreach (var proj in f.Locations.Select(l => l.ProjectPath).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
-                    {
-                        var t = group with { ProjectPath = proj };
-                        if (!result.Remaining.Any(r => SameTarget(r, t)) && !plan.Untargeted.Any(u => SameTarget(u, t)))
-                        {
-                            result.Remaining.Add(t);
-                        }
-                    }
-                }
-            }
-
-            // A rewritten range specifies a floor. Resolve each edited key independently, including aliases
-            // and workspace members sharing a lockfile, before exempting any pre-existing advisory.
-            // The same package can also be pinned by a transitive override in the workspace root.
-            var replacements = plan.Targets.Except(plan.DirectNpmTargets.Values).Union(plan.NpmOverrides).ToHashSet();
-            if (plan.DirectNpmTargets.Count > 0)
-            {
-                var resolved = outcome.Occurrences
-                    .Where(o => o.Ecosystem == Ecosystems.Npm && o.DependencyContext == DependencyRelationships.Direct)
-                    .ToLookup(o => new NpmDeclaration(o.ProjectPath, o.Context, o.Name, o.LocalAlias ?? o.Name), o => o.ResolvedVersion);
-                foreach (var (declaration, target) in plan.DirectNpmTargets)
-                {
-                    if (!resolved.Contains(declaration))
-                    {
-                        result.Failure = $"re-scan did not resolve {declaration.LocalName} in {declaration.ProjectPath} [{declaration.Context}]";
-                        return result;
-                    }
-
-                    foreach (var version in resolved[declaration])
-                    {
-                        if (target.TargetVersion is { } floor && !NpmSpec.AtLeast(version, floor))
-                        {
-                            result.Failure = $"re-scan resolved {declaration.LocalName}@{version} below {floor} in {declaration.ProjectPath} [{declaration.Context}]";
-                            return result;
-                        }
-
-                        replacements.Add(target with { TargetVersion = version });
-                    }
-                }
-            }
-
-            var changed = plan.Targets.Select(t => (t.Ecosystem, t.Package.ToLowerInvariant())).ToHashSet();
-            var newFindings = new SortedSet<string>(StringComparer.Ordinal);
-            foreach (var f in findings)
-            {
-                if (!changed.Contains((f.Package.Ecosystem, f.Package.Name.ToLowerInvariant())))
-                {
-                    continue;
-                }
-
-                if (plan.Targets.Any(t => Same(f.Package.Ecosystem, f.Package.Name, t.Ecosystem, t.Package) && t.ResolvedVersion == f.Package.ResolvedVersion))
-                {
-                    continue;
-                }
-
-                var advIds = f.Advisory.Aliases.Prepend(f.Advisory.Id).ToList();
-                var affectsReplacement = f.Locations.Count == 0
-                    ? replacements.Any(t => Same(f.Package.Ecosystem, f.Package.Name, t.Ecosystem, t.Package)
-                        && string.Equals(t.TargetVersion, f.Package.ResolvedVersion, StringComparison.Ordinal))
-                      || !advIds.Any(id => plan.PreExistingFindings.Contains(FixPlanner.FindingKey(f.Package.Ecosystem, f.Package.Name, f.Package.ResolvedVersion, "", f.DependencyContext.Relationship, id)))
-                    : f.Locations.Any(l =>
-                        replacements.Any(t => Same(f.Package.Ecosystem, f.Package.Name, t.Ecosystem, t.Package)
-                            && string.Equals(t.TargetVersion, f.Package.ResolvedVersion, StringComparison.Ordinal)
-                            && string.Equals(l.ProjectPath.Replace('\\', '/'), t.ProjectPath.Replace('\\', '/'), StringComparison.Ordinal))
-                        || !advIds.Any(id => plan.PreExistingFindings.Contains(FixPlanner.FindingKey(f.Package.Ecosystem, f.Package.Name, f.Package.ResolvedVersion, l.ProjectPath, l.DependencyContext, id))));
-                if (affectsReplacement)
-                {
-                    newFindings.Add($"{f.Package.Name}@{f.Package.ResolvedVersion} {f.Advisory.Id}");
-                }
-            }
-
-            result.NewFindings.AddRange(newFindings);
-
-            if (result.Remaining.Count > 0)
-            {
-                result.Failure = $"{result.Remaining.Count} targeted finding(s) still present after restore";
-                return result;
-            }
-
-            if (result.NewFindings.Count > 0)
-            {
-                result.Failure = $"{result.NewFindings.Count} advisory finding(s) still affect the upgraded package version(s)";
                 return result;
             }
 
@@ -247,6 +119,146 @@ public static class FixExecutor
                 Rollback(snapshots, progress);
                 result.RolledBack = true;
             }
+        }
+    }
+
+    internal static void ValidateRescan(ScanOutcome outcome, FixPlan? plan, FixRunResult result)
+    {
+        if (outcome.FatalError is not null)
+        {
+            result.Failure = "re-scan failed: " + outcome.FatalError;
+            return;
+        }
+
+        if (outcome.Report.Feeds is { ExitCode: not 0 } feeds)
+        {
+            result.Failure = "Post-restore private feed check failed. " + feeds.Summary();
+            return;
+        }
+
+        if (outcome.Report.AssessmentStatus != AssessmentStatuses.Complete)
+        {
+            result.Failure = $"re-scan assessment was {outcome.Report.AssessmentStatus} (expected complete); cannot confirm fixes";
+            return;
+        }
+
+        // Source-only verification has no dependency upgrade targets.
+        if (plan is null) return;
+
+        var assessedProjects = outcome.Report.Coverage.Items
+            .Where(i => i.Status == CoverageStatuses.Assessed)
+            .Select(i => i.ProjectPath)
+            .ToHashSet(StringComparer.Ordinal);
+        var unassessedTargets = plan.Targets
+            .Select(t => t.ProjectPath)
+            .Distinct(StringComparer.Ordinal)
+            .Where(p => !assessedProjects.Contains(p))
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        if (unassessedTargets.Count > 0)
+        {
+            result.Failure = $"re-scan did not assess targeted project(s): {string.Join(", ", unassessedTargets)}";
+            return;
+        }
+
+        var findings = outcome.AllActiveFindings.Count > 0 ? outcome.AllActiveFindings : outcome.Report.Findings;
+        // Every occurrence of a targeted package@version counts, not only the projects the plan edited: a pin that does not
+        // flow to a project reached through a ProjectReference must fail verification.
+        foreach (var t in plan.Targets)
+        {
+            if (Present(findings, t))
+            {
+                result.Remaining.Add(t);
+            }
+        }
+
+        foreach (var group in plan.Targets.DistinctBy(t => (t.Ecosystem, t.Package.ToLowerInvariant(), t.ResolvedVersion)))
+        {
+            foreach (var f in findings.Where(f => Same(f.Package.Ecosystem, f.Package.Name, group.Ecosystem, group.Package) && f.Package.ResolvedVersion == group.ResolvedVersion))
+            {
+                foreach (var proj in f.Locations.Select(l => l.ProjectPath).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+                {
+                    var t = group with { ProjectPath = proj };
+                    if (!result.Remaining.Any(r => SameTarget(r, t)) && !plan.Untargeted.Any(u => SameTarget(u, t)))
+                    {
+                        result.Remaining.Add(t);
+                    }
+                }
+            }
+        }
+
+        // A rewritten range specifies a floor. Resolve each edited key independently, including aliases
+        // and workspace members sharing a lockfile, before exempting any pre-existing advisory.
+        // The same package can also be pinned by a transitive override in the workspace root.
+        var replacements = plan.Targets.Except(plan.DirectNpmTargets.Values).Union(plan.NpmOverrides).ToHashSet();
+        if (plan.DirectNpmTargets.Count > 0)
+        {
+            var resolved = outcome.Occurrences
+                .Where(o => o.Ecosystem == Ecosystems.Npm && o.DependencyContext == DependencyRelationships.Direct)
+                .ToLookup(o => new NpmDeclaration(o.ProjectPath, o.Context, o.Name, o.LocalAlias ?? o.Name), o => o.ResolvedVersion);
+            foreach (var (declaration, target) in plan.DirectNpmTargets)
+            {
+                if (!resolved.Contains(declaration))
+                {
+                    result.Failure = $"re-scan did not resolve {declaration.LocalName} in {declaration.ProjectPath} [{declaration.Context}]";
+                    return;
+                }
+
+                foreach (var version in resolved[declaration])
+                {
+                    if (target.TargetVersion is { } floor && !NpmSpec.AtLeast(version, floor))
+                    {
+                        result.Failure = $"re-scan resolved {declaration.LocalName}@{version} below {floor} in {declaration.ProjectPath} [{declaration.Context}]";
+                        return;
+                    }
+
+                    replacements.Add(target with { TargetVersion = version });
+                }
+            }
+        }
+
+        var changed = plan.Targets.Select(t => (t.Ecosystem, t.Package.ToLowerInvariant())).ToHashSet();
+        var newFindings = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var f in findings)
+        {
+            if (!changed.Contains((f.Package.Ecosystem, f.Package.Name.ToLowerInvariant())))
+            {
+                continue;
+            }
+
+            if (plan.Targets.Any(t => Same(f.Package.Ecosystem, f.Package.Name, t.Ecosystem, t.Package) && t.ResolvedVersion == f.Package.ResolvedVersion))
+            {
+                continue;
+            }
+
+            var advIds = f.Advisory.Aliases.Prepend(f.Advisory.Id).ToList();
+            var affectsReplacement = f.Locations.Count == 0
+                ? replacements.Any(t => Same(f.Package.Ecosystem, f.Package.Name, t.Ecosystem, t.Package)
+                    && string.Equals(t.TargetVersion, f.Package.ResolvedVersion, StringComparison.Ordinal))
+                  || !advIds.Any(id => plan.PreExistingFindings.Contains(FixPlanner.FindingKey(f.Package.Ecosystem, f.Package.Name, f.Package.ResolvedVersion, "", f.DependencyContext.Relationship, id)))
+                : f.Locations.Any(l =>
+                    replacements.Any(t => Same(f.Package.Ecosystem, f.Package.Name, t.Ecosystem, t.Package)
+                        && string.Equals(t.TargetVersion, f.Package.ResolvedVersion, StringComparison.Ordinal)
+                        && string.Equals(l.ProjectPath.Replace('\\', '/'), t.ProjectPath.Replace('\\', '/'), StringComparison.Ordinal))
+                    || !advIds.Any(id => plan.PreExistingFindings.Contains(FixPlanner.FindingKey(f.Package.Ecosystem, f.Package.Name, f.Package.ResolvedVersion, l.ProjectPath, l.DependencyContext, id))));
+            if (affectsReplacement)
+            {
+                newFindings.Add($"{f.Package.Name}@{f.Package.ResolvedVersion} {f.Advisory.Id}");
+            }
+        }
+
+        result.NewFindings.AddRange(newFindings);
+
+        if (result.Remaining.Count > 0)
+        {
+            result.Failure = $"{result.Remaining.Count} targeted finding(s) still present after restore";
+            return;
+        }
+
+        if (result.NewFindings.Count > 0)
+        {
+            result.Failure = $"{result.NewFindings.Count} advisory finding(s) still affect the upgraded package version(s)";
+            return;
         }
     }
 

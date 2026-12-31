@@ -207,14 +207,7 @@ public sealed class FixPlanner
         {
             foreach (var proj in _occurrences.Where(o => o.Ecosystem == Ecosystems.NuGet).Select(o => o.ProjectPath).Distinct(StringComparer.Ordinal))
             {
-                var d = Dir(proj);
-                _plan.Snapshots.Add(Join(d, "packages.lock.json"));
-                _plan.Snapshots.Add(Join(d, "obj/project.assets.json"));
-                _plan.Snapshots.Add(Join(d, "obj/project.nuget.cache"));
-                var stem = proj[(proj.LastIndexOf('/') + 1)..];
-                _plan.Snapshots.Add(Join(d, $"obj/{stem}.nuget.g.props"));
-                _plan.Snapshots.Add(Join(d, $"obj/{stem}.nuget.g.targets"));
-                _plan.Snapshots.Add(Join(d, $"obj/{stem}.nuget.dgspec.json"));
+                _plan.Snapshots.AddRange(RestoreOutputs(proj));
             }
         }
 
@@ -782,6 +775,18 @@ public sealed class FixPlanner
         }
 
         return p.TrimStart('/');
+    }
+
+    internal static IEnumerable<string> RestoreOutputs(string project)
+    {
+        var dir = Dir(project);
+        var stem = Path.GetFileName(project);
+        yield return Join(dir, "packages.lock.json");
+        yield return Join(dir, "obj/project.assets.json");
+        yield return Join(dir, "obj/project.nuget.cache");
+        yield return Join(dir, $"obj/{stem}.nuget.g.props");
+        yield return Join(dir, $"obj/{stem}.nuget.g.targets");
+        yield return Join(dir, $"obj/{stem}.nuget.dgspec.json");
     }
 
     internal static string Dir(string path)

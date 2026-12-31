@@ -47,6 +47,7 @@ public sealed class TuiAiFixTests
               <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
             </Project>
             """);
+        AiFixSecurityTests.WriteRestoredAssets(repo, "src");
         var srcFile = Path.Combine(repo, "src", "SqlRepo.cs");
         File.WriteAllText(srcFile, "public static class SqlRepo\n{\n    public static string Find(string id) => \"SELECT 1\";\n}\n");
         AiFixUpgradeRepairTests.InitGitRepo(repo);
