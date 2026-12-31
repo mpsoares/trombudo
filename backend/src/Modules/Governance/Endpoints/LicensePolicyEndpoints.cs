@@ -91,8 +91,8 @@ internal static class LicensePolicyEndpoints
         int? pageSize = null,
         CancellationToken ct = default)
     {
-        var currentPage = Math.Max(1, page ?? 1);
         var currentPageSize = Math.Clamp(pageSize ?? 50, 1, 200);
+        var currentPage = Math.Clamp(page ?? 1, 1, int.MaxValue / currentPageSize);
 
         var query = db.LicensePolicies.AsNoTracking();
 

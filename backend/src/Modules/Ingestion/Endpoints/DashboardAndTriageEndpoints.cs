@@ -494,8 +494,8 @@ public static class DashboardAndTriageEndpoints
         CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
-        var currentPage = (page ?? 1) <= 0 ? 1 : (page ?? 1);
         var currentPageSize = (pageSize ?? 25) <= 0 ? 25 : Math.Min(pageSize ?? 25, 100);
+        var currentPage = Math.Clamp(page ?? 1, 1, int.MaxValue / currentPageSize);
 
         var (query, policies, errors) = await FilterFindingsAsync(filter, db, now, ct);
         if (query is null)

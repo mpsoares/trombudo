@@ -105,8 +105,8 @@ internal static class IngestionReadEndpoints
         int? pageSize = null,
         CancellationToken ct = default)
     {
-        var currentPage = Math.Max(1, page ?? 1);
         var currentPageSize = Math.Clamp(pageSize ?? 50, 1, 200);
+        var currentPage = Math.Clamp(page ?? 1, 1, int.MaxValue / currentPageSize);
 
         var query = db.Projects
             .AsNoTracking()
@@ -445,8 +445,8 @@ internal static class IngestionReadEndpoints
         }
 
         var now = DateTimeOffset.UtcNow;
-        var currentPage = Math.Max(1, page ?? 1);
         var currentPageSize = Math.Clamp(pageSize ?? 50, 1, 200);
+        var currentPage = Math.Clamp(page ?? 1, 1, int.MaxValue / currentPageSize);
 
         var query = db.ProjectDependencies
             .AsNoTracking()
@@ -697,8 +697,8 @@ internal static class IngestionReadEndpoints
             return ProjectNotFound(id);
         }
 
-        var currentPage = Math.Max(1, page ?? 1);
         var currentPageSize = Math.Clamp(pageSize ?? 20, 1, 100);
+        var currentPage = Math.Clamp(page ?? 1, 1, int.MaxValue / currentPageSize);
 
         var query = db.Scans
             .AsNoTracking()
@@ -771,8 +771,8 @@ internal static class IngestionReadEndpoints
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["nonProduction"] = [nonProdError!] });
         }
 
-        var currentPage = Math.Max(1, page ?? 1);
         var currentPageSize = Math.Clamp(pageSize ?? 50, 1, 200);
+        var currentPage = Math.Clamp(page ?? 1, 1, int.MaxValue / currentPageSize);
 
         var query = db.Findings
             .AsNoTracking()
@@ -943,8 +943,8 @@ internal static class IngestionReadEndpoints
         }
 
         var now = DateTimeOffset.UtcNow;
-        var currentPage = Math.Max(1, page ?? 1);
         var currentPageSize = Math.Clamp(pageSize ?? 50, 1, 200);
+        var currentPage = Math.Clamp(page ?? 1, 1, int.MaxValue / currentPageSize);
 
         var query = db.Packages
             .AsNoTracking()
