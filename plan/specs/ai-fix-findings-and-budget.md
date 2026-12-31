@@ -1,6 +1,6 @@
 # AI Fix findings and budget consistency (`AI-17`)
 
-Status: planned
+Status: built
 Scope: `[backend]` `[cli]` `[docs]`
 Depends on: AI-14, AI-15 ([AI-assisted fix](ai-assisted-fix.md))
 Locks: `portal-contract`
@@ -21,4 +21,4 @@ Make Portal lookup, local diff coverage and budget preflight predictable. Limit 
 
 ## As Built
 
-Pending implementation.
+Portal branch filters accept both Git names. Budget preflight and admission share the same usage query under the quota gate. The CLI and TUI explain insufficient capacity and report omitted local hunks. See the [contract note](../../contracts/2026-12-31-ai-fix-findings-and-budget.md).

@@ -68,21 +68,12 @@ internal static class AiFixEndpoints
         TrombaDbContext db,
         AiFixQuotaCoordinator quota,
         AiReviewOptions options,
-        TimeProvider clock,
         CancellationToken ct)
     {
         if (!TryGetUserId(caller, out var userId))
         {
             return Problem(403, "User required", "AI Fix requires a concrete user account.", "ai_fix_user_required");
         }
-
-        var now = clock.GetUtcNow();
-        var utcDay = DateOnly.FromDateTime(now.UtcDateTime);
-        var utcMonth = new DateOnly(utcDay.Year, utcDay.Month, 1);
-        var monthStart = new DateTimeOffset(utcMonth.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
-        var nextMonthStart = new DateTimeOffset(utcMonth.AddMonths(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
-        var dayStart = new DateTimeOffset(utcDay.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
-        var nextDayStart = new DateTimeOffset(utcDay.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
 
         var settings = await db.Set<AiReviewSettings>().AsNoTracking().SingleOrDefaultAsync(x => x.Id == 1, ct) ?? new();
         var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == userId, ct);
@@ -94,37 +85,15 @@ internal static class AiFixEndpoints
         var model = AiFixQuotaCoordinator.EffectiveModel(settings);
         var configured = options.Normalize(settings.BaseUrl) == settings.BaseUrl && settings.BaseUrl != null && model != null;
 
-        var monthTotals = await db.AiFixUsageLogs
-            .AsNoTracking()
-            .Where(x => x.OccurredAtUtc >= monthStart && x.OccurredAtUtc < nextMonthStart)
-            .GroupBy(_ => 1)
-            .Select(g => new
-            {
-                GlobalTokens = g.Sum(x => (long)x.InputTokens + x.OutputTokens),
-                UserTokens = g.Where(x => x.UserId == userId).Sum(x => (long)x.InputTokens + x.OutputTokens)
-            })
-            .SingleOrDefaultAsync(ct);
-
-        var dayCommitted = await db.AiFixUsageLogs
-            .AsNoTracking()
-            .CountAsync(x => x.UserId == userId
-                && x.OccurredAtUtc >= dayStart
-                && x.OccurredAtUtc < nextDayStart
-                && x.Outcome != "QuotaExceeded", ct);
-
-        var (userReserved, globalReserved, dayReserved) = await quota.SnapshotReservationsAsync(userId, utcDay, utcMonth, ct);
-
-        var userMonthUsed = (monthTotals?.UserTokens ?? 0L) + userReserved;
-        var globalMonthUsed = (monthTotals?.GlobalTokens ?? 0L) + globalReserved;
+        var (userMonthUsed, globalMonthUsed, dayUsed) = await quota.SnapshotUsageAsync(db, userId, ct);
         var userMonthRemaining = Math.Max(0L, user.AiFixMonthlyTokenLimit - userMonthUsed);
         var globalMonthRemaining = Math.Max(0L, settings.AiFixMonthlyTokenLimit - globalMonthUsed);
-        var dayUsed = dayCommitted + dayReserved;
 
         var hasBudget = configured
             && settings.AiFixMonthlyTokenLimit > 0
             && user.AiFixMonthlyTokenLimit > 0
-            && userMonthRemaining > 0
-            && globalMonthRemaining > 0
+            && userMonthRemaining > settings.AiFixMaxOutputTokens
+            && globalMonthRemaining > settings.AiFixMaxOutputTokens
             && (user.AiFixDailyRequestLimit is null || dayUsed < user.AiFixDailyRequestLimit.Value);
 
         return Results.Ok(new AiFixBudgetResponse(
@@ -189,8 +158,11 @@ internal static class AiFixEndpoints
 
         if (!string.IsNullOrWhiteSpace(branch))
         {
-            var trimmedBranch = branch.Trim();
-            query = query.Where(x => x.Review.SourceBranch == trimmedBranch);
+            const string prefix = "refs/heads/";
+            var name = branch.Trim();
+            var shortName = name.StartsWith(prefix, StringComparison.Ordinal) ? name[prefix.Length..] : name;
+            var fullName = prefix + shortName;
+            query = query.Where(x => x.Review.SourceBranch == shortName || x.Review.SourceBranch == fullName);
         }
 
         if (!string.IsNullOrWhiteSpace(pullRequestKey))

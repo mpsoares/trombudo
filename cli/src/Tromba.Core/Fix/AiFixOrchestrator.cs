@@ -126,19 +126,9 @@ public static partial class AiFixOrchestrator
             maxPatchFiles = Math.Min(AiFixRouting.DefaultMaxPatchFiles, Math.Max(1, budget.MaxPatchFiles));
             maxPayloadBytes = Math.Min(AiFixRouting.DefaultMaxPayloadBytes, Math.Max(4096, budget.MaxPayloadBytes));
 
-            if (!budget.Configured)
+            if (budget.PreflightError() is { } error)
             {
-                report.Error = "Portal has no AI provider configured.";
-                return report;
-            }
-
-            if (!budget.HasBudget)
-            {
-                report.Error = budget.GlobalMonthlyTokenLimit <= 0
-                    ? "Portal global AI Fix pool is paused (0 tokens). Ask an Admin or use --ai-provider direct."
-                    : budget.UserMonthlyTokenLimit <= 0
-                        ? "No Portal AI Fix budget is assigned to your account. Ask an Admin or use --ai-provider direct."
-                        : "Your Portal AI Fix monthly or daily quota is exhausted.";
+                report.Error = error;
                 return report;
             }
 
@@ -588,17 +578,20 @@ public static partial class AiFixOrchestrator
             else
             {
                 // Local diff analysis (Option C local-diff)
-                var localDiff = await AiFixGit.CollectLocalDiffAsync(repoRoot, options.TargetBranch, maxPatchFiles, maxPayloadBytes, ct).ConfigureAwait(false);
+                var projectBytes = Encoding.UTF8.GetByteCount(routing.PortalProject ?? "");
+                var localDiff = await AiFixGit.CollectLocalDiffAsync(repoRoot, options.TargetBranch, maxPatchFiles, maxPayloadBytes - projectBytes, ct).ConfigureAwait(false);
+                if (localDiff.OmittedHunks > 0)
+                {
+                    report.Notes.Add($"{localDiff.OmittedHunks} local diff hunk(s) omitted due to excerpt or byte limits.");
+                }
+
                 if (localDiff.Excerpts.Count == 0)
                 {
                     phase.Succeeded = true;
-                    phase.Reason = "No eligible local source diff changes found; no provider call made.";
+                    phase.Reason = localDiff.OmittedHunks > 0
+                        ? "No local diff hunks fit the limits. No provider call made."
+                        : "No eligible local source diff changes found. No provider call made.";
                     return phase;
-                }
-
-                if (localDiff.SkippedByBudget > 0)
-                {
-                    report.Notes.Add($"{localDiff.SkippedByBudget} changed file(s) omitted from local diff due to payload budget.");
                 }
 
                 var req = new AiFixProposeRequestDto(

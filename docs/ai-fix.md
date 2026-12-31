@@ -27,6 +27,8 @@ Portal AI Fix (`AUTH-04`, `AI-14`) lets developers with an assigned monthly toke
 
 ## Quotas and accounting
 
+The CLI and TUI check the remaining developer and global monthly balances before collecting source. Both must exceed the maximum output reservation so there is room for prompt tokens. For example, with a 4,000-token output limit, a balance of 4,000 is insufficient. A larger balance still has to cover the actual prompt. Pending requests count once, including while usage is committed.
+
 - **Separate pool:** AI Fix usage and quotas are completely separate from CI PR review (`ai_usage_logs` and `ai_review_settings.MonthlyTokenLimit`). Local developer fixes can never exhaust CI review capacity.
 - **Worst-case admission reservation:** Before calling the provider, the portal reserves `UTF-8 prompt bytes + AiFixMaxOutputTokens` under a single admission lock across both the developer's monthly cap and the global AI Fix pool (plus the daily request count). Set developer monthly budgets comfortably above the maximum payload size (e.g., at least 100,000 tokens when `AiFixMaxPayloadBytes` is 65,536).
 - **One request in flight per developer:** Concurrent proposals from the same developer receive `429` (`ai_fix_busy`) without charging usage.
@@ -35,6 +37,8 @@ Portal AI Fix (`AUTH-04`, `AI-14`) lets developers with an assigned monthly toke
 ## Endpoints
 
 See [contracts/2026-12-31-ai-assisted-fix.md](../contracts/2026-12-31-ai-assisted-fix.md) for full request/response schemas and `ProblemDetails` error codes.
+
+The [AI-17 compatibility note](../contracts/2026-12-31-ai-fix-findings-and-budget.md) covers branch lookup and budget checks.
 
 ## Local CLI usage (`tromba fix --ai`)
 
@@ -83,6 +87,12 @@ tromba fix . --ai-scope security --ai-provider direct --verify
 | `--ai-max-retries <0-3>` | Bounded AI repair attempts after build/test failure (default `2`). |
 | `--ai-run-tests` / `--no-tests` | Require detected tests to run, or explicitly skip tests (mutually exclusive). |
 | `--json` | Emit parseable JSON including the `ai` summary object on stdout; progress and prompts go to stderr. |
+
+## Which changes are included
+
+Portal lookup treats `feature/Checkout` and `refs/heads/feature/Checkout` as the same branch. Names are case-sensitive. Explicit finding IDs still select those findings directly, and Tromba checks the review commit and local edits before proposing a patch.
+
+Local diff mode merges overlapping context and submits distant hunks separately. Each excerpt counts against the configured file limit, even when two hunks belong to the same file. Check the notes in the CLI, TUI or JSON for omitted hunks. When none fit, Tromba skips the provider call. Reduce the size of the diff or ask an Admin to review the limits.
 
 ## What verification checks
 

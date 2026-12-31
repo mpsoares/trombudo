@@ -41,7 +41,7 @@ public sealed class AiFixCliTests
         return new TestSupport.CliResult(code, stdout.ToString(), stderr.ToString());
     }
 
-    internal static string BudgetJson(bool configured = true, bool hasBudget = true, long remaining = 450_000, long userLimit = 500_000, long globalLimit = 5_000_000) =>
+    internal static string BudgetJson(bool configured = true, bool hasBudget = true, long remaining = 450_000, long userLimit = 500_000, long globalLimit = 5_000_000, int maxFiles = 8, int maxBytes = 65536) =>
         $$"""
         {
           "configured": {{(configured ? "true" : "false")}},
@@ -54,8 +54,8 @@ public sealed class AiFixCliTests
           "userDailyRequestsUsed": 2,
           "globalMonthlyTokenLimit": {{globalLimit}},
           "globalMonthlyTokensRemaining": {{globalLimit}},
-          "maxPatchFiles": 8,
-          "maxPayloadBytes": 65536,
+          "maxPatchFiles": {{maxFiles}},
+          "maxPayloadBytes": {{maxBytes}},
           "maxOutputTokens": 4000
         }
         """;
@@ -202,15 +202,18 @@ public sealed class AiFixCliTests
         Assert.Single(handler.Requests);
     }
 
-    [Fact]
-    public async Task Portal_no_budget_stops_cleanly_without_falling_back_to_direct()
+    [Theory]
+    [InlineData(0, 0, 5000000, "No Portal AI Fix budget")]
+    [InlineData(500000, 4000, 5000000, "Insufficient remaining")]
+    [InlineData(500000, 500000, 3999, "Insufficient remaining")]
+    public async Task Portal_no_budget_stops_cleanly_without_falling_back_to_direct(long limit, long remaining, long global, string reason)
     {
         var repo = TestSupport.NewTempDir();
         var handler = new MockHttpHandler(req =>
         {
             if (req.Path == "/api/v1/ai-fix/budget")
             {
-                return MockHttpHandler.Json(BudgetJson(hasBudget: false, remaining: 0, userLimit: 0));
+                return MockHttpHandler.Json(BudgetJson(hasBudget: false, remaining: remaining, userLimit: limit, globalLimit: global));
             }
 
             throw new InvalidOperationException($"Unexpected call to {req.Uri}");
@@ -228,7 +231,7 @@ public sealed class AiFixCliTests
 
         var r = await RunFixAsync(deps, repo, "--ai", "--ai-provider", "portal", "--source", "local:" + TestSupport.Advisories, "--enrich", "none", "--no-cache");
         Assert.Equal(2, r.ExitCode);
-        Assert.Contains("No Portal AI Fix budget", r.Stderr, StringComparison.Ordinal);
+        Assert.Contains(reason, r.Stderr, StringComparison.Ordinal);
         Assert.Single(handler.Requests);
         Assert.Equal("/api/v1/ai-fix/budget", handler.Requests.First().Path);
     }

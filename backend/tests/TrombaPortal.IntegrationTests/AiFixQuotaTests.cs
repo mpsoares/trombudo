@@ -73,6 +73,26 @@ public sealed class AiFixQuotaTests(WebApplicationFactory<Program> root)
     }
 
     [Fact]
+    public async Task BudgetRequiresRoomForInputAboveOutputReservationInBothPools()
+    {
+        const int maxOutput = 256;
+        await SeedSettingsAsync(10_000, maxOutput);
+        var id = await SeedUserAsync("preflight@fix.test", 10_000, 50);
+        using var client = PatClient(await SeedPatAsync(id));
+
+        foreach (var userLimited in new[] { true, false })
+        foreach (var balance in new long[] { maxOutput - 1, maxOutput, maxOutput + 1 })
+        {
+            var userLimit = userLimited ? balance : 10_000;
+            var globalLimit = userLimited ? 10_000 : balance;
+            await _db.Users.Where(u => u.Id == id).ExecuteUpdateAsync(s => s.SetProperty(u => u.AiFixMonthlyTokenLimit, userLimit));
+            await _db.Set<AiReviewSettings>().Where(x => x.Id == 1).ExecuteUpdateAsync(s => s.SetProperty(x => x.AiFixMonthlyTokenLimit, globalLimit));
+            var budget = await client.GetFromJsonAsync<AiFixBudgetResponse>("/api/v1/ai-fix/budget", Json);
+            Assert.Equal(balance > maxOutput, budget!.HasBudget);
+        }
+    }
+
+    [Fact]
     public async Task ExactFit_Admits_AndOneTokenOver_RejectsWithoutCallingProvider()
     {
         var req = SampleReq("var x = 1;");
@@ -140,9 +160,21 @@ public sealed class AiFixQuotaTests(WebApplicationFactory<Program> root)
         Assert.Equal(HttpStatusCode.TooManyRequests, globalRes.StatusCode);
         Assert.Equal("ai_fix_global_quota_exceeded", await ProblemCodeAsync(globalRes));
 
+        async Task<long> ReadUsageAsync()
+        {
+            var budget = await c1.GetFromJsonAsync<AiFixBudgetResponse>("/api/v1/ai-fix/budget", Json);
+            Assert.Equal(1, budget!.UserDailyRequestsUsed);
+            Assert.Equal(oneReservation - budget.UserMonthlyTokensUsed, budget.GlobalMonthlyTokensRemaining);
+            return budget.UserMonthlyTokensUsed;
+        }
+
+        Assert.Equal(oneReservation, await ReadUsageAsync());
+        var duringCommit = ReadUsageAsync();
         release.SetResult();
         var firstRes = await first;
         Assert.Equal(HttpStatusCode.OK, firstRes.StatusCode);
+        Assert.Contains(await duringCommit, new[] { oneReservation, 150L });
+        Assert.Equal(150L, await ReadUsageAsync());
     }
 
     [Fact]

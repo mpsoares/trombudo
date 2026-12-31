@@ -709,6 +709,8 @@ internal static class FixCommand
             w.WriteEndArray();
             w.WriteStartArray("notes");
             foreach (var n in plan.Notes) w.WriteStringValue(n);
+            if (ai is not null)
+                foreach (var n in ai.Notes) w.WriteStringValue(n);
             w.WriteEndArray();
             if (run is not null)
             {
