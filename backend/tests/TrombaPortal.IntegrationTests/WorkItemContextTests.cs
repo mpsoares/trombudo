@@ -346,6 +346,23 @@ public sealed class WorkItemContextTests(WebApplicationFactory<Program> root)
         Assert.DoesNotContain("Fix by", await TicketAsync(client, test.Id));
     }
 
+    [Fact]
+    public async Task ATitle_FitsTheFieldInAzureDevOps()
+    {
+        await using var app = Start("https://portal.example.test");
+        using var client = Client(app);
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        var (project, _) = await SeedAsync(db);
+        var finding = AddFinding(db, project, "CVE-1");
+        db.Packages.Local.Single().Name = new string('a', 300);
+        await db.SaveChangesAsync();
+
+        await TicketAsync(client, finding.Id);
+        // Azure DevOps refuses a longer one, so the ticket could never be created.
+        Assert.Equal(255, Field(bodies[^1], "Title").Length);
+    }
+
     [Theory]
     [InlineData("https://portal.example.test", "https://portal.example.test/findings?finding=")]
     [InlineData("https://portal.example.test/tromba/?x=1#y", "https://portal.example.test/tromba/findings?finding=")]

@@ -309,8 +309,9 @@ public sealed class ScanIngestionService(
         }
         else
         {
+            // An Active Scan is stored under the default branch but only reads the inventory, so it makes no upload late.
             var lastBaselineScan = isNewProject ? null : await db.Scans.AsNoTracking()
-                .Where(s => s.ProjectId == project.Id && protectedBranches.Contains(s.Branch))
+                .Where(s => s.ProjectId == project.Id && protectedBranches.Contains(s.Branch) && s.Source != ScanSource.ActiveScan)
                 .MaxAsync(s => (DateTimeOffset?)s.ScannedAt, ct);
             // Keep late uploads in the scan log without reopening or resolving a newer baseline.
             shouldUpdateBaseline = isProtectedBranch && (lastBaselineScan == null || scannedAt >= lastBaselineScan);
@@ -1379,11 +1380,13 @@ public sealed class ScanIngestionService(
 
             if (aligned.TryGetValue(effectiveKey, out var existing))
             {
+                var isTransitive = existing.IsTransitive && info.IsTransitive;
                 aligned[effectiveKey] = new NormalizedPackageInfo(
-                    IsTransitive: existing.IsTransitive && info.IsTransitive,
+                    IsTransitive: isTransitive,
                     License: existing.License ?? info.License,
                     Evidence: existing.Evidence ?? info.Evidence,
-                    Scope: existing.Scope ?? info.Scope);
+                    Scope: existing.Scope ?? info.Scope,
+                    DependencyPath: isTransitive ? ComponentIngestion.PickShorterPath(existing.DependencyPath, info.DependencyPath) : null);
             }
             else
             {

@@ -42,6 +42,7 @@ The `WatchlistSync` background job runs every 6 hours by default (`BackgroundJob
 ## Matching, triage, notifications and work items
 
 - **Merging:** Records sharing a CVE, GHSA, or EUVD identifier are merged into one advisory (canonical ID: `CVE` > `GHSA` > `EUVD`), while records with different CVEs are never merged even when they share a GHSA.
+- **Later runs:** Each run sees only what changed since the last one. The rating, affected versions and confirmed version match that came from NVD stay when a later run has news from EUVD, CISA KEV or the ENISA KEV list only. EUVD therefore does not change the rating of an advisory that NVD has reported, unless that advisory still has none.
 - **First run:** When a source runs for a rule for the first time (or after a rule starts over), matching advisories are stored, a single summary notification reports the count, and **no automatic work items** are created.
 - **Reopening on exploitation:** If an `Acknowledged` or `Dismissed` advisory later appears on CISA KEV or the ENISA KEV list, its status automatically returns to `New` with a notification (and a work item event if a matching rule requests one).
 - **Notifications:** Every signed-in role sees `SystemAdvisoryMatched` notifications in `/notifications` (one entry per rule and UTC day), linking to `/watchlist`.

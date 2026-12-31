@@ -673,14 +673,23 @@ public sealed class WatchlistSyncService(
             changed = true;
         }
 
+        // A run sees only what changed since the last one. NVD outranks EUVD (§3.4 rule 3) and the catalogues of exploited
+        // vulnerabilities rate nothing, so a run without the better source does not replace what that source said earlier.
+        var nvd = nameof(WatchlistSource.Nvd);
+        var outranked = !candidate.Sources.Contains(nvd)
+            && (existing.Sources.Contains(nvd) || !candidate.Sources.Contains(nameof(WatchlistSource.Euvd)));
+
         var newAffectedVersions = WatchlistMerger.TruncateNullable(candidate.AffectedVersions, 500);
-        if (newAffectedVersions is not null && !string.Equals(existing.AffectedVersions, newAffectedVersions, StringComparison.Ordinal))
+        if (newAffectedVersions is not null && !(outranked && existing.AffectedVersions is not null) && !string.Equals(existing.AffectedVersions, newAffectedVersions, StringComparison.Ordinal))
         {
             existing.AffectedVersions = newAffectedVersions;
             changed = true;
         }
 
-        if (matchedRule is not null
+        // A confirmed match holds as long as the rule has not started over with another scope.
+        var keepsConfirmed = outranked && existing.VersionMatch == SystemAdvisoryVersionMatch.Confirmed
+            && matchedRule?.StartedAt <= existing.LastSeenAt;
+        if (matchedRule is not null && !keepsConfirmed
             && WatchlistMatcher.EvaluateVersionScope(matchedRule, candidate, out var nextVersionMatch)
             && existing.VersionMatch != nextVersionMatch)
         {
@@ -688,13 +697,14 @@ public sealed class WatchlistSyncService(
             changed = true;
         }
 
-        if (candidate.Severity != FindingSeverity.Unknown && existing.Severity != candidate.Severity)
+        var keepsRating = outranked && existing.Severity != FindingSeverity.Unknown;
+        if (!keepsRating && candidate.Severity != FindingSeverity.Unknown && existing.Severity != candidate.Severity)
         {
             existing.Severity = candidate.Severity;
             changed = true;
         }
 
-        if (candidate.CvssScore.HasValue && existing.CvssScore != candidate.CvssScore)
+        if (!keepsRating && candidate.CvssScore.HasValue && existing.CvssScore != candidate.CvssScore)
         {
             existing.CvssScore = candidate.CvssScore;
             changed = true;

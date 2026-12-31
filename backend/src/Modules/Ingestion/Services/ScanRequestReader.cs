@@ -46,6 +46,14 @@ public static class ScanRequestReader
                 return new ScanReadResult(null, notes, "The request body must be a JSON object.");
             }
 
+            var nullElement = NullElement(root, "packages") ?? NullElement(root, "findings") ?? NullElement(root, "localSuppressions")
+                ?? NullElement(root, "components")
+                ?? Elements(root, "packages").Select(p => NullElement(p, "components")).FirstOrDefault(e => e is not null);
+            if (nullElement is not null)
+            {
+                return new ScanReadResult(null, notes, nullElement);
+            }
+
             var counts = new Dictionary<(string Field, string Value, string Reading), int>();
             if (IsSbomImportSource(root))
             {
@@ -73,11 +81,17 @@ public static class ScanRequestReader
                 ? new ScanReadResult(null, notes, "The request body must be a JSON object.")
                 : new ScanReadResult(request, notes, null);
         }
-        catch (JsonException ex)
+        // JsonNode reports a property that is there twice, or text that is not valid UTF-16, with the last two.
+        catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException)
         {
             return new ScanReadResult(null, notes, ex.Message);
         }
     }
+
+    private static string? NullElement(JsonObject owner, string property) =>
+        owner.TryGetPropertyValue(property, out var node) && node is JsonArray array && array.IndexOf(null) is >= 0 and var index
+            ? $"{property}[{index}] must be an object, not null."
+            : null;
 
     private static IEnumerable<JsonObject> Elements(JsonObject owner, string property) =>
         owner.TryGetPropertyValue(property, out var node) && node is JsonArray array

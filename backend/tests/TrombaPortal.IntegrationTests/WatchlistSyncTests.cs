@@ -930,6 +930,53 @@ public sealed class WatchlistSyncTests(WebApplicationFactory<Program> root)
         }
     }
 
+    // Spec 3.4 rule 3: EUVD rates an advisory only while NVD has not, and the catalogues of exploited vulnerabilities say nothing about versions.
+    [Theory]
+    [InlineData("euvd", false)]
+    [InlineData("kev", false)]
+    [InlineData("kev", true)]
+    public async Task LaterRunWithoutNvd_KeepsWhatNvdSaid(string later, bool scopeChanged)
+    {
+        var t0 = new DateTimeOffset(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
+        var clock = new FakeClock(t0);
+        var second = false;
+
+        await using var app = CreateApp(
+            clock,
+            nvdHandler: _ => second
+                ? NvdJson()
+                : NvdJson(NvdItemWithCpe("CVE-2026-8301", "PostgreSQL server flaw", "CRITICAL", 9.8m, t0.AddDays(-1),
+                    "cpe:2.3:a:postgresql:postgresql:*:*:*:*:*:*:*:*", "16.0", null, null, "16.5")),
+            euvdHandler: req => req.RequestUri!.AbsolutePath.Contains("kev/dump") ? Json("[]")
+                : second && later == "euvd"
+                    ? EuvdSearchJson(EuvdItemWithVersion("EUVD-2026-8301", "CVE-2026-8301\n", "PostgreSQL server flaw", "postgresql", "postgresql", "16.1", 7.1m, "3.1", t0.AddDays(-1)))
+                    : EuvdSearchJson(),
+            feedsHandler: _ => second && later == "kev"
+                ? CisaKevJson(CisaKevItem("CVE-2026-8301", "PostgreSQL", "PostgreSQL", "PostgreSQL server flaw", "PostgreSQL server flaw", t0))
+                : CisaKevJson());
+
+        await SeedRuleAsync(app, "postgresql", t0, vendor: "postgresql", product: "postgresql", versionScope: "16.x");
+        await RunWatchlistAsync(app);
+        second = true;
+        clock.Advance(TimeSpan.FromHours(6));
+        if (scopeChanged)
+        {
+            using var change = app.Services.CreateScope();
+            var db = change.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            var rule = await db.WatchlistRules.SingleAsync();
+            (rule.VersionScope, rule.StartedAt) = ("17.x", clock.GetUtcNow());
+            await db.SaveChangesAsync();
+        }
+        await RunWatchlistAsync(app);
+
+        using var scope = app.Services.CreateScope();
+        var adv = Assert.Single(await scope.ServiceProvider.GetRequiredService<TrombaDbContext>().SystemAdvisories.AsNoTracking().ToListAsync());
+        Assert.Contains(later == "euvd" ? "Euvd" : "CisaKev", adv.Sources);
+        Assert.Equal((FindingSeverity.Critical, 9.8m), (adv.Severity, adv.CvssScore));
+        // What was confirmed for the old scope says nothing about the new one.
+        Assert.Equal((scopeChanged ? SystemAdvisoryVersionMatch.Unconfirmed : SystemAdvisoryVersionMatch.Confirmed, ">= 16.0, < 16.5"), (adv.VersionMatch, adv.AffectedVersions));
+    }
+
     private static async Task<WatchlistRule> SeedRuleAsync(
         WebApplicationFactory<Program> app,
         string keyword,

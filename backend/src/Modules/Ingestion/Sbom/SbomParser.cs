@@ -76,7 +76,7 @@ public static class SbomParser
         JsonDocument doc;
         try
         {
-            doc = JsonDocument.Parse(payload, new JsonDocumentOptions
+            doc = JsonDocument.Parse(HasByteOrderMark(span) ? payload[3..] : payload, new JsonDocumentOptions
             {
                 MaxDepth = MaxJsonDepth,
                 CommentHandling = JsonCommentHandling.Disallow,
@@ -1002,15 +1002,11 @@ public static class SbomParser
         return null;
     }
 
+    private static bool HasByteOrderMark(ReadOnlySpan<byte> bytes) => bytes.StartsWith("\uFEFF"u8);
+
     private static byte? FindFirstNonWhitespaceByte(ReadOnlySpan<byte> bytes)
     {
-        var i = 0;
-        if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
-        {
-            i = 3; // Skip UTF-8 BOM.
-        }
-
-        for (; i < bytes.Length; i++)
+        for (var i = HasByteOrderMark(bytes) ? 3 : 0; i < bytes.Length; i++)
         {
             var b = bytes[i];
             if (b is not ((byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n'))

@@ -459,7 +459,7 @@ public sealed class AzureDevOpsConnector(
             .Append(PortalUrl(finding.Id) is { } url ? $"<p><a href=\"{Html(url)}\">Open this finding in Tromba Portal</a></p>\n" : "")
             .ToString();
 
-        var (workItemId, webUrl) = await PostWorkItemAsync(config, title, description,
+        var (workItemId, webUrl) = await PostWorkItemAsync(config, title[..Math.Min(title.Length, 255)], description,
             finding.Severity.ToString().ToLowerInvariant(), $"tromba-finding-{finding.Id:N}", ct);
 
         Attach(finding, config, workItemId, webUrl, actor);

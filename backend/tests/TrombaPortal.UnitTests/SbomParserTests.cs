@@ -62,6 +62,20 @@ public sealed class SbomParserTests
     }
 
     [Fact]
+    public void Parse_FileWithByteOrderMark_IsReadLikeOneWithout()
+    {
+        var plain = ReadFixture("syft-cyclonedx-1.5.json");
+        byte[] marked = [0xEF, 0xBB, 0xBF, .. plain];
+
+        var result = SbomParser.Parse(marked);
+
+        Assert.Null(result.Error);
+        Assert.Equal(4, result.Sbom!.ImportedCount);
+        // The hash is that of the uploaded file, so it can be compared with the original.
+        Assert.Equal(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(marked)).ToLowerInvariant(), result.Sbom.Sha256);
+    }
+
+    [Fact]
     public void Parse_Spdx23Fixture_ExtractsSubjectExcludedDirectnessLicensesAndChecksums()
     {
         var result = SbomParser.Parse(ReadFixture("spdx-2.3.json"));
