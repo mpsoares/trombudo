@@ -49,6 +49,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `plan/specs/scan-comparison.md` — Stored finding lists per scan, and naming what a pull request scan adds or resolves (`ING-06`).
 * `plan/specs/notifications.md` — In-app list of the events the portal records (`NTF-01`).
 * `plan/specs/page-tours.md` — A tour that explains every section of the open page (`UX-01`).
+* `plan/specs/about-page.md` — Discreet `/about` page with collapsible About, Versions, Enabled Modules, License, and Tromba-generated Third-Party Notices (`UX-02`).
 * `plan/specs/multi-tenancy.md` — Separate companies: one installation and database each, compared with shared models (`MT-01`).
 * `plan/specs/tenant-admin.md` — Tenant admin interface: one tool for the operator to create, upgrade, suspend and remove companies (`MT-07`).
 * `plan/specs/cra.md` — EU Cyber Resilience Act: signals for exploited vulnerabilities, cases with legal deadlines, releases with a kept SBOM (`CRA-01`).
@@ -77,6 +78,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **GH-01** | `[~]` | `[backend]` `[frontend]` `[docs]` | `feat/gh-01-github-integration` | `claude` | [github-integration.md](specs/github-integration.md) | Company-wide provider selection supports GitHub Issues and AI PR comments with safe routing and preserved Azure DevOps links. |
 | **GH-02** | `[ ]` | `[cli]` `[docs]` | — | — | [github-integration.md](specs/github-integration.md) §5 | `tromba ai-review` submits GitHub Actions and explicit CI reviews with the correct repository, PR and head SHA while preserving Azure behavior. Release after GH-01. |
 | **AUTH-05** | `[ ]` | `[backend]` `[frontend]` `[docs]` | — | — | [personal-token-lifecycle.md](specs/personal-token-lifecycle.md) | The one-time PAT stays out of mutation results, copy failures are visible and each revocation is audited once. |
+| **UX-02** | `[ ]` | `[backend]` `[frontend]` `[infra]` `[docs]` | — | — | [about-page.md](specs/about-page.md) | Discreet `/about` page with collapsible About, Versions, Enabled Modules, MIT License, and Tromba-generated Third-Party Notices for any signed-in user. |
 | **REP-09** | `[x]` | `[backend]` `[frontend]` `[cli]` `[docs]` | tromba_interactive_report_portal | Antigravity | [interactive-reports.md](specs/interactive-reports.md) | Persist advisory summary, CVSS score and `Introduced By` paths (CLI + SBOM import), and ship separate `interactive-html` reports for Technical, Executive and License & Compliance. |
 | **REP-10** | `[x]` | `[backend]` `[frontend]` `[docs]` | tromba_interactive_report_portal | Antigravity | [interactive-reports.md](specs/interactive-reports.md) | Expose the shared Remediation Plan API and add the in-app interactive Remediation Plan view on Project Detail and Global Findings. |
 | **DASH-09** | `[x]` | `[frontend]` `[docs]` | feat/dash-09-dashboard-declutter | Antigravity | [dashboard-declutter.md](specs/dashboard-declutter.md) | Executive Dashboard removes Row 5 cards, surfaces exception-only incomplete scan alerts + inline badges + Scan Gaps tab, and folds dependency scope into Org License & SBOM Posture. |
