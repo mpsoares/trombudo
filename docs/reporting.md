@@ -109,7 +109,7 @@ Two background jobs run inside the existing `BG-01` host scheduler (each with it
 
 | Job | Default Schedule | Setting Prefix | Purpose |
 | --- | --- | --- | --- |
-| `ReportGenerator` | Every 15s (plus immediate nudge on request) | `BackgroundJobs:ReportGenerator` (`Enabled`, `PollSeconds`) | Claims `Pending` artifacts (`Pending → Running → Completed \| Failed`), renders files to disk, records `SourceRevision`, `AssessmentId`, and `FileSizeBytes`. |
+| `ReportGenerator` | Every 15s (plus immediate nudge on request) | `BackgroundJobs:ReportGenerator` (`Enabled`, `PollSeconds`) | Claims `Pending` artifacts (`Pending → Running → Completed \| Failed`), renders files to disk, records `SourceRevision`, `AssessmentId`, and `FileSizeBytes`. A report cut off by a normal shutdown starts again on the next run. One left `Running` by a crash becomes `Failed` with `Interrupted`, so request it again. |
 | `ReportCleanup` | Every 24h | `BackgroundJobs:ReportCleanup` (`Enabled`, `IntervalHours`) | Finds expired artifacts (`ExpiresAtUtc <= now`), deletes the file from storage **first** (idempotently ignoring missing files), then marks the DB row `Expired`. |
 
 Both jobs support manual **Run now** triggering via `POST /api/v1/admin/jobs/{jobName}/run`.

@@ -218,12 +218,17 @@ public static class AdminUserEndpoints
         var nextRole = request.Role ?? user.Role;
         var nextActive = request.IsActive ?? user.IsActive;
 
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // Never remove the last active admin: bootstrap only runs while no Admin exists, so there would be no way back.
         var losesAdmin = user is { Role: UserRole.Admin, IsActive: true } && (nextRole != UserRole.Admin || !nextActive);
-        if (losesAdmin
-            && !await db.Users.AnyAsync(u => u.Id != id && u.Role == UserRole.Admin && u.IsActive, ct))
+        if (losesAdmin)
         {
-            return Conflict("At least one active Admin must remain. Create or promote another Admin first.");
+            // Two admins removed at the same time would each count the other one, so the second waits for the first.
+            await db.Database.ExecuteSqlAsync($"""SELECT 1 FROM users WHERE "Role" = 'Admin' ORDER BY "Id" FOR UPDATE""", ct);
+            if (!await db.Users.AnyAsync(u => u.Id != id && u.Role == UserRole.Admin && u.IsActive, ct))
+            {
+                return Conflict("At least one active Admin must remain. Create or promote another Admin first.");
+            }
         }
 
         var now = clock.GetUtcNow();
@@ -267,7 +272,6 @@ public static class AdminUserEndpoints
             user.UpdatedAtUtc = now;
             var action = activeChanged ? (nextActive ? "User.Enabled" : "User.Disabled") : "User.Updated";
             AuthAudit.Add(db, Actor(caller), action, "User", user.Id.ToString(), now, new { user.Email, changes });
-            await using var transaction = await db.Database.BeginTransactionAsync(ct);
             await db.SaveChangesAsync(ct);
             if (!user.IsActive)
             {

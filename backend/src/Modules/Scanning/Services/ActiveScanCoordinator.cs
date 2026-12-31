@@ -62,6 +62,7 @@ public sealed class ActiveScanCoordinator(
             knownExploited = kevCves;
 
             var routes = await IntegrationRouting.AutomaticRoutesAsync(db, ids, ct);
+            var approvals = await ApprovedSuppressions.LoadAsync(db, null, now, ct);
             var depsByProject = dependencies.GroupBy(d => d.ProjectId).ToList();
 
             foreach (var projectGroup in depsByProject)
@@ -104,6 +105,9 @@ public sealed class ActiveScanCoordinator(
                 {
                     if (!osvResults.TryGetValue(dep.PackageId, out var advisories)) continue;
 
+                    FindingStatus StatusOf(Finding f) => approvals.Covers(projectId, f.Type, f.ExternalId, f.Aliases, dep.Package, dep.License)
+                        ? FindingStatus.Suppressed : FindingStatus.Open;
+
                     foreach (var adv in advisories)
                     {
                         // Before records were merged, each was a finding of its own. An accepted risk stays as it is.
@@ -124,6 +128,11 @@ public sealed class ActiveScanCoordinator(
                         var severity = adv.Severity;
                         FindingSeveritySource? severitySource = severity == FindingSeverity.Unknown ? null
                             : adv.IsRatedByNvd ? FindingSeveritySource.Nvd : FindingSeveritySource.Advisory;
+
+                        // Stored with the finding, so that whatever checks the approval later matches the same IDs.
+                        var aliases = new[] { adv.CveId, adv.GhsaId }.OfType<string>().Concat(adv.MergedIds)
+                            .Where(id => !id.Equals(adv.ExternalId, StringComparison.OrdinalIgnoreCase))
+                            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
                         var key = (dep.PackageId, adv.ExternalId);
                         if (existingByKey.TryGetValue(key, out var existing))
@@ -156,7 +165,8 @@ public sealed class ActiveScanCoordinator(
 
                             if (existing.Status == FindingStatus.Resolved)
                             {
-                                existing.Status = FindingStatus.Open;
+                                existing.Aliases = existing.Aliases.Union(aliases, StringComparer.OrdinalIgnoreCase).ToArray();
+                                existing.Status = StatusOf(existing);
                             }
 
                             updatedFindingsTotal++;
@@ -211,6 +221,7 @@ public sealed class ActiveScanCoordinator(
                                 PackageId = dep.PackageId,
                                 Type = FindingType.Vulnerability,
                                 ExternalId = adv.ExternalId,
+                                Aliases = aliases,
                                 Severity = severity,
                                 SeveritySource = severitySource,
                                 Summary = adv.Summary,
@@ -218,12 +229,12 @@ public sealed class ActiveScanCoordinator(
                                 FixedVersion = adv.FixedVersion,
                                 EpssScore = newEpss,
                                 IsKev = isKev,
-                                Status = FindingStatus.Open,
                                 FirstSeenAt = now,
                                 LastSeenAt = now,
                                 IsNonProduction = isNonProduction,
                                 SlaCountedSince = isExcluded ? null : now
                             };
+                            finding.Status = StatusOf(finding);
                             db.Findings.Add(finding);
                             if (pkgCompLinks is { Count: > 0 })
                             {
@@ -241,7 +252,7 @@ public sealed class ActiveScanCoordinator(
                             newFindingsTotal++;
                             projectNewFindings++;
 
-                            if (finding.Severity == FindingSeverity.Critical || finding.IsKev)
+                            if (finding.Status == FindingStatus.Open && (finding.Severity == FindingSeverity.Critical || finding.IsKev))
                             {
                                 db.OutboxMessages.Add(new OutboxMessage
                                 {

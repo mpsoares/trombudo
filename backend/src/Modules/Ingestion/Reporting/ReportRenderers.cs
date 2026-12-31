@@ -32,6 +32,8 @@ public static class ReportRenderers
         var slugPart = (model.Sbom?.Project.Slug ?? model.Metadata.ProjectSlug) is { } slug && !string.IsNullOrWhiteSpace(slug)
             ? SanitizeSlug(slug)
             : "org";
+        // Leaves room for the type, date and extension in the 200 characters that a stored file name can have.
+        if (slugPart.Length > 120) slugPart = slugPart[..120];
         var dateStamp = model.Metadata.GeneratedAtUtc.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         var fileName = format == ReportFormats.Notice
             ? $"{slugPart}-NOTICE-{dateStamp}.txt"

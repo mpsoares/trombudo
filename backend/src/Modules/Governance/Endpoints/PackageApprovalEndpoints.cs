@@ -47,8 +47,8 @@ internal static class PackageApprovalEndpoints
         PackagePermissionDecision? permission = null, string? ecosystem = null, string? license = null, Guid? projectId = null,
         string? search = null, int? page = null, int? pageSize = null, CancellationToken ct = default)
     {
-        var currentPage = Math.Max(1, page ?? 1);
         var size = Math.Clamp(pageSize ?? 50, 1, 200);
+        var currentPage = Math.Clamp(page ?? 1, 1, int.MaxValue / size);
         var (all, _) = await LoadAsync(db, projectId, ct);
         // The status counts follow every other filter, so the status choices show what each would list.
         var scoped = Filter(all, new PackageReviewFilter(null, permission, ecosystem, license, search)).ToList();
@@ -113,8 +113,8 @@ internal static class PackageApprovalEndpoints
     private static async Task<IResult> ListAsync(TrombaDbContext db, bool? includeHistory = null, Guid? projectId = null,
         PackageDecisionKind? decision = null, string? search = null, int? page = null, int? pageSize = null, CancellationToken ct = default)
     {
-        var currentPage = Math.Max(1, page ?? 1);
         var size = Math.Clamp(pageSize ?? 50, 1, 200);
+        var currentPage = Math.Clamp(page ?? 1, 1, int.MaxValue / size);
         var query = db.PackageDecisions.AsNoTracking();
         if (includeHistory != true) query = query.Where(d => d.RevokedAt == null);
         if (projectId is not null) query = query.Where(d => d.ProjectId == projectId);

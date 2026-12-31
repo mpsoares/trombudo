@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using TrombaPortal.Infrastructure.Assessments;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Governance;
+using TrombaPortal.Infrastructure.Health;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Modules.Ingestion.Endpoints;
 
@@ -330,11 +331,10 @@ public static class ReportModelBuilder
             if (reportType == ReportTypes.Technical && depRows.Count > 0)
             {
                 var healthSettings = await db.PackageHealthSettings.AsNoTracking().FirstOrDefaultAsync(ct);
-                var abandonedDays = healthSettings?.AbandonedAfterDays ?? 730;
-                var abandonedCutoff = now.AddDays(-abandonedDays);
+                var abandonedDays = healthSettings?.AbandonedAfterDays ?? PackageHealthRules.DefaultAbandonedAfterDays;
                 var pkgIds = depRows.Select(d => d.PackageId).Distinct().ToArray();
 
-                var healthRows = await db.PackageHealth.AsNoTracking()
+                var healthRows = !(healthSettings?.Enabled ?? PackageHealthRules.DefaultEnabled) ? [] : await db.PackageHealth.AsNoTracking()
                     .Where(h => pkgIds.Contains(h.PackageId))
                     .ToListAsync(ct);
 
@@ -342,11 +342,7 @@ public static class ReportModelBuilder
                 var healthByPkg = new Dictionary<Guid, (List<string> Signals, PackageHealth Row)>();
                 foreach (var h in healthRows)
                 {
-                    var sigs = new List<string>();
-                    if (h.IsDeprecated) sigs.Add("Deprecated");
-                    if (h.IsUnlisted) sigs.Add("Unlisted");
-                    if (h.LatestPublishedAt.HasValue && h.LatestPublishedAt.Value <= abandonedCutoff) sigs.Add("Abandoned");
-                    if (!string.IsNullOrWhiteSpace(h.TyposquatOf)) sigs.Add("Typosquat");
+                    var sigs = PackageHealthRules.Signals(h, now, abandonedDays).Select(s => s.ToString()).ToList();
                     if (sigs.Count > 0)
                     {
                         healthSignalsByPackage[h.PackageId] = sigs;

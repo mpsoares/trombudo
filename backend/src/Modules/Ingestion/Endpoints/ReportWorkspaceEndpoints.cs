@@ -138,6 +138,15 @@ public static class ReportWorkspaceEndpoints
         return Results.File(rendered.Bytes, rendered.ContentType, rendered.FileName);
     }
 
+    /// <summary>The title in the list of reports. The report itself has the full name.</summary>
+    private static string ShortTitle(string title)
+    {
+        const int max = 200;
+        if (title.Length <= max) return title;
+        // Never cuts a character that takes two chars in half.
+        return title[..(char.IsHighSurrogate(title[max - 2]) ? max - 2 : max - 1)] + "…";
+    }
+
     private static async Task<IResult> RequestArtifactAsync(
         GenerateReportRequest request,
         ClaimsPrincipal user,
@@ -204,7 +213,7 @@ public static class ReportWorkspaceEndpoints
             Id = Guid.NewGuid(),
             ReportType = reportType!,
             Format = format!,
-            Title = $"{ReportTypes.DisplayName(reportType!)} · {scopeLabel}",
+            Title = ShortTitle($"{ReportTypes.DisplayName(reportType!)} · {scopeLabel}"),
             ProjectId = request.ProjectId,
             ScopeJson = JsonSerializer.Serialize(scope, JsonOptions),
             Status = ReportArtifactStatuses.Pending,
