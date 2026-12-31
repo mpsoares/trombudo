@@ -62,6 +62,9 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `plan/specs/cli-upload-parity.md` — The CLI uses the portal's VEX kinds and uploads package digests (`CLI-02`).
 * `plan/specs/ai-pr-security-review.md` — AI PR reviews, triage, project guidance, context and quality measurement (`AI-01`..`AI-13`).
 * `plan/specs/ai-assisted-fix.md` — Local developer AI-assisted auto-fix, user PATs, separate per-developer AI Fix budget pool, and CLI/TUI parity (`AUTH-04`, `AI-14`, `AI-15`).
+* `plan/specs/ai-fix-verification.md` — AI Fix verification and rollback (`AI-16`).
+* `plan/specs/ai-fix-findings-and-budget.md` — AI Fix findings and budget consistency (`AI-17`).
+* `plan/specs/personal-token-lifecycle.md` — Personal token handling and revocation (`AUTH-05`).
 * `plan/specs/github-integration.md` — One provider per company, GitHub Issues and AI PR comments (`GH-01`).
 * `plan/specs/dashboard-declutter.md` — Declutter Executive Dashboard Row 5 into exception-only incomplete banner, unified Scan Gaps tab, and compact scope summary (`DASH-09`).
 * `plan/specs/_TEMPLATE.md` — Template for new specs.
@@ -73,6 +76,9 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **AI-13** | `[~]` | `[backend]` `[frontend]` `[docs]` | feat/ai-13-benchmark-diagnostics | Codex | [ai-pr-security-review.md](specs/ai-pr-security-review.md) §3.12 | Explain benchmark results, normalize CWE IDs and offer temporary Admin previews. |
 | **GH-01** | `[~]` | `[backend]` `[frontend]` `[docs]` | `feat/gh-01-github-integration` | `claude` | [github-integration.md](specs/github-integration.md) | Company-wide provider selection supports GitHub Issues and AI PR comments with safe routing and preserved Azure DevOps links. |
 | **GH-02** | `[ ]` | `[cli]` `[docs]` | — | — | [github-integration.md](specs/github-integration.md) §5 | `tromba ai-review` submits GitHub Actions and explicit CI reviews with the correct repository, PR and head SHA while preserving Azure behavior. Release after GH-01. |
+| **AI-16** | `[ ]` | `[cli]` `[docs]` | — | — | [ai-fix-verification.md](specs/ai-fix-verification.md) | Verified runs preserve concurrent edits, roll back failures and require successful builds and a complete dependency re-scan. |
+| **AI-17** | `[ ]` | `[backend]` `[cli]` `[docs]` | — | — | [ai-fix-findings-and-budget.md](specs/ai-fix-findings-and-budget.md) | Short and full Git branch names match, omitted hunks are reported and budget preflight consistently counts reserved usage. |
+| **AUTH-05** | `[ ]` | `[backend]` `[frontend]` `[docs]` | — | — | [personal-token-lifecycle.md](specs/personal-token-lifecycle.md) | The one-time PAT stays out of mutation results, copy failures are visible and each revocation is audited once. |
 | **REP-09** | `[x]` | `[backend]` `[frontend]` `[cli]` `[docs]` | tromba_interactive_report_portal | Antigravity | [interactive-reports.md](specs/interactive-reports.md) | Persist advisory summary, CVSS score and `Introduced By` paths (CLI + SBOM import), and ship separate `interactive-html` reports for Technical, Executive and License & Compliance. |
 | **REP-10** | `[x]` | `[backend]` `[frontend]` `[docs]` | tromba_interactive_report_portal | Antigravity | [interactive-reports.md](specs/interactive-reports.md) | Expose the shared Remediation Plan API and add the in-app interactive Remediation Plan view on Project Detail and Global Findings. |
 | **DASH-09** | `[x]` | `[frontend]` `[docs]` | feat/dash-09-dashboard-declutter | Antigravity | [dashboard-declutter.md](specs/dashboard-declutter.md) | Executive Dashboard removes Row 5 cards, surfaces exception-only incomplete scan alerts + inline badges + Scan Gaps tab, and folds dependency scope into Org License & SBOM Posture. |
