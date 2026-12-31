@@ -21,6 +21,7 @@ public enum TuiScreen
     Export,
     Actions,
     Advisories,
+    AiFix,
 }
 
 public enum ResultsTab
@@ -101,7 +102,7 @@ public sealed partial class TuiApp
     public ScanOutcome? Outcome { get; private set; }
     public ScanOptions? LastOptions { get; private set; }
     /// <summary>The operation in flight (tests await it, then call <see cref="Poll"/>).</summary>
-    public Task? PendingScan => _scanTask ?? (Task?)_feedTask ?? _auditTask;
+    public Task? PendingScan => _scanTask ?? (Task?)_feedTask ?? (Task?)_auditTask ?? (Task?)_aiFixPreflightTask ?? _aiFixTask;
     public int SpinnerFrame { get; private set; }
 
     // Results explorer state (client-side triage over all active findings; no re-query).
@@ -231,6 +232,8 @@ public sealed partial class TuiApp
             _scanCts.Cancel();
             Dirty = true;
         }
+
+        CancelAiFix();
     }
 
     public TimeSpan ScanElapsed => PendingScan is null ? TimeSpan.Zero : _clock() - _scanStarted;
@@ -254,6 +257,20 @@ public sealed partial class TuiApp
 
         if (!pending.IsCompleted)
         {
+            return;
+        }
+
+        if (_aiFixPreflightTask is { IsCompleted: true } preflightTask)
+        {
+            _aiFixPreflightTask = null;
+            CompleteAiFixPreflight(preflightTask);
+            return;
+        }
+
+        if (_aiFixTask is { IsCompleted: true } aiFixTask)
+        {
+            _aiFixTask = null;
+            CompleteAiFixRun(aiFixTask);
             return;
         }
 
@@ -523,6 +540,12 @@ public sealed partial class TuiApp
         Dirty = true;
         if (IsCtrl(k, ConsoleKey.C) || IsCtrl(k, ConsoleKey.Q))
         {
+            if (Screen == TuiScreen.AiFix && PendingAiFix is not null && !_aiFixCancelRequested)
+            {
+                CancelAiFix();
+                return;
+            }
+
             CancelScan();
             Quit = true;
             return;
@@ -554,6 +577,7 @@ public sealed partial class TuiApp
             case TuiScreen.Suppress: SuppressKey(k); break;
             case TuiScreen.Export: ExportKey(k); break;
             case TuiScreen.Actions or TuiScreen.Advisories: MenuKey(k); break;
+            case TuiScreen.AiFix: AiFixKey(k); break;
         }
     }
 

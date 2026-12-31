@@ -4,7 +4,7 @@
   * `GET /api/v1/ai-fix/budget`
   * `POST /api/v1/ai-fix/propose`
   * `GET /api/v1/projects/{slug}/ai-fix/findings`
-* **Side:** Portal (`AI-14`), consumed by CLI (`AI-15`).
+* **Side:** Portal (`AI-14`, built) and CLI (`AI-15`, built & verified against the examples below).
 * **Authentication:** All three endpoints require `Authorization: Bearer tromba_pat_<token>` (`UserPat` scheme, `AUTH-04`) owned by an active `Dev`, `AppSecAuditor`, `Auditor` or `Admin` user whose password change is complete. Pipeline `X-Api-Key`, browser cookie sessions, JWTs, Dev headers and `LicenseAuditor`-only users receive `403`; missing or invalid PATs receive `401`.
 * **Compatibility:**
   * Old CLI with new Portal: unaffected (existing scan, policy, sync, reachability and `ai-review` surfaces are untouched).

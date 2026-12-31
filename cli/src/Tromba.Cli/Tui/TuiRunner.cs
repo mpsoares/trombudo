@@ -50,6 +50,17 @@ public static class TuiRunner
             }
 
             app.CancelScan();
+            if (app.PendingAiFix is { } pendingAi)
+            {
+                try
+                {
+                    await pendingAi.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+                }
+                catch
+                {
+                    // Cancellation/rollback wait best effort before restoring terminal.
+                }
+            }
         }
         finally
         {

@@ -25,6 +25,9 @@ internal sealed partial class FeedClient : IDisposable
     {
         psi.Environment.Remove("TROMBA_NUGET_TOKEN");
         psi.Environment.Remove("TROMBA_NPM_TOKEN");
+        psi.Environment.Remove("TROMBA_USER_TOKEN");
+        psi.Environment.Remove("TROMBA_API_KEY");
+        psi.Environment.Remove("TROMBA_AI_API_KEY");
     }
 
     [GeneratedRegex(@"^https://pkgs\.dev\.azure\.com/[a-zA-Z0-9_-]+/(?:[a-zA-Z0-9_.-]+/)?_packaging/[a-zA-Z0-9_.-]+(?:@[a-zA-Z0-9_.-]+)?/\z", RegexOptions.CultureInvariant)]

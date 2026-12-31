@@ -157,6 +157,11 @@ public sealed partial class TuiApp
         }
         if (Mode == ResultMode.Scan)
         {
+            if (Outcome is not null)
+            {
+                _menu.Add(new("AI fix preview (dry-run)…", () => StartAiFix(verify: false)));
+                _menu.Add(new("AI fix + verify (apply with rollback)…", () => StartAiFix(verify: true)));
+            }
             _menu.Add(new(BlockingOnly ? "Show all findings" : "Find all blocking findings", () =>
             {
                 Screen = TuiScreen.Results;

@@ -105,6 +105,21 @@ public sealed class ConfigForm
         new() { Id = "trivy-path", Label = "Trivy executable", Section = "Managed scanners (per run)", Kind = FieldKind.Text, Flag = "--trivy-path", Read = o => o.TrivyPath ?? "", Hint = "absolute path to trivy binary (never saved)" },
 
         new() { Id = "check-feeds", Label = "Check private feeds", Section = "Private feeds (per run)", Kind = FieldKind.Bool, Flag = "--check-feeds", Read = o => B(o.CheckFeeds), Write = (o, v) => o.CheckFeeds = v, Hint = "Use trusted Azure Artifacts environment settings" },
+
+        // Run-only AI Fix options: Flag and ConfigKey are intentionally null so AI choices and credentials are never saved or passed to scan.
+        new() { Id = "ai-provider", Label = "AI provider", Section = "AI Fix (per run)", Kind = FieldKind.Choice, Choices = ["off", "portal", "direct"], Read = _ => "off", Hint = "off, portal (PAT), or direct (OpenAI-compatible); never saved" },
+        new() { Id = "ai-scope", Label = "AI scope", Section = "AI Fix (per run)", Kind = FieldKind.Choice, Choices = ["upgrades", "security", "all"], Read = _ => "upgrades", Hint = "upgrades (compile repair), security, or all" },
+        new() { Id = "ai-max-upgrade", Label = "AI upgrade limit", Section = "AI Fix (per run)", Kind = FieldKind.Choice, Choices = ["patch", "minor", "major"], Read = _ => "minor", Hint = "maximum deterministic upgrade level" },
+        new() { Id = "ai-security-source", Label = "AI security source", Section = "AI Fix (per run)", Kind = FieldKind.Choice, Choices = ["auto", "portal", "local-diff"], Read = _ => "auto", Hint = "auto (portal then local-diff), portal, or local-diff" },
+        new() { Id = "ai-portal-project", Label = "AI portal project", Section = "AI Fix (per run)", Kind = FieldKind.Text, Read = _ => "", Hint = "Portal project slug (or TROMBA_PORTAL_PROJECT)" },
+        new() { Id = "ai-target-branch", Label = "AI branch / base", Section = "AI Fix (per run)", Kind = FieldKind.Text, Read = _ => "", Hint = "optional Git base branch/ref for local-diff" },
+        new() { Id = "ai-findings", Label = "AI finding IDs", Section = "AI Fix (per run)", Kind = FieldKind.Text, Read = _ => "", Hint = "optional comma-separated Portal finding UUIDs" },
+        new() { Id = "ai-portal-url", Label = "AI portal URL", Section = "AI Fix (per run)", Kind = FieldKind.Text, Read = _ => "", Hint = "Portal base URL (or TROMBA_PORTAL_URL)" },
+        new() { Id = "ai-endpoint", Label = "AI direct endpoint", Section = "AI Fix (per run)", Kind = FieldKind.Text, Read = _ => "", Hint = "OpenAI-compatible base URL (https:// or loopback http://)" },
+        new() { Id = "ai-model", Label = "AI direct model", Section = "AI Fix (per run)", Kind = FieldKind.Text, Read = _ => "", Hint = "model name for direct provider (or TROMBA_AI_MODEL)" },
+        new() { Id = "ai-tests", Label = "AI test mode", Section = "AI Fix (per run)", Kind = FieldKind.Choice, Choices = ["auto", "require", "skip"], Read = _ => "auto", Hint = "auto-detect tests, require tests, or skip tests" },
+        new() { Id = "ai-max-retries", Label = "AI max retries", Section = "AI Fix (per run)", Kind = FieldKind.Text, Read = _ => "2", Hint = "0-3 AI repair attempts per phase" },
+
         new() { Id = Run, Label = "[ Run scan ]", Section = "", Kind = FieldKind.Button },
     ];
 
@@ -130,6 +145,11 @@ public sealed class ConfigForm
         {
             _values[f.Id] = f.Read(display);
         }
+
+        _values["ai-portal-url"] = _env("TROMBA_PORTAL_URL")?.Trim() ?? "";
+        _values["ai-portal-project"] = _env("TROMBA_PORTAL_PROJECT")?.Trim() ?? "";
+        _values["ai-endpoint"] = _env("TROMBA_AI_ENDPOINT")?.Trim() ?? "";
+        _values["ai-model"] = _env("TROMBA_AI_MODEL")?.Trim() ?? "";
     }
 
     public string this[string id]
@@ -294,7 +314,7 @@ public sealed class ConfigForm
         ApplyDisplayDefaults(o, _env);
         LoadedConfigPath = located.Path;
         _cacheDirFromConfig = o.CacheDirFromConfig;
-        foreach (var field in Fields.Where(f => f.Kind != FieldKind.Button && !Applies(f)))
+        foreach (var field in Fields.Where(f => f.Kind != FieldKind.Button && !Applies(f) && !f.Id.StartsWith("ai-", StringComparison.Ordinal)))
             _values[field.Id] = field.Read(o);
         _repositoryChanged = false;
     }
