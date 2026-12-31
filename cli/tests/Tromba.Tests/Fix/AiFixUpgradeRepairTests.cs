@@ -695,6 +695,37 @@ public sealed class AiFixUpgradeRepairTests
         Assert.Contains("OldCall", File.ReadAllText(programPath), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void ExtractExcerptsFromDiagnostics_handles_ansi_colors_windows_drive_paths_and_vite_output()
+    {
+        var repo = TestSupport.NewTempDir();
+        var tsx = Path.Combine(repo, "src", "pages", "[id]", "App.tsx");
+        var vue = Path.Combine(repo, "src", "Widget.vue");
+        Directory.CreateDirectory(Path.GetDirectoryName(tsx)!);
+        File.WriteAllText(tsx, "import x from 'pkg';\nexport function App() {\n  return x();\n}\n");
+        File.WriteAllText(vue, "<template><div /></template>\n<script setup lang=\"ts\">\nconst n = 1;\n</script>\n");
+
+        // 1. ANSI-colored tsc --pretty output
+        var ansiOutput = "\u001b[96msrc/pages/[id]/App.tsx\u001b[0m:\u001b[93m3\u001b[0m:\u001b[93m10\u001b[0m - \u001b[91merror\u001b[0m TS2349: This expression is not callable.";
+        var ex1 = AiFixOrchestrator.ExtractExcerptsFromDiagnostics(repo, repo, ansiOutput, 8, 65536);
+        Assert.Single(ex1);
+        Assert.Equal("src/pages/[id]/App.tsx", ex1[0].Path);
+
+        // 2. Full path with drive letter (Windows) + forward-slash Vite file path
+        var absSlash = tsx.Replace('\\', '/');
+        var viteOutput = $"[vite:esbuild] Transform failed\nfile: {absSlash}:3:10\nAlso referenced in /src/Widget.vue\n";
+        var ex2 = AiFixOrchestrator.ExtractExcerptsFromDiagnostics(repo, repo, viteOutput, 8, 65536);
+        Assert.Equal(2, ex2.Count);
+        Assert.Contains(ex2, e => e.Path == "src/pages/[id]/App.tsx");
+        Assert.Contains(ex2, e => e.Path == "src/Widget.vue");
+
+        // 3. Backslash Windows absolute path with (line,col)
+        var msbuildOutput = $"{tsx}(3,10): error TS2349: cannot call";
+        var ex3 = AiFixOrchestrator.ExtractExcerptsFromDiagnostics(repo, repo, msbuildOutput, 8, 65536);
+        Assert.Single(ex3);
+        Assert.Equal("src/pages/[id]/App.tsx", ex3[0].Path);
+    }
+
     internal static void InitGitRepo(string dir)
     {
         RunGit(dir, "init");
