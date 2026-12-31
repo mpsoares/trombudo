@@ -12,3 +12,8 @@ test('an address that cannot be decoded is not found', () => {
     assert.deepEqual(parseRoute(path), { page: 'not-found' })
   }
 })
+
+test('personal access token route resolves cleanly', () => {
+  assert.deepEqual(parseRoute('/account/tokens'), { page: 'personal-tokens' })
+  assert.deepEqual(parseRoute('/account/tokens/'), { page: 'personal-tokens' })
+})

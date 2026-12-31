@@ -1433,14 +1433,14 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Property<long?>("AppId")
                         .HasColumnType("bigint");
 
+                    b.Property<bool>("AutoCreateAdvisoryIssues")
+                        .HasColumnType("boolean");
+
                     b.Property<long?>("CentralOwnerId")
                         .HasColumnType("bigint");
 
                     b.Property<long?>("CentralRepositoryId")
                         .HasColumnType("bigint");
-
-                    b.Property<bool>("AutoCreateAdvisoryIssues")
-                        .HasColumnType("boolean");
 
                     b.Property<string>("CentralRepositoryName")
                         .HasMaxLength(200)
@@ -3373,6 +3373,56 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.UserPersonalToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("LastUsedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset?>("RevokedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RevokedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("TokenPrefix")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId", "RevokedAtUtc");
+
+                    b.ToTable("user_personal_tokens", (string)null);
+                });
+
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.WatchlistRule", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4068,6 +4118,15 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("MatchedRule");
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.UserPersonalToken", b =>
+                {
+                    b.HasOne("TrombaPortal.Infrastructure.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.WatchlistSyncState", b =>

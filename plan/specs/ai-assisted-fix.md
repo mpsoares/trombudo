@@ -1,6 +1,6 @@
 # AI-Assisted Local Auto-Fix (`AUTH-04`, `AI-14`, `AI-15`)
 
-Status: planned
+Status: partial
 Scope: `[backend]` `[frontend]` `[cli]` `[docs]`
 Depends on: `AUTH-01` (`plan/specs/local-auth.md`), `AI-01`..`AI-06` (`plan/specs/ai-pr-security-review.md`), `AI-FIX`, `CLI-REL-HERE`
 Locks: `migrations`, `openapi-client`, `portal-contract`, `cli-flags`, `route:/admin`, `route:/account` (claimed per task as built)
@@ -59,7 +59,7 @@ Each task includes its tests and §9 documentation. Portal tasks regenerate the 
 **Preview and apply.** Default preview never writes files or runs builds/tests. Show deterministic upgrade diffs and explain that compile repair requires `--verify`. Security preview may call the provider and spend tokens. Reject AI `--apply` without `--verify` (exit 2).
 
 1. For `--verify`, snapshot original bytes and existence of every managed file before its first edit in each phase, including lockfiles and restore outputs. Preserve pre-existing edits. Use the existing deterministic verification steps where applicable. Keep the checkpoint through repair attempts, before the existing executor would roll back.
-2. Validate the full patch set before writing. Allow only existing regular source files (`.cs`, `.js`, `.jsx`, `.ts`, `.tsx`) in the submitted excerpts under the repository root. Reject links, traversal, secrets, generated files, CI, manifests, lockfiles, creations, deletions and renames. Require exact unique non-overlapping matches inside submitted context. Reject redaction markers in edits. Preserve encoding and line endings. Limit each phase across attempts to eight distinct files and 400 added plus removed lines, respecting lower provider limits.
+2. Validate the full patch set before writing. Allow only existing regular source files (`.cs`, `.js`, `.jsx`, `.ts`, `.tsx`, `.mjs`, `.cjs`, `.mts`, `.cts`, `.razor`, `.cshtml`, `.vue`) in the submitted excerpts under the repository root. Reject links, traversal, secrets, generated files, CI, manifests, lockfiles, creations, deletions and renames. Require exact unique non-overlapping matches inside submitted context. Reject redaction markers in edits. Preserve encoding and line endings. Limit each phase across attempts to eight distinct files and 400 added plus removed lines, respecting lower provider limits.
 3. Show the complete proposed diff and require approval before writing or running generated changes on every attempt. Decline or unavailable confirmation stops and rolls back. Warn that builds and tests execute local code. Remove AI and Portal credentials from child environments. Apply existing verification timeouts.
 4. Build affected projects even for source-only fixes. Run detected tests by default (`dotnet test --no-build` or the package test script). `--ai-run-tests` requires tests, `--no-tests` skips them, both together exit 2. Report skipped checks. Allow `--ai-max-retries` (0–3, default 2) additional proposals after build/test failure. Re-scan against the phase baseline, requiring targeted dependency fixes and no new dependency vulnerabilities. Report source fixes as requiring manual security review. Never close findings automatically.
 5. On cancellation, rejection or failure, restore all managed files for that phase, removing only outputs created by the run. Check for intervening edits before writes and rollback. Preserve conflicting changes and report affected paths as incomplete rollback. Exit 1 on failure. Do not promise recovery from process termination or arbitrary build-script side effects.
@@ -214,4 +214,5 @@ None. AI Fix requests execute synchronously in memory so the CLI receives patche
 
 ## 12. As Built
 
-*Pending implementation (`AUTH-04`, `AI-14`, `AI-15`).*
+* **`AUTH-04` (built):** Implemented `user_personal_tokens` (`AddUserPersonalTokens` migration), `UserPat` authentication scheme (`Authorization: Bearer tromba_pat_*` after `X-Api-Key` precedence, before JWT), fixed single permission (`GET /api/v1/auth/me` only until `AI-14` adds the AI Fix routes; denied across all other policies even for Admin PATs), session-only self-service and Admin PAT endpoints (`403 pat_cannot_manage_tokens` for PAT callers), transactional PAT revocation on account disablement and password reset (Admin reset and e-mail reset link), `/account/tokens` self-service UI, and Admin **User Accounts** active PAT count + metadata/revocation dialog.
+* **`AI-14`, `AI-15` (planned):** Not yet built.

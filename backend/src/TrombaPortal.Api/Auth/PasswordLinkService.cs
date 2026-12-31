@@ -84,6 +84,7 @@ public sealed class PasswordLinkService(TrombaDbContext db, LocalAccountService 
         QueueChanged(user.Id, now);
         await db.SaveChangesAsync(ct);
         await EndLinksAsync(user.Id, ct);
+        await UserPatAuth.RevokeAllActiveAsync(db, user.Id, user.Email, now, ct);
         await transaction.CommitAsync(ct);
         return true;
     }

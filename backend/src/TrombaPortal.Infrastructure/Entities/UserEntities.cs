@@ -62,3 +62,21 @@ public sealed class User
 
     public static string NewSecurityStamp() => Guid.NewGuid().ToString("N");
 }
+
+/// <summary>
+/// A user-owned personal access token (<c>tromba_pat_*</c>) for CLI identity and AI Fix endpoints.
+/// Only the SHA-256 hash and a short display prefix are stored; the raw secret is returned once on creation.
+/// </summary>
+public sealed class UserPersonalToken
+{
+    public Guid Id { get; set; }
+    public Guid UserId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string TokenPrefix { get; set; } = string.Empty;
+    public string TokenHash { get; set; } = string.Empty;
+    public DateTimeOffset CreatedAtUtc { get; set; }
+    public DateTimeOffset ExpiresAtUtc { get; set; }
+    public DateTimeOffset? LastUsedAtUtc { get; set; }
+    public DateTimeOffset? RevokedAtUtc { get; set; }
+    public string? RevokedBy { get; set; }
+}

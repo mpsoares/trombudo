@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { AdminConsolePage } from '@/features/admin/AdminConsolePage'
+import { PersonalTokensPage } from '@/features/account/PersonalTokensPage'
 import { AiReviewTriagePage } from '@/features/ai-reviews/AiReviewTriagePage'
 import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage'
 import { EmailSettingsPage } from '@/features/auth/EmailSettingsPage'
@@ -48,6 +49,8 @@ function ActivePage() {
     case 'change-password':
     case 'email-settings':
       return null
+    case 'personal-tokens':
+      return <PersonalTokensPage />
     case 'admin':
       return <AdminConsolePage section={route.section} />
     case 'sla':

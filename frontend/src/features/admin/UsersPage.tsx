@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, KeyRound, Mail, Plus, UserCheck, UserX } from 'lucide-react'
+import { Copy, KeyRound, Mail, Plus, Shield, Trash2, UserCheck, UserX } from 'lucide-react'
 import type { components } from '@/api/schema'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -9,6 +9,7 @@ import { Dialog } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { canRevokePersonalToken, personalTokenBadgeVariant } from '@/features/account/personal-token-utils'
 import { FormError } from '@/features/auth/AuthLayout'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
@@ -39,6 +40,7 @@ export function UsersPage() {
   const [createOpen, setCreateOpen] = useState(false)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [resetUser, setResetUser] = useState<AdminUser | null>(null)
+  const [tokensUser, setTokensUser] = useState<AdminUser | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
 
   const usersQuery = useQuery({
@@ -125,6 +127,7 @@ export function UsersPage() {
                 <TableHead>User</TableHead>
                 <TableHead>Role</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead>Active PATs</TableHead>
                 <TableHead>Last sign-in</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
@@ -132,14 +135,14 @@ export function UsersPage() {
             <TableBody>
               {usersQuery.isPending && (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-muted-foreground">
+                  <TableCell colSpan={6} className="text-muted-foreground">
                     Loading…
                   </TableCell>
                 </TableRow>
               )}
               {!usersQuery.isPending && users.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-muted-foreground">
+                  <TableCell colSpan={6} className="text-muted-foreground">
                     No local users yet.
                   </TableCell>
                 </TableRow>
@@ -147,6 +150,7 @@ export function UsersPage() {
               {users.map((user) => {
                 const isSelf = user.email === me
                 const busy = updateUser.isPending || resetPassword.isPending
+                const activePatCount = Number(user.activePatCount ?? 0)
                 return (
                   <TableRow key={user.id}>
                     <TableCell>
@@ -179,10 +183,27 @@ export function UsersPage() {
                       {user.lockoutUntilUtc && <Badge variant="secondary">Locked</Badge>}
                       {user.mustChangePassword && <Badge variant="secondary">Must change password</Badge>}
                     </TableCell>
+                    <TableCell>
+                      <Badge variant={activePatCount > 0 ? 'secondary' : 'outline'}>{activePatCount}</Badge>
+                    </TableCell>
                     <TableCell className="text-xs text-muted-foreground">
                       {user.lastLoginAtUtc ? formatDateTime(user.lastLoginAtUtc) : 'Never'}
                     </TableCell>
                     <TableCell className="space-x-2 text-right">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={!auth.canSignOut}
+                        title={
+                          auth.canSignOut
+                            ? 'Inspect or revoke personal access tokens'
+                            : 'Sign in with a local Admin account to manage personal access tokens'
+                        }
+                        onClick={() => setTokensUser(user)}
+                      >
+                        <Shield className="h-3.5 w-3.5" />
+                        Tokens
+                      </Button>
                       <Button
                         size="sm"
                         variant="outline"
@@ -229,6 +250,12 @@ export function UsersPage() {
         busy={resetPassword.isPending}
         onClose={() => setResetUser(null)}
         onReset={(user, sendLink) => resetPassword.mutate({ user, sendLink })}
+      />
+
+      <AdminUserTokensDialog
+        user={tokensUser}
+        onClose={() => setTokensUser(null)}
+        onChanged={() => void queryClient.invalidateQueries({ queryKey: USERS_KEY })}
       />
 
       <Dialog
@@ -340,6 +367,136 @@ function ResetPasswordDialog({
           <Button type="button" disabled={busy} onClick={() => user && onReset(user, sendLink)}>
             {sendLink ? <Mail className="h-4 w-4" /> : <KeyRound className="h-4 w-4" />}
             {busy ? 'Resetting…' : 'Reset password'}
+          </Button>
+        </div>
+      </div>
+    </Dialog>
+  )
+}
+
+function AdminUserTokensDialog({
+  user,
+  onClose,
+  onChanged,
+}: {
+  user: AdminUser | null
+  onClose: () => void
+  onChanged: () => void
+}) {
+  const queryClient = useQueryClient()
+  const [error, setError] = useState<string | null>(null)
+  const queryKey = ['admin', 'users', user?.id ?? 'none', 'tokens'] as const
+
+  const tokensQuery = useQuery({
+    queryKey,
+    queryFn: async () => {
+      if (!user) return []
+      const { data, error: problem } = await apiClient.GET('/api/v1/admin/users/{userId}/tokens', {
+        params: { path: { userId: user.id } },
+      })
+      if (problem || !data) {
+        throw new Error(extractErrorMessage(problem, 'Failed to load personal access tokens'))
+      }
+      return data
+    },
+    enabled: user !== null,
+  })
+
+  const revoke = useMutation({
+    mutationFn: async (tokenId: string) => {
+      if (!user) return
+      const { error: problem, response } = await apiClient.DELETE('/api/v1/admin/users/{userId}/tokens/{tokenId}', {
+        params: { path: { userId: user.id, tokenId } },
+      })
+      if (!response.ok) {
+        throw new Error(extractErrorMessage(problem, 'Failed to revoke token'))
+      }
+    },
+    onSuccess: () => {
+      setError(null)
+      void queryClient.invalidateQueries({ queryKey })
+      onChanged()
+    },
+    onError: (e: Error) => setError(e.message),
+  })
+
+  const tokens = tokensQuery.data ?? []
+
+  return (
+    <Dialog
+      open={user !== null}
+      onClose={onClose}
+      title={user ? `Personal access tokens — ${user.displayName}` : 'Personal access tokens'}
+      description={
+        user
+          ? `Metadata only for ${user.email}. Raw token values are never stored or shown. Revoking a token ends its CLI access immediately.`
+          : undefined
+      }
+      className="max-w-2xl"
+    >
+      <div className="space-y-4">
+        <FormError message={error ?? (tokensQuery.isError ? (tokensQuery.error as Error).message : null)} />
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Name</TableHead>
+              <TableHead>Prefix</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Expires</TableHead>
+              <TableHead>Last used</TableHead>
+              <TableHead className="text-right">Action</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {tokensQuery.isPending && (
+              <TableRow>
+                <TableCell colSpan={6} className="text-muted-foreground">
+                  Loading…
+                </TableCell>
+              </TableRow>
+            )}
+            {!tokensQuery.isPending && tokens.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={6} className="text-muted-foreground">
+                  This user has no personal access tokens.
+                </TableCell>
+              </TableRow>
+            )}
+            {tokens.map((token) => (
+              <TableRow key={token.id}>
+                <TableCell className="font-medium">{token.name}</TableCell>
+                <TableCell>
+                  <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{token.tokenPrefix}…</code>
+                </TableCell>
+                <TableCell>
+                  <Badge variant={personalTokenBadgeVariant(token.status)}>{token.status}</Badge>
+                </TableCell>
+                <TableCell className="text-xs text-muted-foreground">{formatDateTime(token.expiresAtUtc)}</TableCell>
+                <TableCell className="text-xs text-muted-foreground">
+                  {token.lastUsedAtUtc ? formatDateTime(token.lastUsedAtUtc) : 'Never'}
+                </TableCell>
+                <TableCell className="text-right">
+                  {canRevokePersonalToken(token) ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={revoke.isPending}
+                      onClick={() => revoke.mutate(token.id)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Revoke
+                    </Button>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">Revoked</span>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+        <div className="flex justify-end">
+          <Button type="button" variant="outline" onClick={onClose}>
+            Close
           </Button>
         </div>
       </div>

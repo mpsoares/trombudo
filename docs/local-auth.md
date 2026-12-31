@@ -55,7 +55,7 @@ If the email already belongs to a user who is not an Admin, no Admin is created 
 
 Open the portal. Without a session you are sent to `/login` and returned to the page you asked for after signing in. Unknown email, wrong password, a disabled account and a locked account all produce the same message, **Invalid credentials**, so the page does not reveal which accounts exist.
 
-A signed-in user sees **Password**, **E-mails** and **Sign out** in the header. An account that must change its password cannot reach anything else until it does. This is enforced by the API, not just the page: every endpoint that needs a role, other than the `/api/v1/auth/*` ones, answers 403 until the password is changed.
+A signed-in user sees **Password**, **E-mails**, **Tokens** and **Sign out** in the header. An account that must change its password cannot reach anything else until it does. This is enforced by the API, not just the page: every endpoint that needs a role, other than the `/api/v1/auth/*` ones, answers 403 until the password is changed.
 
 ### What a session is
 
@@ -148,6 +148,17 @@ Accounts cannot be deleted in this release. Disable them instead.
 
 `X-Api-Key` works exactly as before in every mode. `POST /api/v1/scans` and `GET /api/v1/policy` need no session, no origin header and no password change. An API key is not a user, so it cannot sign in, appear in **User Accounts** or change a password.
 
+## Personal access tokens
+
+Signed-in local users can create personal access tokens (`tromba_pat_...`) under **Tokens** (`/account/tokens`) for local CLI identity and AI Fix requests (`AUTH-04`).
+
+- **Fixed permission:** A PAT can call `GET /api/v1/auth/me` and the CLI AI Fix endpoints only. Every other endpoint denies PATs with `403`, even when the owning user is an Admin.
+- **Session-only management:** Only a signed-in local cookie session whose password change is complete can list, create, or revoke PATs (with the standard cookie `Origin` check on writes). Calling any PAT management route with a PAT returns `403` with `code: "pat_cannot_manage_tokens"`.
+- **Issuance and limits:** Each token is `tromba_pat_` plus 32 random bytes (Base64url). Only its SHA-256 hash and display prefix are stored in `user_personal_tokens`. The raw secret is returned once with `Cache-Control: no-store` and never logged or audited. Expiry is mandatory (1 to 365 days, default 90). A user can hold at most 10 active (unexpired, unrevoked) tokens at once.
+- **Live checks and revocation:** Every request checks expiry, revocation, current role, active account status, and completed password change (`401` on failure; never falls back to another auth scheme). Disabling an account or resetting its password (by an Admin or via a reset link) revokes all active tokens in the same transaction; re-enabling the account never restores them.
+- **Admin visibility:** Admins see each user's active PAT count in **User Accounts** (`/admin/users`), can inspect token metadata (never raw secrets), and can revoke individual tokens.
+- **Precedence:** `X-Api-Key` still takes precedence over `Authorization: Bearer`. A `Bearer` token starting with `tromba_pat_` always routes to `UserPat`; other `Bearer` tokens route to JWT.
+
 ## Development mode
 
 `Dev` mode is the header-based role switch for working on the portal without any identity provider. It is refused outside the Development environment, and the backend will not start with `AUTH_MODE=Dev` anywhere else. The bundled `docker-compose.yml` publishes its ports on 127.0.0.1 only, so the switch is not reachable from other machines. Never publish those ports more widely while Dev mode is on.
@@ -168,7 +179,12 @@ The OpenAPI document at `/openapi/v1.json` is the authoritative description. Thi
 | `POST /api/v1/auth/forgot-password` | Anyone | Body `{ "email" }`. Always 202 after one second, also for an unknown address. 400 without an address. 403 for a foreign `Origin`. 404 when links are not available. |
 | `POST /api/v1/auth/set-password` | Anyone with a link | Body `{ "token", "newPassword" }`. 204. 400 for a weak password, or a link that is unknown, used or expired. 403 for a foreign `Origin`. 404 when local sign-in is off. |
 | `GET`, `PUT /api/v1/auth/email-settings` | Signed in | Body of `PUT`: any of `reviews`, `decisions`, `reports` (true or false). Which [e-mails](email.md#tell-reviewers) the caller gets. 404 without an account, for example with an API key or in `Dev` mode. |
-| `GET /api/v1/admin/users` | Admin | All accounts, without hashes or security stamps. |
+| `GET /api/v1/auth/tokens` | Local session | Lists the caller's personal access token metadata (never raw secrets). `403 pat_cannot_manage_tokens` when called with a PAT. |
+| `POST /api/v1/auth/tokens` | Local session | Body `{ "name", "expiresInDays"? }` (1–365, default 90). `201` with metadata and one-time `token` (`Cache-Control: no-store`). `409` at 10 active tokens. |
+| `DELETE /api/v1/auth/tokens/{tokenId}` | Local session | Revokes the caller's own token (`204`, idempotent). `404` for unknown or other users' tokens. |
+| `GET /api/v1/admin/users` | Admin | All accounts, without hashes or security stamps (includes `activePatCount`). |
+| `GET /api/v1/admin/users/{userId}/tokens` | Admin local session | Lists personal access token metadata for a user. `403 pat_cannot_manage_tokens` for a PAT caller. |
+| `DELETE /api/v1/admin/users/{userId}/tokens/{tokenId}` | Admin local session | Revokes a user's personal access token (`204`, idempotent). |
 | `POST /api/v1/admin/users` | Admin | Body `{ "email", "displayName", "role", "temporaryPassword"?, "sendLink"? }`. 201 with the user and the generated `temporaryPassword`, if any. With `sendLink`, `emailError` is null when the mail server took the mail. 409 for a duplicate email, or when links are not available. |
 | `PATCH /api/v1/admin/users/{id}` | Admin | Any of `displayName`, `role`, `isActive`. 200 with the user. 409 for the last active Admin. |
 | `POST /api/v1/admin/users/{id}/reset-password` | Admin | Optional `{ "temporaryPassword" }` or `{ "sendLink": true }`. 200 with the user, and the generated password or `emailError`. 409 for your own account, a non-local account, or when links are not available. |
@@ -205,6 +221,8 @@ Every action below is written to the audit log in the same transaction as the ch
 | `User.PasswordReset` | An Admin resets a password. Details say whether the portal generated it and whether a link was requested. |
 | `User.LinkSent` | A link was sent for an Admin. Details hold the error if the mail server did not take it. |
 | `User.EmailSettingsChanged` | A user chose which [e-mails](email.md#tell-reviewers) to get. Details hold the old and new choice. |
+| `UserPat.Created` | A signed-in user created a personal access token. Details hold `tokenId`, `name` and `expiresAtUtc` (never the raw token). |
+| `UserPat.Revoked` | A user or Admin revoked a personal access token. Details hold `tokenId`, `targetUserId` and `revokedByAdmin`. |
 
 A repeated `Auth.LoginFailed` with reason `UnknownUser` from one address is the pattern of a password-guessing run against the sign-in page. The portal limits guesses per account, not per address. Put a rate limit on `/api/v1/auth/login`, `/api/v1/auth/forgot-password` and `/api/v1/auth/set-password` at your proxy if the portal is exposed beyond a trusted network.
 
