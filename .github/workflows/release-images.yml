@@ -92,6 +92,7 @@ jobs:
           # Only the operator uses the version, for the portal chart inside it.
           build-args: |
             VERSION=${{ startsWith(github.ref, 'refs/tags/v') && steps.meta.outputs.version || '0.0.0-test' }}
+            GIT_SHA=${{ github.sha }}
             ${{ matrix.build_args }}
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}

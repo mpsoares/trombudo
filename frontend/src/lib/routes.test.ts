@@ -17,3 +17,8 @@ test('personal access token route resolves cleanly', () => {
   assert.deepEqual(parseRoute('/account/tokens'), { page: 'personal-tokens' })
   assert.deepEqual(parseRoute('/account/tokens/'), { page: 'personal-tokens' })
 })
+
+test('about route resolves cleanly', () => {
+  assert.deepEqual(parseRoute('/about'), { page: 'about' })
+  assert.deepEqual(parseRoute('/about/'), { page: 'about' })
+})

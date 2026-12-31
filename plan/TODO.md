@@ -78,13 +78,13 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **GH-01** | `[~]` | `[backend]` `[frontend]` `[docs]` | `feat/gh-01-github-integration` | `claude` | [github-integration.md](specs/github-integration.md) | Company-wide provider selection supports GitHub Issues and AI PR comments with safe routing and preserved Azure DevOps links. |
 | **GH-02** | `[ ]` | `[cli]` `[docs]` | — | — | [github-integration.md](specs/github-integration.md) §5 | `tromba ai-review` submits GitHub Actions and explicit CI reviews with the correct repository, PR and head SHA while preserving Azure behavior. Release after GH-01. |
 | **AUTH-05** | `[ ]` | `[backend]` `[frontend]` `[docs]` | — | — | [personal-token-lifecycle.md](specs/personal-token-lifecycle.md) | The one-time PAT stays out of mutation results, copy failures are visible and each revocation is audited once. |
-| **UX-02** | `[ ]` | `[backend]` `[frontend]` `[infra]` `[docs]` | — | — | [about-page.md](specs/about-page.md) | Discreet `/about` page with collapsible About, Versions, Enabled Modules, MIT License, and Tromba-generated Third-Party Notices for any signed-in user. |
 | **REP-09** | `[x]` | `[backend]` `[frontend]` `[cli]` `[docs]` | tromba_interactive_report_portal | Antigravity | [interactive-reports.md](specs/interactive-reports.md) | Persist advisory summary, CVSS score and `Introduced By` paths (CLI + SBOM import), and ship separate `interactive-html` reports for Technical, Executive and License & Compliance. |
 | **REP-10** | `[x]` | `[backend]` `[frontend]` `[docs]` | tromba_interactive_report_portal | Antigravity | [interactive-reports.md](specs/interactive-reports.md) | Expose the shared Remediation Plan API and add the in-app interactive Remediation Plan view on Project Detail and Global Findings. |
 | **DASH-09** | `[x]` | `[frontend]` `[docs]` | feat/dash-09-dashboard-declutter | Antigravity | [dashboard-declutter.md](specs/dashboard-declutter.md) | Executive Dashboard removes Row 5 cards, surfaces exception-only incomplete scan alerts + inline badges + Scan Gaps tab, and folds dependency scope into Org License & SBOM Posture. |
 
 ## Completed Milestones (Summary)
 
+* `[x]` **UX-02** — Discreet `/about` page (`GET /api/v1/about`, `RequireDev`) with collapsible About, Versions, Enabled Modules, MIT License, and Tromba-generated Third-Party Notices.
 * `[x]` **AI-17** — AI Fix matches short and full branch names, reports omitted diff hunks and counts pending usage consistently during budget checks.
 * `[x]` **AI-16** — AI Fix protects concurrent edits, rolls back failed phases and requires successful builds and complete dependency re-scans.
 * `[x]` **AI-15** — CLI `tromba fix --ai` and TUI parity sharing read-only preview, explicit diff approval, Portal PAT vs. direct OpenAI-compatible routing, Option C security sourcing, mandatory verification and per-phase rollback.

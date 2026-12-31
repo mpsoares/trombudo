@@ -38,3 +38,4 @@ The CLI has its own documentation in `cli/docs/` (imported from upstream; see `p
 | [upgrade-campaigns.md](upgrade-campaigns.md) | Dependency sprawl and upgrade campaigns |
 | [war-room.md](war-room.md) | Zero-day incident impact, response and ticket status |
 | [watchlist.md](watchlist.md) | Product watchlist rules, `WatchlistSync` (NVD, ENISA EUVD, KEV), `/watchlist` triage and work items |
+| [about.md](about.md) | Discreet `/about` page, software versions, enabled modules, MIT license, and Tromba-generated third-party notices |

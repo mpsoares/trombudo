@@ -13,10 +13,16 @@ RUN dotnet restore src/TrombaPortal.Api/TrombaPortal.Api.csproj
 
 COPY src/ src/
 
-RUN dotnet publish src/TrombaPortal.Api/TrombaPortal.Api.csproj \
+ARG VERSION=0.0.0-dev
+ARG GIT_SHA=
+
+RUN INFO_VER="${VERSION}" && \
+    if [ -n "${GIT_SHA}" ]; then INFO_VER="${VERSION}+${GIT_SHA}"; fi && \
+    dotnet publish src/TrombaPortal.Api/TrombaPortal.Api.csproj \
     -c Release \
     -o /app/publish \
-    --no-restore
+    --no-restore \
+    "-p:InformationalVersion=${INFO_VER}"
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app

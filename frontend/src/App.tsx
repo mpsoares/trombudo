@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { AdminConsolePage } from '@/features/admin/AdminConsolePage'
+import { AboutPage } from '@/features/about/AboutPage'
 import { PersonalTokensPage } from '@/features/account/PersonalTokensPage'
 import { AiReviewTriagePage } from '@/features/ai-reviews/AiReviewTriagePage'
 import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage'
@@ -89,6 +90,8 @@ function ActivePage() {
       return <CompliancePage />
     case 'notifications':
       return <NotificationsPage />
+    case 'about':
+      return <AboutPage />
     case 'not-found':
       return <NotFoundPage />
   }

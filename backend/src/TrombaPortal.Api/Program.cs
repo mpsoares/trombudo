@@ -156,6 +156,7 @@ app.MapGet("/health", async (TrombaDbContext db, CancellationToken ct) =>
 .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
 app.MapDiagnosticsEndpoints();
+app.MapAboutEndpoints();
 app.MapAuthEndpoints();
 app.MapUserPatEndpoints();
 app.MapAdminUserEndpoints();
