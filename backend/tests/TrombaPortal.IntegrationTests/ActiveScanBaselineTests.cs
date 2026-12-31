@@ -29,11 +29,29 @@ public sealed class ActiveScanBaselineTests(WebApplicationFactory<Program> root)
         Assert.Equal([expected], await WithDbAsync(db => db.ProjectDependencies.Select(d => d.Package.Version).ToArrayAsync()));
     }
 
-    private static async Task UploadAsync(HttpClient pipeline, DateTimeOffset scannedAt, string version)
+    // A pipeline can send any source, so the name alone does not make its upload an Active Scan.
+    [Theory]
+    [InlineData("ActiveScan")]
+    [InlineData(1)]
+    public async Task AnUploadThatCallsItselfAnActiveScan_StillSetsTheInventory(object source)
+    {
+        var key = ApiKeyHasher.Generate();
+        await SeedAsync(new ApiKey { Id = Guid.NewGuid(), Name = "ci", KeyPrefix = key.Prefix, KeyHash = key.Hash, CreatedBy = "test", CreatedAt = DateTimeOffset.UtcNow });
+        using var pipeline = App.CreateClient();
+        pipeline.DefaultRequestHeaders.Add(AuthHeaders.ApiKey, key.RawKey);
+        var now = DateTimeOffset.UtcNow;
+        await UploadAsync(pipeline, now.AddMinutes(-1), "2.0.0", source);
+
+        await UploadAsync(pipeline, now.AddHours(-1), "1.0.0");
+
+        Assert.Equal(["2.0.0"], await WithDbAsync(db => db.ProjectDependencies.Select(d => d.Package.Version).ToArrayAsync()));
+    }
+
+    private static async Task UploadAsync(HttpClient pipeline, DateTimeOffset scannedAt, string version, object? source = null)
     {
         var response = await pipeline.PostAsJsonAsync("/api/v1/scans", new
         {
-            projectSlug = "shop", branch = "main", commitSha = "abc123", source = "CI", scannedAt, createProject = true,
+            projectSlug = "shop", branch = "main", commitSha = "abc123", source = source ?? "CI", scannedAt, createProject = true,
             packages = new[] { new { ecosystem = "npm", name = "semver", version } }, findings = Array.Empty<object>()
         });
         Assert.True(response.IsSuccessStatusCode, $"{response.StatusCode}: {await response.Content.ReadAsStringAsync()}");
