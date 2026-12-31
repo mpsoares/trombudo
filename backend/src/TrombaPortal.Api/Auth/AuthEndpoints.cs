@@ -65,7 +65,7 @@ public static class AuthEndpoints
             .Produces(StatusCodes.Status204NoContent);
 
         endpoints.MapGet("/api/v1/auth/me", GetCurrentUser)
-            .RequireAuthorization(AuthPolicies.RequireSession)
+            .RequireAuthorization(AuthPolicies.RequireIdentity)
             .WithName("GetCurrentUser")
             .WithTags("Auth")
             .Produces<CurrentUserResponse>(StatusCodes.Status200OK)

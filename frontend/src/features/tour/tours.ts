@@ -33,6 +33,7 @@ const PAGE_TOURS: Record<Exclude<AppRoute['page'], 'admin'>, Tour | null> = {
   login: null,
   'change-password': null,
   'email-settings': null,
+  'personal-tokens': null,
   'forgot-password': null,
   'set-password': null,
   'not-found': null,

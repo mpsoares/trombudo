@@ -174,6 +174,7 @@ const PAGE_TITLES: Record<AppRoute['page'], string> = {
   login: 'Sign in',
   'change-password': 'Change password',
   'email-settings': 'Your e-mails',
+  'personal-tokens': 'Personal access tokens',
   'forgot-password': 'Forgot password',
   'set-password': 'Choose a password',
   admin: 'Admin Console',
@@ -489,6 +490,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                 >
                   <Mail className="h-3.5 w-3.5" />
                   E-mails
+                </Link>
+                <Link
+                  to="/account/tokens"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  Tokens
                 </Link>
                 <button
                   type="button"

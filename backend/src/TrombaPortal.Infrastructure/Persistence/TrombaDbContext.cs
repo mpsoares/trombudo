@@ -35,6 +35,7 @@ public sealed class TrombaDbContext(DbContextOptions<TrombaDbContext> options) :
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
     public DbSet<User> Users => Set<User>();
+    public DbSet<UserPersonalToken> UserPersonalTokens => Set<UserPersonalToken>();
     public DbSet<PasswordLink> PasswordLinks => Set<PasswordLink>();
     public DbSet<LicenseReviewMail> LicenseReviewMails => Set<LicenseReviewMail>();
     public DbSet<OutboxMessage> OutboxMessages => Set<OutboxMessage>();

@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Policy;
 using TrombaPortal.Infrastructure;
 using TrombaPortal.Infrastructure.Security;
 
@@ -24,6 +25,82 @@ public sealed class PasswordChangeCompletedHandler : AuthorizationHandler<Passwo
         }
 
         return Task.CompletedTask;
+    }
+}
+
+/// <summary>
+/// Rejects personal access tokens (<c>UserPat</c>) on all portal policies except <c>GET /api/v1/auth/me</c> and AI Fix routes.
+/// </summary>
+public sealed class NotUserPatRequirement : IAuthorizationRequirement;
+
+public sealed class NotUserPatHandler : AuthorizationHandler<NotUserPatRequirement>
+{
+    protected override Task HandleRequirementAsync(
+        AuthorizationHandlerContext context,
+        NotUserPatRequirement requirement)
+    {
+        if (!UserPatAuth.IsPatPrincipal(context.User))
+        {
+            context.Succeed(requirement);
+        }
+
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>
+/// Restricts PAT management endpoints strictly to signed-in local cookie sessions.
+/// Any PAT caller fails explicitly with the <c>pat_cannot_manage_tokens</c> code.
+/// </summary>
+public sealed class LocalSessionOnlyRequirement : IAuthorizationRequirement;
+
+public sealed class LocalSessionOnlyHandler : AuthorizationHandler<LocalSessionOnlyRequirement>
+{
+    public const string PatCannotManageTokensCode = "pat_cannot_manage_tokens";
+
+    protected override Task HandleRequirementAsync(
+        AuthorizationHandlerContext context,
+        LocalSessionOnlyRequirement requirement)
+    {
+        if (UserPatAuth.IsPatPrincipal(context.User))
+        {
+            context.Fail(new AuthorizationFailureReason(this, PatCannotManageTokensCode));
+            return Task.CompletedTask;
+        }
+
+        if (SessionCookie.IsSessionPrincipal(context.User))
+        {
+            context.Succeed(requirement);
+        }
+
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class TrombaAuthorizationMiddlewareResultHandler : IAuthorizationMiddlewareResultHandler
+{
+    private readonly AuthorizationMiddlewareResultHandler _fallback = new();
+
+    public async Task HandleAsync(
+        RequestDelegate next,
+        HttpContext context,
+        AuthorizationPolicy policy,
+        PolicyAuthorizationResult authorizeResult)
+    {
+        if (authorizeResult.Forbidden
+            && authorizeResult.AuthorizationFailure?.FailureReasons.Any(r =>
+                string.Equals(r.Message, LocalSessionOnlyHandler.PatCannotManageTokensCode, StringComparison.Ordinal)) == true)
+        {
+            await Results.Problem(
+                    title: "Personal access tokens cannot manage tokens",
+                    detail: "Sign in with a local portal session to create, inspect, or revoke personal access tokens.",
+                    statusCode: StatusCodes.Status403Forbidden,
+                    extensions: new Dictionary<string, object?> { ["code"] = LocalSessionOnlyHandler.PatCannotManageTokensCode })
+                .ExecuteAsync(context);
+            return;
+        }
+
+        await _fallback.HandleAsync(next, context, policy, authorizeResult);
     }
 }
 

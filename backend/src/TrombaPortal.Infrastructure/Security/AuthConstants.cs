@@ -31,14 +31,26 @@ public static class AuthSchemes
 
     /// <summary>Cookie session issued by <c>POST /api/v1/auth/login</c> (local accounts).</summary>
     public const string Session = "TrombaSession";
+
+    /// <summary>User-owned personal access token (<c>Authorization: Bearer tromba_pat_*</c>).</summary>
+    public const string UserPat = "UserPat";
 }
 
 public static class AuthPolicies
 {
-    /// <summary>Any signed-in portal user, even one who still has to change a temporary password.</summary>
+    /// <summary>Identity probe (<c>GET /api/v1/auth/me</c>): accepts sessions, JWTs, dev auth and personal access tokens.</summary>
+    public const string RequireIdentity = "RequireIdentity";
+
+    /// <summary>Any signed-in portal user (excluding PATs), even one who still has to change a temporary password.</summary>
     public const string RequireSession = "RequireSession";
 
-    /// <summary>Policy sync: pipeline API keys or signed-in users (who must not still be on a temporary password).</summary>
+    /// <summary>Self-service PAT management: local cookie session with completed password change (rejects PATs with <c>pat_cannot_manage_tokens</c>).</summary>
+    public const string RequireTokenManagement = "RequireTokenManagement";
+
+    /// <summary>Admin PAT management: Admin local cookie session with completed password change (rejects PATs with <c>pat_cannot_manage_tokens</c>).</summary>
+    public const string RequireAdminTokenManagement = "RequireAdminTokenManagement";
+
+    /// <summary>Policy sync: pipeline API keys or signed-in users (excluding PATs; users must not still be on a temporary password).</summary>
     public const string RequirePolicyRead = "RequirePolicyRead";
     public const string RequireDev = "RequireDev";
     public const string RequireLicenseAuditor = "RequireLicenseAuditor";
@@ -61,6 +73,7 @@ public static class AuthHeaders
 public static class AuthClaimTypes
 {
     public const string ApiKeyId = "tromba:api_key_id";
+    public const string UserPatId = "tromba:user_pat_id";
     public const string ScopedProjectId = "tromba:project_id";
     public const string AuthScheme = "tromba:auth_scheme";
     public const string SecurityStamp = "tromba:security_stamp";

@@ -40,3 +40,28 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.HasIndex(x => new { x.Role, x.IsActive });
     }
 }
+
+public sealed class UserPersonalTokenConfiguration : IEntityTypeConfiguration<UserPersonalToken>
+{
+    public void Configure(EntityTypeBuilder<UserPersonalToken> builder)
+    {
+        builder.ToTable("user_personal_tokens");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.UserId).IsRequired();
+        builder.Property(x => x.Name).HasMaxLength(100).IsRequired();
+        builder.Property(x => x.TokenPrefix).HasMaxLength(24).IsRequired();
+        builder.Property(x => x.TokenHash).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.CreatedAtUtc).IsRequired();
+        builder.Property(x => x.ExpiresAtUtc).IsRequired();
+        builder.Property(x => x.RevokedBy).HasMaxLength(200);
+
+        builder.HasOne<User>()
+            .WithMany()
+            .HasForeignKey(x => x.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasIndex(x => x.TokenHash).IsUnique();
+        builder.HasIndex(x => new { x.UserId, x.RevokedAtUtc });
+    }
+}

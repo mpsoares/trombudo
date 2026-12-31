@@ -18,7 +18,8 @@ public sealed record AdminUserResponse(
     DateTimeOffset? LockoutUntilUtc,
     DateTimeOffset? LastLoginAtUtc,
     DateTimeOffset CreatedAtUtc,
-    DateTimeOffset UpdatedAtUtc);
+    DateTimeOffset UpdatedAtUtc,
+    int ActivePatCount = 0);
 
 public sealed record CreateAdminUserRequest(
     string? Email,
@@ -83,7 +84,13 @@ public static class AdminUserEndpoints
     {
         var rows = await db.Users.AsNoTracking().OrderBy(u => u.Email).ToListAsync(ct);
         var now = clock.GetUtcNow();
-        return Results.Ok(rows.Select(u => ToResponse(u, now)).ToList());
+        var patCounts = await db.UserPersonalTokens
+            .AsNoTracking()
+            .Where(t => t.RevokedAtUtc == null && t.ExpiresAtUtc > now)
+            .GroupBy(t => t.UserId)
+            .Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Key, x => x.Count, ct);
+        return Results.Ok(rows.Select(u => ToResponse(u, now, patCounts.GetValueOrDefault(u.Id))).ToList());
     }
 
     private static async Task<IResult> CreateUserAsync(
@@ -276,12 +283,15 @@ public static class AdminUserEndpoints
             if (!user.IsActive)
             {
                 await links.EndLinksAsync(user.Id, ct);
+                await UserPatAuth.RevokeAllActiveAsync(db, user.Id, Actor(caller), now, ct);
             }
 
             await transaction.CommitAsync(ct);
         }
 
-        return Results.Ok(ToResponse(user, now));
+        var activePatCount = await db.UserPersonalTokens.AsNoTracking()
+            .CountAsync(t => t.UserId == user.Id && t.RevokedAtUtc == null && t.ExpiresAtUtc > now, ct);
+        return Results.Ok(ToResponse(user, now, activePatCount));
     }
 
     private static async Task<IResult> ResetPasswordAsync(
@@ -340,14 +350,15 @@ public static class AdminUserEndpoints
         {
             await db.SaveChangesAsync(ct);
             await links.EndLinksAsync(user.Id, ct);
+            await UserPatAuth.RevokeAllActiveAsync(db, user.Id, Actor(caller), now, ct);
             await transaction.CommitAsync(ct);
         }
 
         var emailError = request.SendLink ? await links.SendForAdminAsync(user, isNew: false, Actor(caller), ct) : null;
-        return Results.Ok(new ResetPasswordResponse(ToResponse(user, now), generated && !request.SendLink ? password : null, emailError));
+        return Results.Ok(new ResetPasswordResponse(ToResponse(user, now, 0), generated && !request.SendLink ? password : null, emailError));
     }
 
-    private static AdminUserResponse ToResponse(User u, DateTimeOffset now) => new(
+    private static AdminUserResponse ToResponse(User u, DateTimeOffset now, int activePatCount = 0) => new(
         u.Id,
         u.Email,
         u.DisplayName,
@@ -358,7 +369,8 @@ public static class AdminUserEndpoints
         u.LockoutUntilUtc is { } until && until > now ? until : null,
         u.LastLoginAtUtc,
         u.CreatedAtUtc,
-        u.UpdatedAtUtc);
+        u.UpdatedAtUtc,
+        activePatCount);
 
     private static bool IsValidEmail(string email)
     {

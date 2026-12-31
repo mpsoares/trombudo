@@ -157,6 +157,7 @@ app.MapGet("/health", async (TrombaDbContext db, CancellationToken ct) =>
 
 app.MapDiagnosticsEndpoints();
 app.MapAuthEndpoints();
+app.MapUserPatEndpoints();
 app.MapAdminUserEndpoints();
 app.MapApiKeyEndpoints();
 app.MapIngestionEndpoints();
