@@ -27,6 +27,11 @@ public sealed class AiReviewSettings
     public decimal? Temperature { get; set; } = 0;
     public string? CustomOrgGuidance { get; set; }
     public int OrgGuidanceVersion { get; set; }
+    public long AiFixMonthlyTokenLimit { get; set; }
+    public string? AiFixModel { get; set; }
+    public int AiFixMaxOutputTokens { get; set; } = 4000;
+    public int AiFixMaxPatchFiles { get; set; } = 8;
+    public int AiFixMaxPayloadBytes { get; set; } = 65536;
     public string UpdatedBy { get; set; } = "";
     public DateTimeOffset UpdatedAt { get; set; }
 }
@@ -206,6 +211,23 @@ public sealed class AiUsageLog
     public decimal? EstimatedCostUsd { get; set; }
     public bool WasCacheHit { get; set; } = false;
     public string Outcome { get; set; } = "";
+}
+
+/// <summary>Metadata-only usage ledger for developer Portal AI Fix requests. Never stores code, diagnostics, prompts or patches.</summary>
+public sealed class AiFixUsageLog
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid UserId { get; set; }
+    public Guid? ProjectId { get; set; }
+    public string Scope { get; set; } = "";
+    public string Model { get; set; } = "";
+    public int InputTokens { get; set; }
+    public int OutputTokens { get; set; }
+    public decimal? EstimatedCostUsd { get; set; }
+    public string Outcome { get; set; } = "";
+    public string? Reason { get; set; }
+    public long? DurationMs { get; set; }
+    public DateTimeOffset OccurredAtUtc { get; set; }
 }
 
 public sealed class AiBenchmarkSet

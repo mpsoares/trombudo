@@ -30,6 +30,11 @@ export function providerDraft(saved: Settings, fields: FormData): components['sc
     inputCostPerMillionUsd: text('inputCostPerMillionUsd'),
     outputCostPerMillionUsd: text('outputCostPerMillionUsd'),
     customOrgGuidance: text('customOrgGuidance'),
+    aiFixMonthlyTokenLimit: text('aiFixMonthlyTokenLimit') ?? String(saved.aiFixMonthlyTokenLimit ?? 0),
+    aiFixModel: fields.has('aiFixModel') ? (text('aiFixModel') ?? '') : (saved.aiFixModel ?? ''),
+    aiFixMaxOutputTokens: text('aiFixMaxOutputTokens') ?? String(saved.aiFixMaxOutputTokens ?? 4000),
+    aiFixMaxPatchFiles: text('aiFixMaxPatchFiles') ?? String(saved.aiFixMaxPatchFiles ?? 8),
+    aiFixMaxPayloadBytes: text('aiFixMaxPayloadBytes') ?? String(saved.aiFixMaxPayloadBytes ?? 65536),
   }
 }
 

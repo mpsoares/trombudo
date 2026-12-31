@@ -34,6 +34,7 @@ public static class AuthExtensions
         services.AddSingleton<IConfigureOptions<CookieAuthenticationOptions>, SessionCookieSetup>();
         services.AddSingleton<IAuthorizationHandler, PasswordChangeCompletedHandler>();
         services.AddSingleton<IAuthorizationHandler, NotUserPatHandler>();
+        services.AddSingleton<IAuthorizationHandler, UserPatOnlyHandler>();
         services.AddSingleton<IAuthorizationHandler, LocalSessionOnlyHandler>();
         services.AddSingleton<IAuthorizationMiddlewareResultHandler, TrombaAuthorizationMiddlewareResultHandler>();
 
@@ -109,6 +110,10 @@ public static class AuthExtensions
                 policy.RequireAuthenticatedUser()
                     .RequireRole(AuthRoles.Admin)
                     .AddRequirements(new LocalSessionOnlyRequirement(), new PasswordChangeCompletedRequirement()))
+            .AddPolicy(AuthPolicies.RequireAiFix, policy =>
+                policy.RequireAuthenticatedUser()
+                    .RequireRole(AuthRoles.Dev, AuthRoles.AppSecAuditor, AuthRoles.Auditor, AuthRoles.Admin)
+                    .AddRequirements(new UserPatOnlyRequirement(), new PasswordChangeCompletedRequirement()))
             .AddPolicy(AuthPolicies.RequireDev, policy =>
                 policy.RequireAuthenticatedUser()
                     .RequireRole(AuthRoles.Dev, AuthRoles.LicenseAuditor, AuthRoles.AppSecAuditor, AuthRoles.Auditor, AuthRoles.Admin)

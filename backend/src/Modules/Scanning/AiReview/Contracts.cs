@@ -137,7 +137,12 @@ public sealed record UpdateAiReviewSettings(
     bool ClearApiKey = false,
     bool AllowCodeContext = false,
     int MaxContextBytes = 16384,
-    int MaxContextEntries = 10);
+    int MaxContextEntries = 10,
+    long? AiFixMonthlyTokenLimit = null,
+    string? AiFixModel = null,
+    int? AiFixMaxOutputTokens = null,
+    int? AiFixMaxPatchFiles = null,
+    int? AiFixMaxPayloadBytes = null);
 
 public sealed record AiReviewSettingsResponse(
     bool Enabled,
@@ -159,7 +164,12 @@ public sealed record AiReviewSettingsResponse(
     bool HasApiKey,
     bool AllowCodeContext,
     int MaxContextBytes,
-    int MaxContextEntries)
+    int MaxContextEntries,
+    long AiFixMonthlyTokenLimit = 0,
+    string? AiFixModel = null,
+    int AiFixMaxOutputTokens = 4000,
+    int AiFixMaxPatchFiles = 8,
+    int AiFixMaxPayloadBytes = 65536)
 {
     internal static AiReviewSettingsResponse From(AiReviewSettings s) => new(
         s.Enabled,
@@ -181,7 +191,12 @@ public sealed record AiReviewSettingsResponse(
         s.ApiKeyProtected != null,
         s.AllowCodeContext,
         s.MaxContextBytes,
-        s.MaxContextEntries);
+        s.MaxContextEntries,
+        s.AiFixMonthlyTokenLimit,
+        s.AiFixModel,
+        s.AiFixMaxOutputTokens,
+        s.AiFixMaxPatchFiles,
+        s.AiFixMaxPayloadBytes);
 }
 
 public sealed record UpdateProjectAiReviewSettings(

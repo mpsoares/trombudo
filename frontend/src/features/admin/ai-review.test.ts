@@ -10,6 +10,7 @@ const saved: components['schemas']['AiReviewSettingsResponse'] = {
   monthlyTokenLimit: 2000000, maxFilesPerReview: 15, maxDiffBytes: 40960, maxOutputTokens: 4000,
   allowCodeContext: false, maxContextBytes: 16384, maxContextEntries: 10,
   inputCostPerMillionUsd: null, outputCostPerMillionUsd: null, customOrgGuidance: null,
+  aiFixMonthlyTokenLimit: 0, aiFixModel: null, aiFixMaxOutputTokens: 4000, aiFixMaxPatchFiles: 8, aiFixMaxPayloadBytes: 65536,
 }
 
 function form() {
@@ -61,4 +62,20 @@ test('a keyless private provider can be saved before testing', () => {
   assert.equal(draft.apiKey, null)
   assert.throws(() => probeDraft(initial, draft), /keyless/)
   assert.equal(probeDraft({ ...saved, hasApiKey: false }, draft).apiKey, null)
+})
+
+test('developer AI Fix pool settings serialize and clearing aiFixModel sends an empty string', () => {
+  const withModel = { ...saved, aiFixMonthlyTokenLimit: 500000, aiFixModel: 'coder-v1' }
+  const fields = form()
+  fields.set('aiFixMonthlyTokenLimit', '1000000')
+  fields.set('aiFixModel', '')
+  fields.set('aiFixMaxOutputTokens', '8000')
+  fields.set('aiFixMaxPatchFiles', '10')
+  fields.set('aiFixMaxPayloadBytes', '131072')
+  const draft = providerDraft(withModel, fields)
+  assert.equal(draft.aiFixMonthlyTokenLimit, '1000000')
+  assert.equal(draft.aiFixModel, '')
+  assert.equal(draft.aiFixMaxOutputTokens, '8000')
+  assert.equal(draft.aiFixMaxPatchFiles, '10')
+  assert.equal(draft.aiFixMaxPayloadBytes, '131072')
 })

@@ -55,6 +55,12 @@ public sealed class User
     /// <summary>Whether the user wants e-mail when their reports are ready (after 2 min) or failed.</summary>
     public bool EmailReports { get; set; } = true;
 
+    /// <summary>Per-developer monthly token budget for Portal AI Fix. Defaults to 0 (disabled).</summary>
+    public long AiFixMonthlyTokenLimit { get; set; }
+
+    /// <summary>Optional UTC daily request cap for Portal AI Fix (1..500, or null for unlimited within monthly tokens).</summary>
+    public int? AiFixDailyRequestLimit { get; set; } = 50;
+
     public DateTimeOffset CreatedAtUtc { get; set; }
     public DateTimeOffset UpdatedAtUtc { get; set; }
 

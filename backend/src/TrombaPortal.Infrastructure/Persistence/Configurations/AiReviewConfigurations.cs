@@ -33,6 +33,11 @@ internal sealed class AiReviewSettingsConfiguration : IEntityTypeConfiguration<A
         b.Property(x => x.Temperature).HasPrecision(3, 2).HasDefaultValue(0m).ValueGeneratedNever();
         b.Property(x => x.CustomOrgGuidance).HasMaxLength(2000);
         b.Property(x => x.OrgGuidanceVersion).HasDefaultValue(0);
+        b.Property(x => x.AiFixMonthlyTokenLimit).HasDefaultValue(0L);
+        b.Property(x => x.AiFixModel).HasMaxLength(120);
+        b.Property(x => x.AiFixMaxOutputTokens).HasDefaultValue(4000);
+        b.Property(x => x.AiFixMaxPatchFiles).HasDefaultValue(8);
+        b.Property(x => x.AiFixMaxPayloadBytes).HasDefaultValue(65536);
         b.Property(x => x.UpdatedBy).HasMaxLength(200);
     }
 }
@@ -183,6 +188,27 @@ internal sealed class AiUsageLogConfiguration : IEntityTypeConfiguration<AiUsage
         b.Property(x => x.Outcome).HasMaxLength(24);
         b.HasIndex(x => x.OccurredAt).IsDescending();
         b.HasIndex(x => new { x.ProjectId, x.OccurredAt }).IsDescending(false, true);
+    }
+}
+
+internal sealed class AiFixUsageLogConfiguration : IEntityTypeConfiguration<AiFixUsageLog>
+{
+    public void Configure(EntityTypeBuilder<AiFixUsageLog> b)
+    {
+        b.ToTable("ai_fix_usage_logs");
+        b.HasKey(x => x.Id);
+        b.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.SetNull);
+        b.Property(x => x.Scope).HasMaxLength(32).IsRequired();
+        b.Property(x => x.Model).HasMaxLength(120).IsRequired();
+        b.Property(x => x.InputTokens).HasDefaultValue(0);
+        b.Property(x => x.OutputTokens).HasDefaultValue(0);
+        b.Property(x => x.EstimatedCostUsd).HasPrecision(12, 6);
+        b.Property(x => x.Outcome).HasMaxLength(32).IsRequired();
+        b.Property(x => x.Reason).HasMaxLength(64);
+        b.Property(x => x.OccurredAtUtc).IsRequired();
+        b.HasIndex(x => x.OccurredAtUtc).IsDescending();
+        b.HasIndex(x => new { x.UserId, x.OccurredAtUtc }).IsDescending(false, true);
     }
 }
 

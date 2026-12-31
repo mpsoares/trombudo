@@ -49,6 +49,27 @@ public sealed class NotUserPatHandler : AuthorizationHandler<NotUserPatRequireme
 }
 
 /// <summary>
+/// Restricts CLI AI Fix endpoints exclusively to <c>UserPat</c> callers.
+/// Rejects cookie sessions, JWTs, Dev headers and pipeline API keys with 403.
+/// </summary>
+public sealed class UserPatOnlyRequirement : IAuthorizationRequirement;
+
+public sealed class UserPatOnlyHandler : AuthorizationHandler<UserPatOnlyRequirement>
+{
+    protected override Task HandleRequirementAsync(
+        AuthorizationHandlerContext context,
+        UserPatOnlyRequirement requirement)
+    {
+        if (UserPatAuth.IsPatPrincipal(context.User))
+        {
+            context.Succeed(requirement);
+        }
+
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>
 /// Restricts PAT management endpoints strictly to signed-in local cookie sessions.
 /// Any PAT caller fails explicitly with the <c>pat_cannot_manage_tokens</c> code.
 /// </summary>

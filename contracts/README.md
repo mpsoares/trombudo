@@ -13,6 +13,9 @@ The contract is the table below. It is the only list of contract surfaces: `AGEN
 | `POST /api/v1/projects/{slug}/reachability` | `backend/src/Modules/Ingestion/Endpoints/ReachabilityUploadEndpoints.cs` | `cli/src/Tromba.Core/Portal/PortalClient.cs` |
 | `GET /api/v1/projects/{slug}/pr-reviews/config` | `backend/src/Modules/Scanning/AiReview/ReviewEndpoints.cs`, `Contracts.cs` | `cli/src/Tromba.Core/Portal/PortalReview.cs` |
 | `POST /api/v1/projects/{slug}/pr-reviews` | `backend/src/Modules/Scanning/AiReview/ReviewEndpoints.cs`, `Contracts.cs` | `cli/src/Tromba.Core/Portal/PortalReview.cs` |
+| `GET /api/v1/ai-fix/budget` | `backend/src/Modules/Scanning/AiFix/AiFixEndpoints.cs`, `AiFixContracts.cs` | `cli/src/Tromba.Core/Portal/` (`AI-15`) |
+| `POST /api/v1/ai-fix/propose` | `backend/src/Modules/Scanning/AiFix/AiFixEndpoints.cs`, `AiFixContracts.cs` | `cli/src/Tromba.Core/Portal/` (`AI-15`) |
+| `GET /api/v1/projects/{slug}/ai-fix/findings` | `backend/src/Modules/Scanning/AiFix/AiFixEndpoints.cs`, `AiFixContracts.cs` | `cli/src/Tromba.Core/Portal/` (`AI-15`) |
 | Report and config JSON schemas | — | `cli/schemas/*.json` |
 
 ## When to add a note
