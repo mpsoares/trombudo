@@ -27,7 +27,10 @@ builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
 });
 
-builder.Services.AddProblemDetails();
+builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
+{
+    if (UnstorableText.IsCauseOf(context.Exception)) context.ProblemDetails.Detail = UnstorableText.Detail;
+});
 builder.Services.AddRequestDecompression();
 builder.Services.AddOpenApi("v1");
 
@@ -116,7 +119,10 @@ if (!string.IsNullOrWhiteSpace(bootstrapApiKey))
 
 await LocalUserBootstrapper.RunAsync(app.Services, CancellationToken.None);
 
-app.UseExceptionHandler();
+app.UseExceptionHandler(new ExceptionHandlerOptions
+{
+    StatusCodeSelector = ex => UnstorableText.IsCauseOf(ex) ? StatusCodes.Status400BadRequest : StatusCodes.Status500InternalServerError
+});
 app.UseStatusCodePages();
 app.UseTrombaObservabilityMiddleware();
 app.UseRequestDecompression();
