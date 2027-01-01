@@ -37,6 +37,7 @@ import { apiClient } from '@/lib/api-client'
 import type { DevRole } from '@/lib/auth'
 import { moduleVisible } from '@/lib/modules'
 import { useAuth } from '@/lib/auth-context'
+import { RegionalPreferences, useRegionalDefaults } from './RegionalPreferences'
 import { ROLE_LABELS, roleLabel, USER_ROLES } from '@/lib/roles'
 import { Link, useRouter, type AppRoute } from '@/lib/router'
 import { cn } from '@/lib/utils'
@@ -219,6 +220,7 @@ const FINDING_PAGES = new Set<AppRoute['page']>([
 export function AppShell({ children }: { children: ReactNode }) {
   const { route, navigate } = useRouter()
   const auth = useAuth()
+  const preferences = useRegionalDefaults(auth.user, auth.config?.locale)
   const [adminExpanded, setAdminExpanded] = useState(route.page === 'admin')
 
   useEffect(() => {
@@ -492,6 +494,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       {roleLabel(role)}
                     </Badge>
                   ))}
+                  {auth.user && <RegionalPreferences key={auth.user} {...preferences} />}
                 </>
               )}
             </div>

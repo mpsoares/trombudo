@@ -26,7 +26,7 @@ public static class ReportRenderers
         Converters = { new JsonStringEnumConverter() }
     };
 
-    public static RenderedReport Render(ReportModel model, string format)
+    public static RenderedReport Render(ReportModel model, string format, TrombaPortal.Infrastructure.RegionalDefaults? locale = null)
     {
         var (contentType, ext) = ReportFormats.FileMetadata(format);
         var slugPart = (model.Sbom?.Project.Slug ?? model.Metadata.ProjectSlug) is { } slug && !string.IsNullOrWhiteSpace(slug)
@@ -43,9 +43,9 @@ public static class ReportRenderers
         {
             ReportFormats.Json => Encoding.UTF8.GetBytes(RenderJson(model)),
             ReportFormats.Csv => Encoding.UTF8.GetBytes(RenderCsv(model)),
-            ReportFormats.Html => Encoding.UTF8.GetBytes(RenderHtml(model)),
-            ReportFormats.InteractiveHtml => Encoding.UTF8.GetBytes(InteractiveReportRenderer.Render(model)),
-            ReportFormats.Pdf => ReportPdfRenderer.Render(model),
+            ReportFormats.Html => Encoding.UTF8.GetBytes(RenderHtml(model, locale)),
+            ReportFormats.InteractiveHtml => Encoding.UTF8.GetBytes(InteractiveReportRenderer.Render(model, locale)),
+            ReportFormats.Pdf => ReportPdfRenderer.Render(model, locale),
             ReportFormats.Sarif => Encoding.UTF8.GetBytes(RenderSarif(model)),
             ReportFormats.Notice => Encoding.UTF8.GetBytes(RenderNoticeTxt(model)),
             ReportFormats.CycloneDx => Encoding.UTF8.GetBytes(CycloneDxBuilder.Build(SingleProject(model), model.Metadata.GeneratedAtUtc)),
@@ -193,22 +193,23 @@ public static class ReportRenderers
 </style>
 """;
 
-    public static string RenderHtml(ReportModel model)
+    public static string RenderHtml(ReportModel model, TrombaPortal.Infrastructure.RegionalDefaults? locale = null)
     {
+        locale ??= TrombaPortal.Infrastructure.RegionalDefaults.Default;
         static string H(string? s) => WebUtility.HtmlEncode(s ?? "");
         var m = model.Metadata;
         var s = model.Summary;
         var sb = new StringBuilder(16384);
-        sb.AppendLine("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"/>");
+        sb.AppendLine($"<!DOCTYPE html><html lang=\"{locale.Text("en", "pt-PT")}\"><head><meta charset=\"utf-8\"/>");
         sb.AppendLine($"<title>{H(m.Title)}</title>");
         sb.AppendLine(HtmlStyle).AppendLine("</head><body>");
 
         sb.AppendLine("<div class=\"header\">");
         sb.AppendLine(ReportBrand.LogoOnDark);
         sb.AppendLine($"<h1>{H(m.Title)}</h1><div class=\"meta\">");
-        sb.AppendLine($"<span>Scope: <strong>{H(m.ScopeLabel)}</strong></span>");
-        sb.AppendLine($"<span>Generated: {m.GeneratedAtUtc:yyyy-MM-dd HH:mm} UTC</span>");
-        sb.AppendLine($"<span>Requested by: {H(m.GeneratedBy)}</span>");
+        sb.AppendLine($"<span>{locale.Text("Scope", "Âmbito")}: <strong>{H(m.ScopeLabel)}</strong></span>");
+        sb.AppendLine($"<span>{locale.Text("Generated", "Gerado")}: {H(locale.Timestamp(m.GeneratedAtUtc))}</span>");
+        sb.AppendLine($"<span>{locale.Text("Requested by", "Pedido por")}: {H(m.GeneratedBy)}</span>");
         if (!string.IsNullOrWhiteSpace(m.Branch)) sb.AppendLine($"<span>Branch: <code>{H(m.Branch)}</code></span>");
         if (!string.IsNullOrWhiteSpace(m.SourceRevision)) sb.AppendLine($"<span>Revision: <code>{H(m.SourceRevision)}</code></span>");
         if (!string.IsNullOrWhiteSpace(m.AssessmentId)) sb.AppendLine($"<span>Assessment: <code>{H(m.AssessmentId)}</code></span>");
@@ -216,18 +217,18 @@ public static class ReportRenderers
         sb.AppendLine("</div></div>");
 
         sb.AppendLine("<div class=\"kpis\">");
-        sb.AppendLine($"<div class=\"kpi\"><div class=\"label\">Health Grade</div><div class=\"val\">{H(PostureCalculator.FormatHealth(s.HealthGrade, s.HealthScore))}</div></div>");
-        sb.AppendLine($"<div class=\"kpi\"><div class=\"label\">Projects</div><div class=\"val\">{s.ActiveProjects}</div></div>");
-        sb.AppendLine($"<div class=\"kpi\"><div class=\"label\">Open Findings</div><div class=\"val\">{s.OpenFindings} ({s.CriticalCount}C / {s.HighCount}H)</div></div>");
-        sb.AppendLine($"<div class=\"kpi\"><div class=\"label\">KEV / Reachable</div><div class=\"val\">{s.KevCount} / {s.ReachableCount}</div></div>");
-        sb.AppendLine($"<div class=\"kpi\"><div class=\"label\">Overdue SLA</div><div class=\"val\">{s.OverdueSlaCount}</div></div>");
-        sb.AppendLine($"<div class=\"kpi\"><div class=\"label\">Packages</div><div class=\"val\">{s.TotalPackages} ({s.DirectPackages} direct)</div></div>");
+        sb.AppendLine($"<div class=\"kpi\"><div class=\"label\">{locale.Text("Health Grade", "Saúde")}</div><div class=\"val\">{H(PostureCalculator.FormatHealth(s.HealthGrade, s.HealthScore))}</div></div>");
+        sb.AppendLine($"<div class=\"kpi\"><div class=\"label\">{locale.Text("Projects", "Projetos")}</div><div class=\"val\">{s.ActiveProjects}</div></div>");
+        sb.AppendLine($"<div class=\"kpi\"><div class=\"label\">{locale.Text("Open Findings", "Problemas em aberto")}</div><div class=\"val\">{s.OpenFindings} ({s.CriticalCount}C / {s.HighCount}H)</div></div>");
+        sb.AppendLine($"<div class=\"kpi\"><div class=\"label\">{locale.Text("KEV / Reachable", "KEV / Acessíveis")}</div><div class=\"val\">{s.KevCount} / {s.ReachableCount}</div></div>");
+        sb.AppendLine($"<div class=\"kpi\"><div class=\"label\">{locale.Text("Overdue SLA", "SLA em atraso")}</div><div class=\"val\">{s.OverdueSlaCount}</div></div>");
+        sb.AppendLine($"<div class=\"kpi\"><div class=\"label\">{locale.Text("Packages", "Pacotes")}</div><div class=\"val\">{s.TotalPackages} ({s.DirectPackages} direct)</div></div>");
         sb.AppendLine("</div>");
         sb.AppendLine($"<p style=\"color:var(--muted);font-size:11px\">{H(ReportMetadata.GradeNote)}</p>");
 
         if (m.ReportType == ReportTypes.Executive && model.Executive is { } exec)
         {
-            sb.AppendLine($"<h2>Blast-Radius Risks ({exec.TopRisks.Count})</h2>");
+            sb.AppendLine($"<h2>{locale.Text("Blast-Radius Risks", "Riscos por impacto")} ({exec.TopRisks.Count})</h2>");
             if (exec.TopRisks.Count == 0)
             {
                 sb.AppendLine("<p>No cross-project vulnerability hotspots found.</p>");
@@ -244,7 +245,7 @@ public static class ReportRenderers
 
             if (exec.QuickWins.Count > 0)
             {
-                sb.AppendLine($"<h2>Quick-Win Upgrades ({exec.QuickWins.Count})</h2><table><thead><tr><th>Package</th><th>Target Version</th><th>Projects</th><th>Findings Resolved</th><th>Critical</th><th>KEV</th></tr></thead><tbody>");
+                sb.AppendLine($"<h2>{locale.Text("Quick-Win Upgrades", "Atualizações prioritárias")} ({exec.QuickWins.Count})</h2><table><thead><tr><th>Package</th><th>Target Version</th><th>Projects</th><th>Findings Resolved</th><th>Critical</th><th>KEV</th></tr></thead><tbody>");
                 foreach (var q in exec.QuickWins)
                 {
                     sb.AppendLine($"<tr><td><code>{H(q.Ecosystem)}:{H(q.PackageName)}</code></td><td><code>{H(q.RecommendedVersion)}</code></td><td>{q.AffectedProjectsCount}</td><td>{q.TotalFindingsResolved}</td><td>{q.CriticalResolved}</td><td>{q.KevResolved}</td></tr>");
@@ -254,7 +255,7 @@ public static class ReportRenderers
 
             if (exec.ByGroup.Count > 0)
             {
-                sb.AppendLine($"<h2>Posture by Product Group ({exec.ByGroup.Count})</h2><table><thead><tr><th>Group</th><th>Projects</th><th>Health</th><th>Critical</th><th>High</th><th>Overdue SLA</th></tr></thead><tbody>");
+                sb.AppendLine($"<h2>{locale.Text("Posture by Product Group", "Estado por grupo de produtos")} ({exec.ByGroup.Count})</h2><table><thead><tr><th>Group</th><th>Projects</th><th>Health</th><th>Critical</th><th>High</th><th>Overdue SLA</th></tr></thead><tbody>");
                 foreach (var g in exec.ByGroup)
                 {
                     sb.AppendLine($"<tr><td>{H(g.Name)}</td><td>{g.ProjectCount}</td><td>{H(PostureCalculator.FormatHealth(g.HealthGrade, g.HealthScore))}</td><td>{g.OpenCritical}</td><td>{g.OpenHigh}</td><td>{g.OverdueSlaCount}</td></tr>");
@@ -264,7 +265,7 @@ public static class ReportRenderers
 
             if (exec.StaleProjects.Count > 0)
             {
-                sb.AppendLine($"<h2>Projects Without a Recent Scan ({exec.StaleProjects.Count})</h2><table><thead><tr><th>Project</th><th>Tier</th><th>Owner</th><th>Last Scan</th></tr></thead><tbody>");
+                sb.AppendLine($"<h2>{locale.Text("Projects Without a Recent Scan", "Projetos sem análise recente")} ({exec.StaleProjects.Count})</h2><table><thead><tr><th>Project</th><th>Tier</th><th>Owner</th><th>Last Scan</th></tr></thead><tbody>");
                 foreach (var p in exec.StaleProjects)
                 {
                     sb.AppendLine($"<tr><td>{H(p.Name)} <code>{H(p.Slug)}</code></td><td>{H(p.CriticalityTier)}</td><td>{H(p.OwnerTeam ?? "Unassigned")}</td><td>{p.LastScanText}</td></tr>");
@@ -274,7 +275,7 @@ public static class ReportRenderers
         }
         else if (m.ReportType == ReportTypes.Technical)
         {
-            sb.AppendLine($"<h2>Technical &amp; Vulnerability Findings ({model.TechnicalFindings.Count})</h2>");
+            sb.AppendLine($"<h2>{locale.Text("Technical &amp; Vulnerability Findings", "Problemas técnicos e vulnerabilidades")} ({model.TechnicalFindings.Count})</h2>");
             sb.AppendLine("<table><thead><tr><th>Project</th><th>Package</th><th>Advisory</th><th>Severity</th><th>Reachability</th><th>EPSS / KEV</th><th>Fixed</th><th>Scope</th><th>VEX / Status</th></tr></thead><tbody>");
             foreach (var f in model.TechnicalFindings)
             {
@@ -286,7 +287,7 @@ public static class ReportRenderers
         }
         else if (m.ReportType == ReportTypes.LicenseCompliance)
         {
-            sb.AppendLine($"<h2>License Inventory ({model.LicenseInventory.Count})</h2>");
+            sb.AppendLine($"<h2>{locale.Text("License Inventory", "Inventário de licenças")} ({model.LicenseInventory.Count})</h2>");
             sb.AppendLine("<table><thead><tr><th>Project</th><th>Package</th><th>License</th><th>Source</th><th>Policy</th><th>Obligations</th><th>Curation</th></tr></thead><tbody>");
             foreach (var l in model.LicenseInventory)
             {
@@ -296,7 +297,7 @@ public static class ReportRenderers
 
             if (model.Suppressions.Count > 0)
             {
-                sb.AppendLine($"<h2>Risk-Acceptance &amp; VEX Register ({model.Suppressions.Count})</h2>");
+                sb.AppendLine($"<h2>{locale.Text("Risk-Acceptance &amp; VEX Register", "Registo de aceitação de risco e VEX")} ({model.Suppressions.Count})</h2>");
                 sb.AppendLine("<table><thead><tr><th>Scope</th><th>Target</th><th>VEX Kind</th><th>Status</th><th>Expires</th><th>Justification</th></tr></thead><tbody>");
                 foreach (var sup in model.Suppressions)
                 {
@@ -307,7 +308,7 @@ public static class ReportRenderers
         }
         else if (m.ReportType == ReportTypes.Sbom)
         {
-            sb.AppendLine($"<h2>SBOM Components ({model.SbomComponents.Count})</h2>");
+            sb.AppendLine($"<h2>{locale.Text("SBOM Components", "Componentes da SBOM")} ({model.SbomComponents.Count})</h2>");
             sb.AppendLine("<table><thead><tr><th>Project</th><th>Ecosystem</th><th>Package</th><th>Version</th><th>License</th><th>Relationship</th><th>Scope</th></tr></thead><tbody>");
             foreach (var c in model.SbomComponents)
             {

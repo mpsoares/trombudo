@@ -66,6 +66,7 @@ builder.Services.AddScoped<IUserEmailSender>(p => p.GetRequiredService<ReviewEma
 builder.Services.AddSingleton<AiSpend>();
 builder.Services.AddSingleton<IAiSpend>(sp => sp.GetRequiredService<AiSpend>());
 builder.Services.AddSingleton<InstallationPolicy>();
+builder.Services.AddSingleton<IRegionalSettings>(sp => sp.GetRequiredService<InstallationPolicy>());
 builder.Services.AddSingleton<IModuleAccess>(sp => sp.GetRequiredService<InstallationPolicy>());
 builder.Services.AddSingleton<PortalJobs>();
 builder.Services.AddSingleton<IReportGenerationNotifier>(sp => sp.GetRequiredService<PortalJobs>());

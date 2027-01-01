@@ -21,32 +21,33 @@ public static class InteractiveReportRenderer
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
 
-    public static string Render(ReportModel model)
+    public static string Render(ReportModel model, TrombaPortal.Infrastructure.RegionalDefaults? locale = null)
     {
+        locale ??= TrombaPortal.Infrastructure.RegionalDefaults.Default;
         static string H(string? s) => WebUtility.HtmlEncode(s ?? "");
         var m = model.Metadata;
-        var payload = BuildPayload(model);
+        var payload = BuildPayload(model, locale);
         var json = EscapeJsonForScript(JsonSerializer.Serialize(payload, CompactJson));
 
         var sb = new StringBuilder(32768);
         sb.AppendLine("<!DOCTYPE html>");
-        sb.AppendLine("<html lang=\"en\">");
+        sb.AppendLine($"<html lang=\"{locale.Text("en", "pt-PT")}\">");
         sb.AppendLine("<head>");
         sb.AppendLine("<meta charset=\"utf-8\"/>");
         sb.AppendLine("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"/>");
-        sb.AppendLine($"<title>{H(m.Title)} — Interactive Report</title>");
+        sb.AppendLine($"<title>{H(m.Title)} — {locale.Text("Interactive Report", "Relatório interativo")}</title>");
         sb.AppendLine(Styles);
         sb.AppendLine("</head>");
         sb.AppendLine("<body>");
         sb.AppendLine("<div class=\"report\">");
 
         sb.AppendLine("<header class=\"report-head\">");
-        sb.AppendLine($"<div class=\"brand-row\">{ReportBrand.LogoOnDark}<span class=\"mode-pill\">Interactive Report</span></div>");
+        sb.AppendLine($"<div class=\"brand-row\">{ReportBrand.LogoOnDark}<span class=\"mode-pill\">{locale.Text("Interactive Report", "Relatório interativo")}</span></div>");
         sb.AppendLine($"<h1>{H(m.Title)}</h1>");
         sb.AppendLine("<div class=\"meta\">");
-        sb.AppendLine($"<span>Scope: <strong>{H(m.ScopeLabel)}</strong></span>");
-        sb.AppendLine($"<span>Generated: {m.GeneratedAtUtc:yyyy-MM-dd HH:mm} UTC</span>");
-        sb.AppendLine($"<span>Requested by: {H(m.GeneratedBy)}</span>");
+        sb.AppendLine($"<span>{locale.Text("Scope", "Âmbito")}: <strong>{H(m.ScopeLabel)}</strong></span>");
+        sb.AppendLine($"<span>{locale.Text("Generated", "Gerado")}: {H(locale.Timestamp(m.GeneratedAtUtc))}</span>");
+        sb.AppendLine($"<span>{locale.Text("Requested by", "Pedido por")}: {H(m.GeneratedBy)}</span>");
         if (!string.IsNullOrWhiteSpace(m.Branch)) sb.AppendLine($"<span>Branch: <code>{H(m.Branch)}</code></span>");
         if (!string.IsNullOrWhiteSpace(m.SourceRevision)) sb.AppendLine($"<span>Revision: <code>{H(m.SourceRevision)}</code></span>");
         if (!string.IsNullOrWhiteSpace(m.AssessmentId)) sb.AppendLine($"<span>Assessment: <code>{H(m.AssessmentId)}</code></span>");
@@ -78,7 +79,7 @@ public static class InteractiveReportRenderer
         .Replace("\u2028", "\\u2028", StringComparison.Ordinal)
         .Replace("\u2029", "\\u2029", StringComparison.Ordinal);
 
-    private static object BuildPayload(ReportModel model)
+    private static object BuildPayload(ReportModel model, TrombaPortal.Infrastructure.RegionalDefaults locale)
     {
         var projects = new StringTable();
         var components = new StringTable();
@@ -88,7 +89,7 @@ public static class InteractiveReportRenderer
             reportType = model.Metadata.ReportType,
             title = model.Metadata.Title,
             scopeLabel = model.Metadata.ScopeLabel,
-            generatedAt = model.Metadata.GeneratedAtUtc.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture),
+            generatedAt = locale.Timestamp(model.Metadata.GeneratedAtUtc),
             generatedBy = model.Metadata.GeneratedBy,
             branch = model.Metadata.Branch,
             sourceRevision = model.Metadata.SourceRevision,

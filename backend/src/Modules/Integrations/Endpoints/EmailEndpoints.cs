@@ -89,7 +89,7 @@ internal static class EmailEndpoints
     }
 
     private static async Task<IResult> TestAsync(Guid id, ClaimsPrincipal user, TrombaDbContext db, EmailSettings settings, EmailSender sender,
-        IMemoryCache cache, CancellationToken ct)
+        IMemoryCache cache, TrombaPortal.Infrastructure.IRegionalSettings regional, CancellationToken ct)
     {
         if (await db.EmailContacts.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id, ct) is not { } contact) return NotFound();
         if (settings.State != EmailState.Ready) return Results.Problem(statusCode: 409, title: "E-mail is not set up in this installation");
@@ -100,7 +100,12 @@ internal static class EmailEndpoints
         string? error = null;
         try
         {
-            await sender.SendAsync(Guid.NewGuid(), contact.Name, contact.Address, "Tromba Portal: test e-mail", """
+            var pt = regional.Locale?.Language == "pt-PT";
+            await sender.SendAsync(Guid.NewGuid(), contact.Name, contact.Address, pt ? "Tromba Portal: email de teste" : "Tromba Portal: test e-mail", pt ? """
+                Este é um teste do Tromba Portal. É um contacto para vulnerabilidades exploradas e prazos legais.
+
+                Não é necessário tomar qualquer medida.
+                """ : """
                 This is a test of the Tromba Portal. You are a contact for exploited vulnerabilities and legal deadlines.
 
                 There is nothing to do.

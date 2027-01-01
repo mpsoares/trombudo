@@ -10,6 +10,23 @@ namespace TrombaPortal.UnitTests;
 /// <summary>REP-05: a report file holds every row its model holds, in full, and carries the Tromba logo.</summary>
 public sealed class ReportCompletenessTests
 {
+    [Theory]
+    [InlineData("pt-PT", "Gerado:")]
+    [InlineData("en-GB", "Generated:")]
+    public void RegionalReportsPreserveMachineOutput(string language, string label)
+    {
+        var locale = new TrombaPortal.Infrastructure.RegionalDefaults(language, "Europe/Lisbon", "GBP");
+        var model = Many(ReportTypes.Executive);
+        foreach (var format in new[] { ReportFormats.Html, ReportFormats.InteractiveHtml })
+        {
+            var html = Encoding.UTF8.GetString(ReportRenderers.Render(model, format, locale).Bytes);
+            Assert.Contains(label, html);
+            Assert.Contains("Europe/Lisbon", html);
+        }
+        Assert.Equal(ReportRenderers.Render(model, ReportFormats.Json).Bytes,
+            ReportRenderers.Render(model, ReportFormats.Json, locale).Bytes);
+    }
+
     private const int Rows = 1200;
 
     private static ReportModel Many(string type)

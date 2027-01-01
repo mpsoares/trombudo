@@ -17,7 +17,7 @@ public sealed class ReportJobService(
     TrombaDbContext db,
     ReportArtifactStorage storage,
     IOptions<ReportOptions> options,
-    ILogger<ReportJobService> logger)
+    ILogger<ReportJobService> logger, TrombaPortal.Infrastructure.IRegionalSettings? settings = null)
 {
     private static readonly JsonSerializerOptions ScopeJsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -65,7 +65,7 @@ public sealed class ReportJobService(
 
                 var model = await ReportModelBuilder.BuildAsync(
                     artifact.ReportType, scope, artifact.RequestedBy, db, ct, artifact.Format);
-                var rendered = ReportRenderers.Render(model, artifact.Format);
+                var rendered = ReportRenderers.Render(model, artifact.Format, settings?.Locale);
                 var storagePath = await storage.WriteAsync(artifact.Id, rendered.Extension, rendered.Bytes, ct);
 
                 artifact.Status = ReportArtifactStatuses.Completed;

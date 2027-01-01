@@ -10,12 +10,13 @@ namespace TrombaPortal.Modules.Ingestion.Reporting;
 /// </summary>
 public static class ReportPdfRenderer
 {
-    public static byte[] Render(ReportModel model)
+    public static byte[] Render(ReportModel model, TrombaPortal.Infrastructure.RegionalDefaults? locale = null)
     {
+        locale ??= TrombaPortal.Infrastructure.RegionalDefaults.Default;
         var doc = new PdfDocumentBuilder(model.Metadata.Title, model.Metadata.GeneratedAtUtc);
 
         // Header banner
-        doc.AddBanner(model.Metadata.Title, $"Scope: {model.Metadata.ScopeLabel}   |   Generated: {model.Metadata.GeneratedAtUtc:yyyy-MM-dd HH:mm} UTC   |   By: {model.Metadata.GeneratedBy}");
+        doc.AddBanner(model.Metadata.Title, $"{locale.Text("Scope", "Âmbito")}: {model.Metadata.ScopeLabel}   |   {locale.Text("Generated", "Gerado")}: {locale.Timestamp(model.Metadata.GeneratedAtUtc)}   |   {locale.Text("By", "Por")}: {model.Metadata.GeneratedBy}");
 
         var metaParts = new List<string>();
         if (!string.IsNullOrWhiteSpace(model.Metadata.Branch)) metaParts.Add($"Branch: {model.Metadata.Branch}");
@@ -32,12 +33,12 @@ public static class ReportPdfRenderer
         // KPI Summary Strip
         var s = model.Summary;
         doc.AddKpiRow([
-            ("Health Grade", PostureCalculator.FormatHealth(s.HealthGrade, s.HealthScore)),
-            ("Projects", s.ActiveProjects.ToString(CultureInfo.InvariantCulture)),
-            ("Open Findings", $"{s.OpenFindings} ({s.CriticalCount}C/{s.HighCount}H)"),
-            ("KEV / Reachable", $"{s.KevCount} / {s.ReachableCount}"),
-            ("Overdue SLA", s.OverdueSlaCount.ToString(CultureInfo.InvariantCulture)),
-            ("Packages", $"{s.TotalPackages} ({s.DirectPackages} dir)")
+            (locale.Text("Health Grade", "Saúde"), PostureCalculator.FormatHealth(s.HealthGrade, s.HealthScore)),
+            (locale.Text("Projects", "Projetos"), s.ActiveProjects.ToString(CultureInfo.InvariantCulture)),
+            (locale.Text("Open Findings", "Problemas em aberto"), $"{s.OpenFindings} ({s.CriticalCount}C/{s.HighCount}H)"),
+            (locale.Text("KEV / Reachable", "KEV / Acessíveis"), $"{s.KevCount} / {s.ReachableCount}"),
+            (locale.Text("Overdue SLA", "SLA em atraso"), s.OverdueSlaCount.ToString(CultureInfo.InvariantCulture)),
+            (locale.Text("Packages", "Pacotes"), $"{s.TotalPackages} ({s.DirectPackages} dir)")
         ]);
         doc.AddMutedLine(ReportMetadata.GradeNote);
         doc.AddGap(10);

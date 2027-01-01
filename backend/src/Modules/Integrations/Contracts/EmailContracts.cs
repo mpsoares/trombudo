@@ -15,14 +15,23 @@ public sealed record EmailReminder(string Subject, string Text, string Target, s
 {
     /// <param name="step">A fixed text such as "Early warning".</param>
     /// <param name="reference">A neutral number of the case.</param>
-    public static EmailReminder ForDeadline(string step, string reference, DateTimeOffset deadline, string path) =>
+    public static EmailReminder ForDeadline(string step, string reference, DateTimeOffset deadline, string path, TrombaPortal.Infrastructure.RegionalDefaults? locale = null) =>
+        locale?.Language == "pt-PT"
+        ? new($"prazo do processo {reference}", $"""
+            O Tromba Portal tem um prazo legal registado.
+
+            Etapa: {step}
+            Processo: {reference}
+            Prazo: {locale.Timestamp(deadline)} ({deadline.UtcDateTime:yyyy-MM-dd HH:mm} UTC)
+            """, "processo", path)
+        :
         // Always the full time and never "in 4 hours", because a mail can arrive late.
         new($"deadline for case {reference}", $"""
             A legal deadline is recorded in the Tromba Portal.
 
             Step: {step}
             Case: {reference}
-            Deadline: {deadline.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} UTC
+            Deadline: {deadline.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)} UTC{(locale is { TimeZone: not "UTC" } ? $" ({locale.Timestamp(deadline)})" : "")}
             """, "case", path);
 }
 

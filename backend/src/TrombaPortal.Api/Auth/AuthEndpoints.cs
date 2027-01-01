@@ -18,7 +18,7 @@ public sealed record AuthConfigResponse(
     int MinPasswordLength,
     int SessionHours,
     bool PasswordResetEnabled,
-    string[]? DisabledModules = null);
+    string[]? DisabledModules = null, TrombaPortal.Infrastructure.RegionalDefaults? Locale = null);
 
 public sealed record LoginRequest(string? Email, string? Password);
 
@@ -171,7 +171,7 @@ public static class AuthEndpoints
             MinPasswordLength: AuthOptions.MinPasswordLength,
             SessionHours: auth.SessionHours,
             PasswordResetEnabled: links.IsAvailable,
-            DisabledModules: policy.Managed ? policy.DisabledModules() : null));
+            DisabledModules: policy.Managed ? policy.DisabledModules() : null, Locale: policy.Refresh()?.Locale));
     }
 
     private static async Task<IResult> LoginAsync(
