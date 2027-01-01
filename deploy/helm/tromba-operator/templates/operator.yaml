@@ -1,6 +1,17 @@
 {{- if ne .Release.Namespace "tromba-operator" }}
 {{- fail "install the operator in the namespace tromba-operator: the companies give access to that one" }}
 {{- end }}
+{{- $a := .Values.access }}
+{{- if $a.managed }}
+{{- if or (not $a.origin) (not $a.authority) (not $a.clientId) (not $a.clientSecretName) (not $a.passwordSecretName) (not $a.totpSecretName) (eq $a.passwordSecretName $a.totpSecretName) (not $a.auditClaim) (eq $a.auditClaim "backups") }}
+{{- fail "managed access requires origin, authority, clientId, client secret, separate password and TOTP secrets and a dedicated audit claim" }}
+{{- end }}
+{{- if and .Values.ingress.host (ne $a.origin (printf "https://%s" .Values.ingress.host)) }}
+{{- fail "managed origin must match the private TLS host" }}
+{{- end }}
+{{- else if or $a.origin $a.authority $a.clientId $a.clientSecretName $a.passwordSecretName $a.totpSecretName $a.auditClaim $a.acr }}
+{{- fail "set access.managed=true to use managed access settings" }}
+{{- end }}
 {{- $db := .Values.database }}
 {{- if and $db.host (not (and $db.user $db.secretName)) }}
 {{- fail "database.host needs database.user and database.secretName" }}
@@ -43,7 +54,7 @@ spec:
       labels: *labels
       {{- if .Values.ingress.host }}
       annotations:
-        checksum/sign-in: {{ include "operator.nginx" .Values.ingress | sha256sum }}
+        checksum/sign-in: {{ include "operator.nginx" (dict "host" .Values.ingress.host "managed" $a.managed) | sha256sum }}
       {{- end }}
     spec:
       serviceAccountName: tromba-operator
@@ -70,6 +81,19 @@ spec:
             capabilities:
               drop: [ALL]
           env:
+            {{- if $a.managed }}
+            - { name: OPERATOR_ACCESS, value: Managed }
+            - { name: Access__Origin, value: {{ $a.origin | quote }} }
+            - { name: Access__Authority, value: {{ $a.authority | quote }} }
+            - { name: Access__ClientId, value: {{ $a.clientId | quote }} }
+            - { name: Access__Acr, value: {{ $a.acr | quote }} }
+            - name: Access__ClientSecret
+              valueFrom:
+                secretKeyRef: { name: {{ $a.clientSecretName | quote }}, key: client-secret }
+            - { name: Access__PasswordFile, value: /emergency-password/password-hash }
+            - { name: Access__SeedFile, value: /emergency-totp/seed }
+            - { name: Access__AuditFolder, value: /audit }
+            {{- end }}
             - name: PORTAL_VERSION
               value: {{ .Values.image.tag | quote }}
             # Its files would need a writable file system.
@@ -119,6 +143,11 @@ spec:
             failureThreshold: 6
           resources: {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
+            {{- if $a.managed }}
+            - { name: emergency-password, mountPath: /emergency-password, readOnly: true }
+            - { name: emergency-totp, mountPath: /emergency-totp, readOnly: true }
+            - { name: audit, mountPath: /audit }
+            {{- end }}
             - name: tmp
               mountPath: /tmp
             {{- if $db.host }}
@@ -147,6 +176,14 @@ spec:
             - { name: no-token, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true }
         {{- end }}
       volumes:
+        {{- if $a.managed }}
+        - name: emergency-password
+          secret: { secretName: {{ $a.passwordSecretName | quote }}, defaultMode: 0440 }
+        - name: emergency-totp
+          secret: { secretName: {{ $a.totpSecretName | quote }}, defaultMode: 0440 }
+        - name: audit
+          persistentVolumeClaim: { claimName: {{ $a.auditClaim | quote }} }
+        {{- end }}
         {{- with .Values.ingress }}
         {{- if .host }}
         - name: sign-in-config

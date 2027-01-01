@@ -9,7 +9,7 @@ kind: ConfigMap
 metadata:
   name: sign-in
 data:
-  nginx.conf: {{ include "operator.nginx" . | quote }}
+  nginx.conf: {{ include "operator.nginx" (dict "host" .host "managed" $.Values.access.managed) | quote }}
 ---
 apiVersion: v1
 kind: Service
@@ -60,7 +60,7 @@ http {
   scgi_temp_path /tmp/scgi;
   access_log off;
   # The tool accepts changes only from its own page, which it knows as localhost. Without an Origin it refuses them.
-  map $http_origin $own_origin { default ""; "https://{{ .host }}" "http://localhost:8080"; }
+  map $http_origin $own_origin { default ""; "https://{{ .host }}" {{ if .managed }}"https://{{ .host }}"{{ else }}"http://localhost:8080"{{ end }}; }
   # Browsers send a saved password with the requests of other web pages too.
   map $http_origin $foreign { default 1; "" 0; "https://{{ .host }}" 0; }
   server {

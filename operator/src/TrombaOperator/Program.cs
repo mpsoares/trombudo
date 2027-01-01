@@ -61,6 +61,8 @@ static void RegisterCluster(WebApplicationBuilder builder)
     }
 }
 
+var access = AccessSettings.Read(builder.Configuration);
+if (access != null) OperatorAccess.Register(builder.Services, access);
 var app = builder.Build();
 
 app.Use((context, next) =>
@@ -73,20 +75,39 @@ app.Use((context, next) =>
 });
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseRouting();
+if (access != null)
+{
+    // The private TLS proxy forwards only this origin. Never trust client forwarding headers.
+    var external = new Uri(access.Origin);
+    app.Use((ctx, next) =>
+    {
+        ctx.Request.Scheme = external.Scheme;
+        ctx.Request.Host = new HostString(external.Authority);
+        return next();
+    });
+    app.UseAuthentication();
+}
 // Another web page that the owner has open can send requests to the forwarded port, but not with this Origin.
 app.Use(async (context, next) =>
 {
     var request = context.Request;
-    if (!HttpMethods.IsGet(request.Method) && !HttpMethods.IsHead(request.Method) && request.Headers.Origin != $"http://{request.Host}")
-        await Results.Problem("Changes are accepted only from the page of this tool.", statusCode: 403).ExecuteAsync(context);
+    var expected = access?.Origin ?? $"http://{request.Host}";
+    if (!HttpMethods.IsGet(request.Method) && !HttpMethods.IsHead(request.Method) && request.Headers.Origin != expected)
+    {
+        var recorded = access == null || await OperatorAccess.Audit(context, "Origin", "denied");
+        await Results.Problem("Changes are accepted only from the page of this tool.", statusCode: recorded ? 403 : 503).ExecuteAsync(context);
+    }
     else
         await next();
 });
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
-app.MapOpenApi();
-app.MapGet("/healthz", () => Results.Ok()).ExcludeFromDescription();
+if (access != null) app.Use(OperatorAccess.Guard);
+else app.MapOpenApi();
+OperatorAccess.Map(app, access != null);
+app.MapGet("/healthz", () => Results.Ok()).WithMetadata(new OperatorAccess.PublicRoute()).ExcludeFromDescription();
 if (compose)
     app.MapGet("/api/companies", (ComposePortal portal, CancellationToken ct) => portal.ReadAsync(ct))
         .WithName("GetCompanies").ProducesProblem(500);

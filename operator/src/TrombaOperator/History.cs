@@ -57,6 +57,9 @@ public sealed class PostgresHistory(ManagementSettings settings) : IHistory, IAs
         }
         // The index allows one unfinished operation per company.
         await using var schema = source.CreateCommand("""
+            CREATE TABLE IF NOT EXISTS operator_access_audit (
+                id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                event jsonb NOT NULL);
             CREATE TABLE IF NOT EXISTS operations (
                 id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
                 company text NOT NULL,

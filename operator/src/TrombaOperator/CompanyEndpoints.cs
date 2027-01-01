@@ -79,6 +79,16 @@ public static class CompanyEndpoints
     private static async Task<CompaniesResponse> ListAsync(CompanyReader reader, HttpContext context, ILogger<CompanyManager> logger, CancellationToken ct)
     {
         var list = await reader.ListAsync(ct);
+        if (context.RequestServices.GetService<AccessSettings>() != null &&
+            !OperatorAccess.Allowed(context.User, "GetOperations"))
+            return list with
+            {
+                Companies = [.. list.Companies.Select(c => c with
+                {
+                    LastOperation = null, Problems = [], Address = null, CreatedAt = null
+                })],
+                Management = null, RemovedWithBackups = null
+            };
         if (context.RequestServices.GetService<CompanyManager>() is not { } manager) return list;
         list = list with
         {
