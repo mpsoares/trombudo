@@ -10,6 +10,71 @@
     }
   ],
   "paths": {
+    "/auth/session": {
+      "get": {
+        "tags": [
+          "TrombaOperator"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/login": {
+      "get": {
+        "tags": [
+          "TrombaOperator"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/auth/emergency": {
+      "post": {
+        "tags": [
+          "TrombaOperator"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Credentials"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/auth/logout": {
+      "post": {
+        "tags": [
+          "TrombaOperator"
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/companies": {
       "get": {
         "tags": [
@@ -1051,6 +1116,21 @@
           }
         }
       },
+      "Credentials": {
+        "required": [
+          "password",
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        }
+      },
       "HttpValidationProblemDetails": {
         "type": "object",
         "properties": {
@@ -1235,6 +1315,32 @@
           }
         }
       },
+      "Session": {
+        "required": [
+          "managed",
+          "signedIn",
+          "roles",
+          "emergency"
+        ],
+        "type": "object",
+        "properties": {
+          "managed": {
+            "type": "boolean"
+          },
+          "signedIn": {
+            "type": "boolean"
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "emergency": {
+            "type": "boolean"
+          }
+        }
+      },
       "VersionStatus": {
         "enum": [
           "Current",
@@ -1247,10 +1353,10 @@
   },
   "tags": [
     {
-      "name": "CompanyEndpoints"
+      "name": "TrombaOperator"
     },
     {
-      "name": "TrombaOperator"
+      "name": "CompanyEndpoints"
     }
   ]
 }

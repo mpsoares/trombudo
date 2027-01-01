@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, useContext } from 'react'
+import { Owner } from '@/Access'
 import { api, read, type CompaniesResponse, type Company } from '@/api/client'
 import { Badge, type BadgeProps } from '@/components/badge'
 import { Button } from '@/components/button'
@@ -41,6 +42,7 @@ export function CompaniesPage() {
   // An empty name adds a new company. Any other finishes one that was started.
   const [creating, setCreating] = useState<string>()
   const management = data?.management
+  const owner = useContext(Owner)
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-8">
@@ -54,7 +56,7 @@ export function CompaniesPage() {
           <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
             Refresh
           </Button>
-          {management && (
+          {owner && management && (
             <Button size="sm" onClick={() => setCreating('')} disabled={!!management.problem}>
               Add company
             </Button>

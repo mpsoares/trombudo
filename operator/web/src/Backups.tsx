@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, useContext } from 'react'
+import { Owner } from '@/Access'
 import { api, read, type Backup } from '@/api/client'
 import { Button } from '@/components/button'
 import { Dialog } from '@/components/dialog'
@@ -12,6 +13,7 @@ function size(bytes: number) {
 /** @param version Changes when there can be other backups. */
 export function Backups({ name, version }: { name: string; version?: string }) {
   const client = useQueryClient()
+  const owner = useContext(Owner)
   const [deleting, setDeleting] = useState<Backup>()
   const { data, error } = useQuery({
     queryKey: ['backups', name, version],
@@ -39,7 +41,7 @@ export function Backups({ name, version }: { name: string; version?: string }) {
                 {backup.version && <span className="text-muted-foreground"> (version {backup.version})</span>}
               </p>
               <p className="text-xs break-all text-muted-foreground">SHA-256 {backup.sha256}</p>
-              <div className="flex gap-3">
+              {owner && <div className="flex gap-3">
                 <a
                   className="underline underline-offset-2"
                   href={`/api/companies/${name}/backups/${backup.id}`}
@@ -55,7 +57,7 @@ export function Backups({ name, version }: { name: string; version?: string }) {
                 >
                   Delete
                 </button>
-              </div>
+              </div>}
             </li>
           )
         })}

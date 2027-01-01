@@ -44,6 +44,17 @@ ingress:
   signInSecretName: ""
   image: nginxinc/nginx-unprivileged:1.29-alpine
 
+access:
+  managed: false
+  origin: ""
+  authority: ""
+  clientId: ""
+  acr: ""
+  clientSecretName: ""
+  passwordSecretName: ""
+  totpSecretName: ""
+  auditClaim: ""
+
 resources:
   requests: { cpu: 10m, memory: 128Mi }
   # Helm runs in the same container.

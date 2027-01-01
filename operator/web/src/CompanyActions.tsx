@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useState, useContext } from 'react'
+import { Owner } from '@/Access'
 import { api, read, type Company, type Operation } from '@/api/client'
 import { Backups } from '@/Backups'
 import { Button } from '@/components/button'
@@ -38,6 +39,7 @@ export function CompanyActions({
   onFinish: () => void
 }) {
   const [asking, setAsking] = useState<Action>()
+  const owner = useContext(Owner)
   const [showDetails, setShowDetails] = useState(false)
   const last = company.lastOperation
   const again = hasFailed(company) ? last?.action : undefined
@@ -64,7 +66,7 @@ export function CompanyActions({
         </div>
       )}
       <div className="flex flex-wrap gap-2">
-        {manage && again === 'Create' && (
+        {owner && manage && again === 'Create' && (
           <Button size="sm" onClick={onFinish}>
             Finish creating
           </Button>
@@ -74,7 +76,7 @@ export function CompanyActions({
           !isRunning(company) &&
           offered.map(
             ([action, label, shown]) =>
-              shown && (
+              shown && (owner || action === 'upgrade' || action === 'backup') && (
                 <Button key={action} size="sm" variant="outline" onClick={() => setAsking(action)}>
                   {label}
                 </Button>

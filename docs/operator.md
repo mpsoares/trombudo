@@ -1,4 +1,6 @@
-# Operator in local Docker Compose
+# Operator
+
+## Local Docker Compose
 
 For single-owner development and UAT, from the checkout that runs the portal, start the optional dashboard alongside the usual services.
 
@@ -27,3 +29,57 @@ cluster access. Creation, edits, upgrades, backups and deletion are unavailable.
 
 Kubernetes remains the default when the mode is unset. Its private listener and
 [deployment procedure](../deploy/helm/README.md) are unchanged.
+
+## Private managed access
+
+Use a private TLS proxy in front of the loopback listener. Forward the request
+to localhost:8080 with Host set to localhost:8080 and the browser Origin intact.
+The existing test ingress retains its additional Basic authentication.
+Do not expose the Operator publicly. Register the exact callback
+`https://<private-host>/signin-oidc` with the provider. Use the authorization
+code flow. Include `sub`, `roles` and either `amr` containing `mfa` or the
+configured `acr` in the signed ID token. Require MFA at the provider.
+
+Example Helm values for a private installation
+
+```yaml
+access:
+  managed: true
+  origin: https://operator.internal.example
+  authority: https://identity.internal.example
+  clientId: tromba-operator
+  acr: ""
+  clientSecretName: operator-oidc
+  passwordSecretName: recovery-password
+  totpSecretName: recovery-otp
+  auditClaim: operator-audit
+```
+
+Create these Secrets separately in the Operator namespace before deployment.
+Use key `client-secret` for the OIDC client, `password-hash` for an ASP.NET Core
+Identity PasswordHasher hash, and `seed` for a Base32 TOTP seed of at least
+20 random bytes. Provision the authenticator offline using six digits, SHA-1
+and 30-second periods. Store the recovery password and authenticator separately.
+Never put credentials in Helm values. Mount a dedicated writable, persistent
+claim for audit, separate from backups. Restrict its access and monitor disk usage.
+
+| Role | Access |
+| --- | --- |
+| Owner | All company actions including downloading and deleting backups |
+| Operations | Health, version, history, backup list, start backups and upgrades |
+| Support | Health and version only |
+| Finance | No company access. Spend reporting is pending OP-04. |
+
+Sign out ends the Operator cookie session. The provider may retain its own
+session. Normal sessions last one hour. **Emergency access** works independently
+of the provider, gives Owner for 15 minutes without renewal and allows five
+attempts per five minutes per process. Rotate either mounted secret to revoke
+emergency sessions after the new files reach the pod. Restarting the single
+replica invalidates all cookies and resets in-memory throttling and replay state.
+
+Inspect `operator_access_audit` in `tromba_operator` and the separate
+`/audit/access.jsonl` file. The file receives events during database outages
+or when database management is disabled. Read both stores by time and
+correlation ID. There is no automatic replay. If both stores are unavailable,
+protected operations and sign-ins are refused. HTTP 202 records acceptance.
+The operations history records the eventual background result.

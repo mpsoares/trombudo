@@ -129,6 +129,12 @@ The rules live in `TrombaPortal.Infrastructure/Governance`, so every module give
 Integrations reads current project inventory, owner, criticality and vulnerability findings to preview exposure. Only Admins may queue incident tickets (selected provider; Teams cards are legacy and not extended, `A6`). Use the shared routing, audit log and outbox. Only matching open vulnerability findings can receive a new work item ID. An inventory match alone must never create a finding.
 
 ## 4. Security & Roles
+
+The private Operator is a separate process. Managed access uses OIDC and an
+independent emergency cookie sign-in. Under the existing single-replica model,
+the Operator writes access events to `tromba_operator.operator_access_audit`
+(identity id, JSONB event), with a dedicated persistent audit volume as fallback.
+The portal has no dependency on either store. See `docs/operator.md`.
 - **User Auth** is selected by `AUTH_MODE` (`Local`, `EntraId`, `Hybrid`, `Dev`; details in `docs/local-auth.md` and `plan/specs/local-auth.md`). `Local` uses portal-owned accounts in `users` with a cookie session and an Origin check, and `password_links` holds hashes of links sent by e-mail that set a password once; `EntraId` is OIDC/JWT (browser login deferred, `B6`).
   - `Dev`: Read projects/scans/findings, search packages, request suppressions and triage AI findings across projects, including access to retained content.
   - `LicenseAuditor`: Standard project read and suppression request permissions, license policies, package approvals and license suppressions, view audit logs without CRA cases and exploitation signals. This role alone grants only AI review metadata access.
