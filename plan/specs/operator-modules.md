@@ -2,7 +2,7 @@
 
 Status: planned
 Scope: `[operator]` `[backend]` `[frontend]` `[infra]` `[docs]`
-Depends on: OP-CLOUD, OP-02
+Depends on: OP-CLOUD, OP-02, OP-PLANS
 Locks: openapi-client, route:/admin, portal-contract
 Contract impact: Review affected CLI surfaces under the lock before coding. Add a dated contracts/ note for any change.
 
@@ -22,7 +22,7 @@ Resolve Starter, Professional or Enterprise defaults then explicit overrides, th
 
 ## 4. Data, endpoints and jobs
 
-No new public API or job is approved here. Specify exact persistence, internal API and job changes before implementation. Keep the portal independent of Operator availability.
+Private Operator GET /api/module-plans supplies defaults and unavailable options to Owner and Operations. Existing policy JSON adds plan, overrides and resolved modules. Portal reads only generic module permissions, exposing disabledModules through GET /api/v1/auth/config. No new table or job. Core scan, license evaluation and account access remain available. Disable optional features by default for a managed installation without a policy. Preserve cleanup work that enforces retention. See contracts/2027-01-01-managed-modules.md.
 
 ## 7. UI, access and audit
 
