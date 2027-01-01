@@ -22,7 +22,33 @@ Separate CPU, memory and storage from project, user, scan, concurrency, active s
 
 ## 4. Data, endpoints and jobs
 
-No new public API or job is approved here. Specify exact persistence, internal API and job changes before implementation. Keep the portal independent of Operator availability.
+No new public API or job is approved here. Keep the portal independent of Operator availability.
+
+### Proposed admission design
+
+Extend the optional schema 1 policy with per-installation limits. Use existing
+Owner publication, revision validation and last-good policy persistence. A
+missing limit adds no restriction. Do not assign new commercial values from
+the plan name. Separate runtime resource constraints from application counts.
+Never shrink a volume or enable cleanup during a policy change.
+
+Check positive growth inside the database transaction that saves a project,
+activates a user or enables a project integration. Serialize checks for the
+same resource with a transaction-scoped PostgreSQL advisory lock in the
+tenant database. Include implicit project creation by scan ingestion. Allow
+reads, deactivation and unrelated edits when existing counts exceed a limit.
+
+For scan uploads, use database transaction locks for simultaneous admissions
+and count accepted work by server time in UTC months. A duplicate upload or
+rolled-back transaction consumes no additional allowance. Return HTTP 429
+ProblemDetails on POST /api/v1/scans when a configured limit blocks growth.
+The CLI request and successful response formats stay unchanged. Document
+the additional rejection in contracts/ before shipping.
+
+Retention settings are advisory until separate deletion approval. Keep the
+existing cleanup jobs and their schedules unchanged. No project names,
+user identities, findings or costs belong in utilization data. Distinguish
+unknown utilization from zero and unsupported controls from enforced ones.
 
 ## 7. UI, access and audit
 
