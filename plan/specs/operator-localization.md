@@ -22,7 +22,7 @@ Support English and pt-PT, IANA time zones, regional formats and display currenc
 
 ## 4. Data, endpoints and jobs
 
-No new public API or job is approved here. Specify exact persistence, internal API and job changes before implementation. Keep the portal independent of Operator availability.
+Extend the existing versioned policy with optional locale defaults and three independent owner-verified region labels. Missing labels mean unknown. GET /api/v1/auth/config exposes only formatting defaults. Personal overrides are scoped to the signed-in user in this browser. No new endpoint, table, job or portal callback. Use the existing policy revision checks and preserve every non-locale field.
 
 ## 7. UI, access and audit
 
