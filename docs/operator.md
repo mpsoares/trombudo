@@ -135,6 +135,34 @@ default Compose profile remains read-only. On either runtime, a missing or
 malformed update never replaces a validated document. The policy contains no
 secrets.
 
+## Regional defaults and verified regions
+
+Upgrade the portal first. Earlier portal versions reject new policy fields
+and retain their last valid revision. In the managed Operator, an Owner
+opens **Tenant settings → Regional defaults**, selects English (UK) or
+Portuguese (Portugal), enters an IANA zone such as `Europe/Lisbon`, and
+selects EUR, GBP or USD. Publish and check that the applied revision matches.
+Until configured, the portal uses English and UTC. Existing installations
+keep their legacy email timestamps when no locale has been published.
+
+Enter hosting, backup and AI processing locations separately after checking
+the corresponding provider records. A blank entry appears as **Unknown**.
+**Verified** means the Owner confirmed the label. The Operator does not
+query providers or move workloads, backups or AI traffic.
+
+In the portal, open **Region** or **Região** beside the signed-in user.
+Each field inherits the tenant value unless overridden for this user in
+this browser. Save after finishing other edits because the page reloads.
+Choose the tenant option to restore inheritance. The preview shows the
+currency format. Amounts with a known currency retain that currency, with
+no exchange rates or relabelling. BYOK estimates stay in EUR.
+
+Shared report headers and notification emails use the tenant policy when
+rendered. Existing artifacts are unchanged. Deadlines retain a UTC reference.
+Stored timestamps, quota months, evidence date ranges and machine exports
+keep their original semantics. Technical report content and much of the
+portal interface remain in English.
+
 ## Cloud plans and overrides
 
 Under **Tenant settings**, choose a plan and review the **After publication**

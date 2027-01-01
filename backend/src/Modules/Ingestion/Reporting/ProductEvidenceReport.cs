@@ -13,7 +13,7 @@ namespace TrombaPortal.Modules.Ingestion.Reporting;
 /// Writes <see cref="ProductEvidence"/> as JSON, HTML or PDF. HTML and PDF show the same blocks, so they never disagree. It is not a report
 /// of the reports workspace: those are kept as files, and the texts of cases describe holes that may still be open.
 /// </summary>
-internal static partial class ProductEvidenceReport
+internal sealed partial class ProductEvidenceReport(TrombaPortal.Infrastructure.RegionalDefaults? locale)
 {
     private abstract record Block;
     private sealed record Heading(string Text) : Block;
@@ -23,7 +23,10 @@ internal static partial class ProductEvidenceReport
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
 
-    public static byte[] Render(ProductEvidence evidence, string format) => format switch
+    public static byte[] Render(ProductEvidence evidence, string format, TrombaPortal.Infrastructure.RegionalDefaults? locale = null) =>
+        new ProductEvidenceReport(locale).RenderDocument(evidence, format);
+
+    private byte[] RenderDocument(ProductEvidence evidence, string format) => format switch
     {
         ReportFormats.Json => JsonSerializer.SerializeToUtf8Bytes(evidence, Json),
         ReportFormats.Html => Encoding.UTF8.GetBytes(Html(evidence)),
@@ -31,10 +34,12 @@ internal static partial class ProductEvidenceReport
         _ => throw new ArgumentOutOfRangeException(nameof(format))
     };
 
-    private static string Title(ProductEvidence e) => $"Cyber Resilience Act: evidence for {e.ProductName}";
-    private static string Subtitle(ProductEvidence e) => $"Period: {Date(e.From)} to {Date(e.To)}   |   Generated: {Time(e.GeneratedAt)}   |   By: {e.GeneratedBy}";
+    private string Title(ProductEvidence e) => locale?.Language == "pt-PT" ? $"Regulamento de Ciberresiliência: provas de {e.ProductName}" : $"Cyber Resilience Act: evidence for {e.ProductName}";
+    private string Subtitle(ProductEvidence e) => locale?.Language == "pt-PT"
+        ? $"Período UTC: {Date(e.From)} a {Date(e.To)}   |   Gerado: {Time(e.GeneratedAt)}   |   Por: {e.GeneratedBy}"
+        : $"Period: {Date(e.From)} to {Date(e.To)}   |   Generated: {Time(e.GeneratedAt)}   |   By: {e.GeneratedBy}";
 
-    private static byte[] Pdf(ProductEvidence e)
+    private byte[] Pdf(ProductEvidence e)
     {
         var doc = new PdfDocumentBuilder(Title(e), e.GeneratedAt);
         doc.AddBanner(Title(e), Subtitle(e));
@@ -72,10 +77,10 @@ internal static partial class ProductEvidenceReport
         _ => Enumerable.Empty<string>()
     });
 
-    private static string Html(ProductEvidence e)
+    private string Html(ProductEvidence e)
     {
         static string H(string text) => WebUtility.HtmlEncode(text);
-        var html = new StringBuilder($"<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"/>\n<title>{H(Title(e))}</title>\n{ReportRenderers.HtmlStyle}\n");
+        var html = new StringBuilder($"<!DOCTYPE html><html lang=\"{(locale?.Language == "pt-PT" ? "pt-PT" : "en")}\"><head><meta charset=\"utf-8\"/>\n<title>{H(Title(e))}</title>\n{ReportRenderers.HtmlStyle}\n");
         html.Append("<style> p, td { white-space:pre-wrap; overflow-wrap:anywhere; } .muted { color:var(--muted); } </style></head><body>\n");
         html.Append($"<div class=\"header\">{ReportBrand.LogoOnDark}<h1>{H(Title(e))}</h1><div class=\"meta\">{H(Subtitle(e))}</div></div>\n");
         foreach (var block in Blocks(e))
@@ -98,7 +103,7 @@ internal static partial class ProductEvidenceReport
         return html.Append("</body></html>\n").ToString();
     }
 
-    private static IEnumerable<Block> Blocks(ProductEvidence e)
+    private IEnumerable<Block> Blocks(ProductEvidence e)
     {
         yield return new Paragraph($"The period chooses which releases, cases and approvals are listed. What the report says about them is as of {Time(e.GeneratedAt)}. "
             + $"Outside the period, and not listed: {Count(e.OtherReleases, "release")} and {Count(e.OtherCases, "case")}.");
@@ -156,7 +161,7 @@ internal static partial class ProductEvidenceReport
                     $"{a.ApprovedBy ?? "Unknown"}, {(a.ApprovedAt is { } at ? Time(at) : "time not recorded")}", Time(a.ExpiresAt) + (a.HasEnded ? " (ended)" : "") })]);
     }
 
-    private static IEnumerable<Block> Case(EvidenceCase c)
+    private IEnumerable<Block> Case(EvidenceCase c)
     {
         yield return new Heading($"Case {c.Number}: {c.Title}");
         yield return new Paragraph($"{(c.Kind == CraCaseKind.SevereIncident ? "Severe incident" : "Exploited vulnerability")}{(c.AdvisoryId is { } id ? $", {id}" : "")}. "
@@ -176,12 +181,12 @@ internal static partial class ProductEvidenceReport
     }
 
     /// <summary>Releases for which the same is true share one line. None is left out.</summary>
-    private static string Found(string package, EvidenceFound what, EvidenceFound[] releases) =>
+    private string Found(string package, EvidenceFound what, EvidenceFound[] releases) =>
         $"{package} {what.PackageVersion} in {what.ProjectName}{(what.IsDevOnly ? " (only for development or tests)" : "")}: {what.Severity}{(what.IsKev ? ", known to be exploited" : "")}, {(what.FixedVersion is { } version ? $"fixed in {version}" : "no fixed version known")}, "
         + $"first seen {Time(what.FirstSeenAt)}{(what.IsReported ? "" : ", no longer reported by the last check")}. "
         + $"Release{(releases.Length == 1 ? "" : "s")} {string.Join(", ", releases.Select(f => f.Release + (f.IsWithdrawn ? " (withdrawn)" : "")))}";
 
-    private static string Notes(EvidenceRelease r) => string.Join(". ", new[]
+    private string Notes(EvidenceRelease r) => string.Join(". ", new[]
     {
         r.WithdrawnAt is { } at ? $"Withdrawn {Time(at)}: {r.WithdrawnReason}" : null,
         r.Sboms.Any(s => s.IsPartial) ? "Has gaps in the list of packages" : null,
@@ -216,7 +221,7 @@ internal static partial class ProductEvidenceReport
 
     private static string Scope(ProductScope scope) => scope switch { ProductScope.InScope => "yes", ProductScope.OutOfScope => "no", _ => "not decided, so it is treated as covered" };
 
-    private static string Change(EvidenceChange c)
+    private string Change(EvidenceChange c)
     {
         // Only these hold times. A typed text that looks like one stays as it is.
         string Show(string? value) => value is null ? "nothing"
@@ -229,7 +234,7 @@ internal static partial class ProductEvidenceReport
     private static string Count(int count, string what) => $"{Number(count)} {what}{(count == 1 ? "" : "s")}";
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
     private static string Date(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    private static string Time(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
+    private string Time(DateTimeOffset at) => locale?.Timestamp(at) ?? at.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
 
     [GeneratedRegex("(?<=[a-z])[A-Z]")]
     private static partial Regex WordStart();

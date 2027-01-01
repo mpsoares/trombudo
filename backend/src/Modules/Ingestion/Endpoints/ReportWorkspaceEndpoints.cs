@@ -85,6 +85,7 @@ public static class ReportWorkspaceEndpoints
         GenerateReportRequest request,
         ClaimsPrincipal user,
         TrombaDbContext db,
+        TrombaPortal.Infrastructure.IRegionalSettings regional,
         CancellationToken ct)
     {
         var (reportType, format, validationError) = ValidateTypeAndFormat(request.ReportType, request.Format, request.ProjectId);
@@ -115,7 +116,7 @@ public static class ReportWorkspaceEndpoints
         var scope = ToScope(request);
         var actor = GetActor(user);
         var model = await ReportModelBuilder.BuildAsync(reportType!, scope, actor, db, ct, format);
-        var rendered = ReportRenderers.Render(model, format!);
+        var rendered = ReportRenderers.Render(model, format!, regional.Locale);
 
         db.AuditLogs.Add(new AuditLog
         {

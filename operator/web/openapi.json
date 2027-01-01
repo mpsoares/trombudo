@@ -1621,6 +1621,26 @@
           }
         }
       },
+      "RegionalDefaults": {
+        "required": [
+          "language",
+          "timeZone",
+          "currency"
+        ],
+        "type": "object",
+        "properties": {
+          "language": {
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "RemoveCompanyRequest": {
         "required": [
           "name",
@@ -1716,6 +1736,26 @@
               }
             ]
           },
+          "locale": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RegionalDefaults"
+              }
+            ]
+          },
+          "regions": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VerifiedRegions"
+              }
+            ]
+          },
           "modules": {
             "type": [
               "null",
@@ -1724,6 +1764,30 @@
             "items": {
               "type": "string"
             }
+          }
+        },
+        "additionalProperties": false
+      },
+      "VerifiedRegions": {
+        "type": "object",
+        "properties": {
+          "hosting": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "backup": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "aiProcessing": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         },
         "additionalProperties": false

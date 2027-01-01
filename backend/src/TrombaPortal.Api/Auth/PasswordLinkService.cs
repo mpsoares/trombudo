@@ -17,7 +17,7 @@ namespace TrombaPortal.Api.Auth;
 /// Links by e-mail that set a password, and the mail about a changed one. Rules: <c>plan/specs/email-accounts-alerts.md</c>, section 3.
 /// </summary>
 public sealed class PasswordLinkService(TrombaDbContext db, LocalAccountService accounts, EmailSettings settings, EmailSender sender,
-    IOptions<AuthOptions> options, IHostEnvironment environment, IConfiguration configuration, TimeProvider clock) : IUserEmailSender
+    IOptions<AuthOptions> options, IHostEnvironment environment, IConfiguration configuration, TimeProvider clock, TrombaPortal.Infrastructure.IRegionalSettings? regional = null) : IUserEmailSender
 {
     private const int MaxRequestsPerDay = 5;
     private static readonly TimeSpan RequestInterval = TimeSpan.FromMinutes(5);
@@ -131,9 +131,21 @@ public sealed class PasswordLinkService(TrombaDbContext db, LocalAccountService 
             return true;
         }
 
+        var locale = regional?.Locale;
+        if (locale?.Language == "pt-PT")
+        {
+            var site = PortalAddress.From(configuration) is { } url ? $" em {url}" : "";
+            await SendMailAsync(message.Id, user, "Tromba Portal: palavra-passe alterada", $"""
+                A palavra-passe da sua conta{site} foi alterada em {locale.Timestamp(payload.RequestedAt)}.
+
+                Se não foi o autor desta alteração, contacte imediatamente o administrador.
+                """, ct);
+            return true;
+        }
+
         var at = PortalAddress.From(configuration) is { } address ? $" at {address}" : "";
         await SendMailAsync(message.Id, user, "Tromba Portal: your password was changed", $"""
-            The password of your account{at} was changed on {Time(payload.RequestedAt)} UTC.
+            The password of your account{at} was changed on {locale?.Timestamp(payload.RequestedAt) ?? Time(payload.RequestedAt) + " UTC"}.
 
             If it was not you, tell your Admin at once.
             """, ct);
@@ -153,6 +165,26 @@ public sealed class PasswordLinkService(TrombaDbContext db, LocalAccountService 
 
         // After the # it is not sent to any server, so no proxy logs it.
         var link = $"{address}/set-password#{token}";
+        var locale = regional?.Locale;
+        var until = locale?.Timestamp(expires) ?? Time(expires) + " UTC";
+        if (locale?.Language == "pt-PT")
+        {
+            var invitation = purpose == PasswordLinkPurpose.Invitation;
+            var intro = invitation ? $"O administrador criou uma conta para si em {address}."
+                : byAdmin ? $"O administrador repôs a sua palavra-passe em {address}. A anterior deixou de funcionar."
+                : $"Foi pedida uma nova palavra-passe para a sua conta em {address}.";
+            var help = invitation ? "Se expirar, peça outro ao administrador."
+                : byAdmin ? "Se expirar, use a recuperação de palavra-passe no início de sessão."
+                : "Se não fez este pedido, ignore o email. A palavra-passe mantém-se.";
+            await SendMailAsync(id, user, invitation ? "Tromba Portal: a sua conta" : "Tromba Portal: definir palavra-passe", $"""
+                {intro}
+
+                Defina a palavra-passe aqui: {link}
+
+                O endereço só pode ser usado uma vez, até {until}. {help}
+                """, ct);
+            return;
+        }
         var (subject, text) = (purpose, byAdmin) switch
         {
             (PasswordLinkPurpose.Invitation, _) => ("Tromba Portal: your account", $"""
@@ -160,21 +192,21 @@ public sealed class PasswordLinkService(TrombaDbContext db, LocalAccountService 
 
                 Choose your password here: {link}
 
-                The link works once, until {Time(expires)} UTC. If it has expired, ask your Admin for a new one.
+                The link works once, until {until}. If it has expired, ask your Admin for a new one.
                 """),
             (_, true) => ("Tromba Portal: set a new password", $"""
                 An Admin reset the password of your account at {address}. The old password no longer works.
 
                 Set a new one here: {link}
 
-                The link works once, until {Time(expires)} UTC. If it has expired, choose "Forgot password?" on the sign-in page.
+                The link works once, until {until}. If it has expired, choose "Forgot password?" on the sign-in page.
                 """),
             _ => ("Tromba Portal: set a new password", $"""
                 Somebody asked for a new password for your account at {address}.
 
                 Set it here: {link}
 
-                The link works once, until {Time(expires)} UTC.
+                The link works once, until {until}.
 
                 If it was not you, ignore this e-mail. Your password stays as it is.
                 """)

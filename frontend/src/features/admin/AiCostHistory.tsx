@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 
-const eur = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EUR', maximumFractionDigits: 6 })
+import { regional } from '@/lib/format'
 
 export function AiCostHistory() {
+  const eur = new Intl.NumberFormat(regional.language, { style: 'currency', currency: 'EUR', maximumFractionDigits: 6 })
   const { data, error } = useQuery({
     queryKey: ['admin', 'ai-costs'],
     queryFn: async () => {

@@ -465,6 +465,11 @@ export interface components {
             detail?: null | string;
             instance?: null | string;
         };
+        RegionalDefaults: {
+            language: string;
+            timeZone: string;
+            currency: string;
+        };
         RemoveCompanyRequest: {
             name: string;
             skipBackup: boolean;
@@ -488,7 +493,14 @@ export interface components {
                 [key: string]: boolean;
             };
             budget?: null | components["schemas"]["AiBudget"];
+            locale?: null | components["schemas"]["RegionalDefaults"];
+            regions?: null | components["schemas"]["VerifiedRegions"];
             modules?: null | string[];
+        };
+        VerifiedRegions: {
+            hosting?: null | string;
+            backup?: null | string;
+            aiProcessing?: null | string;
         };
         /** @enum {unknown} */
         VersionStatus: "Current" | "Behind" | "Ahead" | "Unknown";

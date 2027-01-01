@@ -141,6 +141,10 @@ The Operator publishes through the installed Helm chart or an atomic file
 replacement in Compose. Each portal validates its installation and persists
 its last accepted revision independently. The readiness check reports the
 applied revision. There is no shared assembly or portal call to the Operator.
+Optional formatting defaults and independently verified region labels travel
+in this policy. Only formatting defaults reach the portal auth configuration.
+The browser stores personal formatting overrides per user and origin in
+localStorage. Server-side reports and mail read tenant defaults directly.
 Plan names and overrides are resolved in the Operator. The portal uses the
 resulting module list as a ceiling after authentication, at job dispatch
 and before provider calls. No tenant identifier is added to portal tables.

@@ -1,5 +1,37 @@
 import type { components } from '@/api/schema'
 
+export type RegionalDefaults = components['schemas']['RegionalDefaults']
+export const fallback = { language: 'en-GB', timeZone: 'UTC', currency: 'EUR' }
+export let regional = fallback
+
+export function resolveRegional(tenant: RegionalDefaults | null | undefined, personal: Partial<RegionalDefaults>) {
+  const base = tenant ?? fallback
+  let timeZone = personal.timeZone || base.timeZone
+  try {
+    new Intl.DateTimeFormat('en', { timeZone })
+  } catch {
+    timeZone = base.timeZone
+  }
+  try {
+    new Intl.DateTimeFormat('en', { timeZone })
+  } catch {
+    timeZone = 'UTC'
+  }
+  return {
+    language: ['en-GB', 'pt-PT'].includes(personal.language ?? '') ? personal.language! : base.language,
+    currency: ['EUR', 'GBP', 'USD'].includes(personal.currency ?? '') ? personal.currency! : base.currency,
+    timeZone,
+  }
+}
+
+export function applyRegional(value: RegionalDefaults) {
+  regional = value
+}
+
+export function money(value: number, currency = regional.currency, language = regional.language) {
+  return value.toLocaleString(language, { style: 'currency', currency, maximumFractionDigits: 6 })
+}
+
 type FindingSeverity = components['schemas']['FindingSeverity']
 type FindingStatus = components['schemas']['FindingStatus']
 type LicenseDecision = components['schemas']['LicenseDecision']
@@ -20,10 +52,11 @@ export function formatShare(part: number, total: number): string {
 }
 
 export function formatDateTime(value: string | null | undefined): string {
-  if (!value) return 'Never'
+  if (!value) return regional.language === 'pt-PT' ? 'Nunca' : 'Never'
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(regional.language, {
+    timeZone: regional.timeZone,
     year: 'numeric',
     month: 'short',
     day: '2-digit',
@@ -36,7 +69,8 @@ export function formatDateShort(value: string | null | undefined): string {
   if (!value) return '—'
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(regional.language, {
+    timeZone: /^\d{4}-\d{2}-\d{2}$/.test(value) ? 'UTC' : regional.timeZone,
     year: 'numeric',
     month: 'short',
     day: '2-digit',
@@ -176,7 +210,7 @@ export function formatDateOnly(value: string | null | undefined): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value ?? '')
   if (!match) return value || '—'
   const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
-  return new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: '2-digit' }).format(date)
+  return new Intl.DateTimeFormat(regional.language, { year: 'numeric', month: 'short', day: '2-digit' }).format(date)
 }
 
 /** Local date for an `<input type="date">`, the given number of days from today. */

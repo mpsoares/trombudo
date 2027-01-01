@@ -3669,6 +3669,7 @@ export interface components {
             sessionHours: number | string;
             passwordResetEnabled: boolean;
             disabledModules?: null | string[];
+            locale?: null | components["schemas"]["RegionalDefaults"];
         };
         AzureDevOpsIntegrationResponse: {
             /** Format: uuid */
@@ -5991,6 +5992,11 @@ export interface components {
             notDoneReason?: null | string;
             text?: null | string;
             changeReason?: null | string;
+        };
+        RegionalDefaults: {
+            language: string;
+            timeZone: string;
+            currency: string;
         };
         ReleaseFindingResponse: {
             advisoryId: string;

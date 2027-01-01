@@ -10,7 +10,7 @@ namespace TrombaPortal.Modules.Integrations.Services;
 
 /// <summary>E-mails to every contact, about deadlines and exploited vulnerabilities. Rules: <c>plan/specs/email.md</c>.</summary>
 public sealed class EmailReminders(TrombaDbContext db, EmailSettings settings, EmailSender sender,
-    IEnumerable<IEmailReminderSource> sources, IConfiguration configuration)
+    IEnumerable<IEmailReminderSource> sources, IConfiguration configuration, IRegionalSettings? regional = null)
 {
     /// <summary>With waits of at most an hour, these cover a day without a mail server.</summary>
     public const int MaxAttempts = 30;
@@ -47,7 +47,11 @@ public sealed class EmailReminders(TrombaDbContext db, EmailSettings settings, E
         var source = sources.SingleOrDefault(s => s.Kind == payload.Kind) ?? throw new NotSupportedException();
         if (await source.FindAsync(payload.SourceId, ct) is not { } reminder) return false;
 
-        var link = PortalAddress.From(configuration) is { } portal
+        var pt = regional?.Locale?.Language == "pt-PT";
+        var address = PortalAddress.From(configuration);
+        var link = pt
+            ? address != null ? $"Abrir no portal: {address}{reminder.Path}" : "Consulte o portal."
+            : address is { } portal
             ? $"Open the {reminder.Target}: {portal}{reminder.Path}"
             : $"Open the portal to see the {reminder.Target}.";
         await sender.SendAsync(message.Id, contact.Name, contact.Address, $"Tromba Portal: {reminder.Subject}", $"""
@@ -55,7 +59,7 @@ public sealed class EmailReminders(TrombaDbContext db, EmailSettings settings, E
 
             {link}
 
-            This e-mail leaves out the details on purpose. Sign in to the portal to see them.
+            {(pt ? "Inicie sessão no portal para consultar os detalhes omitidos deste email." : "This e-mail leaves out the details on purpose. Sign in to the portal to see them.")}
             """, ct);
         return true;
     }

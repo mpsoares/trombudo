@@ -13,18 +13,23 @@ export function PolicyEditor({ company }: { company: Company }) {
   const pending = desired && desired.revision !== company.policy?.appliedRevision
   const [label, setLabel] = useState(desired?.displayName ?? company.name)
   const [budget, setBudget] = useState(desired?.budget)
+  const [locale, setLocale] = useState(desired?.locale)
+  const [regions, setRegions] = useState(desired?.regions)
+  const defaults = locale ?? { language: 'en-GB', timeZone: 'UTC', currency: 'EUR' }
+  const locations = { hosting: 'Hosting', backup: 'Backup', aiProcessing: 'AI processing' } as const
+  const keys = Object.keys(locations) as Array<keyof typeof locations>
   const [plan, setPlan] = useState(desired?.plan ?? 'Starter')
   const [overrides, setOverrides] = useState(desired?.overrides ?? {})
   const catalogue = useQuery({ queryKey: ['module-plans'], queryFn: () => read(api.GET('/api/module-plans')) })
   const enabled = (key: string) => overrides[key] ?? catalogue.data?.find((m) => m.key === key)?.includedIn.includes(plan)
   const conflict = enabled('ai-triage') && !enabled('ai-review')
   const changed = !desired || label.trim() !== desired.displayName || plan !== desired.plan || budget !== desired.budget ||
-    JSON.stringify(overrides) !== JSON.stringify(desired.overrides ?? {})
+    locale !== desired.locale || regions !== desired.regions || JSON.stringify(overrides) !== JSON.stringify(desired.overrides ?? {})
   const publish = useMutation({
     mutationFn: (retry: boolean) => read(api.PUT('/api/companies/{name}/policy', {
       params: { path: { name } },
       body: retry && desired ? desired : {
-        plan, overrides, budget,
+        plan, overrides, budget, locale, regions,
         schemaVersion: 1, installation: name, revision: Number(desired?.revision ?? 0) + 1, displayName: label.trim(),
       },
     })),
@@ -34,6 +39,7 @@ export function PolicyEditor({ company }: { company: Company }) {
   return (
     <details className="space-y-2 text-sm sm:col-span-3">
       <summary className="cursor-pointer">Tenant settings · Desired {desired?.revision ?? '—'} · Applied {company.policy?.appliedRevision ?? '—'}</summary>
+      <p>Published regions · {keys.map(key => `${locations[key]}: ${desired?.regions?.[key] ? 'Verified · ' + desired.regions[key] : 'Unknown'}`).join(' / ')}</p>
       {owner ? (
         <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
           event.preventDefault()
@@ -63,6 +69,20 @@ export function PolicyEditor({ company }: { company: Company }) {
               </tr>
             ))}</tbody>
           </table>
+          <fieldset className="flex w-full flex-wrap gap-3 rounded border p-3">
+            <legend>Regional defaults</legend>
+            <label>Language <select value={defaults.language} onChange={e => setLocale({ ...defaults, language: e.target.value })}>
+              <option value="en-GB">English (UK)</option><option value="pt-PT">Português (Portugal)</option>
+            </select></label>
+            <label>IANA time zone <input required className="rounded border p-1" placeholder="Europe/Lisbon"
+              value={defaults.timeZone} onChange={e => setLocale({ ...defaults, timeZone: e.target.value })} /></label>
+            <label>Display currency <select value={defaults.currency} onChange={e => setLocale({ ...defaults, currency: e.target.value })}>
+              {['EUR', 'GBP', 'USD'].map(code => <option key={code}>{code}</option>)}
+            </select></label>
+            <p className="w-full">Enter only regions you have verified with each provider. Leave unknown locations blank. These labels do not move data or change billing.</p>
+            {keys.map(key => <label key={key}>{locations[key]} <input className="block rounded border p-1" maxLength={64}
+              placeholder="Unknown" value={regions?.[key] ?? ''} onChange={e => setRegions({ ...regions, [key]: e.target.value || null })} /></label>)}
+          </fieldset>
           <BudgetFields value={budget} change={setBudget} />
           {conflict && <p role="alert">AI triage requires AI PR review.</p>}
           <Button type="submit" disabled={publish.isPending || !label.trim() || !changed || !catalogue.data || !!conflict}>Publish settings</Button>

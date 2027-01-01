@@ -20,7 +20,7 @@ namespace TrombaPortal.Api;
 /// Rules: <c>plan/specs/email-users.md</c>, section 3, and <c>auditor-roles.md</c>, section 3.7.
 /// </summary>
 public sealed class ReviewEmails(TrombaDbContext db, EmailSettings settings, EmailSender sender, IConfiguration configuration,
-    IMemoryCache cache, TimeProvider clock) : IUserEmailSender
+    IMemoryCache cache, TimeProvider clock, TrombaPortal.Infrastructure.IRegionalSettings? regional = null) : IUserEmailSender
 {
     private const string LicensesChecked = "review-emails-licenses-checked";
     private static readonly TimeSpan RequestInterval = TimeSpan.FromHours(1);
@@ -223,7 +223,7 @@ public sealed class ReviewEmails(TrombaDbContext db, EmailSettings settings, Ema
 
             {link}
 
-            This e-mail leaves out the details on purpose. Sign in to the portal to see them. There you can also switch off these e-mails, under "E-mails" at the top.
+            {(regional?.Locale?.Language == "pt-PT" ? "Inicie sessão no portal para consultar os detalhes. Pode desativar estes avisos em E-mails." : "This e-mail leaves out the details on purpose. Sign in to the portal to see them. There you can also switch off these e-mails, under \"E-mails\" at the top.")}
             """, ct);
         return true;
     }
@@ -234,6 +234,12 @@ public sealed class ReviewEmails(TrombaDbContext db, EmailSettings settings, Ema
         var waiting = Waiting().Where(s => types.Contains(s.TargetType));
         var added = await waiting.Where(s => s.ReviewMailId == mailId).Select(s => s.RequestedByUserId).ToListAsync(ct);
         if (added.All(requester => requester == reviewer.Id)) return null;
+        if (regional?.Locale?.Language == "pt-PT")
+            return new("pedidos de supressão para revisão", $"""
+                Novos desde o último email: {added.Count}. Total em espera: {await waiting.CountAsync(ct)}.
+
+                Até à aprovação do pedido, o problema permanece aberto e pode bloquear compilações.
+                """, "Abrir fila", "Consulte a fila no portal.", "/suppressions");
         return new("suppression requests to review", $"""
             New since the last e-mail: {added.Count}. Waiting in total: {await waiting.CountAsync(ct)}.
 
@@ -247,6 +253,15 @@ public sealed class ReviewEmails(TrombaDbContext db, EmailSettings settings, Ema
         keys = [.. keys.Intersect(await UndecidedLicenses.LoadAsync(db, ct))];
         if (keys.Count == 0) return null;
         var packages = keys.Count(UndecidedLicenses.IsPackage);
+        if (regional?.Locale?.Language == "pt-PT")
+            return new("licenças para revisão", $"""
+                Novos itens sem regra de aprovação ou rejeição desde o último email:
+
+                Licenças: {keys.Count - packages}
+                Pacotes sem licença conhecida: {packages}
+
+                As compilações continuam, mas a utilização ainda não foi aprovada.
+                """, "Abrir lista", "Consulte a lista no portal.", "/licenses?view=approvals&permission=Pending");
         return new("licenses to review", $"""
             New since the last e-mail, without a rule that approves or denies them:
 
@@ -269,6 +284,9 @@ public sealed class ReviewEmails(TrombaDbContext db, EmailSettings settings, Ema
         var rejected = eligible.Count(s => s.Status == SuppressionStatus.Rejected);
         if (approved + rejected == 0) return null;
 
+        if (regional?.Locale?.Language == "pt-PT")
+            return new("decisão sobre os seus pedidos de supressão", $"Aprovados: {approved}. Rejeitados: {rejected}.",
+                "Consultar motivos", "Consulte os motivos no portal.", "/findings");
         return new("your suppression requests were decided",
             $"Approved: {approved}. Rejected: {rejected}.",
             "Open the portal to see the reasons",
@@ -283,15 +301,23 @@ public sealed class ReviewEmails(TrombaDbContext db, EmailSettings settings, Ema
         if (report is null || report.Status is not (ReportArtifactStatuses.Completed or ReportArtifactStatuses.Failed))
             return null;
 
-        var requestedAt = report.CreatedAtUtc.UtcDateTime.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+        var locale = regional?.Locale;
+        var requestedAt = locale?.Timestamp(report.CreatedAtUtc) ?? report.CreatedAtUtc.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
+        if (locale?.Language == "pt-PT")
+        {
+            var ready = report.Status == ReportArtifactStatuses.Completed;
+            return new(ready ? "relatório disponível" : "falha ao criar o relatório",
+                ready ? $"O relatório pedido em {requestedAt} está disponível." : $"Não foi possível criar o relatório pedido em {requestedAt}.",
+                "Abrir relatórios", "Consulte os seus relatórios no portal.", "/reports");
+        }
         return report.Status == ReportArtifactStatuses.Completed
             ? new("your report is ready",
-                $"A report that you requested on {requestedAt} UTC is ready.",
+                $"A report that you requested on {requestedAt} is ready.",
                 "Open your reports",
                 "Open the portal to see your reports.",
                 "/reports")
             : new("your report failed",
-                $"A report that you requested on {requestedAt} UTC could not be created.",
+                $"A report that you requested on {requestedAt} could not be created.",
                 "Open your reports",
                 "Open the portal to see your reports.",
                 "/reports");

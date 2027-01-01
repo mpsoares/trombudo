@@ -20,7 +20,7 @@ internal static class ProductEvidenceEndpoints
             .WithSummary("The releases, vulnerabilities, cases and approvals of a product in a period, as pdf, html or json. Both days count, in UTC.")
             .Produces(200, contentType: "application/pdf").ProducesValidationProblem().ProducesProblem(404);
 
-    private static async Task<IResult> GetAsync(Guid id, ClaimsPrincipal user, TrombaDbContext db, CancellationToken ct, string? from = null, string? to = null, string format = ReportFormats.Pdf)
+    private static async Task<IResult> GetAsync(Guid id, ClaimsPrincipal user, TrombaDbContext db, TrombaPortal.Infrastructure.IRegionalSettings regional, CancellationToken ct, string? from = null, string? to = null, string format = ReportFormats.Pdf)
     {
         var errors = new Dictionary<string, string[]>();
         var (first, last) = (Day(from, "from", errors), Day(to, "to", errors));
@@ -30,7 +30,7 @@ internal static class ProductEvidenceEndpoints
 
         var (actor, now) = (user.Identity?.Name ?? "unknown", DateTimeOffset.UtcNow);
         if (await ProductEvidence.LoadAsync(db, id, first, last, actor, now, ct) is not { } evidence) return Results.Problem(statusCode: 404, title: "Product not found");
-        var file = ProductEvidenceReport.Render(evidence, format);
+        var file = ProductEvidenceReport.Render(evidence, format, regional.Locale);
 
         db.AuditLogs.Add(new AuditLog
         {
