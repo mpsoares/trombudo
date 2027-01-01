@@ -312,9 +312,24 @@ export function AboutPage() {
         open={openSections.license}
         onToggle={() => toggle('license')}
       >
-        <pre className="max-h-96 overflow-auto rounded-md border bg-muted/30 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">
-          {about.license.text}
-        </pre>
+        <div className="space-y-3">
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Tromba CLI is always MIT. Existing MIT releases of Trombudo remain MIT; future cloud and enterprise
+            features may require a commercial license.{' '}
+            <a
+              href="https://tromba.dev/docs/editions-and-roadmap"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 text-primary hover:underline"
+            >
+              Editions &amp; Roadmap
+              <ExternalLink className="h-3 w-3" />
+            </a>
+          </p>
+          <pre className="max-h-96 overflow-auto rounded-md border bg-muted/30 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap">
+            {about.license.text}
+          </pre>
+        </div>
       </CollapsibleSection>
 
       {/* 5. Third-Party Notices */}

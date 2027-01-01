@@ -267,3 +267,5 @@ In the [results explorer](https://github.com/mpsoares/tromba/blob/main/docs/tuto
 ## License
 
 [MIT](https://github.com/mpsoares/tromba/blob/main/LICENSE). Third-party notices: [LICENSES.md](https://github.com/mpsoares/tromba/blob/main/LICENSES.md).
+
+The Tromba CLI is and will remain open-source under the MIT License. The optional [Trombudo portal](https://github.com/mpsoares/trombudo) is currently MIT-licensed as well; future cloud-hosted, multi-tenant, or enterprise governance features may be offered under a commercial license or managed service. Existing MIT-licensed releases remain MIT.

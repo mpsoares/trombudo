@@ -61,6 +61,8 @@ Tromba Portal is a **Modular Monolith** designed for low operational overhead to
     └── minikube/                       # UAT environment on one computer: database server, tool, companies, telemetry
 ```
 
+**Licensing boundary:** Future commercial, managed-service, or multi-tenant orchestration code stays isolated from the core MIT portal (`backend/`, `frontend/`, `cli/`) under `operator/`, `deploy/`, or dedicated packages (`docs/editions-and-roadmap.md`).
+
 ## 3. Core Database Schema (PostgreSQL)
 Design Phase 0 migrations to support Phase 2 Active Scanning without breaking refactors:
 

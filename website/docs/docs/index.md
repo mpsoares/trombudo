@@ -21,6 +21,7 @@ Screenshots across this documentation and the [Scenario Tutorials](/tutorials/) 
 | [AI Review & Guardrails](/docs/ai-review) | Configure OpenAI-compatible, Azure OpenAI, or local Ollama providers; enforce `MetadataOnly` or `FlaggedSnippets` retention, secret scrubbing, bounded code context, precision tracking, and model benchmarks. |
 | [Live README Status Badges](/docs/badges) | Enable per-project token-protected SVG badges (`health`, `findings`, `licenses`) with safe caching, constant-time token checks, and zero-leakage README Markdown. |
 | [Security, Operations & Compliance](/docs/security-operations) | Protect ASP.NET Core Data Protection keys, run zero-downtime company backups, configure OpenTelemetry tracing/metrics, and align operational workflows with GDPR, EU CRA, and NIS2. |
+| [Editions & Roadmap](/docs/editions-and-roadmap) | Compare Free / Self-Hosted (MIT), Cloud (SaaS), and Enterprise capabilities, licensing commitments, and high-level platform roadmap. |
 
 ## Ready for Hands-On Walkthroughs?
 
