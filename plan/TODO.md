@@ -86,7 +86,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | ID | Status | Scope | Branch | Owner | Spec / Ref | Done When |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **OP-01** | `[x]` | `[operator]` `[infra]` `[docs]` | feat/op-01-compose | Codex | [P0 · Run the Operator in Docker for dev and UAT](specs/operator-compose.md) | Show one local portal and its live readiness without cluster access. |
-| **OP-02** | `[~]` | `[operator]` `[backend]` `[infra]` `[docs]` | feat/op-02-policy | Codex | [P0 · Publish per-tenant settings](specs/operator-policy.md) | Apply versioned settings independently of Operator availability. |
+| **OP-02** | `[x]` | `[operator]` `[backend]` `[infra]` `[docs]` | feat/op-02-policy | Codex | [P0 · Publish per-tenant settings](specs/operator-policy.md) | Apply versioned settings independently of Operator availability. |
 | **OP-03** | `[ ]` | `[operator]` `[backend]` `[frontend]` `[infra]` `[docs]` | — | — | [P0 · Plans and module controls](specs/operator-modules.md) | Enforce plan defaults and company overrides across UI, API and jobs. |
 | **OP-04** | `[ ]` | `[operator]` `[backend]` `[frontend]` `[infra]` `[docs]` | — | — | [P0 · Cloud AI budgets](specs/operator-ai.md) | Bound managed AI spend per tenant, workload and fleet. |
 | **OP-05** | `[x]` | `[operator]` `[infra]` `[docs]` | feat/op-05-access | Codex | [P0 · Private Operator access and audit](specs/operator-access.md) | Protect managed access before enabling tenant writes. |
