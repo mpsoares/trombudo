@@ -2,7 +2,7 @@
 
 Status: planned
 Scope: `[operator]` `[backend]` `[frontend]` `[infra]` `[docs]`
-Depends on: OP-CLOUD, OP-02, OP-03, AI-FIX
+Depends on: OP-BYOK, OP-PLANS, OP-CLOUD, OP-02, OP-03, AI-FIX
 Locks: migrations, openapi-client, route:/admin, portal-contract
 Contract impact: Review affected CLI surfaces under the lock before coding. Add a dated contracts/ note for any change.
 
@@ -22,7 +22,7 @@ Reserve monthly UTC allowances for Review, Fix and Triage separately. Allocate t
 
 ## 4. Data, endpoints and jobs
 
-No new public API or job is approved here. Specify exact persistence, internal API and job changes before implementation. Keep the portal independent of Operator availability.
+BYOK only. No platform key or billing. The Operator reserves each installation's monthly EUR ceiling in its persistent audit volume before publication. Owner and Finance can read monthly totals at GET /api/ai-allocations. Policy revisions carry the UTC month, workload limits and model rates per million tokens. Raising a ceiling is a top-up expiring at month end. Manual triage has no model calls. Per-tenant aggregate and outstanding reservations persist next to the last good policy. GET /api/v1/admin/ai-costs requires RequireAdmin. No new database table or background job. Existing provider outcomes cover refusals. See contracts/2027-01-01-byok.md.
 
 ## 7. UI, access and audit
 
