@@ -1,6 +1,6 @@
 # Resource quotas and retention (`OP-08`)
 
-Status: planned
+Status: partial
 Scope: `[operator]` `[backend]` `[infra]` `[docs]`
 Depends on: OP-CLOUD, OP-02
 Locks: migrations, portal-contract
@@ -24,7 +24,7 @@ Separate CPU, memory and storage from project, user, scan, concurrency, active s
 
 No new public API or job is approved here. Keep the portal independent of Operator availability.
 
-### Proposed admission design
+### Admission design
 
 Extend the optional schema 1 policy with per-installation limits. Use existing
 Owner publication, revision validation and last-good policy persistence. A
@@ -39,13 +39,13 @@ tenant database. Include implicit project creation by scan ingestion. Allow
 reads, deactivation and unrelated edits when existing counts exceed a limit.
 
 For scan uploads, use database transaction locks for simultaneous admissions
-and count accepted work by server time in UTC months. A duplicate upload or
-rolled-back transaction consumes no additional allowance. Return HTTP 429
+and count accepted work by server time in UTC months. A rolled-back
+transaction consumes no additional allowance. Return HTTP 429
 ProblemDetails on POST /api/v1/scans when a configured limit blocks growth.
 The CLI request and successful response formats stay unchanged. Document
 the additional rejection in contracts/ before shipping.
 
-Proposed persistence is one tenant-local PostgreSQL table
+Persistence is one tenant-local PostgreSQL table
 `resource_quota_months` keyed by UTC month (first day as date), with
 `accepted_uploads` as a nonnegative bigint. Increment conditionally in
 the ingestion transaction. Do not count client-provided ScannedAt values,
@@ -58,12 +58,22 @@ and integration totals count enabled Teams and Azure DevOps connections.
 The existing private Operator policy PUT and company GET carry optional
 limits. A preview compares proposed limits with available totals without
 publishing or running a job. Scope any aggregate transport to the specific
-installation. Its authorization and transport require owner confirmation.
+installation.
 
 Retention settings are advisory until separate deletion approval. Keep the
 existing cleanup jobs and their schedules unchanged. No project names,
 user identities, findings or costs belong in utilization data. Distinguish
 unknown utilization from zero and unsupported controls from enforced ones.
+
+Owner approved (`OP-QUOTAS`) optional per-tenant limits without plan defaults, monthly
+uploads in UTC, concurrent ingestion and aggregate access for Owner and
+Operations only. The portal exposes GET /internal/operator/usage outside
+OpenAPI, disabled unless a dedicated tenant key is configured. The Operator
+uses a fixed private Compose backend or an explicitly configured private
+HTTPS address and matching tenant key. Do not follow redirects. Read only
+counts, UTC month, installation and rejection count since process start.
+Use the existing ActiveScan coordinator cadence for the minimum interval.
+No new jobs. Retention previews do not authorize any additional deletion.
 
 ## 7. UI, access and audit
 
@@ -77,3 +87,14 @@ Update docs/operator.md and document any new storage or jobs in plan/ARCHITECTUR
 
 1. Race the last available slot and verify only one operation succeeds.
 2. Lower limits below usage and verify no automatic deletion or cross-tenant impact.
+
+## As built
+
+Managed portals enforce growth and upload limits transactionally. The
+minimum active scan interval is checked under the existing job lock across
+scheduled and manual runs. The private reader is opt-in. The dashboard
+shows persisted totals and admission rejections since backend restart.
+Concurrency slots and active scan history are not exported. The portal
+chart supports backend CPU and memory ceilings. Storage is displayed as
+the PVC request only. Compose runtime resizing, automatic storage changes
+and retention cleanup are excluded. No new job or public endpoint.
