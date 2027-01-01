@@ -25,8 +25,10 @@ internal sealed record PortalJob(string Name, bool Enabled, TimeSpan Interval, b
 
 internal sealed record QueuedPortalJob(PortalJob Job, string Trigger);
 
-internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerationNotifier, IActiveScanNotifier, ILicenseEvaluationNotifier, IWatchlistSyncNotifier
+internal sealed class PortalJobs(IConfiguration configuration, InstallationPolicy? policy = null) : IReportGenerationNotifier, IActiveScanNotifier, ILicenseEvaluationNotifier, IWatchlistSyncNotifier
 {
+    internal bool Permitted(PortalJob job) => (policy?.Allows(ModuleAccess.ForJob(job.Name)) ?? true)
+        && (job.Name != "ReportsDigest" || policy?.Allows("integrations") != false);
     internal readonly Channel<QueuedPortalJob> Manual = Channel.CreateBounded<QueuedPortalJob>(32);
 
     internal PortalJob[] Schedules { get; } =
@@ -54,7 +56,7 @@ internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerati
     public void NotifyQueued()
     {
         var job = Schedules.Single(j => j.Name == "ReportGenerator");
-        if (job.Enabled)
+        if (job.Enabled && Permitted(job))
         {
             Manual.Writer.TryWrite(new QueuedPortalJob(job, "Manual"));
         }
@@ -75,7 +77,7 @@ internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerati
     bool IWatchlistSyncNotifier.Requested(string trigger)
     {
         var job = Schedules.Single(j => j.Name == "WatchlistSync");
-        return job.Enabled && Manual.Writer.TryWrite(new QueuedPortalJob(job, trigger));
+        return job.Enabled && Permitted(job) && Manual.Writer.TryWrite(new QueuedPortalJob(job, trigger));
     }
 
     private static PortalJob Hours(IConfiguration config, string name, int hours, bool enabled, bool startup)
@@ -129,8 +131,8 @@ internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerati
                 var runs = history.Where(r => r.JobName == j.Name);
                 var running = runs.FirstOrDefault(r => r.Status == "Running");
                 var latest = running ?? runs.FirstOrDefault();
-                return new JobSummary(j.Name, j.Enabled, j.Interval, latest?.StartedAt, latest?.Status,
-                    latest?.DurationMs, latest?.ErrorMessage, running is not null, j.CanRunManually);
+                return new JobSummary(j.Name, j.Enabled && jobs.Permitted(j), j.Interval, latest?.StartedAt, latest?.Status,
+                    latest?.DurationMs, latest?.ErrorMessage, running is not null, j.CanRunManually && jobs.Permitted(j));
             }).ToArray();
             var counts = await db.Database.SqlQueryRaw<OutboxCounts>("""
                 SELECT count(*) FILTER (WHERE "Status" = 'Pending') AS "Pending",
@@ -151,6 +153,7 @@ internal sealed class PortalJobs(IConfiguration configuration) : IReportGenerati
             var job = jobs.Schedules.SingleOrDefault(j => j.Name.Equals(jobName, StringComparison.OrdinalIgnoreCase));
             if (job is not { CanRunManually: true })
                 return Results.Problem(statusCode: 404, title: "Unknown manual job");
+            if (!jobs.Permitted(job)) return Results.Problem(statusCode: 403, title: "Module unavailable for this installation");
             if (!jobs.Manual.Writer.TryWrite(new QueuedPortalJob(job, "Manual")))
                 return Results.Problem(statusCode: 429, title: "Manual job queue is full");
 
@@ -208,6 +211,8 @@ internal sealed class PortalWorker(PortalJobs jobs, IServiceScopeFactory scopes,
 
     private async Task RunAsync(PortalJob job, string trigger, CancellationToken ct)
     {
+        // Expiring suppressions is core work even when SLA notifications are disabled.
+        if (job.Name != "SlaAlerts" && !jobs.Permitted(job)) return;
         try
         {
             await using var scope = scopes.CreateAsyncScope();
@@ -242,7 +247,7 @@ internal sealed class PortalWorker(PortalJobs jobs, IServiceScopeFactory scopes,
                         var now = DateTimeOffset.UtcNow;
                         // An approval expires without anyone saving a change, so its findings are opened here.
                         var opened = await ApprovedSuppressions.ReopenEndedAsync(db, null, now, token);
-                        return new { Count = opened + await SlaAlerts.EnqueueAsync(db, now, token) };
+                        return new { Count = opened + (jobs.Permitted(job) ? await SlaAlerts.EnqueueAsync(db, now, token) : 0) };
                     }, r => r.Count, ct);
                     break;
                 case "CraDeadlines":

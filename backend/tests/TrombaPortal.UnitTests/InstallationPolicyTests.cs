@@ -37,6 +37,29 @@ public sealed class InstallationPolicyTests : IDisposable
         Assert.Equal(document, Open("acme").Refresh());
     }
 
+    [Theory]
+    [InlineData("/api/v1/projects/{slug}/pr-reviews/config", "ai-review")]
+    [InlineData("/api/v1/projects/{slug}/ai-fix/findings", "ai-fix")]
+    [InlineData("/api/v1/system-advisories", "watchlist")]
+    [InlineData("/api/v1/ai-reviews/findings/{id}/work-item", "integrations")]
+    [InlineData("/api/v1/reports", "reports")]
+    [InlineData("/api/v1/incidents", "war-room")]
+    [InlineData("/api/v1/sla/metrics", "sla")]
+    public void OptionalModulesFailClosedAndChangesTakeEffect(string route, string module)
+    {
+        var policy = Open("acme");
+        Assert.Contains(module, ModuleAccess.ForRoute(route));
+        Assert.False(policy.Allows(module));
+        Assert.Empty(ModuleAccess.ForRoute("/api/v1/integrations/advisory-feeds"));
+        var doc = new PolicyDocument(1, "acme", 1, "Acme", [module]);
+        File.WriteAllText(Source, JsonSerializer.Serialize(doc, JsonSerializerOptions.Web));
+        Assert.True(policy.Allows(module));
+        File.WriteAllText(Source, JsonSerializer.Serialize(doc with { Revision = 2, Modules = [] }, JsonSerializerOptions.Web));
+        Assert.False(policy.Allows(module));
+        Assert.False(policy.Allows(ModuleAccess.ForJob("ReportGenerator")));
+        Assert.True(policy.Allows(ModuleAccess.ForJob("ActiveScan")));
+    }
+
     [Fact]
     public void UnmanagedIsTheDefault()
     {

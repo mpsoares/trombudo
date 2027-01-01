@@ -56,6 +56,7 @@ public static class OperatorAccess
 
     public static void Register(IServiceCollection services, AccessSettings settings)
     {
+        services.AddSingleton<FleetBudget>();
         services.AddSingleton(settings);
         services.AddSingleton<IAccessAudit, AccessAudit>();
         services.AddSingleton<EmergencyAccess>();
@@ -118,8 +119,9 @@ public static class OperatorAccess
 
     public static bool Allowed(ClaimsPrincipal actor, string action) => action switch
     {
+        "GetAiAllocations" => actor.IsInRole("Finance") || actor.IsInRole("Owner"),
         "GetCompanies" => actor.IsInRole("Support") || actor.IsInRole("Operations") || actor.IsInRole("Owner"),
-        "GetBackups" or "GetOperations" or "BackUpCompany" or "UpgradeCompany" =>
+        "GetBackups" or "GetOperations" or "BackUpCompany" or "UpgradeCompany" or "GetModulePlans" =>
             actor.IsInRole("Operations") || actor.IsInRole("Owner"),
         "CreateCompany" or "RemoveCompany" or "SuspendCompany" or "ResumeCompany" or "DownloadBackup"
             or "DeleteBackup" or "PublishPolicy" => actor.IsInRole("Owner"),

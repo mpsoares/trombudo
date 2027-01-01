@@ -1,10 +1,10 @@
 # Cloud AI budgets (`OP-04`)
 
-Status: planned
+Status: partial
 Scope: `[operator]` `[backend]` `[frontend]` `[infra]` `[docs]`
-Depends on: OP-CLOUD, OP-02, OP-03, AI-FIX
+Depends on: OP-BYOK, OP-PLANS, OP-CLOUD, OP-02, OP-03, AI-FIX
 Locks: migrations, openapi-client, route:/admin, portal-contract
-Contract impact: Review affected CLI surfaces under the lock before coding. Add a dated contracts/ note for any change.
+Contract impact: yes, AI Fix and review budget refusal. See contracts/2027-01-01-byok.md.
 
 **Baseline (2027-01-01, main at 5e12fa6)** — `operator/src/TrombaOperator/Program.cs` runs in Kubernetes. See [tenant administration](tenant-admin.md) for existing lifecycle operations and isolation.
 
@@ -22,7 +22,7 @@ Reserve monthly UTC allowances for Review, Fix and Triage separately. Allocate t
 
 ## 4. Data, endpoints and jobs
 
-No new public API or job is approved here. Specify exact persistence, internal API and job changes before implementation. Keep the portal independent of Operator availability.
+BYOK only. No platform key or billing. The Operator reserves each installation's monthly EUR ceiling in its persistent audit volume before publication. Owner and Finance can read monthly totals at GET /api/ai-allocations. Policy revisions carry the UTC month, workload limits and model rates per million tokens. Raising a ceiling is a top-up expiring at month end. Manual triage has no model calls. Per-tenant aggregate and outstanding reservations persist next to the last good policy. GET /api/v1/admin/ai-costs requires RequireAdmin. No new database table or background job. Existing provider outcomes cover refusals. See contracts/2027-01-01-byok.md.
 
 ## 7. UI, access and audit
 
@@ -37,3 +37,9 @@ Update docs/operator.md and document any new storage or jobs in plan/ARCHITECTUR
 1. Concurrent calls cannot overspend or borrow from CI. Zero cap and pause prevent new provider calls.
 2. Test UTC reset, credit expiry, missing usage, cached cost, duplicate settlement and price changes.
 3. Verify totals across two tenants including an offline tenant and BYOK. Preserve CLI compatibility.
+
+## 12. As built
+
+OP-BYOK limits this release to tenant credentials and estimates. The Operator reserves monthly per-installation and per-workload maxima before deployment. Owner and Finance see fleet allocations. Each portal shows its own Admin the estimated costs, unconfirmed amounts, forecasts and peak threshold. The Operator has no cross-tenant usage export. Review includes probes, retries and benchmarks. Manual triage has no model calls. Prices are captured on admission. Missing usage keeps the full estimate reserved. There is no automatic invoice reconciliation.
+
+Grants and top-ups expire at month end and must be renewed explicitly. Alerts are structured logs and the portal indicator. External delivery, fleet-wide settled cost reporting, individually dated credits and an independent global pause command are deferred. The ledger assumes one writer with durable volumes. See docs/operator.md for operational limits.

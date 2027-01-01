@@ -40,7 +40,8 @@ internal static class ReviewMetrics
     }
 }
 
-internal sealed class ReviewProvider(IHttpClientFactory factory, ProviderCredentials credentials, AiReviewOptions options)
+internal sealed class ReviewProvider(IHttpClientFactory factory, ProviderCredentials credentials, AiReviewOptions options,
+    TrombaPortal.Infrastructure.IModuleAccess? modules = null, TrombaPortal.Infrastructure.IAiSpend? spend = null)
 {
     public async Task<ProviderResult> SendAsync(AiReviewSettings settings, string system, string message, bool probe,
         CancellationToken ct, bool recordLiveMetrics = true)
@@ -85,12 +86,17 @@ internal sealed class ReviewProvider(IHttpClientFactory factory, ProviderCredent
                         return Finish("provider_rejected");
                 }
 
+                if (modules?.Allows("ai-review") == false) return Finish("ai_review_disabled");
+                Guid? ticket = null;
+                if (spend?.Reserve("review", settings.Model!, system, message, probe ? 16 : settings.MaxOutputTokens, out ticket) == false)
+                    return Finish("byok_budget_unavailable");
                 using var response = await client.SendAsync(request, timeout.Token);
                 var status = (int)response.StatusCode;
                 using var json = ReadJson(await response.Content.ReadAsByteArrayAsync(timeout.Token));
                 if (json?.RootElement is { ValueKind: JsonValueKind.Object } root &&
                     root.TryGetProperty("usage", out var usage) && usage.ValueKind == JsonValueKind.Object)
                 {
+                    if (ticket.HasValue) spend!.Settle(ticket.Value, usage);
                     input += Count(usage, "prompt_tokens");
                     output += Count(usage, "completion_tokens");
                 }

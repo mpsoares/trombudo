@@ -63,7 +63,10 @@ builder.Services.AddScoped<IUserEmailSender>(p => p.GetRequiredService<PasswordL
 builder.Services.AddScoped<ReviewEmails>();
 builder.Services.AddScoped<IUserEmailSender>(p => p.GetRequiredService<ReviewEmails>());
 
+builder.Services.AddSingleton<AiSpend>();
+builder.Services.AddSingleton<IAiSpend>(sp => sp.GetRequiredService<AiSpend>());
 builder.Services.AddSingleton<InstallationPolicy>();
+builder.Services.AddSingleton<IModuleAccess>(sp => sp.GetRequiredService<InstallationPolicy>());
 builder.Services.AddSingleton<PortalJobs>();
 builder.Services.AddSingleton<IReportGenerationNotifier>(sp => sp.GetRequiredService<PortalJobs>());
 builder.Services.AddSingleton<IActiveScanNotifier>(sp => sp.GetRequiredService<PortalJobs>());
@@ -131,6 +134,7 @@ app.UseCors();
 app.UseAuthentication();
 app.UseMiddleware<SessionCsrfMiddleware>();
 app.UseAuthorization();
+app.Use(ModuleAccess.Enforce);
 
 app.MapOpenApi("/openapi/{documentName}.json");
 
@@ -156,6 +160,8 @@ app.MapGet("/health", async (TrombaDbContext db, CancellationToken ct) =>
 .Produces<HealthResponse>(StatusCodes.Status200OK)
 .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
+app.MapGet("/api/v1/admin/ai-costs", (AiSpend spend) => spend.History())
+    .WithName("GetAiCosts").RequireAuthorization(AuthPolicies.RequireAdmin);
 app.MapDiagnosticsEndpoints();
 app.MapAboutEndpoints();
 app.MapAuthEndpoints();

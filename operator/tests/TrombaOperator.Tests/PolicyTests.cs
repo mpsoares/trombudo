@@ -23,6 +23,22 @@ public sealed class PolicyTests : IDisposable
     }
 
     [Fact]
+    public void OverrideIsScopedAndDerivesModulesOnTheServer()
+    {
+        Assert.Empty(first.Modules);
+        var professional = first with { Plan = "Professional" };
+        Assert.Contains("watchlist", professional.Modules);
+        var limited = professional with { Overrides = new() { ["watchlist"] = false } };
+        Assert.DoesNotContain("watchlist", limited.Modules);
+        Assert.Contains("watchlist", professional.Modules);
+        Assert.False((professional with { Overrides = new() { ["ai-review"] = false } }).ValidFor("local"));
+        Assert.False((first with { Overrides = new() { ["sso"] = true } }).ValidFor("local"));
+        Assert.False((first with { Plan = "unknown" }).ValidFor("local"));
+        var copy = JsonSerializer.Deserialize<TenantPolicy>(JsonSerializer.Serialize(limited, JsonSerializerOptions.Web), JsonSerializerOptions.Web);
+        Assert.True(limited.SameAs(copy));
+    }
+
+    [Fact]
     public void ReportsAppliedOnlyAfterRollout()
     {
         var metadata = new Dictionary<string, string>

@@ -13,6 +13,7 @@ import { SlaSettingsPage } from '@/features/sla/SlaSettingsPage'
 import { WarRoomPage } from '@/features/findings/WarRoomPage'
 import { DependencySprawlPage } from '@/features/upgrades/DependencySprawlPage'
 import { UpgradeCampaignsPage } from '@/features/upgrades/UpgradeCampaignsPage'
+import { moduleVisible } from '@/lib/modules'
 import { AppShell } from '@/components/layout/AppShell'
 import { AuditLogsPage } from '@/features/audit/AuditLogsPage'
 import { CompliancePage } from '@/features/compliance/CompliancePage'
@@ -44,6 +45,9 @@ function NotFoundPage() {
 
 function ActivePage() {
   const { route } = useRouter()
+  const { config } = useAuth()
+  if (!moduleVisible(config, route.page === 'admin' ? route.section : route.page))
+    return <p role="status">This module is unavailable for this installation.</p>
 
   switch (route.page) {
     case 'login':

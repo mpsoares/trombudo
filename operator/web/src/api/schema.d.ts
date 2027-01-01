@@ -142,6 +142,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ai-allocations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAiAllocations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/module-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetModulePlans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/companies/{name}/policy": {
         parameters: {
             query?: never;
@@ -306,6 +338,19 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AiBudget: {
+            month: string;
+            paused: boolean;
+            /** Format: int64 */
+            reviewTokens: number | string;
+            /** Format: double */
+            reviewEur: number | string;
+            /** Format: int64 */
+            fixTokens: number | string;
+            /** Format: double */
+            fixEur: number | string;
+            prices: components["schemas"]["ModelPrice"][];
+        };
         Backup: {
             id: string;
             /** Format: date-time */
@@ -353,6 +398,15 @@ export interface components {
             password: string;
             code: string;
         };
+        FleetSummary: {
+            month: string;
+            /** Format: double */
+            limitEur: number | string;
+            /** Format: double */
+            reservedEur: number | string;
+            /** Format: int32 */
+            installations: number | string;
+        };
         HttpValidationProblemDetails: {
             type?: null | string;
             title?: null | string;
@@ -367,6 +421,21 @@ export interface components {
         ManagementStatus: {
             domain: null | string;
             problem: null | string;
+        };
+        ModelPrice: {
+            model: string;
+            /** Format: double */
+            input: number | string;
+            /** Format: double */
+            cached: number | string;
+            /** Format: double */
+            output: number | string;
+        };
+        ModuleOption: {
+            key: string;
+            label: string;
+            available: boolean;
+            includedIn: string[];
         };
         Operation: {
             /** Format: int64 */
@@ -413,6 +482,13 @@ export interface components {
             /** Format: int64 */
             revision: number | string;
             displayName: string;
+            /** @default Starter */
+            plan: string;
+            overrides?: null | {
+                [key: string]: boolean;
+            };
+            budget?: null | components["schemas"]["AiBudget"];
+            modules?: null | string[];
         };
         /** @enum {unknown} */
         VersionStatus: "Current" | "Behind" | "Ahead" | "Unknown";
@@ -425,6 +501,46 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    GetAiAllocations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FleetSummary"][];
+                };
+            };
+        };
+    };
+    GetModulePlans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModuleOption"][];
+                };
+            };
+        };
+    };
     PublishPolicy: {
         parameters: {
             query?: never;

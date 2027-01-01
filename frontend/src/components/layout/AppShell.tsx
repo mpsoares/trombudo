@@ -35,6 +35,7 @@ import { TourButton } from '@/features/tour/TourButton'
 import { VulnerabilityDataBadge, VulnerabilityDataBanner } from '@/features/scanning/VulnerabilityDataStatus'
 import { apiClient } from '@/lib/api-client'
 import type { DevRole } from '@/lib/auth'
+import { moduleVisible } from '@/lib/modules'
 import { useAuth } from '@/lib/auth-context'
 import { ROLE_LABELS, roleLabel, USER_ROLES } from '@/lib/roles'
 import { Link, useRouter, type AppRoute } from '@/lib/router'
@@ -227,6 +228,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [route.page])
 
   const isVisible = (item: NavItem) =>
+    moduleVisible(auth.config, item.to) &&
     (!item.aiTriageOnly || auth.canTriageAiReviews) &&
     (!item.area || (item.area === 'appsec' ? auth.canDecideAppSec : auth.isAnyAuditor)) &&
     (!item.adminOnly || auth.isAdmin) &&
@@ -370,7 +372,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
                 {adminExpanded && (
                   <div className="ml-4 space-y-0.5 border-l pl-2.5" aria-label="Admin Console sections">
-                    {ADMIN_SECTIONS.map((sec) => {
+                    {ADMIN_SECTIONS.filter((sec) => moduleVisible(auth.config, sec.id)).map((sec) => {
                       const Icon = sec.icon
                       const active = route.page === 'admin' && route.section === sec.id
                       return (

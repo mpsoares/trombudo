@@ -68,7 +68,7 @@ claim for audit, separate from backups. Restrict its access and monitor disk usa
 | Owner | All company actions including downloading and deleting backups |
 | Operations | Health, version, history, backup list, start backups and upgrades |
 | Support | Health and version only |
-| Finance | No company access. Spend reporting is pending OP-04. |
+| Finance | Aggregate monthly BYOK allocations only |
 
 Sign out ends the Operator cookie session. The provider may retain its own
 session. Normal sessions last one hour. **Emergency access** works independently
@@ -113,4 +113,72 @@ The local installation ID is `local`. The backend mounts the policy directory
 read-only and stores its last good document in the policy_cache volume. The
 default Compose profile remains read-only. On either runtime, a missing or
 malformed update never replaces a validated document. The policy contains no
-secrets. Module entitlement and AI spend controls are separate features.
+secrets.
+
+## Cloud plans and overrides
+
+Under **Tenant settings**, choose a plan and review the **After publication**
+column before publishing. **Use plan** clears a tenant override. Operations
+can inspect the published settings. A portal Admin sees the disabled modules
+under **Admin → Company**. Navigation refreshes on the next settings poll
+or page reload. Server checks apply independently.
+
+* Starter keeps dependency scanning, active scanning, license evaluation,
+  account access and advisory feeds.
+* Professional adds SLA, War Room, Watchlist, AI reviews, AI Fix, review
+  triage, advanced reports and external integrations.
+* Enterprise currently adds no usable modules beyond Professional. SSO and
+  branding are listed as unavailable. Existing sign-in settings stay intact.
+
+Triage requires review. Turning off review also requires turning off triage.
+Disabling a module retains its data and local settings. Expiration of
+approved suppressions and scheduled retention cleanup continue. Enabling
+a module does not switch on a locally disabled feature. Managed installations
+without a valid policy have only the core modules. Ordinary self-hosted
+installations have no plan restrictions.
+
+Upgrade both the portal and its chart before publishing plan settings. The
+previous policy reader rejects documents containing the new fields.
+
+## BYOK budgets
+
+The managed portal uses credentials configured by the tenant. These limits
+control estimated cost for requests dispatched by the portal. They do not
+cap the provider invoice or calls made directly with the same key.
+Self-hosted portals without a managed policy retain their existing behavior.
+
+1. Set the Operator's monthly EUR ceiling in `access.fleetEur` (Helm) or
+   `AI_FLEET_EUR` (managed Compose). Default zero prevents new allocations.
+   One Operator manages one fleet. Preserve its audit volume across restarts.
+2. Upgrade the tenant backend and chart before sending budget fields. As Owner,
+   open **Tenant settings → Set BYOK budget**. Select the current UTC month.
+   Set separate review and fix token and EUR allowances. Zero blocks the pool.
+   Add exact model IDs and input, cached input and output rates in EUR per
+   million tokens. Cached input must not exceed the regular rate.
+3. Clear **Pause provider calls**, publish and verify the applied revision.
+   Review includes connection probes, benchmarks and each retry. Triage is
+   manual. The tenant's existing settings, developer limits and PAT rules still
+   apply. A missing, paused, expired or unpriced budget denies dispatch.
+4. To top up, raise the affected allowance and publish again. To stop new
+   requests, pause and publish. Offline installations retain the last applied
+   grant until month end. **Publish a fresh grant each UTC month.** Unused
+   credit does not roll over. Reducing the fleet ceiling limits new grants,
+   without revoking existing ones.
+
+Owner and Finance see the fleet's monthly reserved totals. The Operator
+persists the highest amount granted per workload and installation in
+`/audit/byok-reservations.json` before deployment, even if deployment later
+fails. Kubernetes reservations include the namespace UID so a recreated
+company receives a separate allocation. Preserve this ledger and the
+installation's own cache across restarts.
+
+Tenant Admins see estimates in **Admin → AI review**. The forecast extrapolates
+settled spend using UTC calendar days. The local ledger next to the cached
+policy stores totals and outstanding reservations. Keep it with the tenant
+volume. Budget admission estimates prompt cost using UTF-8 bytes plus 256
+framing tokens and the maximum output. It reserves full input rates and
+settles cached tokens at the price in effect on dispatch. Missing reliable
+usage leaves the reservation outstanding. Thresholds at 70%, 90% and 100%
+include reservations and are reported once per workload and month through
+structured logs and the peak alert indicator. Existing USD estimates are
+independent. No automatic exchange-rate conversion takes place.

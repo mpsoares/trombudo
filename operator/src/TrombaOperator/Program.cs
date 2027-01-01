@@ -31,7 +31,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 if (compose)
 {
     if (builder.Configuration["POLICY_FOLDER"] is { Length: > 0 } directory && builder.Configuration["OPERATOR_ACCESS"] == "Managed")
-        builder.Services.AddSingleton(new LocalPolicy(directory));
+        builder.Services.AddSingleton(sp => new LocalPolicy(directory, sp.GetRequiredService<FleetBudget>()));
     builder.Services.AddHttpClient<ComposePortal>(client => client.Timeout = TimeSpan.FromSeconds(3))
         .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
         {

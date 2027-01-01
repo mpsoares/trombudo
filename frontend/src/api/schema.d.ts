@@ -21,6 +21,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/ai-costs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAiCosts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/healthz": {
         parameters: {
             query?: never;
@@ -3652,6 +3668,7 @@ export interface components {
             /** Format: int32 */
             sessionHours: number | string;
             passwordResetEnabled: boolean;
+            disabledModules?: null | string[];
         };
         AzureDevOpsIntegrationResponse: {
             /** Format: uuid */
@@ -3981,6 +3998,22 @@ export interface components {
             latencyMs: number | string;
             model: null | string;
             error: null | string;
+        };
+        CostMonth: {
+            month: string;
+            workload: string;
+            /** Format: int64 */
+            tokens: number | string;
+            /** Format: double */
+            estimatedEur: number | string;
+            /** Format: double */
+            reservedEur: number | string;
+            /** Format: int32 */
+            unconfirmed: number | string;
+            /** Format: double */
+            forecastEur: number | string;
+            /** Format: int32 */
+            alertPercent: number | string;
         };
         CraCaseItem: {
             /** Format: uuid */
@@ -7597,6 +7630,26 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetAiCosts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostMonth"][];
                 };
             };
         };

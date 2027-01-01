@@ -327,6 +327,8 @@ internal static class AiFixEndpoints
         if (!result.Dispatched)
         {
             await quota.ReleaseCancelledBeforeDispatchAsync(reservation);
+            if (result.Error == "byok_budget_unavailable")
+                return Problem(429, "BYOK budget unavailable", "Check the current UTC allocation, model price and remaining budget.", result.Error);
             return result.Error == "cancelled_before_dispatch"
                 ? Results.StatusCode(499)
                 : Problem(502, "AI provider error", "Could not dispatch request to the configured AI provider.", "ai_fix_provider_error");
