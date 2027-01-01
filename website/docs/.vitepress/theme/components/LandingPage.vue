@@ -599,9 +599,14 @@ const editions = [
             Tromba CLI is always MIT. Existing MIT releases of Trombudo remain MIT; future cloud
             and enterprise features may require a commercial license.
           </p>
-          <a :href="withBase('/docs/editions-and-roadmap')" class="tromba-inline-link">
-            Full editions comparison &amp; roadmap →
-          </a>
+          <div class="tromba-cli-meta-links">
+            <a href="mailto:info@tromba.dev" class="tromba-inline-link">
+              Contact info@tromba.dev →
+            </a>
+            <a :href="withBase('/docs/editions-and-roadmap')" class="tromba-inline-link">
+              Full editions comparison &amp; roadmap →
+            </a>
+          </div>
         </div>
       </div>
     </section>
@@ -612,8 +617,8 @@ const editions = [
         <div class="tromba-cta-box">
           <h2>Ready to secure your software supply chain?</h2>
           <p>
-            Explore the live demo portal, spin up a local Docker UAT stack in minutes, or inspect
-            the source code on GitHub.
+            Explore the live demo portal, spin up a local Docker UAT stack in minutes, or get in
+            touch at <a href="mailto:info@tromba.dev" class="tromba-inline-link">info@tromba.dev</a>.
           </p>
           <div class="tromba-hero-actions" style="justify-content: center;">
             <a href="https://portal.tromba.dev" target="_blank" rel="noopener noreferrer" class="tromba-btn tromba-btn-primary">
@@ -624,6 +629,9 @@ const editions = [
             </a>
             <a :href="withBase('/docs/getting-started')" class="tromba-btn tromba-btn-secondary">
               Local UAT Quickstart
+            </a>
+            <a href="mailto:info@tromba.dev" class="tromba-btn tromba-btn-ghost">
+              info@tromba.dev
             </a>
           </div>
         </div>

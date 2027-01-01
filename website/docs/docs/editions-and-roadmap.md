@@ -44,3 +44,7 @@ Tromba and Trombudo follow an open-core friendly approach:
 ## Licensing & Architecture Boundary
 
 Future commercial, managed-service, or multi-tenant orchestration code is kept isolated from the core portal (`backend/`, `frontend/`, and `cli/`) — for example under `operator/`, `deploy/`, or dedicated extension packages — so the MIT boundary stays clear and auditable. Existing MIT-licensed releases of Tromba and Trombudo always remain MIT.
+
+## Contact
+
+For Trombudo Cloud waitlist access, Enterprise inquiries, or general questions, email [info@tromba.dev](mailto:info@tromba.dev).
