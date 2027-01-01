@@ -6,10 +6,12 @@ using TrombaPortal.Infrastructure.Governance;
 
 namespace TrombaPortal.Infrastructure.Persistence;
 
-public sealed class TrombaDbContext(DbContextOptions<TrombaDbContext> options) : DbContext(options)
+public sealed class TrombaDbContext(DbContextOptions<TrombaDbContext> options, IResourcePolicy? policy = null) : DbContext(options)
 {
     public DbSet<ProjectGroup> ProjectGroups => Set<ProjectGroup>();
+    public Task TakeUploadSlotAsync(CancellationToken ct) => ResourceAdmission.TakeSlotAsync(this, policy, ct);
     public DbSet<Project> Projects => Set<Project>();
+    public Task RecordUploadAsync(CancellationToken ct) => ResourceAdmission.RecordUploadAsync(this, policy, ct);
     public DbSet<Scan> Scans => Set<Scan>();
     public DbSet<ScanFindingList> ScanFindingLists => Set<ScanFindingList>();
     public DbSet<Package> Packages => Set<Package>();
@@ -77,13 +79,24 @@ public sealed class TrombaDbContext(DbContextOptions<TrombaDbContext> options) :
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
         StampOutboxTraceParents();
+        if (policy?.Managed == true && ResourceAdmission.Growth(this) != default)
+            throw new InvalidOperationException("Managed resource creation requires SaveChangesAsync.");
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
-    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         StampOutboxTraceParents();
-        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        var growth = policy?.Managed == true ? ResourceAdmission.Growth(this) : default;
+        if (policy == null || growth == default)
+            return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+
+        await using var owned = Database.CurrentTransaction == null
+            ? await Database.BeginTransactionAsync(cancellationToken) : null;
+        await ResourceAdmission.CheckAsync(this, policy, growth, cancellationToken);
+        var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        if (owned != null) await owned.CommitAsync(cancellationToken);
+        return saved;
     }
 
     private void StampOutboxTraceParents()

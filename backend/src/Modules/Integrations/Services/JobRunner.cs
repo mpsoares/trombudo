@@ -31,7 +31,7 @@ public sealed class JobRunner(TrombaDbContext db, ILogger<JobRunner> logger)
     public async Task<T?> RunAsync<T>(string name, long key, TimeSpan? cadence,
         Func<CancellationToken, Task<T>> work, Func<T, int> count, CancellationToken ct,
         string? trigger = null, Func<T, string?>? skippedReason = null,
-        Func<T, string?>? failureReason = null) where T : class
+        Func<T, string?>? failureReason = null, TimeSpan? minimumSpacing = null) where T : class
     {
         trigger ??= cadence.HasValue ? "Scheduled" : "Manual";
         var id = Guid.NewGuid();
@@ -66,6 +66,10 @@ public sealed class JobRunner(TrombaDbContext db, ILogger<JobRunner> logger)
             UPDATE job_runs SET "Status" = 'Failed', "FinishedAt" = {now}, "ErrorMessage" = 'Interrupted'
             WHERE "JobName" = {name} AND "FinishedAt" IS NULL
             """, ct);
+        // A tenant minimum applies across UTC window boundaries and to manual runs too.
+        if (minimumSpacing is { } spacing && await JobRuns.AnyAsync(r => r.JobName == name
+            && r.Status != "Skipped" && r.StartedAt > now - spacing, ct))
+            return null;
         if (cadence is { } interval)
         {
             // Fixed UTC windows avoid skipping every other tick due to PeriodicTimer jitter.

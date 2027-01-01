@@ -151,6 +151,7 @@ public sealed class ScanIngestionService(
             return ScanIngestionResult.ProjectArchived();
         }
 
+        await db.TakeUploadSlotAsync(ct);
         var isNewProject = project is null;
         if (project is null)
         {
@@ -1167,6 +1168,7 @@ public sealed class ScanIngestionService(
         await SlaRecorder.SaveAsync(db, scannedAt, ct, changedEarlier: savedFindings);
         // Also covers findings this scan did not list, whichever folder they are in.
         if (shouldUpdateBaseline) await ApprovedSuppressions.ReopenEndedAsync(db, project.Id, now, ct);
+        await db.RecordUploadAsync(ct);
         await tx.CommitAsync(ct);
 
         if (isNewProject)

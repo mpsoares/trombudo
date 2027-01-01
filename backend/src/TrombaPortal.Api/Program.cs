@@ -66,6 +66,7 @@ builder.Services.AddScoped<IUserEmailSender>(p => p.GetRequiredService<ReviewEma
 builder.Services.AddSingleton<AiSpend>();
 builder.Services.AddSingleton<IAiSpend>(sp => sp.GetRequiredService<AiSpend>());
 builder.Services.AddSingleton<InstallationPolicy>();
+builder.Services.AddSingleton<IResourcePolicy>(sp => sp.GetRequiredService<InstallationPolicy>());
 builder.Services.AddSingleton<IRegionalSettings>(sp => sp.GetRequiredService<InstallationPolicy>());
 builder.Services.AddSingleton<IModuleAccess>(sp => sp.GetRequiredService<InstallationPolicy>());
 builder.Services.AddSingleton<PortalJobs>();
@@ -136,6 +137,15 @@ app.UseAuthentication();
 app.UseMiddleware<SessionCsrfMiddleware>();
 app.UseAuthorization();
 app.Use(ModuleAccess.Enforce);
+app.Use(async (context, next) =>
+{
+    try { await next(context); }
+    catch (QuotaExceededException ex) when (!context.Response.HasStarted)
+    {
+        await Results.Problem(statusCode: 429, title: "Resource quota exceeded", detail: ex.Message).ExecuteAsync(context);
+    }
+});
+app.MapResourceUsage();
 
 app.MapOpenApi("/openapi/{documentName}.json");
 
