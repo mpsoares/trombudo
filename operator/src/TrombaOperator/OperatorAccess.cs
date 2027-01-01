@@ -122,7 +122,7 @@ public static class OperatorAccess
         "GetBackups" or "GetOperations" or "BackUpCompany" or "UpgradeCompany" =>
             actor.IsInRole("Operations") || actor.IsInRole("Owner"),
         "CreateCompany" or "RemoveCompany" or "SuspendCompany" or "ResumeCompany" or "DownloadBackup"
-            or "DeleteBackup" => actor.IsInRole("Owner"),
+            or "DeleteBackup" or "PublishPolicy" => actor.IsInRole("Owner"),
         _ => false
     };
 

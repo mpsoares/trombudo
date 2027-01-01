@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState, useContext } from 'react'
+import { PolicyEditor } from '@/PolicyEditor'
 import { Owner } from '@/Access'
 import { api, read, type CompaniesResponse, type Company } from '@/api/client'
 import { Badge, type BadgeProps } from '@/components/badge'
@@ -124,7 +125,7 @@ function Companies({ companies, portalVersion, canCompareVersions, management, o
       <p className="text-sm text-muted-foreground">
         {companies.length} {companies.length === 1 ? 'company' : 'companies'}, {attention} to look at.{' '}
         {companies[0]?.namespace === 'compose'
-          ? 'Docker Compose · Read-only'
+          ? companies[0].policy ? 'Docker Compose · Managed' : 'Docker Compose · Read-only'
           : canCompareVersions
           ? `${behind} behind version ${portalVersion} of this tool.`
           : `Versions cannot be compared, because this tool has the version ${portalVersion} and not a full release such as 1.4.0.`}
@@ -181,6 +182,7 @@ function CompanyRow({
           <p className="text-muted-foreground">Added {new Date(company.createdAt).toLocaleDateString()}</p>
         )}
       </div>
+      {company.policy && <PolicyEditor key={company.policy.desired?.revision ?? 0} company={company} />}
       {company.problems.length > 0 && (
         <ul className="list-disc space-y-1 pl-5 text-sm break-words sm:col-span-3" aria-label={`Problems of ${company.name}`}>
           {company.problems.map((problem) => (

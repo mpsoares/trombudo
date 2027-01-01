@@ -83,3 +83,34 @@ or when database management is disabled. Read both stores by time and
 correlation ID. There is no automatic replay. If both stores are unavailable,
 protected operations and sign-ins are refused. HTTP 202 records acceptance.
 The operations history records the eventual background result.
+
+## Publishing tenant settings
+
+Open **Companies → Tenant settings** in managed mode. Owner can publish a
+display name. Operations can inspect it. This label does not rename a namespace,
+database, hostname or legal entity. A revision is scoped to one installation.
+Refresh after a conflict. Retry the pending revision if deployment failed.
+An applied revision is shown only when the portal confirms readiness.
+
+Use the portal chart with policy schema 1 and its matching backend image.
+Upgrade older installations explicitly first. Publishing reuses the installed
+chart and image and restarts the single backend pod. Expect a short interruption.
+Preserve the installationPolicy values on manual Helm upgrades.
+
+For private managed Compose, supply the existing HTTPS proxy and OIDC settings
+through OPERATOR_ORIGIN, OPERATOR_AUTHORITY, OPERATOR_CLIENT_ID,
+OPERATOR_CLIENT_SECRET and optional OPERATOR_ACR. Set OPERATOR_PASSWORD_FILE
+and OPERATOR_SEED_FILE to separate absolute secret file paths. Set
+OPERATOR_POLICY_DIR and OPERATOR_AUDIT_DIR to separate, persistent private
+directories writable by UID 1654. Keep secrets outside both directories.
+Avoid printing resolved Compose settings, which include the client secret.
+
+```sh
+docker compose -f docker-compose.yml -f deploy/compose.operator-managed.yml --profile operator up -d --build --wait
+```
+
+The local installation ID is `local`. The backend mounts the policy directory
+read-only and stores its last good document in the policy_cache volume. The
+default Compose profile remains read-only. On either runtime, a missing or
+malformed update never replaces a validated document. The policy contains no
+secrets. Module entitlement and AI spend controls are separate features.

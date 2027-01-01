@@ -58,6 +58,7 @@ public sealed class HelmCli : IHelm
 public sealed class StoredRelease
 {
     private readonly JsonObject chart;
+    public bool SupportsPolicy => chart["values"]?["policySchema"]?.ToString() == "1";
 
     public JsonObject Values { get; }
 

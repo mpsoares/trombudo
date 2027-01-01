@@ -1,4 +1,16 @@
 {{- include "tromba.checkValues" . }}
+{{- with .Values.installationPolicy }}
+{{- if or (ne (int .schemaVersion) 1) (ne .installation (trimPrefix "company-" $.Release.Namespace)) (lt (int .revision) 1) }}
+{{- fail "invalid installation policy" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: installation-policy
+data:
+  policy.json: {{ . | toJson | quote }}
+---
+{{- end }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -46,6 +58,11 @@ spec:
       app.kubernetes.io/component: backend
   template:
     metadata:
+      annotations:
+        tromba.dev/policy-schema: "1"
+        {{- with .Values.installationPolicy }}
+        tromba.dev/policy: {{ . | toJson | quote }}
+        {{- end }}
       labels:
         {{- include "tromba.labels" . | nindent 8 }}
         app.kubernetes.io/component: backend
@@ -89,6 +106,12 @@ spec:
             - name: http
               containerPort: 8080
           env:
+            {{- with .Values.installationPolicy }}
+            - name: Policy__Installation
+              value: {{ trimPrefix "company-" $.Release.Namespace | quote }}
+            - name: Policy__ExpectedRevision
+              value: {{ .revision | quote }}
+            {{- end }}
             - name: ASPNETCORE_ENVIRONMENT
               value: Production
             - name: AUTH_MODE
@@ -184,11 +207,18 @@ spec:
             timeoutSeconds: 5
           resources: {{- toYaml .Values.resources.backend | nindent 12 }}
           volumeMounts:
+            {{- if .Values.installationPolicy }}
+            - { name: policy, mountPath: /policy, readOnly: true }
+            {{- end }}
             - name: data
               mountPath: /var/lib/tromba
             - name: tmp
               mountPath: /tmp
       volumes:
+        {{- if .Values.installationPolicy }}
+        - name: policy
+          configMap: { name: installation-policy }
+        {{- end }}
         - name: data
           persistentVolumeClaim:
             claimName: portal-data

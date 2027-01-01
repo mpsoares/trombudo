@@ -135,6 +135,12 @@ independent emergency cookie sign-in. Under the existing single-replica model,
 the Operator writes access events to `tromba_operator.operator_access_audit`
 (identity id, JSONB event), with a dedicated persistent audit volume as fallback.
 The portal has no dependency on either store. See `docs/operator.md`.
+
+The optional installation policy is a versioned, non-secret JSON document.
+The Operator publishes through the installed Helm chart or an atomic file
+replacement in Compose. Each portal validates its installation and persists
+its last accepted revision independently. The readiness check reports the
+applied revision. There is no shared assembly or portal call to the Operator.
 - **User Auth** is selected by `AUTH_MODE` (`Local`, `EntraId`, `Hybrid`, `Dev`; details in `docs/local-auth.md` and `plan/specs/local-auth.md`). `Local` uses portal-owned accounts in `users` with a cookie session and an Origin check, and `password_links` holds hashes of links sent by e-mail that set a password once; `EntraId` is OIDC/JWT (browser login deferred, `B6`).
   - `Dev`: Read projects/scans/findings, search packages, request suppressions and triage AI findings across projects, including access to retained content.
   - `LicenseAuditor`: Standard project read and suppression request permissions, license policies, package approvals and license suppressions, view audit logs without CRA cases and exploitation signals. This role alone grants only AI review metadata access.

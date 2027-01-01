@@ -75,6 +75,82 @@
         }
       }
     },
+    "/api/companies/{name}/policy": {
+      "put": {
+        "tags": [
+          "TrombaOperator"
+        ],
+        "operationId": "PublishPolicy",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TenantPolicy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted"
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/companies": {
       "get": {
         "tags": [
@@ -1052,6 +1128,16 @@
                 "$ref": "#/components/schemas/Operation"
               }
             ]
+          },
+          "policy": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PolicyStatus"
+              }
+            ]
           }
         }
       },
@@ -1062,7 +1148,8 @@
           "Resume",
           "Backup",
           "Upgrade",
-          "Remove"
+          "Remove",
+          "Policy"
         ]
       },
       "CompanyState": {
@@ -1262,6 +1349,34 @@
           "Interrupted"
         ]
       },
+      "PolicyStatus": {
+        "required": [
+          "desired",
+          "appliedRevision"
+        ],
+        "type": "object",
+        "properties": {
+          "desired": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TenantPolicy"
+              }
+            ]
+          },
+          "appliedRevision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          }
+        }
+      },
       "ProblemDetails": {
         "type": "object",
         "properties": {
@@ -1340,6 +1455,40 @@
             "type": "boolean"
           }
         }
+      },
+      "TenantPolicy": {
+        "required": [
+          "schemaVersion",
+          "installation",
+          "revision",
+          "displayName"
+        ],
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "installation": {
+            "type": "string"
+          },
+          "revision": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "displayName": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "VersionStatus": {
         "enum": [

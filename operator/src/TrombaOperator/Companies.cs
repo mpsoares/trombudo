@@ -14,7 +14,8 @@ public enum VersionStatus { Current, Behind, Ahead, Unknown }
 /// <param name="Problems">What keeps pods from working, in words.</param>
 /// <param name="LastOperation">What the tool did last with this company.</param>
 public sealed record Company(string Name, string Namespace, DateTimeOffset? CreatedAt, CompanyState State, string? Address,
-    string? Version, VersionStatus VersionStatus, bool Maintenance, IReadOnlyList<string> Problems, Operation? LastOperation = null);
+    string? Version, VersionStatus VersionStatus, bool Maintenance, IReadOnlyList<string> Problems, Operation? LastOperation = null,
+    PolicyStatus? Policy = null);
 
 /// <param name="Domain">A new company gets an address under it, unless another one is given.</param>
 /// <param name="Problem">Why the tool cannot change companies at the moment.</param>
@@ -114,6 +115,8 @@ public sealed class CompanyReader(ICluster cluster, TimeProvider clock, ILogger<
                 : IsReady(backend) && IsReady(web) ? CompanyState.Running : CompanyState.NotReady,
             Address = host is null ? null : $"https://{host}",
             Version = version,
+            Policy = TenantPolicy.Describe(backend.Spec.Template.Metadata?.Annotations, company.Name,
+                backend.Spec.Replicas != 0 && IsReady(backend)),
             VersionStatus = Compare(version, portalVersion),
             // One that is stopping was switched off already.
             Maintenance = objects.Pods.Any(p => Component(p) == "maintenance" && p.Metadata.DeletionTimestamp is null),

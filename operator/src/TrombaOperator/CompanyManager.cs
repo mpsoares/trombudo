@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
@@ -131,6 +132,25 @@ public sealed partial class CompanyManager(ManagementSettings settings, ICluster
         });
         return new(operation, shown);
     }
+
+    public Task<Operation> PublishPolicyAsync(string name, TenantPolicy next, CancellationToken ct) =>
+        ChangeAsync(name, CompanyAction.Policy, (company, _) =>
+        {
+            if (!next.ValidFor(name) || company.Policy == null || company.State == CompanyState.Suspended)
+                throw ManagementException.Conflict("The installation does not support this policy.");
+            next.CheckNext(company.Policy.Desired);
+            if (next == company.Policy.Desired && company.Policy.AppliedRevision == next.Revision)
+                throw ManagementException.Conflict("This revision is already applied.");
+        }, async (installed, stop) =>
+        {
+            installed.Stored.Values["installationPolicy"] = JsonSerializer.SerializeToNode(next, JsonSerializerOptions.Web);
+            await ApplyAsync(installed, wait: true, stop);
+        }, ct, (installed, _) =>
+        {
+            if (!installed.Stored.SupportsPolicy) throw ManagementException.Conflict("Upgrade the portal chart first.");
+            next.CheckNext(installed.Stored.Values["installationPolicy"]?.Deserialize<TenantPolicy>(JsonSerializerOptions.Web));
+            return Task.CompletedTask;
+        });
 
     public Task<Operation> SuspendAsync(string name, CancellationToken ct) => SwitchAsync(name, suspend: true, ct);
 

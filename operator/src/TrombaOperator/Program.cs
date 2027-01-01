@@ -30,6 +30,8 @@ builder.Services.AddProblemDetails();
 builder.Services.AddSingleton(TimeProvider.System);
 if (compose)
 {
+    if (builder.Configuration["POLICY_FOLDER"] is { Length: > 0 } directory && builder.Configuration["OPERATOR_ACCESS"] == "Managed")
+        builder.Services.AddSingleton(new LocalPolicy(directory));
     builder.Services.AddHttpClient<ComposePortal>(client => client.Timeout = TimeSpan.FromSeconds(3))
         .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
         {
@@ -107,9 +109,11 @@ app.UseStaticFiles();
 if (access != null) app.Use(OperatorAccess.Guard);
 else app.MapOpenApi();
 OperatorAccess.Map(app, access != null);
+app.MapPolicy();
 app.MapGet("/healthz", () => Results.Ok()).WithMetadata(new OperatorAccess.PublicRoute()).ExcludeFromDescription();
 if (compose)
-    app.MapGet("/api/companies", (ComposePortal portal, CancellationToken ct) => portal.ReadAsync(ct))
+    app.MapGet("/api/companies", (ComposePortal portal, HttpContext ctx, CancellationToken ct) =>
+        portal.ReadAsync(ct, OperatorAccess.Allowed(ctx.User, "GetOperations")))
         .WithName("GetCompanies").ProducesProblem(500);
 else
     app.MapCompanies();

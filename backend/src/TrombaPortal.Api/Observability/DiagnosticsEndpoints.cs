@@ -40,8 +40,13 @@ public static class DiagnosticsEndpoints
             .Produces<LivenessResponse>(StatusCodes.Status200OK);
 
         // Readiness probe: verifies PostgreSQL connectivity before serving traffic.
-        endpoints.MapGet("/readyz", async (TrombaDbContext db, CancellationToken ct) =>
+        endpoints.MapGet("/readyz", async (TrombaDbContext db, InstallationPolicy policy, HttpContext context, CancellationToken ct) =>
         {
+            var applied = policy.Refresh()?.Revision;
+            if (applied.HasValue)
+                context.Response.Headers["X-Tromba-Policy-Revision"] = applied.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (policy.ExpectedRevision.HasValue && applied != policy.ExpectedRevision)
+                return Results.Problem(title: "Policy revision pending", statusCode: 503);
             var now = DateTimeOffset.UtcNow;
             try
             {
