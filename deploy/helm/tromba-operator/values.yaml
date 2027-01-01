@@ -45,6 +45,7 @@ ingress:
   image: nginxinc/nginx-unprivileged:1.29-alpine
 
 access:
+  fleetEur: 0
   managed: false
   origin: ""
   authority: ""

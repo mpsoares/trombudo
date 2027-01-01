@@ -11,6 +11,7 @@ import { Field } from '@/features/licenses/package-approval-ui'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { probeDraft, providerDraft } from './ai-review'
 import { AiFixUsagePanel } from './AiFixUsagePanel'
+import { AiCostHistory } from './AiCostHistory'
 import { AiUsagePanel } from './AiUsagePanel'
 
 type Settings = components['schemas']['AiReviewSettingsResponse']
@@ -39,6 +40,7 @@ export function AdminAiReviewSection() {
   })
   return (
     <div className="space-y-6">
+      <AiCostHistory />
       <AiUsagePanel />
       <AiFixUsagePanel />
       {settings.isPending && <p role="status">Loading settings…</p>}

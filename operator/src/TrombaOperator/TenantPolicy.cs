@@ -5,15 +5,14 @@ namespace TrombaOperator;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record TenantPolicy(int SchemaVersion, string Installation, long Revision, string DisplayName,
-    string Plan = "Starter", Dictionary<string, bool>? Overrides = null)
+    string Plan = "Starter", Dictionary<string, bool>? Overrides = null, AiBudget? Budget = null)
 {
     public string[] Modules => ModulePlans.Resolve(Plan, Overrides);
 
-    public bool SameAs(TenantPolicy? other) => other != null && this with { Overrides = null } == other with { Overrides = null }
-        && (Overrides?.Count ?? 0) == (other.Overrides?.Count ?? 0)
-        && (Overrides == null || Overrides.All(pair => other.Overrides?.Contains(pair) == true));
+    public bool SameAs(TenantPolicy? other) => other != null && System.Text.Json.Nodes.JsonNode.DeepEquals(
+        JsonSerializer.SerializeToNode(this), JsonSerializer.SerializeToNode(other));
 
-    public bool ValidFor(string name) => ModulePlans.Valid(this) && SchemaVersion == 1 && Installation == name && Revision > 0 &&
+    public bool ValidFor(string name) => ModulePlans.Valid(this) && Budget?.Valid() != false && SchemaVersion == 1 && Installation == name && Revision > 0 &&
         !string.IsNullOrWhiteSpace(DisplayName) && DisplayName.Length <= 80 && !DisplayName.Any(char.IsControl);
 
     public void CheckNext(TenantPolicy? previous)
@@ -36,7 +35,7 @@ public sealed record TenantPolicy(int SchemaVersion, string Installation, long R
 
 public sealed record PolicyStatus(TenantPolicy? Desired, long? AppliedRevision);
 
-public sealed class LocalPolicy(string directory)
+public sealed class LocalPolicy(string directory, FleetBudget? fleet = null)
 {
     private readonly object gate = new();
     private readonly string path = Path.Combine(directory, "policy.json");
@@ -52,6 +51,7 @@ public sealed class LocalPolicy(string directory)
             var previous = Read();
             next.CheckNext(previous);
             if (next.SameAs(previous)) return false;
+            if (next.Budget != null) (fleet ?? throw ManagementException.Conflict("Fleet accounting unavailable.")).Reserve(next);
             File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(next, JsonSerializerOptions.Web));
             File.Move(path + ".tmp", path, true);
             return true;
@@ -63,6 +63,8 @@ public static class PolicyEndpoints
 {
     public static void MapPolicy(this WebApplication app)
     {
+        app.MapGet("/api/ai-allocations", (HttpContext ctx) => ctx.RequestServices.GetService<FleetBudget>() is { } fleet
+            ? Results.Ok(fleet.Summary()) : Results.NotFound()).WithName("GetAiAllocations").Produces<FleetSummary[]>();
         app.MapGet("/api/module-plans", (HttpContext ctx) => ctx.RequestServices.GetService<AccessSettings>() == null
             ? Results.NotFound() : Results.Ok(ModulePlans.Options))
             .WithName("GetModulePlans").Produces<ModuleOption[]>();

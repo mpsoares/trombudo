@@ -2,6 +2,7 @@
 services:
   operator:
     environment:
+      AI_FLEET_EUR: ${AI_FLEET_EUR:-0}
       OPERATOR_ACCESS: Managed
       POLICY_FOLDER: /policy
       Access__Origin: ${OPERATOR_ORIGIN:?Provide the private HTTPS origin}
