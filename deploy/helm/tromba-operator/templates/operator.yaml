@@ -82,6 +82,7 @@ spec:
               drop: [ALL]
           env:
             {{- if $a.managed }}
+            - { name: AI_FLEET_EUR, value: {{ $a.fleetEur | quote }} }
             - { name: OPERATOR_ACCESS, value: Managed }
             - { name: Access__Origin, value: {{ $a.origin | quote }} }
             - { name: Access__Authority, value: {{ $a.authority | quote }} }

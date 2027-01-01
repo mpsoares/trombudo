@@ -1,5 +1,6 @@
 import { useContext, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { BudgetFields } from '@/AiBudget'
 import { Owner } from '@/Access'
 import { api, read, type Company } from '@/api/client'
 import { Button } from '@/components/button'
@@ -11,18 +12,19 @@ export function PolicyEditor({ company }: { company: Company }) {
   const desired = company.policy?.desired
   const pending = desired && desired.revision !== company.policy?.appliedRevision
   const [label, setLabel] = useState(desired?.displayName ?? company.name)
+  const [budget, setBudget] = useState(desired?.budget)
   const [plan, setPlan] = useState(desired?.plan ?? 'Starter')
   const [overrides, setOverrides] = useState(desired?.overrides ?? {})
   const catalogue = useQuery({ queryKey: ['module-plans'], queryFn: () => read(api.GET('/api/module-plans')) })
   const enabled = (key: string) => overrides[key] ?? catalogue.data?.find((m) => m.key === key)?.includedIn.includes(plan)
   const conflict = enabled('ai-triage') && !enabled('ai-review')
-  const changed = !desired || label.trim() !== desired.displayName || plan !== desired.plan ||
+  const changed = !desired || label.trim() !== desired.displayName || plan !== desired.plan || budget !== desired.budget ||
     JSON.stringify(overrides) !== JSON.stringify(desired.overrides ?? {})
   const publish = useMutation({
     mutationFn: (retry: boolean) => read(api.PUT('/api/companies/{name}/policy', {
       params: { path: { name } },
       body: retry && desired ? desired : {
-        plan, overrides,
+        plan, overrides, budget,
         schemaVersion: 1, installation: name, revision: Number(desired?.revision ?? 0) + 1, displayName: label.trim(),
       },
     })),
@@ -61,6 +63,7 @@ export function PolicyEditor({ company }: { company: Company }) {
               </tr>
             ))}</tbody>
           </table>
+          <BudgetFields value={budget} change={setBudget} />
           {conflict && <p role="alert">AI triage requires AI PR review.</p>}
           <Button type="submit" disabled={publish.isPending || !label.trim() || !changed || !catalogue.data || !!conflict}>Publish settings</Button>
           {pending && <Button type="button" variant="outline" disabled={publish.isPending} onClick={() => publish.mutate(true)}>Retry revision {desired.revision}</Button>}

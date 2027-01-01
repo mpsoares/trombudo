@@ -2,6 +2,7 @@ import { createContext, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api, read } from '@/api/client'
 import { Button } from '@/components/button'
+import { Allocations } from '@/AiBudget'
 import { CompaniesPage } from '@/CompaniesPage'
 
 export const Owner = createContext(false)
@@ -62,8 +63,9 @@ export function Access() {
           try { await read(api.POST('/auth/logout')) } finally { window.location.replace('/') }
         }}>Sign out</Button>
       </div>
+      {(owner || data.roles.includes('Finance')) && <Allocations />}
       {owner || data.roles.includes('Operations') || data.roles.includes('Support')
-        ? <CompaniesPage /> : <p className="p-8">Cost reporting is not available yet.</p>}
+        ? <CompaniesPage /> : null}
     </Owner.Provider>
   )
 }

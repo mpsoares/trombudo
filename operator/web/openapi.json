@@ -75,6 +75,29 @@
         }
       }
     },
+    "/api/ai-allocations": {
+      "get": {
+        "tags": [
+          "TrombaOperator"
+        ],
+        "operationId": "GetAiAllocations",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FleetSummary"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/module-plans": {
       "get": {
         "tags": [
@@ -1011,6 +1034,64 @@
   },
   "components": {
     "schemas": {
+      "AiBudget": {
+        "required": [
+          "month",
+          "paused",
+          "reviewTokens",
+          "reviewEur",
+          "fixTokens",
+          "fixEur",
+          "prices"
+        ],
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "reviewTokens": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "reviewEur": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "fixTokens": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "fixEur": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "prices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelPrice"
+            }
+          }
+        }
+      },
       "Backup": {
         "required": [
           "id",
@@ -1241,6 +1322,44 @@
           }
         }
       },
+      "FleetSummary": {
+        "required": [
+          "month",
+          "limitEur",
+          "reservedEur",
+          "installations"
+        ],
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "limitEur": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "reservedEur": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "installations": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "HttpValidationProblemDetails": {
         "type": "object",
         "properties": {
@@ -1306,6 +1425,44 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ModelPrice": {
+        "required": [
+          "model",
+          "input",
+          "cached",
+          "output"
+        ],
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "input": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "cached": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "output": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
           }
         }
       },
@@ -1548,6 +1705,16 @@
             "additionalProperties": {
               "type": "boolean"
             }
+          },
+          "budget": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AiBudget"
+              }
+            ]
           },
           "modules": {
             "type": [

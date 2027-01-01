@@ -26,7 +26,8 @@ public sealed class ManagementException(int status, string message, Exception? i
 
 /// <summary>Creates, changes and removes companies. Specification: plan/specs/tenant-admin.md, sections 4 and 7.</summary>
 public sealed partial class CompanyManager(ManagementSettings settings, ICluster cluster, CompanyReader reader, ICompanyDatabases databases,
-    IHistory history, IHelm helm, BackupStore backups, IHostApplicationLifetime lifetime, ILogger<CompanyManager> logger, PortalRelease portal)
+    IHistory history, IHelm helm, BackupStore backups, IHostApplicationLifetime lifetime, ILogger<CompanyManager> logger, PortalRelease portal,
+    FleetBudget? fleet = null)
 {
     public const string CreatedByLabel = "app.kubernetes.io/managed-by";
     public const string CreatedBy = "tromba-operator";
@@ -145,11 +146,16 @@ public sealed partial class CompanyManager(ManagementSettings settings, ICluster
         {
             installed.Stored.Values["installationPolicy"] = JsonSerializer.SerializeToNode(next, JsonSerializerOptions.Web);
             await ApplyAsync(installed, wait: true, stop);
-        }, ct, (installed, _) =>
+        }, ct, async (installed, stop) =>
         {
             if (!installed.Stored.SupportsPolicy) throw ManagementException.Conflict("Upgrade the portal chart first.");
             next.CheckNext(installed.Stored.Values["installationPolicy"]?.Deserialize<TenantPolicy>(JsonSerializerOptions.Web));
-            return Task.CompletedTask;
+            if (next.Budget is { Paused: false })
+            {
+                var ns = (await cluster.NamespacesAsync(stop)).SingleOrDefault(n => n.Metadata.Name == installed.Namespace);
+                if (string.IsNullOrEmpty(ns?.Metadata.Uid)) throw ManagementException.Conflict("Cannot identify the installation.");
+                (fleet ?? throw ManagementException.Conflict("Fleet accounting unavailable.")).Reserve(next, ns.Metadata.Uid);
+            }
         });
 
     public Task<Operation> SuspendAsync(string name, CancellationToken ct) => SwitchAsync(name, suspend: true, ct);

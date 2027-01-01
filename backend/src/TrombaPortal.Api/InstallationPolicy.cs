@@ -5,7 +5,7 @@ namespace TrombaPortal.Api;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record PolicyDocument(int SchemaVersion, string Installation, long Revision, string DisplayName,
-    string[]? Modules = null, string? Plan = null, Dictionary<string, bool>? Overrides = null);
+    string[]? Modules = null, string? Plan = null, Dictionary<string, bool>? Overrides = null, AiBudget? Budget = null);
 
 public sealed class InstallationPolicy : TrombaPortal.Infrastructure.IModuleAccess
 {
@@ -20,6 +20,7 @@ public sealed class InstallationPolicy : TrombaPortal.Infrastructure.IModuleAcce
     private readonly string cache;
     private readonly ILogger<InstallationPolicy> logger;
     private PolicyDocument? current;
+    internal string CachePath => cache;
     public bool Managed => target != null;
     public bool Allows(string? module) => module == null || !Managed || Refresh()?.Modules?.Contains(module) == true;
     public string[] DisabledModules() => Managed ? ModuleAccess.Optional.Except(Refresh()?.Modules ?? []).ToArray() : [];
@@ -45,6 +46,7 @@ public sealed class InstallationPolicy : TrombaPortal.Infrastructure.IModuleAcce
             if (!File.Exists(path)) return null;
             var document = JsonSerializer.Deserialize<PolicyDocument>(File.ReadAllText(path), Json);
             if (document is { SchemaVersion: 1, Revision: > 0, DisplayName.Length: > 0 and <= 80 }
+                && document.Budget?.Valid() != false
                 && (document.Modules == null || document.Modules.All(key => ModuleAccess.Optional.Contains(key)))
                 && document.Installation == target && !string.IsNullOrWhiteSpace(document.DisplayName)
                 && !document.DisplayName.Any(char.IsControl)) return document;

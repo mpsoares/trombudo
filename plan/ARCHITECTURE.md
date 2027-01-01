@@ -144,6 +144,13 @@ applied revision. There is no shared assembly or portal call to the Operator.
 Plan names and overrides are resolved in the Operator. The portal uses the
 resulting module list as a ceiling after authentication, at job dispatch
 and before provider calls. No tenant identifier is added to portal tables.
+
+Managed BYOK accounting uses the existing single-writer deployment model.
+The Operator persists UTC monthly high-water allocations on its audit volume.
+Each portal independently persists outstanding calls and settled totals
+next to the policy cache. Neither store contains prompts or provider keys.
+The Operator receives no tenant usage records. The EUR budget check is in
+addition to the existing AI Fix and review counters.
 - **User Auth** is selected by `AUTH_MODE` (`Local`, `EntraId`, `Hybrid`, `Dev`; details in `docs/local-auth.md` and `plan/specs/local-auth.md`). `Local` uses portal-owned accounts in `users` with a cookie session and an Origin check, and `password_links` holds hashes of links sent by e-mail that set a password once; `EntraId` is OIDC/JWT (browser login deferred, `B6`).
   - `Dev`: Read projects/scans/findings, search packages, request suppressions and triage AI findings across projects, including access to retained content.
   - `LicenseAuditor`: Standard project read and suppression request permissions, license policies, package approvals and license suppressions, view audit logs without CRA cases and exploitation signals. This role alone grants only AI review metadata access.

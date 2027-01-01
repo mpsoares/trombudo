@@ -22,7 +22,7 @@ internal sealed record AiFixProviderResult(
 /// and reports dispatch and usage reliability accurately for quota accounting.
 /// </summary>
 internal sealed class AiFixProvider(IHttpClientFactory factory, ProviderCredentials credentials, AiReviewOptions options,
-    TrombaPortal.Infrastructure.IModuleAccess? modules = null)
+    TrombaPortal.Infrastructure.IModuleAccess? modules = null, TrombaPortal.Infrastructure.IAiSpend? spend = null)
 {
     public async Task<AiFixProviderResult> SendOnceAsync(
         AiReviewSettings settings,
@@ -96,6 +96,9 @@ internal sealed class AiFixProvider(IHttpClientFactory factory, ProviderCredenti
 
         if (modules?.Allows("ai-fix") == false)
             return new(false, false, 0, 0, null, "ai_fix_disabled", watch.ElapsedMilliseconds);
+        Guid? ticket = null;
+        if (spend?.Reserve("fix", model, system, message, settings.AiFixMaxOutputTokens, out ticket) == false)
+            return new(false, false, 0, 0, null, "byok_budget_unavailable", watch.ElapsedMilliseconds);
         var dispatched = true;
         try
         {
@@ -112,6 +115,7 @@ internal sealed class AiFixProvider(IHttpClientFactory factory, ProviderCredenti
                 && TryReadCount(usage, "prompt_tokens", out var p)
                 && TryReadCount(usage, "completion_tokens", out var c))
             {
+                if (ticket.HasValue) spend!.Settle(ticket.Value, usage);
                 hasReliableUsage = true;
                 inputTokens = p;
                 outputTokens = c;
