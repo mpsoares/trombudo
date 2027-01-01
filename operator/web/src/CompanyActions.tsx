@@ -7,6 +7,7 @@ import { Button } from '@/components/button'
 import { Dialog } from '@/components/dialog'
 
 const words: Record<Operation['action'], { running: string; done: string; failed: string }> = {
+  Policy: { running: 'Publishing settings', done: 'Settings published', failed: 'Publishing settings' },
   Create: { running: 'Being created', done: 'Created', failed: 'Creating' },
   Suspend: { running: 'Being suspended', done: 'Suspended', failed: 'Suspending' },
   Resume: { running: 'Being resumed', done: 'Resumed', failed: 'Resuming' },

@@ -16,7 +16,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- fail "email.from is required together with email.host" }}
 {{- end }}
 {{- range $name, $_ := .Values.extraEnv }}
-{{- if regexMatch "(?i)^(aspnetcore_|dotnet_environment|auth_|auth__|connectionstrings__|database__|pgpassword|portal__|email__|cors__|dataprotection__|reports__storagedirectory|otel_resource_attributes)" $name }}
+  {{- if regexMatch "(?i)^(policy__|aspnetcore_|dotnet_environment|auth_|auth__|connectionstrings__|database__|pgpassword|portal__|email__|cors__|dataprotection__|reports__storagedirectory|otel_resource_attributes)" $name }}
 {{- fail (printf "extraEnv.%s is set by the chart and cannot be changed" $name) }}
 {{- end }}
 {{- end }}

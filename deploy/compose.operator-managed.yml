@@ -1,0 +1,32 @@
+# Optional override. Keep the access files outside the checkout.
+services:
+  operator:
+    environment:
+      OPERATOR_ACCESS: Managed
+      POLICY_FOLDER: /policy
+      Access__Origin: ${OPERATOR_ORIGIN:?Provide the private HTTPS origin}
+      Access__Authority: ${OPERATOR_AUTHORITY:?Provide the OIDC issuer}
+      Access__ClientId: ${OPERATOR_CLIENT_ID:?Provide the OIDC client ID}
+      Access__ClientSecret: ${OPERATOR_CLIENT_SECRET:?Provide the OIDC secret}
+      Access__Acr: ${OPERATOR_ACR:-}
+      Access__PasswordFile: /run/secrets/recovery-hash
+      Access__SeedFile: /run/secrets/recovery-seed
+      Access__AuditFolder: /audit
+    secrets: [recovery-hash, recovery-seed]
+    volumes:
+      - "${OPERATOR_POLICY_DIR:?Provide a dedicated policy directory}:/policy"
+      - "${OPERATOR_AUDIT_DIR:?Provide a dedicated audit directory}:/audit"
+  backend:
+    environment:
+      Policy__Installation: local
+      Policy__Cache: /policy-cache/last.json
+    volumes:
+      - "${OPERATOR_POLICY_DIR:?Provide a dedicated policy directory}:/policy:ro"
+      - policy_cache:/policy-cache
+volumes:
+  policy_cache:
+secrets:
+  recovery-hash:
+    file: ${OPERATOR_PASSWORD_FILE:?Provide the password hash file}
+  recovery-seed:
+    file: ${OPERATOR_SEED_FILE:?Provide the TOTP seed file}

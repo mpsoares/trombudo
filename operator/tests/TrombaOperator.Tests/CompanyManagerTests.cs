@@ -116,6 +116,22 @@ public sealed class CompanyManagerTests : IDisposable
     }
 
     [Fact]
+    public async Task PolicyUsesInstalledChartAndChecksExpectedRevision()
+    {
+        Install("1.3.0");
+        var backend = (await cluster.ReadAsync(Ns, default)).Deployments[0];
+        backend.Spec.Template.Metadata ??= new V1ObjectMeta();
+        backend.Spec.Template.Metadata.Annotations = new Dictionary<string, string> { ["tromba.dev/policy-schema"] = "1" };
+        var policy = new TenantPolicy(1, "acme", 1, "Acme");
+        Assert.Equal(409, (await RefusedAsync(() => manager.PublishPolicyAsync("acme", policy with { Revision = 2 }, default))).Status);
+        var operation = await manager.PublishPolicyAsync("acme", policy, default);
+        Assert.Null((await history.EndedAsync(operation.Id)).Error);
+        Assert.Equal("1.3.0", server.Values!["image"]!["tag"]!.ToString());
+        Assert.Equal("acme", server.Values!["installationPolicy"]!["installation"]!.ToString());
+        Assert.True(server.Waited);
+    }
+
+    [Fact]
     public async Task Suspend_KeepsTheChartAndValuesOfTheCompany()
     {
         Install("1.3.0");
@@ -514,7 +530,7 @@ public sealed class CompanyManagerTests : IDisposable
     private static byte[] Packed(string version, string template = "templates/backend.yaml", string values = "")
     {
         var release = $$"""
-            {"chart":{"metadata":{"name":"tromba-portal","version":"{{version}}"},"values":{"a":1},"schema":null,
+            {"chart":{"metadata":{"name":"tromba-portal","version":"{{version}}"},"values":{"a":1,"policySchema":1},"schema":null,
               "templates":[{"name":"{{template}}","data":"{{Base64("kind: Deployment")}}"}],"files":[{"name":"files/backup.sh","data":"{{Base64("echo")}}"}]},
              "config":{"image":{"tag":"{{version}}"}{{values}} } }
             """;

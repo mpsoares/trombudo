@@ -142,6 +142,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/companies/{name}/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["PublishPolicy"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/companies": {
         parameters: {
             query?: never;
@@ -318,9 +334,10 @@ export interface components {
             maintenance: boolean;
             problems: string[];
             lastOperation?: null | components["schemas"]["Operation"];
+            policy?: null | components["schemas"]["PolicyStatus"];
         };
         /** @enum {unknown} */
-        CompanyAction: "Create" | "Suspend" | "Resume" | "Backup" | "Upgrade" | "Remove";
+        CompanyAction: "Create" | "Suspend" | "Resume" | "Backup" | "Upgrade" | "Remove" | "Policy";
         /** @enum {unknown} */
         CompanyState: "Running" | "NotReady" | "Suspended" | "Incomplete" | "Removing" | "NoAccess" | "Unreachable";
         CreateCompanyRequest: {
@@ -366,6 +383,11 @@ export interface components {
         };
         /** @enum {unknown} */
         OperationResult: "Running" | "Succeeded" | "Failed" | "Interrupted";
+        PolicyStatus: {
+            desired: null | components["schemas"]["TenantPolicy"];
+            /** Format: int64 */
+            appliedRevision: null | number | string;
+        };
         ProblemDetails: {
             type?: null | string;
             title?: null | string;
@@ -384,6 +406,14 @@ export interface components {
             roles: string[];
             emergency: boolean;
         };
+        TenantPolicy: {
+            /** Format: int32 */
+            schemaVersion: number | string;
+            installation: string;
+            /** Format: int64 */
+            revision: number | string;
+            displayName: string;
+        };
         /** @enum {unknown} */
         VersionStatus: "Current" | "Behind" | "Ahead" | "Unknown";
     };
@@ -395,6 +425,73 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    PublishPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TenantPolicy"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     GetCompanies: {
         parameters: {
             query?: never;

@@ -85,10 +85,12 @@ public static class CompanyEndpoints
             {
                 Companies = [.. list.Companies.Select(c => c with
                 {
-                    LastOperation = null, Problems = [], Address = null, CreatedAt = null
+                    LastOperation = null, Problems = [], Address = null, CreatedAt = null, Policy = null
                 })],
                 Management = null, RemovedWithBackups = null
             };
+        if (context.RequestServices.GetService<AccessSettings>() == null)
+            list = list with { Companies = [.. list.Companies.Select(c => c with { Policy = null })] };
         if (context.RequestServices.GetService<CompanyManager>() is not { } manager) return list;
         list = list with
         {

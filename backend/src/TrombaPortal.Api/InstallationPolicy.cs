@@ -1,0 +1,77 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace TrombaPortal.Api;
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record PolicyDocument(int SchemaVersion, string Installation, long Revision, string DisplayName);
+
+public sealed class InstallationPolicy
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        PropertyNameCaseInsensitive = false,
+        NumberHandling = JsonNumberHandling.Strict
+    };
+    private readonly object gate = new();
+    private readonly string? target;
+    private readonly string source;
+    private readonly string cache;
+    private readonly ILogger<InstallationPolicy> logger;
+    private PolicyDocument? current;
+    public bool Managed => target != null;
+    public long? ExpectedRevision { get; }
+
+    public InstallationPolicy(IConfiguration config, ILogger<InstallationPolicy> logger)
+    {
+        this.logger = logger;
+        target = config["Policy:Installation"];
+        source = config["Policy:Source"] ?? "/policy/policy.json";
+        cache = config["Policy:Cache"] ?? "/var/lib/tromba/last-policy.json";
+        ExpectedRevision = config.GetValue<long?>("Policy:ExpectedRevision");
+        if (!config.GetSection("Policy").Exists()) return;
+        if (string.IsNullOrWhiteSpace(target)) throw new InvalidOperationException("Policy installation is required.");
+        current = Read(cache);
+        Refresh();
+    }
+
+    private PolicyDocument? Read(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return null;
+            var document = JsonSerializer.Deserialize<PolicyDocument>(File.ReadAllText(path), Json);
+            if (document is { SchemaVersion: 1, Revision: > 0, DisplayName.Length: > 0 and <= 80 }
+                && document.Installation == target && !string.IsNullOrWhiteSpace(document.DisplayName)
+                && !document.DisplayName.Any(char.IsControl)) return document;
+            logger.LogWarning("Rejected incompatible policy or installation");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            logger.LogWarning("Cannot read installation policy");
+        }
+        return null;
+    }
+
+    public PolicyDocument? Refresh()
+    {
+        if (!Managed) return null;
+        lock (gate)
+        {
+            var next = Read(source);
+            if (next == null || next.Revision <= (current?.Revision ?? 0) ||
+                ExpectedRevision is long expected && next.Revision != expected) return current;
+            try
+            {
+                File.WriteAllText(cache + ".tmp", JsonSerializer.Serialize(next, Json));
+                File.Move(cache + ".tmp", cache, true);
+                current = next;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogError("Cannot persist policy revision {Revision}", next.Revision);
+            }
+            return current;
+        }
+    }
+}

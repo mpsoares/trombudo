@@ -1,6 +1,9 @@
 # One release installs the portal for one company, in a namespace of its own. See ../README.md.
 
 # Address of the portal, without https://. Every company needs its own.
+policySchema: 1
+installationPolicy: null
+
 hostname: ""
 
 image:
