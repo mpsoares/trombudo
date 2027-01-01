@@ -1,0 +1,38 @@
+# Locale and residency (`OP-07`)
+
+Status: planned
+Scope: `[operator]` `[backend]` `[frontend]` `[infra]` `[docs]`
+Depends on: OP-CLOUD, OP-02
+Locks: openapi-client, route:/admin
+Contract impact: none
+
+**Baseline (2027-01-01, main at 5e12fa6)** — `operator/src/TrombaOperator/Program.cs` runs in Kubernetes. See [tenant administration](tenant-admin.md) for existing lifecycle operations and isolation.
+
+## 1. Objective
+
+Apply regional defaults and show actual hosting locations.
+
+## 2. Scope
+
+Limit changes to locale and residency within the scopes above. No cross-project references, tenant content access or upstream CLI edits.
+
+## 3. Rules
+
+Support English and pt-PT, IANA time zones, regional formats and display currency. User preference overrides tenant default for personal output. Use tenant defaults for shared reports and email. Store UTC and keep quota periods unchanged. Track hosting, backup and AI processing regions separately. Never infer them from language.
+
+## 4. Data, endpoints and jobs
+
+No new public API or job is approved here. Specify exact persistence, internal API and job changes before implementation. Keep the portal independent of Operator availability.
+
+## 7. UI, access and audit
+
+Owner configures defaults. Display verified and unknown regions separately. A locale edit cannot move data or change billing currency.
+
+## 9. Docs to update
+
+Update docs/operator.md and document any new storage or jobs in plan/ARCHITECTURE.md.
+
+## 10. Acceptance criteria
+
+1. Test Portuguese and English reports, emails, DST and fallback.
+2. Changing language leaves storage, provider region and budget unchanged.

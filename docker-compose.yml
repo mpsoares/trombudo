@@ -1,4 +1,21 @@
 services:
+  operator:
+    profiles: ["operator"]
+    build:
+      context: ./operator
+      additional_contexts:
+        charts: ./deploy/helm
+    environment:
+      OPERATOR_MODE: Compose
+      FRONTEND_PORT: ${FRONTEND_PORT:-5173}
+    ports:
+      - "127.0.0.1:${OPERATOR_PORT:-8090}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /healthz HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"200 OK\" <&3'"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   postgres:
     image: postgres:17-alpine
     container_name: tromba-portal-postgres

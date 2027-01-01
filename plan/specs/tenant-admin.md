@@ -8,6 +8,8 @@ Contract impact: none
 
 **Baseline (2026-12-26, `main` at `4053343`):** the owner adds, upgrades, suspends, backs up, restores and removes a company by hand with `helm`, `kubectl` and SQL (`deploy/helm/README.md`, `deploy/helm/OPERATIONS.md`). One chart, `deploy/helm/tromba-portal`, installs one company into one namespace. `deploy/helm/tests/isolation.py` proves that companies share nothing.
 
+The cluster rules below apply to Kubernetes. [OP-01](operator-compose.md) adds a separate read-only local Docker mode without cluster credentials.
+
 ## 1. Objective
 
 The owner manages all companies in one place, without typing commands: who is installed, in which version and state, and the steps create, upgrade, suspend, back up and remove. The tool must not become the way around the separation of the companies: it can delete all of them, so it gets as few rights and as little exposure as possible.

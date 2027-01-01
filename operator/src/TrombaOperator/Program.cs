@@ -4,12 +4,18 @@ using TrombaOperator;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// The operator has no sign-in, so only `kubectl port-forward` may reach it. This is code and not a setting,
-// so that no variable or chart value can open it to other pods.
+// Only the read-only Compose process accepts connections through Docker port publishing.
+var compose = builder.Configuration["OPERATOR_MODE"] switch
+{
+    "Compose" => true,
+    null or "Kubernetes" => false,
+    _ => throw new InvalidOperationException("Unknown OPERATOR_MODE.")
+};
 builder.WebHost.ConfigureKestrel(options =>
 {
     options.Configure(); // Replaces the settings in Kestrel__Endpoints__*, which could add an address.
-    options.ListenLocalhost(8080);
+    if (compose) options.ListenAnyIP(8080);
+    else options.ListenLocalhost(8080);
 });
 
 // A web page in the owner's browser can point its own name at 127.0.0.1. Its requests carry that name.
@@ -22,21 +28,37 @@ builder.Services.Configure<HostFilteringOptions>(options =>
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.Services.AddSingleton(TimeProvider.System);
-// Only the cluster it runs in: a kubeconfig could name another one.
-builder.Services.AddSingleton<IKubernetes>(_ => new Kubernetes(KubernetesClientConfiguration.InClusterConfig()));
-builder.Services.AddSingleton<ICluster, KubernetesCluster>();
-var portal = new PortalRelease(builder.Configuration["PORTAL_VERSION"] ?? "unknown", Path.Combine(AppContext.BaseDirectory, "tromba-portal.tgz"));
-builder.Services.AddSingleton(portal);
-builder.Services.AddSingleton(services => ActivatorUtilities.CreateInstance<CompanyReader>(services, portal.Version));
-if (ManagementSettings.From(builder.Configuration) is { } management)
+if (compose)
 {
-    builder.Services.AddSingleton(management);
-    builder.Services.AddSingleton<IHistory, PostgresHistory>();
-    builder.Services.AddSingleton<ICompanyDatabases, CompanyDatabases>();
-    builder.Services.AddSingleton<IHelm, HelmCli>();
-    builder.Services.AddSingleton(new BackupStore(management.BackupFolder, TimeProvider.System));
-    builder.Services.AddSingleton<CompanyManager>();
-    builder.Services.AddHostedService<ManagementStart>();
+    builder.Services.AddHttpClient<ComposePortal>(client => client.Timeout = TimeSpan.FromSeconds(3))
+        .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+        {
+            AllowAutoRedirect = false, UseProxy = false, UseCookies = false
+        });
+}
+else
+{
+    RegisterCluster(builder);
+}
+
+static void RegisterCluster(WebApplicationBuilder builder)
+{
+    // Only the cluster it runs in: a kubeconfig could name another one.
+    builder.Services.AddSingleton<IKubernetes>(_ => new Kubernetes(KubernetesClientConfiguration.InClusterConfig()));
+    builder.Services.AddSingleton<ICluster, KubernetesCluster>();
+    var portal = new PortalRelease(builder.Configuration["PORTAL_VERSION"] ?? "unknown", Path.Combine(AppContext.BaseDirectory, "tromba-portal.tgz"));
+    builder.Services.AddSingleton(portal);
+    builder.Services.AddSingleton(services => ActivatorUtilities.CreateInstance<CompanyReader>(services, portal.Version));
+    if (ManagementSettings.From(builder.Configuration) is { } management)
+    {
+        builder.Services.AddSingleton(management);
+        builder.Services.AddSingleton<IHistory, PostgresHistory>();
+        builder.Services.AddSingleton<ICompanyDatabases, CompanyDatabases>();
+        builder.Services.AddSingleton<IHelm, HelmCli>();
+        builder.Services.AddSingleton(new BackupStore(management.BackupFolder, TimeProvider.System));
+        builder.Services.AddSingleton<CompanyManager>();
+        builder.Services.AddHostedService<ManagementStart>();
+    }
 }
 
 var app = builder.Build();
@@ -65,7 +87,11 @@ app.UseStaticFiles();
 
 app.MapOpenApi();
 app.MapGet("/healthz", () => Results.Ok()).ExcludeFromDescription();
-app.MapCompanies();
+if (compose)
+    app.MapGet("/api/companies", (ComposePortal portal, CancellationToken ct) => portal.ReadAsync(ct))
+        .WithName("GetCompanies").ProducesProblem(500);
+else
+    app.MapCompanies();
 
 app.Run();
 

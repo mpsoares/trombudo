@@ -1,0 +1,39 @@
+# Plans and module controls (`OP-03`)
+
+Status: planned
+Scope: `[operator]` `[backend]` `[frontend]` `[infra]` `[docs]`
+Depends on: OP-CLOUD, OP-02
+Locks: openapi-client, route:/admin, portal-contract
+Contract impact: Review affected CLI surfaces under the lock before coding. Add a dated contracts/ note for any change.
+
+**Baseline (2027-01-01, main at 5e12fa6)** — `operator/src/TrombaOperator/Program.cs` runs in Kubernetes. See [tenant administration](tenant-admin.md) for existing lifecycle operations and isolation.
+
+## 1. Objective
+
+Enforce plan defaults and company overrides across UI, API and jobs.
+
+## 2. Scope
+
+Limit changes to plans and module controls within the scopes above. No cross-project references, tenant content access or upstream CLI edits.
+
+## 3. Rules
+
+Resolve Starter, Professional or Enterprise defaults then explicit overrides, then local opt-outs. Keep core access and existing self-host capabilities. Catalogue scanning, licenses, SLA, War Room, Watchlist, reviews, fixes, triage, reports, integrations, SSO and branding. Mark unavailable features explicitly. Commercial mapping needs approval. Reject conflicting dependencies and lockout of the last admin. No data deletion on disable.
+
+## 4. Data, endpoints and jobs
+
+No new public API or job is approved here. Specify exact persistence, internal API and job changes before implementation. Keep the portal independent of Operator availability.
+
+## 7. UI, access and audit
+
+Owner sees inherited and effective values and previews changed modules. Portal admin sees read-only ceilings. Check server-side before enqueue and execution, including previously queued work. Document any affected CLI response before implementation.
+
+## 9. Docs to update
+
+Update docs/operator.md and document any new storage or jobs in plan/ARCHITECTURE.md.
+
+## 10. Acceptance criteria
+
+1. Disable a module and verify direct requests, navigation and scheduled work are blocked.
+2. Re-enable and verify previous data and local opt-outs survive.
+3. An override affects only its target. Unmanaged regression suite passes.

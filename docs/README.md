@@ -10,6 +10,7 @@ The CLI has its own documentation in `cli/docs/` (imported from upstream; see `p
 
 | Page | Covers |
 | :--- | :--- |
+| [operator.md](operator.md) | Read-only Operator for Docker development and UAT |
 | [local-auth.md](local-auth.md) | Local accounts, sign-in modes, user administration, audit actions |
 | [admin-console.md](admin-console.md) | Unified `/admin` console: company details, access, API keys, projects, feeds, jobs, outbox, integrations |
 | [projects.md](projects.md) | Projects, product groups, ownership, scan diffs and archiving |
