@@ -178,7 +178,7 @@ export default defineConfig({
 
     footer: {
       message: 'Tromba CLI is always MIT. Core Trombudo portal is MIT for self-hosting; see Editions & Roadmap for planned Cloud & Enterprise options.',
-      copyright: '© Tromba — Open-source CLI & Self-Hosted Portal',
+      copyright: '© Tromba — Open-source CLI & Self-Hosted Portal · Contact: <a href="mailto:info@tromba.dev">info@tromba.dev</a>',
     },
 
     outline: {
