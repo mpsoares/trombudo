@@ -165,6 +165,12 @@ Self-hosted portals without a managed policy retain their existing behavior.
    credit does not roll over. Reducing the fleet ceiling limits new grants,
    without revoking existing ones.
 
+**Pause AI across installations** submits one revision per visible unpaused
+budget. Keep the page open until all requests have been sent. This is a batch
+operation, not an instantaneous global switch. A Kubernetes policy rollout
+restarts the backend. Check pending and unavailable installations, retry
+failures, and resume each installation separately.
+
 Owner and Finance see the fleet's monthly reserved totals. The Operator
 persists the highest amount granted per workload and installation in
 `/audit/byok-reservations.json` before deployment, even if deployment later

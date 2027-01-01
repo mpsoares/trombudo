@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState, useContext } from 'react'
+import { FleetPause } from '@/FleetPause'
 import { PolicyEditor } from '@/PolicyEditor'
 import { Owner } from '@/Access'
 import { api, read, type CompaniesResponse, type Company } from '@/api/client'
@@ -77,6 +78,7 @@ export function CompaniesPage() {
         </p>
       )}
       {isPending && <p className="text-sm text-muted-foreground">Loading companies…</p>}
+      {owner && data && !error && <FleetPause companies={data.companies} />}
       {data && <Companies {...data} onFinish={setCreating} />}
       {!!data?.removedWithBackups?.length && (
         <section className="space-y-3">
