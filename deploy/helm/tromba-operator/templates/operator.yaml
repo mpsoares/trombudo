@@ -84,6 +84,13 @@ spec:
             {{- if $a.managed }}
             - { name: AI_FLEET_EUR, value: {{ $a.fleetEur | quote }} }
             - { name: OPERATOR_ACCESS, value: Managed }
+            {{- range $tenant, $reader := $.Values.quotaReaders }}
+            - name: QuotaReaders__{{ $tenant }}__Origin
+              value: {{ $reader.origin | quote }}
+            - name: QuotaReaders__{{ $tenant }}__Key
+              valueFrom:
+                secretKeyRef: { name: {{ $reader.secretName | quote }}, key: quota-read-key }
+            {{- end }}
             - { name: Access__Origin, value: {{ $a.origin | quote }} }
             - { name: Access__Authority, value: {{ $a.authority | quote }} }
             - { name: Access__ClientId, value: {{ $a.clientId | quote }} }

@@ -26,6 +26,14 @@ builder.Services.Configure<HostFilteringOptions>(options =>
 });
 
 builder.Services.AddOpenApi();
+builder.Services.AddHttpClient<UsageReader>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(3);
+    client.MaxResponseContentBufferSize = 4096;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+{
+    AllowAutoRedirect = false, UseCookies = false, UseProxy = false
+}).RedactLoggedHeaders(["X-Quota-Key"]);
 builder.Services.AddProblemDetails();
 builder.Services.AddSingleton(TimeProvider.System);
 if (compose)

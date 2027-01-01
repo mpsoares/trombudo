@@ -456,6 +456,8 @@ export interface components {
             desired: null | components["schemas"]["TenantPolicy"];
             /** Format: int64 */
             appliedRevision: null | number | string;
+            usage?: null | components["schemas"]["ResourceUsage"];
+            storageRequest?: null | string;
         };
         ProblemDetails: {
             type?: null | string;
@@ -473,6 +475,40 @@ export interface components {
         RemoveCompanyRequest: {
             name: string;
             skipBackup: boolean;
+        };
+        ResourceLimits: {
+            /** Format: int32 */
+            projects?: null | number | string;
+            /** Format: int32 */
+            activeUsers?: null | number | string;
+            /** Format: int32 */
+            integrations?: null | number | string;
+            /** Format: int32 */
+            monthlyUploads?: null | number | string;
+            /** Format: int32 */
+            concurrentUploads?: null | number | string;
+            /** Format: int32 */
+            activeScanMinutes?: null | number | string;
+            /** Format: int32 */
+            retentionDays?: null | number | string;
+            /** Format: int32 */
+            backendCpuMillicores?: null | number | string;
+            /** Format: int32 */
+            backendMemoryMiB?: null | number | string;
+        };
+        ResourceUsage: {
+            installation: string;
+            month: string;
+            /** Format: int32 */
+            projects: number | string;
+            /** Format: int32 */
+            activeUsers: number | string;
+            /** Format: int32 */
+            integrations: number | string;
+            /** Format: int64 */
+            monthlyUploads: number | string;
+            /** Format: int64 */
+            rejectedSinceStart: number | string;
         };
         Session: {
             managed: boolean;
@@ -495,6 +531,7 @@ export interface components {
             budget?: null | components["schemas"]["AiBudget"];
             locale?: null | components["schemas"]["RegionalDefaults"];
             regions?: null | components["schemas"]["VerifiedRegions"];
+            limits?: null | components["schemas"]["ResourceLimits"];
             modules?: null | string[];
         };
         VerifiedRegions: {

@@ -149,6 +149,8 @@ public sealed partial class CompanyManager(ManagementSettings settings, ICluster
         }, ct, async (installed, stop) =>
         {
             if (!installed.Stored.SupportsPolicy) throw ManagementException.Conflict("Upgrade the portal chart first.");
+            if (next.Limits != null && !installed.Stored.SupportsQuotaPolicy)
+                throw ManagementException.Conflict("Upgrade the portal chart before publishing quotas.");
             next.CheckNext(installed.Stored.Values["installationPolicy"]?.Deserialize<TenantPolicy>(JsonSerializerOptions.Web));
             if (next.Budget is { Paused: false })
             {

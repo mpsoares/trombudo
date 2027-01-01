@@ -5,6 +5,7 @@ services:
       AI_FLEET_EUR: ${AI_FLEET_EUR:-0}
       OPERATOR_ACCESS: Managed
       POLICY_FOLDER: /policy
+      QuotaReaders__local__Key: ${OPERATOR_QUOTA_READ_KEY:-}
       Access__Origin: ${OPERATOR_ORIGIN:?Provide the private HTTPS origin}
       Access__Authority: ${OPERATOR_AUTHORITY:?Provide the OIDC issuer}
       Access__ClientId: ${OPERATOR_CLIENT_ID:?Provide the OIDC client ID}
@@ -20,6 +21,7 @@ services:
   backend:
     environment:
       Policy__Installation: local
+      QuotaReadKey: ${OPERATOR_QUOTA_READ_KEY:-}
       Policy__Cache: /policy-cache/last.json
     volumes:
       - "${OPERATOR_POLICY_DIR:?Provide a dedicated policy directory}:/policy:ro"

@@ -16,7 +16,7 @@ public sealed class ActiveScanCoordinator(
     JobRunner jobs,
     FeedSyncService feeds,
     IOptions<ScanningOptions> options,
-    ILogger<ActiveScanCoordinator> logger)
+    ILogger<ActiveScanCoordinator> logger, TrombaPortal.Infrastructure.IResourcePolicy? resources = null)
 {
     public const long AdvisoryLockKey = AdvisoryLockKeys.ActiveScan;
 
@@ -26,7 +26,8 @@ public sealed class ActiveScanCoordinator(
     };
 
     public async Task<ActiveScanRunResponse> RunOnceAsync(CancellationToken ct, TimeSpan? cadence = null, string? trigger = null) =>
-        await jobs.RunAsync("ActiveScan", AdvisoryLockKey, cadence, ExecuteLockedAsync, r => r.ProjectsScanned, ct, trigger)
+        await jobs.RunAsync("ActiveScan", AdvisoryLockKey, cadence, ExecuteLockedAsync, r => r.ProjectsScanned, ct, trigger,
+            minimumSpacing: resources?.Limits?.ActiveScanMinutes is int minutes ? TimeSpan.FromMinutes(minutes) : null)
             ?? new ActiveScanRunResponse(false, 0, 0, 0, 0, 0, DateTimeOffset.UtcNow);
 
     private async Task<ActiveScanRunResponse> ExecuteLockedAsync(CancellationToken ct)

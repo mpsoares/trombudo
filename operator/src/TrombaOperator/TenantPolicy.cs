@@ -7,7 +7,8 @@ namespace TrombaOperator;
 public sealed record TenantPolicy(int SchemaVersion, string Installation, long Revision, string DisplayName,
     string Plan = "Starter", Dictionary<string, bool>? Overrides = null, AiBudget? Budget = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RegionalDefaults? Locale = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VerifiedRegions? Regions = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VerifiedRegions? Regions = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ResourceLimits? Limits = null)
 {
     public string[] Modules => ModulePlans.Resolve(Plan, Overrides);
 
@@ -15,7 +16,7 @@ public sealed record TenantPolicy(int SchemaVersion, string Installation, long R
         JsonSerializer.SerializeToNode(this), JsonSerializer.SerializeToNode(other));
 
     public bool ValidFor(string name) => ModulePlans.Valid(this) && Budget?.Valid() != false && SchemaVersion == 1 && Installation == name && Revision > 0 &&
-        Locale?.Valid() != false && Regions?.Valid() != false &&
+        Limits?.Valid() != false && Locale?.Valid() != false && Regions?.Valid() != false &&
         !string.IsNullOrWhiteSpace(DisplayName) && DisplayName.Length <= 80 && !DisplayName.Any(char.IsControl);
 
     public void CheckNext(TenantPolicy? previous)
@@ -30,13 +31,14 @@ public sealed record TenantPolicy(int SchemaVersion, string Installation, long R
     {
         if (annotations == null || !annotations.TryGetValue("tromba.dev/policy-schema", out var schema) || schema != "1")
             return null;
-        if (!annotations.TryGetValue("tromba.dev/policy", out var raw)) return new(null, null);
+        annotations.TryGetValue("tromba.dev/policy-storage", out var storage);
+        if (!annotations.TryGetValue("tromba.dev/policy", out var raw)) return new(null, null, StorageRequest: storage);
         var policy = JsonSerializer.Deserialize<TenantPolicy>(raw, JsonSerializerOptions.Web);
-        return policy?.ValidFor(name) == true ? new(policy, ready ? policy.Revision : null) : null;
+        return policy?.ValidFor(name) == true ? new(policy, ready ? policy.Revision : null, StorageRequest: storage) : null;
     }
 }
 
-public sealed record PolicyStatus(TenantPolicy? Desired, long? AppliedRevision);
+public sealed record PolicyStatus(TenantPolicy? Desired, long? AppliedRevision, ResourceUsage? Usage = null, string? StorageRequest = null);
 
 public sealed class LocalPolicy(string directory, FleetBudget? fleet = null)
 {
@@ -48,6 +50,8 @@ public sealed class LocalPolicy(string directory, FleetBudget? fleet = null)
 
     public bool Publish(TenantPolicy next)
     {
+        if (next.Limits is { BackendCpuMillicores: not null } or { BackendMemoryMiB: not null })
+            throw ManagementException.Conflict("Compose cannot resize backend containers.");
         if (!next.ValidFor("local")) throw ManagementException.Conflict("Invalid local policy.");
         lock (gate)
         {

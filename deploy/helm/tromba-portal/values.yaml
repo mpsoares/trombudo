@@ -2,6 +2,8 @@
 
 # Address of the portal, without https://. Every company needs its own.
 policySchema: 1
+quotaPolicy: 1
+quotaReadSecretName: ""
 installationPolicy: null
 
 hostname: ""

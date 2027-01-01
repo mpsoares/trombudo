@@ -163,6 +163,55 @@ Stored timestamps, quota months, evidence date ranges and machine exports
 keep their original semantics. Technical report content and much of the
 portal interface remain in English.
 
+## Resource quotas
+
+Upgrade the portal and apply its migrations first. On Kubernetes, upgrade
+the portal chart before publishing quotas. In managed **Tenant settings**,
+the Owner can preview the impact and publish a new revision. Operations
+can inspect published quotas. No plan adds automatic limits.
+
+- Leave a field blank to remove the tenant limit. Zero blocks new projects,
+  integrations or uploads. Keep at least one active user and one concurrent
+  upload slot if you set these limits.
+- All projects count, including archived projects. Active accounts count
+  on creation and reactivation. Each enabled Teams or Azure DevOps project
+  connection counts separately. Over-limit tenants keep read access and
+  can reduce usage. Existing records are never removed by a quota change.
+- CLI uploads and SBOM imports share the monthly allowance. Counting begins
+  when the upgraded managed portal starts, even before you set a limit.
+  The database uses UTC at admission. Active scans have a separate minimum
+  interval between starts, including manual triggers. HTTP 429 indicates
+  a blocked admission. Rejected request counts reset on portal restart.
+- **Retention preview** records a proposed number of days only. Existing
+  cleanup policies continue unchanged. No new deletion is authorized.
+- Kubernetes CPU and memory fields set backend container limits. Use values
+  at least as large as the chart requests. Blank values restore the chart
+  limits. Publishing can restart the backend. The portal storage request
+  is informational. Manage capacity with the storage provider. Compose
+  resource settings remain under the control of the host and Compose file.
+
+### Optional private utilization reader
+
+Provision a different random secret per installation (at least 32 characters)
+outside the policy. Do not put keys in chart values or source control. For
+managed Compose, supply `OPERATOR_QUOTA_READ_KEY` to the managed overlay.
+The reader connects directly to the backend over the private Compose
+network. Keep the network isolated.
+
+For Helm, create Secrets in the portal and Operator namespaces with the
+same installation-specific value under `quota-read-key`. Set the portal
+value `quotaReadSecretName` to the tenant Secret name. On the managed
+Operator, set `quotaReaders.<company>.secretName` to the Operator Secret
+name and `quotaReaders.<company>.origin` to a trusted private HTTPS origin
+for that backend. Use the company name without the namespace prefix.
+Allow the Operator to reach that origin privately. Keep
+`/internal/operator/usage` out of public ingress and do not log the
+`X-Quota-Key` header. The reader does not follow redirects.
+
+Missing credentials, an unavailable portal or a different installation
+in the response result in unavailable usage. Counts include no project
+or user names, findings or costs. Admission works without the Operator.
+
 ## Cloud plans and overrides
 
 Under **Tenant settings**, choose a plan and review the **After publication**

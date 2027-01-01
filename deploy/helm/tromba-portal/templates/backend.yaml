@@ -60,6 +60,7 @@ spec:
     metadata:
       annotations:
         tromba.dev/policy-schema: "1"
+        tromba.dev/policy-storage: {{ .Values.storage.size | quote }}
         {{- with .Values.installationPolicy }}
         tromba.dev/policy: {{ . | toJson | quote }}
         {{- end }}
@@ -106,6 +107,11 @@ spec:
             - name: http
               containerPort: 8080
           env:
+            {{- with .Values.quotaReadSecretName }}
+            - name: QuotaReadKey
+              valueFrom:
+                secretKeyRef: { name: {{ . | quote }}, key: quota-read-key }
+            {{- end }}
             {{- with .Values.installationPolicy }}
             - name: Policy__Installation
               value: {{ trimPrefix "company-" $.Release.Namespace | quote }}
@@ -205,7 +211,20 @@ spec:
             httpGet: { path: /readyz, port: http }
             periodSeconds: 10
             timeoutSeconds: 5
-          resources: {{- toYaml .Values.resources.backend | nindent 12 }}
+          {{- $resources := deepCopy .Values.resources.backend }}
+          {{- with .Values.installationPolicy }}
+          {{- with .limits }}
+          {{- $limits := default dict $resources.limits }}
+          {{- with .backendCpuMillicores }}
+          {{- $_ := set $limits "cpu" (printf "%dm" (int .)) }}
+          {{- end }}
+          {{- with .backendMemoryMiB }}
+          {{- $_ := set $limits "memory" (printf "%dMi" (int .)) }}
+          {{- end }}
+          {{- $_ := set $resources "limits" $limits }}
+          {{- end }}
+          {{- end }}
+          resources: {{- toYaml $resources | nindent 12 }}
           volumeMounts:
             {{- if .Values.installationPolicy }}
             - { name: policy, mountPath: /policy, readOnly: true }

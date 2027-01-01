@@ -1,6 +1,6 @@
 namespace TrombaOperator;
 
-public sealed class ComposePortal(HttpClient client, IConfiguration configuration, LocalPolicy? policy = null)
+public sealed class ComposePortal(HttpClient client, IConfiguration configuration, LocalPolicy? policy = null, UsageReader? usage = null)
 {
     private readonly int port = configuration.GetValue("FRONTEND_PORT", 5173);
 
@@ -19,7 +19,7 @@ public sealed class ComposePortal(HttpClient client, IConfiguration configuratio
             problems.Count == 0 ? CompanyState.Running : CompanyState.NotReady,
             $"http://127.0.0.1:{port}", null, VersionStatus.Unknown, false, problems);
         if (includePolicy && policy != null)
-            local = local with { Policy = new PolicyStatus(policy.Read(), applied) };
+            local = local with { Policy = new PolicyStatus(policy.Read(), applied, usage == null ? null : await usage.ReadAsync("local", true, ct)) };
         return new CompaniesResponse("local", false, [local]);
     }
 
