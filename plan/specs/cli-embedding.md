@@ -11,7 +11,7 @@ Develop the Tromba CLI and the Portal in one repository so a change to the Porta
 * The CLI lives in `cli/`. The Portal (`backend/`, `frontend/`, `deploy/`) never references it, and the reverse. They meet over HTTP and the JSON schemas in `cli/schemas/`.
 * `cli/` is a **one-way pull** of `https://github.com/mpsoares/tromba`. Backporting is not our job; contract changes are recorded in `contracts/` instead.
 * The whole upstream tree is kept, including `site/`, `ci/`, `Formula/`, `bucket/`, `Dockerfile` and `.github/`. Upstream changes `Formula/` and `bucket/` on every release, so deleting them would make every later pull conflict. `cli/.github/` is inert because GitHub only runs root workflows.
-* The CLI is released from this repository (`CLI-REL-HERE`, section 7). The website stays upstream.
+* The CLI is released from this repository (`CLI-REL-HERE`, section 7). Its documentation, screenshots, sample reports, and `--help` reference are published inside the unified `website/` VitePress site at `https://tromba.dev/cli/` (`CLI-SITE-UNIFIED`).
 
 ## 3. Import Record
 

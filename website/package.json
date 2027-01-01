@@ -5,8 +5,10 @@
   "type": "module",
   "description": "Institutional website, documentation, and scenario tutorials for Tromba",
   "scripts": {
-    "dev": "vitepress dev docs",
-    "build": "vitepress build docs",
+    "sync-cli": "node scripts/sync-cli-docs.mjs",
+    "capture-cli-help": "node scripts/capture-cli-help.mjs",
+    "dev": "npm run sync-cli && vitepress dev docs",
+    "build": "npm run sync-cli && vitepress build docs",
     "preview": "vitepress preview docs",
     "capture-screenshots": "node scripts/capture-screenshots.mjs",
     "verify-links": "node scripts/verify-build.mjs"

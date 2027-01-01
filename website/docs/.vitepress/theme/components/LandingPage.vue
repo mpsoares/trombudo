@@ -82,6 +82,98 @@ function activeItem(): ShowcaseItem {
   return showcaseItems.find((item) => item.id === activeId.value) ?? showcaseItems[0];
 }
 
+interface CliShowcaseItem {
+  id: string;
+  label: string;
+  title: string;
+  summary: string;
+  src: string;
+  alt: string;
+  docLink: string;
+  docLabel: string;
+  sampleLink?: string;
+  sampleLabel?: string;
+}
+
+const cliShowcaseItems: CliShowcaseItem[] = [
+  {
+    id: 'tui-results',
+    label: 'Terminal UI',
+    title: 'Keyboard-driven triage right in your terminal',
+    summary:
+      'Run `tromba` for compact setup profiles or `tromba scan` to jump straight into package-grouped results, blocking badges (`b`), dependency paths (`Space`), and scoped exports.',
+    src: '/cli/screens/tui-results.png',
+    alt: 'Tromba terminal UI results explorer grouped by package with BLOCK policy badges and fix versions',
+    docLink: '/cli/tutorial#2-triage-in-the-terminal-ui',
+    docLabel: 'Walk through the TUI →',
+  },
+  {
+    id: 'tui-why',
+    label: 'Dependency Paths',
+    title: 'Trace every transitive path offline with tromba why',
+    summary:
+      'Inspect exactly which project and direct dependency pulled a vulnerable transitive package into your NuGet, npm, pnpm, or Yarn graph — completely offline.',
+    src: '/cli/screens/tui-why.png',
+    alt: 'Tromba dependency path tree showing how a transitive package enters the project',
+    docLink: '/cli/reference#tromba-why',
+    docLabel: 'See tromba why reference →',
+  },
+  {
+    id: 'cli-table',
+    label: 'CI Gate',
+    title: 'Strict CI/CD exit codes with baselines and SARIF',
+    summary:
+      'Exit 1 on policy failure, exit 2 on incomplete assessments. Emit JSON, SARIF 2.1.0, PR comments, and CycloneDX SBOM + VEX from a single scan.',
+    src: '/cli/screens/cli-table.png',
+    alt: 'Tromba CLI table output with severity counts, policy rules, coverage, and findings',
+    docLink: '/cli/tutorial#4-gate-ci',
+    docLabel: 'Configure CI gating →',
+  },
+  {
+    id: 'fix-dry-run',
+    label: 'tromba fix',
+    title: 'Transactional upgrades with --verify rollback',
+    summary:
+      'Preview Central Package Management and lockfile edits as a unified diff, then apply, rebuild, re-scan, and roll back automatically if anything breaks.',
+    src: '/cli/screens/fix-dry-run.png',
+    alt: 'tromba fix dry run showing planned manifest upgrades and unified diff',
+    docLink: '/cli/fix',
+    docLabel: 'Read tromba fix guide →',
+  },
+  {
+    id: 'html-report',
+    label: 'Interactive HTML',
+    title: 'Self-contained offline remediation & license reports',
+    summary:
+      'Generate searchable, filterable HTML remediation plans, license audits, and suppression registers that open directly in any browser with zero server required.',
+    src: '/cli/screens/html-report.png',
+    alt: 'Interactive HTML remediation plan with search, filters, KPI cards, and risk-ordered queue',
+    docLink: '/cli/output-formats',
+    docLabel: 'Explore all 10 formats →',
+    sampleLink: '/cli/samples/report.html',
+    sampleLabel: 'Open live sample HTML →',
+  },
+  {
+    id: 'org-dashboard',
+    label: 'tromba org',
+    title: 'Multi-repository dashboard without a server',
+    summary:
+      'Scan a directory of checkouts in parallel into a single static dashboard showing trends across runs, new vs. resolved findings, and shared vulnerable packages.',
+    src: '/cli/screens/org-dashboard.png',
+    alt: 'Tromba org dashboard with totals, trend chart, and per-repository status',
+    docLink: '/cli/org',
+    docLabel: 'Read tromba org guide →',
+    sampleLink: '/cli/samples/org/index.html',
+    sampleLabel: 'Open sample org dashboard →',
+  },
+];
+
+const activeCliId = ref<string>(cliShowcaseItems[0].id);
+
+function activeCliItem(): CliShowcaseItem {
+  return cliShowcaseItems.find((item) => item.id === activeCliId.value) ?? cliShowcaseItems[0];
+}
+
 const pillars = [
   {
     tag: 'Vulnerability Triage',
@@ -224,8 +316,11 @@ const editions = [
           <a href="https://portal.tromba.dev" target="_blank" rel="noopener noreferrer" class="tromba-btn tromba-btn-primary">
             Explore Demo Portal
           </a>
+          <a :href="withBase('/cli/')" class="tromba-btn tromba-btn-secondary">
+            Tromba CLI Docs
+          </a>
           <a :href="withBase('/docs/')" class="tromba-btn tromba-btn-secondary">
-            Read Documentation
+            Portal Docs
           </a>
           <a :href="withBase('/tutorials/')" class="tromba-btn tromba-btn-secondary">
             Scenario Tutorials
@@ -300,6 +395,75 @@ const editions = [
             :src="activeItem().src"
             :alt="activeItem().alt"
             :caption="`${activeItem().title} — Click to inspect full resolution.`"
+          />
+        </div>
+      </div>
+    </section>
+
+    <!-- Standalone CLI Showcase -->
+    <section class="tromba-section" id="cli">
+      <div class="tromba-container">
+        <div class="tromba-section-header">
+          <p class="tromba-kicker">Tromba CLI · Always MIT</p>
+          <h2>Start with one ~15 MB NativeAOT binary — no server required</h2>
+          <p>
+            Use <strong>Tromba CLI</strong> standalone on Windows or Linux for NuGet, npm, pnpm,
+            and Yarn scanning, interactive terminal triage, offline OSV checks,
+            <code>tromba fix</code> upgrades, and static HTML reports — then connect to Tromba
+            Portal whenever you want centralized governance.
+          </p>
+        </div>
+
+        <div class="tromba-cli-quickstart">
+          <code>dotnet restore &amp;&amp; tromba scan .</code>
+          <div class="tromba-cli-quicklinks">
+            <a :href="withBase('/cli/tutorial')" class="tromba-inline-link">15-min CLI tutorial →</a>
+            <a :href="withBase('/cli/reference')" class="tromba-inline-link">Command reference →</a>
+            <a :href="withBase('/cli/samples')" class="tromba-inline-link">Sample reports →</a>
+            <a href="https://github.com/mpsoares/trombudo/releases" target="_blank" rel="noopener noreferrer" class="tromba-inline-link">Download binaries →</a>
+          </div>
+        </div>
+
+        <div class="tromba-tabs" role="tablist" aria-label="Tromba CLI captures">
+          <button
+            v-for="item in cliShowcaseItems"
+            :key="item.id"
+            type="button"
+            role="tab"
+            :aria-selected="activeCliId === item.id"
+            :class="['tromba-tab', { active: activeCliId === item.id }]"
+            @click="activeCliId = item.id"
+          >
+            {{ item.label }}
+          </button>
+        </div>
+
+        <div class="tromba-showcase-panel">
+          <div class="tromba-showcase-meta">
+            <div>
+              <h3>{{ activeCliItem().title }}</h3>
+              <p>{{ activeCliItem().summary }}</p>
+            </div>
+            <div class="tromba-cli-meta-links">
+              <a
+                v-if="activeCliItem().sampleLink"
+                :href="withBase(activeCliItem().sampleLink!)"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="tromba-inline-link"
+              >
+                {{ activeCliItem().sampleLabel }}
+              </a>
+              <a :href="withBase(activeCliItem().docLink)" class="tromba-inline-link">
+                {{ activeCliItem().docLabel }}
+              </a>
+            </div>
+          </div>
+          <ScreenshotFigure
+            :key="activeCliItem().id"
+            :src="activeCliItem().src"
+            :alt="activeCliItem().alt"
+            :caption="`${activeCliItem().title} — Click to inspect full resolution.`"
           />
         </div>
       </div>
@@ -455,11 +619,11 @@ const editions = [
             <a href="https://portal.tromba.dev" target="_blank" rel="noopener noreferrer" class="tromba-btn tromba-btn-primary">
               Open Demo Portal
             </a>
+            <a :href="withBase('/cli/tutorial')" class="tromba-btn tromba-btn-secondary">
+              Start CLI Tutorial
+            </a>
             <a :href="withBase('/docs/getting-started')" class="tromba-btn tromba-btn-secondary">
               Local UAT Quickstart
-            </a>
-            <a href="https://github.com/mpsoares/tromba" target="_blank" rel="noopener noreferrer" class="tromba-btn tromba-btn-secondary">
-              Tromba CLI on GitHub
             </a>
           </div>
         </div>
@@ -723,6 +887,33 @@ const editions = [
 
 .tromba-inline-link:hover {
   text-decoration: underline;
+}
+
+.tromba-cli-quickstart {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 20px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--vp-c-divider);
+  background: var(--vp-c-bg-soft);
+  margin-bottom: 20px;
+}
+
+.tromba-cli-quickstart code {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--vp-c-text-1);
+}
+
+.tromba-cli-quicklinks,
+.tromba-cli-meta-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
 }
 
 .tromba-grid-3 {

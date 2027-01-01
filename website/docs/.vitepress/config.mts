@@ -18,6 +18,7 @@ export default defineConfig({
   cleanUrls: true,
   lastUpdated: true,
   ignoreDeadLinks: false,
+  srcExclude: ['public/**'],
 
   sitemap: {
     hostname: siteUrl,
@@ -58,21 +59,61 @@ export default defineConfig({
     siteTitle: false,
 
     nav: [
-      { text: 'Docs', link: '/docs/', activeMatch: '^/docs/' },
-      { text: 'Roadmap', link: '/docs/editions-and-roadmap' },
+      { text: 'CLI', link: '/cli/', activeMatch: '^/cli/' },
+      { text: 'Portal Docs', link: '/docs/', activeMatch: '^/docs/(?!editions-and-roadmap)' },
       { text: 'Tutorials', link: '/tutorials/', activeMatch: '^/tutorials/' },
+      { text: 'Roadmap', link: '/docs/editions-and-roadmap' },
       { text: 'Demo Portal', link: 'https://portal.tromba.dev' },
       {
         text: 'GitHub',
         items: [
-          { text: 'Tromba Portal (Monorepo)', link: 'https://github.com/mpsoares/trombudo' },
-          { text: 'Tromba CLI', link: 'https://github.com/mpsoares/tromba' },
-          { text: 'CLI Releases', link: 'https://github.com/mpsoares/trombudo/releases' },
+          { text: 'Tromba Portal & CLI (Monorepo)', link: 'https://github.com/mpsoares/trombudo' },
+          { text: 'CLI Releases (cli-v*)', link: 'https://github.com/mpsoares/trombudo/releases' },
+          { text: 'Upstream CLI Repo', link: 'https://github.com/mpsoares/tromba' },
         ],
       },
     ],
 
     sidebar: {
+      '/cli/': [
+        {
+          text: 'Start Here',
+          items: [
+            { text: 'CLI Overview & Install', link: '/cli/' },
+            { text: 'Tutorial: First Scan to CI Gate', link: '/cli/tutorial' },
+          ],
+        },
+        {
+          text: 'CLI Guides',
+          items: [
+            { text: 'Configuration', link: '/cli/configuration' },
+            { text: 'Output Formats', link: '/cli/output-formats' },
+            { text: 'tromba licenses', link: '/cli/licenses' },
+            { text: 'tromba fix', link: '/cli/fix' },
+            { text: 'tromba org', link: '/cli/org' },
+            { text: 'Reachability Analysis', link: '/cli/reachability' },
+            { text: 'Package Health Signals', link: '/cli/package-health' },
+            { text: 'Tromba vs Trivy', link: '/cli/trivy' },
+            { text: 'Azure DevOps Integration', link: '/cli/azure-devops' },
+          ],
+        },
+        {
+          text: 'Reference & Samples',
+          items: [
+            { text: 'Command Line (--help)', link: '/cli/reference' },
+            { text: 'Sample Reports & Screenshots', link: '/cli/samples' },
+            { text: 'Sample PR Comment', link: '/cli/pr-comment' },
+            { text: 'Sample Action Plan', link: '/cli/action-plan' },
+          ],
+        },
+        {
+          text: 'Tromba Portal',
+          items: [
+            { text: 'Portal Documentation', link: '/docs/' },
+            { text: 'Portal Scenario Tutorials', link: '/tutorials/' },
+          ],
+        },
+      ],
       '/docs/': [
         {
           text: 'Platform Documentation',
@@ -85,6 +126,15 @@ export default defineConfig({
             { text: 'Live README Status Badges', link: '/docs/badges' },
             { text: 'Security, Operations & Compliance', link: '/docs/security-operations' },
             { text: 'Editions & Roadmap', link: '/docs/editions-and-roadmap' },
+          ],
+        },
+        {
+          text: 'Tromba CLI',
+          items: [
+            { text: 'CLI Overview & Guides', link: '/cli/' },
+            { text: 'CLI Quickstart Tutorial', link: '/cli/tutorial' },
+            { text: 'Command Line Reference', link: '/cli/reference' },
+            { text: 'Sample CLI Reports', link: '/cli/samples' },
           ],
         },
         {
@@ -111,7 +161,8 @@ export default defineConfig({
         {
           text: 'Reference',
           items: [
-            { text: 'Platform Documentation', link: '/docs/' },
+            { text: 'Portal Documentation', link: '/docs/' },
+            { text: 'Tromba CLI Documentation', link: '/cli/' },
           ],
         },
       ],
