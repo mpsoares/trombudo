@@ -121,7 +121,9 @@ function Companies({ companies, portalVersion, canCompareVersions, management, o
     <>
       <p className="text-sm text-muted-foreground">
         {companies.length} {companies.length === 1 ? 'company' : 'companies'}, {attention} to look at.{' '}
-        {canCompareVersions
+        {companies[0]?.namespace === 'compose'
+          ? 'Docker Compose · Read-only'
+          : canCompareVersions
           ? `${behind} behind version ${portalVersion} of this tool.`
           : `Versions cannot be compared, because this tool has the version ${portalVersion} and not a full release such as 1.4.0.`}
       </p>
