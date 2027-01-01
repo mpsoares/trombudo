@@ -49,16 +49,25 @@ jobs:
       - name: Determine base path for custom domain or repo Pages URL
         id: base
         shell: bash
+        env:
+          SITE_BASE_INPUT: ${{ github.event.inputs.site_base }}
+          PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          PAGES_ORIGIN: ${{ steps.pages.outputs.origin }}
         run: |
-          if [ -n "${{ github.event.inputs.site_base }}" ]; then
-            echo "site_base=${{ github.event.inputs.site_base }}" >> "$GITHUB_OUTPUT"
-            echo "site_url=https://tromba.dev" >> "$GITHUB_OUTPUT"
-          elif [ -f "docs/public/CNAME" ] || [[ "${{ steps.pages.outputs.base_path }}" == "" ]] || [[ "${{ steps.pages.outputs.base_path }}" == "/" ]]; then
+          normalized_origin="${PAGES_ORIGIN/#http:\/\//https://}"
+          if [ -n "$SITE_BASE_INPUT" ]; then
+            echo "site_base=${SITE_BASE_INPUT}" >> "$GITHUB_OUTPUT"
+            echo "site_url=${normalized_origin:-https://tromba.dev}" >> "$GITHUB_OUTPUT"
+          elif [ -s "docs/public/CNAME" ]; then
+            cname_host="$(tr -d '[:space:]' < docs/public/CNAME)"
             echo "site_base=/" >> "$GITHUB_OUTPUT"
-            echo "site_url=${{ steps.pages.outputs.origin || 'https://tromba.dev' }}" >> "$GITHUB_OUTPUT"
+            echo "site_url=https://${cname_host}" >> "$GITHUB_OUTPUT"
+          elif [ -z "$PAGES_BASE_PATH" ] || [ "$PAGES_BASE_PATH" = "/" ]; then
+            echo "site_base=/" >> "$GITHUB_OUTPUT"
+            echo "site_url=${normalized_origin:-https://tromba.dev}" >> "$GITHUB_OUTPUT"
           else
-            echo "site_base=${{ steps.pages.outputs.base_path }}/" >> "$GITHUB_OUTPUT"
-            echo "site_url=${{ steps.pages.outputs.origin }}" >> "$GITHUB_OUTPUT"
+            echo "site_base=${PAGES_BASE_PATH}/" >> "$GITHUB_OUTPUT"
+            echo "site_url=${normalized_origin}" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Install dependencies
