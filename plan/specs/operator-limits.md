@@ -45,6 +45,21 @@ ProblemDetails on POST /api/v1/scans when a configured limit blocks growth.
 The CLI request and successful response formats stay unchanged. Document
 the additional rejection in contracts/ before shipping.
 
+Proposed persistence is one tenant-local PostgreSQL table
+`resource_quota_months` keyed by UTC month (first day as date), with
+`accepted_uploads` as a nonnegative bigint. Increment conditionally in
+the ingestion transaction. Do not count client-provided ScannedAt values,
+reconstruct usage from retained scan rows or reset the counter on project
+deletion. Start counting when the feature is installed for managed tenants.
+Active scans use the existing JobRunner lock and cadence, independently of
+upload counts. Project totals use Projects, user totals use active Users,
+and integration totals count enabled Teams and Azure DevOps connections.
+
+The existing private Operator policy PUT and company GET carry optional
+limits. A preview compares proposed limits with available totals without
+publishing or running a job. Scope any aggregate transport to the specific
+installation. Its authorization and transport require owner confirmation.
+
 Retention settings are advisory until separate deletion approval. Keep the
 existing cleanup jobs and their schedules unchanged. No project names,
 user identities, findings or costs belong in utilization data. Distinguish
