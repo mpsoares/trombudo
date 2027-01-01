@@ -21,7 +21,8 @@ internal sealed record AiFixProviderResult(
 /// Reuses the hardened <c>AiReview</c> HttpClient (SSRF guard, no redirects, no proxy, no body loggers)
 /// and reports dispatch and usage reliability accurately for quota accounting.
 /// </summary>
-internal sealed class AiFixProvider(IHttpClientFactory factory, ProviderCredentials credentials, AiReviewOptions options)
+internal sealed class AiFixProvider(IHttpClientFactory factory, ProviderCredentials credentials, AiReviewOptions options,
+    TrombaPortal.Infrastructure.IModuleAccess? modules = null)
 {
     public async Task<AiFixProviderResult> SendOnceAsync(
         AiReviewSettings settings,
@@ -93,6 +94,8 @@ internal sealed class AiFixProvider(IHttpClientFactory factory, ProviderCredenti
             return new(false, false, 0, 0, null, "cancelled_before_dispatch", watch.ElapsedMilliseconds);
         }
 
+        if (modules?.Allows("ai-fix") == false)
+            return new(false, false, 0, 0, null, "ai_fix_disabled", watch.ElapsedMilliseconds);
         var dispatched = true;
         try
         {

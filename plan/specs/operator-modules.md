@@ -1,10 +1,10 @@
 # Plans and module controls (`OP-03`)
 
-Status: planned
+Status: built
 Scope: `[operator]` `[backend]` `[frontend]` `[infra]` `[docs]`
 Depends on: OP-CLOUD, OP-02, OP-PLANS
 Locks: openapi-client, route:/admin, portal-contract
-Contract impact: Review affected CLI surfaces under the lock before coding. Add a dated contracts/ note for any change.
+Contract impact: yes, CLI review and fix routes can return 403. See contracts/2027-01-01-managed-modules.md.
 
 **Baseline (2027-01-01, main at 5e12fa6)** — `operator/src/TrombaOperator/Program.cs` runs in Kubernetes. See [tenant administration](tenant-admin.md) for existing lifecycle operations and isolation.
 
@@ -37,3 +37,7 @@ Update docs/operator.md and document any new storage or jobs in plan/ARCHITECTUR
 1. Disable a module and verify direct requests, navigation and scheduled work are blocked.
 2. Re-enable and verify previous data and local opt-outs survive.
 3. An override affects only its target. Unmanaged regression suite passes.
+
+## 12. As built
+
+The Operator resolves defaults and overrides and validates the triage dependency. Starter retains advisory feed configuration. SSO and branding are unavailable. Core scanning, license checks and existing identity modes cannot be disabled. The portal gates optional routes and jobs and rechecks provider access at dispatch. Cleanup and the suppression-expiry part of SlaAlerts continue. Existing aggregate dashboard data and historical records remain. Navigation refreshes on the auth configuration poll. A current portal image and chart are needed before publishing the expanded document.

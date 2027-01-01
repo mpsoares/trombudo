@@ -57,6 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return data
     },
     retry: 1,
+    refetchInterval: 60_000,
     staleTime: 5 * 60_000,
   })
 

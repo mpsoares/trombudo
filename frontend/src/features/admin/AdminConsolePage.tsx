@@ -8,6 +8,7 @@ import { AdminIntegrationsSection } from '@/features/admin/AdminIntegrationsSect
 import { AdminOperationsSection } from '@/features/admin/AdminOperationsSection'
 import { AdminProjectsSection } from '@/features/admin/AdminProjectsSection'
 import { ADMIN_SECTIONS } from '@/features/admin/admin-sections'
+import { moduleVisible } from '@/lib/modules'
 import { useAuth } from '@/lib/auth-context'
 import { Link, type AdminSection } from '@/lib/router'
 import { cn } from '@/lib/utils'
@@ -42,7 +43,7 @@ export function AdminConsolePage({ section }: { section: AdminSection }) {
     <div className="space-y-6">
       {/* Compact section strip only on mobile viewports where the left sidebar is hidden */}
       <nav aria-label="Admin sections" className="flex gap-1.5 overflow-x-auto pb-1 md:hidden">
-        {ADMIN_SECTIONS.map((tab) => {
+        {ADMIN_SECTIONS.filter((tab) => moduleVisible(auth.config, tab.id)).map((tab) => {
           const Icon = tab.icon
           const active = tab.id === section
           return (
@@ -65,6 +66,11 @@ export function AdminConsolePage({ section }: { section: AdminSection }) {
       </nav>
 
       {section === 'ai-review' && <AdminAiReviewSection />}
+      {section === 'company' && auth.config?.disabledModules && (
+        <p className="rounded-md border p-4 text-sm">
+          Modules disabled by the Operator (read-only): {auth.config.disabledModules.join(', ') || 'None'}
+        </p>
+      )}
       {section === 'company' && <AdminCompanySection />}
       {section === 'access' && <AdminAccessSection />}
       {section === 'projects' && <AdminProjectsSection />}

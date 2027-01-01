@@ -142,6 +142,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/module-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetModulePlans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/companies/{name}/policy": {
         parameters: {
             query?: never;
@@ -368,6 +384,12 @@ export interface components {
             domain: null | string;
             problem: null | string;
         };
+        ModuleOption: {
+            key: string;
+            label: string;
+            available: boolean;
+            includedIn: string[];
+        };
         Operation: {
             /** Format: int64 */
             id: number | string;
@@ -413,6 +435,12 @@ export interface components {
             /** Format: int64 */
             revision: number | string;
             displayName: string;
+            /** @default Starter */
+            plan: string;
+            overrides?: null | {
+                [key: string]: boolean;
+            };
+            modules?: null | string[];
         };
         /** @enum {unknown} */
         VersionStatus: "Current" | "Behind" | "Ahead" | "Unknown";
@@ -425,6 +453,26 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    GetModulePlans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModuleOption"][];
+                };
+            };
+        };
+    };
     PublishPolicy: {
         parameters: {
             query?: never;

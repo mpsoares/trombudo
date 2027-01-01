@@ -40,7 +40,8 @@ internal static class ReviewMetrics
     }
 }
 
-internal sealed class ReviewProvider(IHttpClientFactory factory, ProviderCredentials credentials, AiReviewOptions options)
+internal sealed class ReviewProvider(IHttpClientFactory factory, ProviderCredentials credentials, AiReviewOptions options,
+    TrombaPortal.Infrastructure.IModuleAccess? modules = null)
 {
     public async Task<ProviderResult> SendAsync(AiReviewSettings settings, string system, string message, bool probe,
         CancellationToken ct, bool recordLiveMetrics = true)
@@ -85,6 +86,7 @@ internal sealed class ReviewProvider(IHttpClientFactory factory, ProviderCredent
                         return Finish("provider_rejected");
                 }
 
+                if (modules?.Allows("ai-review") == false) return Finish("ai_review_disabled");
                 using var response = await client.SendAsync(request, timeout.Token);
                 var status = (int)response.StatusCode;
                 using var json = ReadJson(await response.Content.ReadAsByteArrayAsync(timeout.Token));

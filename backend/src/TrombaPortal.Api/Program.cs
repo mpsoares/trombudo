@@ -64,6 +64,7 @@ builder.Services.AddScoped<ReviewEmails>();
 builder.Services.AddScoped<IUserEmailSender>(p => p.GetRequiredService<ReviewEmails>());
 
 builder.Services.AddSingleton<InstallationPolicy>();
+builder.Services.AddSingleton<IModuleAccess>(sp => sp.GetRequiredService<InstallationPolicy>());
 builder.Services.AddSingleton<PortalJobs>();
 builder.Services.AddSingleton<IReportGenerationNotifier>(sp => sp.GetRequiredService<PortalJobs>());
 builder.Services.AddSingleton<IActiveScanNotifier>(sp => sp.GetRequiredService<PortalJobs>());
@@ -131,6 +132,7 @@ app.UseCors();
 app.UseAuthentication();
 app.UseMiddleware<SessionCsrfMiddleware>();
 app.UseAuthorization();
+app.Use(ModuleAccess.Enforce);
 
 app.MapOpenApi("/openapi/{documentName}.json");
 

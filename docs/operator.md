@@ -113,4 +113,29 @@ The local installation ID is `local`. The backend mounts the policy directory
 read-only and stores its last good document in the policy_cache volume. The
 default Compose profile remains read-only. On either runtime, a missing or
 malformed update never replaces a validated document. The policy contains no
-secrets. Module entitlement and AI spend controls are separate features.
+secrets.
+
+## Cloud plans and overrides
+
+Under **Tenant settings**, choose a plan and review the **After publication**
+column before publishing. **Use plan** clears a tenant override. Operations
+can inspect the published settings. A portal Admin sees the disabled modules
+under **Admin → Company**. Navigation refreshes on the next settings poll
+or page reload. Server checks apply independently.
+
+* Starter keeps dependency scanning, active scanning, license evaluation,
+  account access and advisory feeds.
+* Professional adds SLA, War Room, Watchlist, AI reviews, AI Fix, review
+  triage, advanced reports and external integrations.
+* Enterprise currently adds no usable modules beyond Professional. SSO and
+  branding are listed as unavailable. Existing sign-in settings stay intact.
+
+Triage requires review. Turning off review also requires turning off triage.
+Disabling a module retains its data and local settings. Expiration of
+approved suppressions and scheduled retention cleanup continue. Enabling
+a module does not switch on a locally disabled feature. Managed installations
+without a valid policy have only the core modules. Ordinary self-hosted
+installations have no plan restrictions.
+
+Upgrade both the portal and its chart before publishing plan settings. The
+previous policy reader rejects documents containing the new fields.

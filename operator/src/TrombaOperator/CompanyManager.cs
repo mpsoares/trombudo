@@ -139,7 +139,7 @@ public sealed partial class CompanyManager(ManagementSettings settings, ICluster
             if (!next.ValidFor(name) || company.Policy == null || company.State == CompanyState.Suspended)
                 throw ManagementException.Conflict("The installation does not support this policy.");
             next.CheckNext(company.Policy.Desired);
-            if (next == company.Policy.Desired && company.Policy.AppliedRevision == next.Revision)
+            if (next.SameAs(company.Policy.Desired) && company.Policy.AppliedRevision == next.Revision)
                 throw ManagementException.Conflict("This revision is already applied.");
         }, async (installed, stop) =>
         {

@@ -3652,6 +3652,7 @@ export interface components {
             /** Format: int32 */
             sessionHours: number | string;
             passwordResetEnabled: boolean;
+            disabledModules?: null | string[];
         };
         AzureDevOpsIntegrationResponse: {
             /** Format: uuid */

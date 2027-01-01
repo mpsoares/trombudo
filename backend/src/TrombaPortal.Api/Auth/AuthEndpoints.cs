@@ -17,7 +17,8 @@ public sealed record AuthConfigResponse(
     bool DevAuthEnabled,
     int MinPasswordLength,
     int SessionHours,
-    bool PasswordResetEnabled);
+    bool PasswordResetEnabled,
+    string[]? DisabledModules = null);
 
 public sealed record LoginRequest(string? Email, string? Password);
 
@@ -159,7 +160,7 @@ public static class AuthEndpoints
         detail: "Only a signed-in user with an account has e-mail settings.",
         statusCode: StatusCodes.Status404NotFound);
 
-    private static IResult GetConfig(IOptions<AuthOptions> options, IHostEnvironment env, PasswordLinkService links)
+    private static IResult GetConfig(IOptions<AuthOptions> options, IHostEnvironment env, PasswordLinkService links, InstallationPolicy policy)
     {
         var auth = options.Value;
         return Results.Ok(new AuthConfigResponse(
@@ -169,7 +170,8 @@ public static class AuthEndpoints
             DevAuthEnabled: auth.IsDevAuthActive(env),
             MinPasswordLength: AuthOptions.MinPasswordLength,
             SessionHours: auth.SessionHours,
-            PasswordResetEnabled: links.IsAvailable));
+            PasswordResetEnabled: links.IsAvailable,
+            DisabledModules: policy.Managed ? policy.DisabledModules() : null));
     }
 
     private static async Task<IResult> LoginAsync(

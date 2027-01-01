@@ -4,9 +4,10 @@ using System.Text.Json.Serialization;
 namespace TrombaPortal.Api;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record PolicyDocument(int SchemaVersion, string Installation, long Revision, string DisplayName);
+public sealed record PolicyDocument(int SchemaVersion, string Installation, long Revision, string DisplayName,
+    string[]? Modules = null, string? Plan = null, Dictionary<string, bool>? Overrides = null);
 
-public sealed class InstallationPolicy
+public sealed class InstallationPolicy : TrombaPortal.Infrastructure.IModuleAccess
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -20,6 +21,8 @@ public sealed class InstallationPolicy
     private readonly ILogger<InstallationPolicy> logger;
     private PolicyDocument? current;
     public bool Managed => target != null;
+    public bool Allows(string? module) => module == null || !Managed || Refresh()?.Modules?.Contains(module) == true;
+    public string[] DisabledModules() => Managed ? ModuleAccess.Optional.Except(Refresh()?.Modules ?? []).ToArray() : [];
     public long? ExpectedRevision { get; }
 
     public InstallationPolicy(IConfiguration config, ILogger<InstallationPolicy> logger)
@@ -42,6 +45,7 @@ public sealed class InstallationPolicy
             if (!File.Exists(path)) return null;
             var document = JsonSerializer.Deserialize<PolicyDocument>(File.ReadAllText(path), Json);
             if (document is { SchemaVersion: 1, Revision: > 0, DisplayName.Length: > 0 and <= 80 }
+                && (document.Modules == null || document.Modules.All(key => ModuleAccess.Optional.Contains(key)))
                 && document.Installation == target && !string.IsNullOrWhiteSpace(document.DisplayName)
                 && !document.DisplayName.Any(char.IsControl)) return document;
             logger.LogWarning("Rejected incompatible policy or installation");

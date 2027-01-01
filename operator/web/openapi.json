@@ -75,6 +75,29 @@
         }
       }
     },
+    "/api/module-plans": {
+      "get": {
+        "tags": [
+          "TrombaOperator"
+        ],
+        "operationId": "GetModulePlans",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ModuleOption"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/companies/{name}/policy": {
       "put": {
         "tags": [
@@ -1286,6 +1309,32 @@
           }
         }
       },
+      "ModuleOption": {
+        "required": [
+          "key",
+          "label",
+          "available",
+          "includedIn"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "includedIn": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "Operation": {
         "required": [
           "id",
@@ -1486,6 +1535,28 @@
           },
           "displayName": {
             "type": "string"
+          },
+          "plan": {
+            "type": "string",
+            "default": "Starter"
+          },
+          "overrides": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          },
+          "modules": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         },
         "additionalProperties": false

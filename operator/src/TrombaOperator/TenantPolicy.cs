@@ -4,16 +4,23 @@ using System.Text.Json.Serialization;
 namespace TrombaOperator;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record TenantPolicy(int SchemaVersion, string Installation, long Revision, string DisplayName)
+public sealed record TenantPolicy(int SchemaVersion, string Installation, long Revision, string DisplayName,
+    string Plan = "Starter", Dictionary<string, bool>? Overrides = null)
 {
-    public bool ValidFor(string name) => SchemaVersion == 1 && Installation == name && Revision > 0 &&
+    public string[] Modules => ModulePlans.Resolve(Plan, Overrides);
+
+    public bool SameAs(TenantPolicy? other) => other != null && this with { Overrides = null } == other with { Overrides = null }
+        && (Overrides?.Count ?? 0) == (other.Overrides?.Count ?? 0)
+        && (Overrides == null || Overrides.All(pair => other.Overrides?.Contains(pair) == true));
+
+    public bool ValidFor(string name) => ModulePlans.Valid(this) && SchemaVersion == 1 && Installation == name && Revision > 0 &&
         !string.IsNullOrWhiteSpace(DisplayName) && DisplayName.Length <= 80 && !DisplayName.Any(char.IsControl);
 
     public void CheckNext(TenantPolicy? previous)
     {
         if (previous != null && !previous.ValidFor(Installation))
             throw ManagementException.Conflict("The installed policy is incompatible.");
-        if (this != previous && Revision - 1 != (previous?.Revision ?? 0))
+        if (!SameAs(previous) && Revision - 1 != (previous?.Revision ?? 0))
             throw ManagementException.Conflict("Policy revision changed. Refresh and retry.");
     }
 
@@ -44,7 +51,7 @@ public sealed class LocalPolicy(string directory)
         {
             var previous = Read();
             next.CheckNext(previous);
-            if (next == previous) return false;
+            if (next.SameAs(previous)) return false;
             File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(next, JsonSerializerOptions.Web));
             File.Move(path + ".tmp", path, true);
             return true;
@@ -56,6 +63,9 @@ public static class PolicyEndpoints
 {
     public static void MapPolicy(this WebApplication app)
     {
+        app.MapGet("/api/module-plans", (HttpContext ctx) => ctx.RequestServices.GetService<AccessSettings>() == null
+            ? Results.NotFound() : Results.Ok(ModulePlans.Options))
+            .WithName("GetModulePlans").Produces<ModuleOption[]>();
         app.MapPut("/api/companies/{name}/policy", async (string name, TenantPolicy document, HttpContext ctx, CancellationToken ct) =>
         {
             if (ctx.RequestServices.GetService<AccessSettings>() == null)
