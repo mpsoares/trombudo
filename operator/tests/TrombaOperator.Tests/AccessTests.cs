@@ -173,5 +173,23 @@ public sealed class AccessTests : IDisposable
         Assert.Equal(HttpStatusCode.NoContent, (await browser.PostAsync("/auth/logout", null)).StatusCode);
     }
 
+    [Theory]
+    [InlineData("Operations", false)]
+    [InlineData("Owner", true)]
+    public void CompanyDashboardRestrictsBudgetDetails(string role, bool receivesBudget)
+    {
+        var budget = new AiBudget("2027-01", false, 50, 20, 50, 30, [new("private-model", 5, 1, 10)]);
+        var desired = new TenantPolicy(1, "acme", 3, "Acme", "Professional", Budget: budget);
+        var company = new Company("acme", "company-acme", null, CompanyState.Running, null, "1.0.0",
+            VersionStatus.Current, false, [], Policy: new(desired, 3));
+        var response = CompanyEndpoints.FilterBudgets(new("1.0.0", true, [company]), OperatorAccess.Principal("actor", [role]));
+        var policy = Assert.Single(response.Companies).Policy!;
+        Assert.Equal("Professional", policy.Desired!.Plan);
+        Assert.Equal(3, policy.AppliedRevision);
+        Assert.Equal(receivesBudget, policy.Desired.Budget != null);
+        Assert.Equal(receivesBudget, System.Text.Json.JsonSerializer.Serialize(response).Contains("private-model"));
+        Assert.NotNull(company.Policy!.Desired!.Budget);
+    }
+
     public void Dispose() => folder.Delete(recursive: true);
 }

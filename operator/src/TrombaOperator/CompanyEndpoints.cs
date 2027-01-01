@@ -72,6 +72,17 @@ public static class CompanyEndpoints
             .WithName("GetOperations").Produces<IReadOnlyList<Operation>>();
     }
 
+    public static CompaniesResponse FilterBudgets(CompaniesResponse list, System.Security.Claims.ClaimsPrincipal user)
+    {
+        if (user.IsInRole("Owner")) return list;
+        return list with
+        {
+            Companies = [.. list.Companies.Select(c => c.Policy?.Desired is { Budget: not null } desired
+                ? c with { Policy = c.Policy with { Desired = desired with { Budget = null } } }
+                : c)]
+        };
+    }
+
     private static CompanyManager Manager(HttpContext context) => context.RequestServices.GetRequiredService<CompanyManager>();
 
     private static BackupStore Backups(HttpContext context) => context.RequestServices.GetRequiredService<BackupStore>();
@@ -91,6 +102,7 @@ public static class CompanyEndpoints
             };
         if (context.RequestServices.GetService<AccessSettings>() == null)
             list = list with { Companies = [.. list.Companies.Select(c => c with { Policy = null })] };
+        else list = FilterBudgets(list, context.User);
         if (context.RequestServices.GetService<CompanyManager>() is not { } manager) return list;
         list = list with
         {

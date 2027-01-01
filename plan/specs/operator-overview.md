@@ -1,8 +1,8 @@
 # Fleet dashboard (`OP-06`)
 
-Status: planned
+Status: built
 Scope: `[operator]` `[docs]`
-Depends on: OP-CLOUD, OP-05
+Depends on: OP-CLOUD, OP-05, OP-FLEET
 Locks: none
 Contract impact: none
 
@@ -22,7 +22,7 @@ Use installation metadata and aggregate counters only. Show observation time, st
 
 ## 4. Data, endpoints and jobs
 
-No new public API or job is approved here. Specify exact persistence, internal API and job changes before implementation. Keep the portal independent of Operator availability.
+Use the existing company and allocation queries only. No new storage or job. Treat the last refresh as stale on failure or after 45 seconds. Reconcile all installations into running, suspended, unavailable and attention groups. Track updates and last failed operations independently. In Compose verify the browser proxy, frontend root and backend readiness separately.
 
 ## 7. UI, access and audit
 
@@ -36,3 +36,7 @@ Update docs/operator.md and document any new storage or jobs in plan/ARCHITECTUR
 
 1. Simulate stale and failed tenants alongside healthy ones. Counts reconcile.
 2. Verify no findings, project identifiers or unauthorized costs appear.
+
+## 12. As built
+
+The overview uses existing snapshots and the last operation visible to the role. Filterable groups reconcile to the total. Allocation figures are reserved estimates. No source exists for centralized actual spend, certificates, tenant job history or capacity. No additional cluster or tenant privileges are requested. Fleet tests cover grouping, overlap, stale and recovery. AccessTests cover redaction and ComposeTests cover an isolated proxy failure.

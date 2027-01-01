@@ -9,9 +9,11 @@ public sealed class ComposePortal(HttpClient client, IConfiguration configuratio
         long? applied = null;
         var backend = ReadyAsync("http://backend:8080/readyz", ct, revision => applied = revision);
         var frontend = ReadyAsync("http://frontend/", ct);
+        var proxy = ReadyAsync("http://frontend/health", ct);
         var problems = new List<string>();
         if (!await backend) problems.Add("Backend readiness check failed.");
         if (!await frontend) problems.Add("Frontend home page unavailable.");
+        if (!await proxy && problems.Count == 0) problems.Add("Frontend proxy cannot reach the portal health endpoint.");
 
         var local = new Company("Local portal", "compose", null,
             problems.Count == 0 ? CompanyState.Running : CompanyState.NotReady,

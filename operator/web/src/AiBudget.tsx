@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import type { components } from '@/api/schema'
+import { Observation } from '@/FleetDashboard'
 import { api, read } from '@/api/client'
 import { Button } from '@/components/button'
 
@@ -50,12 +51,22 @@ export function BudgetFields({ value, change }: { value?: Budget | null; change:
 }
 
 export function Allocations() {
-  const { data, error } = useQuery({
+  const { data, error, dataUpdatedAt } = useQuery({
     queryKey: ['allocations'], queryFn: () => read(api.GET('/api/ai-allocations')), refetchInterval: 15000,
   })
   return <section className="mx-auto max-w-6xl px-8 py-4 text-sm">
     <h2 className="mb-2 text-base font-semibold">BYOK allocations · UTC</h2>
+    <Observation at={dataUpdatedAt} failed={!!error} />
     {error && <p role="alert">Cannot read the fleet ledger.</p>}
+    {data?.filter((row) => row.month === month() && Number(row.limitEur) > 0).map((row) => {
+      const percent = 100 * Number(row.reservedEur) / Number(row.limitEur)
+      return <div key={row.month} className="my-2 flex items-center gap-3">
+        <progress className="h-2 w-52 accent-slate-800" max={100} value={percent} aria-label="Fleet allocation used" />
+        <span className={percent >= 90 ? 'font-medium text-amber-800' : ''}>
+          {percent.toFixed(1)}% reserved · {percent >= 100 ? 'No remaining allocation' : '€' + (Number(row.limitEur) - Number(row.reservedEur)).toFixed(2) + ' available'}
+        </span>
+      </div>
+    })}
     {data?.map((row) => <p key={row.month}>
       {row.month} · €{row.reservedEur} reserved {row.month === month() && <>of €{row.limitEur} </>}across {row.installations} installations
     </p>)}
