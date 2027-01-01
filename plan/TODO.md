@@ -68,12 +68,34 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `plan/specs/personal-token-lifecycle.md` — Personal token handling and revocation (`AUTH-05`).
 * `plan/specs/github-integration.md` — One provider per company, GitHub Issues and AI PR comments (`GH-01`).
 * `plan/specs/dashboard-declutter.md` — Declutter Executive Dashboard Row 5 into exception-only incomplete banner, unified Scan Gaps tab, and compact scope summary (`DASH-09`).
+* `plan/specs/operator-compose.md` — Run the Operator in Docker for dev and UAT (`OP-01`).
+* `plan/specs/operator-policy.md` — Publish per-tenant settings (`OP-02`).
+* `plan/specs/operator-modules.md` — Plans and module controls (`OP-03`).
+* `plan/specs/operator-ai.md` — Cloud AI budgets (`OP-04`).
+* `plan/specs/operator-access.md` — Private Operator access and audit (`OP-05`).
+* `plan/specs/operator-overview.md` — Fleet dashboard (`OP-06`).
+* `plan/specs/operator-localization.md` — Locale and residency (`OP-07`).
+* `plan/specs/operator-limits.md` — Resource quotas and retention (`OP-08`).
+* `plan/specs/operator-releases.md` — Controlled upgrades (`OP-09`).
+* `plan/specs/operator-subscriptions.md` — Trials and subscriptions (`OP-10`).
+* `plan/specs/operator-regions.md` — Regional deployments (`OP-11`).
 * `plan/specs/_TEMPLATE.md` — Template for new specs.
 
 ## Active & Next Tasks
 
 | ID | Status | Scope | Branch | Owner | Spec / Ref | Done When |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **OP-01** | `[ ]` | `[operator]` `[infra]` `[docs]` | — | — | [P0 · Run the Operator in Docker for dev and UAT](specs/operator-compose.md) | Show one local portal and its live readiness without cluster access. |
+| **OP-02** | `[ ]` | `[operator]` `[backend]` `[infra]` `[docs]` | — | — | [P0 · Publish per-tenant settings](specs/operator-policy.md) | Apply versioned settings independently of Operator availability. |
+| **OP-03** | `[ ]` | `[operator]` `[backend]` `[frontend]` `[infra]` `[docs]` | — | — | [P0 · Plans and module controls](specs/operator-modules.md) | Enforce plan defaults and company overrides across UI, API and jobs. |
+| **OP-04** | `[ ]` | `[operator]` `[backend]` `[frontend]` `[infra]` `[docs]` | — | — | [P0 · Cloud AI budgets](specs/operator-ai.md) | Bound managed AI spend per tenant, workload and fleet. |
+| **OP-05** | `[ ]` | `[operator]` `[infra]` `[docs]` | — | — | [P0 · Private Operator access and audit](specs/operator-access.md) | Protect managed access before enabling tenant writes. |
+| **OP-06** | `[ ]` | `[operator]` `[docs]` | — | — | [P1 · Fleet dashboard](specs/operator-overview.md) | Show aggregated health, version, AI spend and operational alerts. |
+| **OP-07** | `[ ]` | `[operator]` `[backend]` `[frontend]` `[infra]` `[docs]` | — | — | [P1 · Locale and residency](specs/operator-localization.md) | Apply regional defaults and show actual hosting locations. |
+| **OP-08** | `[ ]` | `[operator]` `[backend]` `[infra]` `[docs]` | — | — | [P1 · Resource quotas and retention](specs/operator-limits.md) | Apply resource ceilings without removing existing data. |
+| **OP-09** | `[ ]` | `[operator]` `[infra]` `[docs]` | — | — | [P1 · Controlled upgrades](specs/operator-releases.md) | Roll out versions in stages with maintenance windows. |
+| **OP-10** | `[ ]` | `[operator]` `[docs]` | — | — | [P2 · Trials and subscriptions](specs/operator-subscriptions.md) | Track plan validity, trials and billing state. |
+| **OP-11** | `[ ]` | `[operator]` `[infra]` `[docs]` | — | — | [P2 · Regional deployments](specs/operator-regions.md) | Manage isolated regions without automatic data movement. |
 | **AI-13** | `[~]` | `[backend]` `[frontend]` `[docs]` | feat/ai-13-benchmark-diagnostics | Codex | [ai-pr-security-review.md](specs/ai-pr-security-review.md) §3.12 | Explain benchmark results, normalize CWE IDs and offer temporary Admin previews. |
 | **GH-01** | `[~]` | `[backend]` `[frontend]` `[docs]` | `feat/gh-01-github-integration` | `claude` | [github-integration.md](specs/github-integration.md) | Company-wide provider selection supports GitHub Issues and AI PR comments with safe routing and preserved Azure DevOps links. |
 | **GH-02** | `[ ]` | `[cli]` `[docs]` | — | — | [github-integration.md](specs/github-integration.md) §5 | `tromba ai-review` submits GitHub Actions and explicit CI reviews with the correct repository, PR and head SHA while preserving Azure behavior. Release after GH-01. |
