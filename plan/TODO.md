@@ -24,6 +24,8 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 
 * `plan/specs/project-selection-and-approvals.md` — Complete project selection and license review corrections.
 * `plan/specs/upgrade-campaigns.md` — Dependency sprawl and upgrade campaign corrections.
+* `plan/specs/intelligent-upgrade-advisor.md` — Compare and verify local upgrade alternatives (`ADV-01`).
+* `plan/specs/security-debt-remediation-optimizer.md` — Rank portfolio remediation actions by additional exposure covered (`OPT-01`).
 * `plan/specs/cli-portal-architecture-alignment.md` — CLI vs. Portal responsibilities.
 * `plan/specs/reachability-analysis-async-sync-spec.md` — Async/surgical CI reachability & persistence across scans.
 * `plan/specs/background-jobs.md` — `BackgroundService` loops, advisory locks, `JobRuns`, hardened Outbox (`BG-01`).
@@ -85,6 +87,8 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 
 | ID | Status | Scope | Branch | Owner | Spec / Ref | Done When |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **ADV-01** | `[ ]` | `[cli]` `[docs]` | — | — | [Intelligent Upgrade Advisor](specs/intelligent-upgrade-advisor.md) | Compare NuGet and npm candidates and verify them in isolation without editing the checkout. |
+| **OPT-01** | `[ ]` | `[backend]` `[frontend]` `[docs]` | — | — | [Security Debt & Remediation Optimizer](specs/security-debt-remediation-optimizer.md) | Rank distinct exposures, explain remaining debt and prefill campaigns for authorized users. |
 | **OP-01** | `[x]` | `[operator]` `[infra]` `[docs]` | feat/op-01-compose | Codex | [P0 · Run the Operator in Docker for dev and UAT](specs/operator-compose.md) | Show one local portal and its live readiness without cluster access. |
 | **OP-02** | `[x]` | `[operator]` `[backend]` `[infra]` `[docs]` | feat/op-02-policy | Codex | [P0 · Publish per-tenant settings](specs/operator-policy.md) | Apply versioned settings independently of Operator availability. |
 | **OP-03** | `[x]` | `[operator]` `[backend]` `[frontend]` `[infra]` `[docs]` | feat/op-03-modules | Codex | [P0 · Plans and module controls](specs/operator-modules.md) | Enforce plan defaults and company overrides across UI, API and jobs. |
