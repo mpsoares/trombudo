@@ -16,7 +16,8 @@ The portal link uses `FRONTEND_PORT` (default 5173). To stop only the dashboard 
 
 The page refreshes every 15 seconds. **Running** requires HTTP 200 from both the
 backend readiness check (including database connectivity) and the frontend home
-page. If either fails, the page lists the failed checks. Check the service logs
+page, plus a working frontend proxy to `/health`. If a check fails, the
+page lists the problem. Check the service logs
 with `docker compose logs --tail 50 backend frontend` and refresh.
 The Operator's own `/healthz` stays healthy during a portal outage.
 No image version is inferred from these checks.
@@ -29,6 +30,25 @@ cluster access. Creation, edits, upgrades, backups and deletion are unavailable.
 
 Kubernetes remains the default when the mode is unset. Its private listener and
 [deployment procedure](../deploy/helm/README.md) are unchanged.
+
+## Fleet overview
+
+Select a count to filter the company list. **Running** covers running
+installations without reported problems. **Attention** includes incomplete,
+starting or removing installations and running installations with reported
+problems. **Suspended** and **Unavailable** (no access or no response) are
+separate groups. Each installation belongs to one group.
+
+Version and last-operation filters can overlap those groups. An alert about
+a failed or interrupted backup appears when it is the last operation for a
+company and the viewer can see history. Other failures remain in history.
+An observation becomes stale on a failed refresh or after 45 seconds. Use
+**Refresh** to retry. The timestamp is the browser's last successful read.
+
+Only Owner and Finance can see aggregate BYOK reservations. Only Owner
+receives the company budget. Operations can still read plans and revision
+status. Actual spend, certificate expiry, tenant job results and storage
+capacity are not collected by this dashboard.
 
 ## Private managed access
 

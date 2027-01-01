@@ -112,8 +112,8 @@ OperatorAccess.Map(app, access != null);
 app.MapPolicy();
 app.MapGet("/healthz", () => Results.Ok()).WithMetadata(new OperatorAccess.PublicRoute()).ExcludeFromDescription();
 if (compose)
-    app.MapGet("/api/companies", (ComposePortal portal, HttpContext ctx, CancellationToken ct) =>
-        portal.ReadAsync(ct, OperatorAccess.Allowed(ctx.User, "GetOperations")))
+    app.MapGet("/api/companies", async (ComposePortal portal, HttpContext ctx, CancellationToken ct) =>
+        CompanyEndpoints.FilterBudgets(await portal.ReadAsync(ct, OperatorAccess.Allowed(ctx.User, "GetOperations")), ctx.User))
         .WithName("GetCompanies").ProducesProblem(500);
 else
     app.MapCompanies();

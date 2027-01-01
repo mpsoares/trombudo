@@ -43,17 +43,24 @@ public sealed class ComposeTests(WebApplicationFactory<Program> root) : IClassFi
         Assert.Equal(2, local.Problems.Count);
         Assert.Equal("http://127.0.0.1:5123", local.Address);
         handler.Fail = false;
+        handler.ProxyFailure = true;
+        var degraded = Assert.Single((await portal.ReadAsync(default)).Companies);
+        Assert.Equal(CompanyState.NotReady, degraded.State);
+        Assert.Contains("proxy", Assert.Single(degraded.Problems));
+        handler.ProxyFailure = false;
         Assert.Equal(CompanyState.Running, Assert.Single((await portal.ReadAsync(default)).Companies).State);
     }
 
     private sealed class Probes : HttpMessageHandler
     {
         public bool Fail { get; set; }
+        public bool ProxyFailure { get; set; }
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             var status = request.RequestUri!.AbsoluteUri switch
             {
                 "http://backend:8080/readyz" => Fail ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK,
+                "http://frontend/health" => ProxyFailure ? HttpStatusCode.NotFound : HttpStatusCode.OK,
                 "http://frontend/" => Fail ? throw new TaskCanceledException() : HttpStatusCode.OK,
                 _ => throw new InvalidOperationException()
             };

@@ -3,11 +3,13 @@ import { useState, useContext } from 'react'
 import { FleetPause } from '@/FleetPause'
 import { PolicyEditor } from '@/PolicyEditor'
 import { Owner } from '@/Access'
+import { FleetDashboard, Observation } from '@/FleetDashboard'
+import { matches, type FleetFilter } from './fleet'
 import { api, read, type CompaniesResponse, type Company } from '@/api/client'
 import { Badge, type BadgeProps } from '@/components/badge'
 import { Button } from '@/components/button'
 import { Backups } from '@/Backups'
-import { CompanyActions, describe, hasFailed, isRunning } from '@/CompanyActions'
+import { CompanyActions, describe, isRunning } from '@/CompanyActions'
 import { CreateCompanyDialog } from '@/CreateCompanyDialog'
 
 const REFRESH_MS = 15_000
@@ -54,7 +56,7 @@ export function CompaniesPage() {
           <h1 className="text-xl font-semibold">Companies</h1>
         </div>
         <div className="flex items-center gap-3 text-sm text-muted-foreground">
-          {dataUpdatedAt > 0 && <span>Updated {new Date(dataUpdatedAt).toLocaleTimeString()}</span>}
+          <Observation at={dataUpdatedAt} failed={!!error} />
           <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
             Refresh
           </Button>
@@ -104,9 +106,8 @@ export function CompaniesPage() {
 type OnFinish = (name: string) => void
 
 function Companies({ companies, portalVersion, canCompareVersions, management, onFinish }: CompaniesResponse & { onFinish: OnFinish }) {
-  const count = (test: (c: Company) => boolean) => companies.filter(test).length
-  const attention = count((c) => !isRunning(c) && (states[c.state].variant === 'destructive' || c.problems.length > 0 || hasFailed(c)))
-  const behind = count((c) => c.versionStatus === 'Behind')
+  const [filter, select] = useState<FleetFilter>('All')
+  const visible = companies.filter((c) => matches(c, filter))
 
   if (companies.length === 0) {
     return (
@@ -124,16 +125,16 @@ function Companies({ companies, portalVersion, canCompareVersions, management, o
 
   return (
     <>
-      <p className="text-sm text-muted-foreground">
-        {companies.length} {companies.length === 1 ? 'company' : 'companies'}, {attention} to look at.{' '}
+      <FleetDashboard companies={companies} filter={filter} select={select}
+        version={canCompareVersions ? portalVersion : undefined} history={!!management && !management.problem} />
+      {!canCompareVersions && <p className="text-sm text-muted-foreground">
         {companies[0]?.namespace === 'compose'
           ? companies[0].policy ? 'Docker Compose · Managed' : 'Docker Compose · Read-only'
-          : canCompareVersions
-          ? `${behind} behind version ${portalVersion} of this tool.`
-          : `Versions cannot be compared, because this tool has the version ${portalVersion} and not a full release such as 1.4.0.`}
-      </p>
+          : `Version comparison unavailable for ${portalVersion}.`}
+      </p>}
+      {!visible.length && <p role="status">No companies match this filter.</p>}
       <ul className="divide-y rounded-md border">
-        {companies.map((company) => (
+        {visible.map((company) => (
           <CompanyRow key={company.namespace} company={company} management={management} portalVersion={portalVersion} onFinish={onFinish} />
         ))}
       </ul>
