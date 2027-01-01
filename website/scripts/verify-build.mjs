@@ -55,7 +55,8 @@ async function main() {
   }
 
   const distFiles = await walk(DIST_DIR);
-  const htmlFiles = distFiles.filter((f) => f.endsWith('.html'));
+  const sampleHtmlDirSegment = `${path.sep}cli${path.sep}samples${path.sep}`;
+  const htmlFiles = distFiles.filter((f) => f.endsWith('.html') && !f.includes(sampleHtmlDirSegment));
   const textFiles = distFiles.filter((f) => /\.(html|js|css|xml|json|txt)$/i.test(f));
 
   const errors = [];
@@ -87,20 +88,22 @@ async function main() {
     }
   }
 
-  // 2. Check all ScreenshotFigure src props in markdown & Vue components actually exist in public/
+  // 2. Check all screenshot & CLI screen references in markdown & Vue components actually exist in dist/
   const sourceFiles = (await walk(DOCS_DIR)).filter(
     (f) => !f.includes('.vitepress' + path.sep + 'dist') && !f.includes('.vitepress' + path.sep + 'cache') && /\.(md|vue)$/i.test(f),
   );
-  const screenshotRegex = /\/screenshots\/([A-Za-z0-9._-]+\.(?:png|webp|jpg|jpeg))/g;
+  const screenshotRegex = /\/(screenshots|cli\/screens)\/([A-Za-z0-9._-]+\.(?:png|webp|jpg|jpeg))/g;
   const referencedScreenshots = new Set();
   for (const file of sourceFiles) {
     const content = await fs.readFile(file, 'utf8');
     let m;
     while ((m = screenshotRegex.exec(content)) !== null) {
-      referencedScreenshots.add(m[1]);
-      const builtPath = path.join(DIST_DIR, 'screenshots', m[1]);
+      const folder = m[1];
+      const name = m[2];
+      referencedScreenshots.add(`${folder}/${name}`);
+      const builtPath = path.join(DIST_DIR, ...folder.split('/'), name);
       if (!(await exists(builtPath))) {
-        errors.push(`Missing screenshot in dist (${m[1]}) referenced by ${path.relative(DOCS_DIR, file)}`);
+        errors.push(`Missing screenshot in dist (${folder}/${name}) referenced by ${path.relative(DOCS_DIR, file)}`);
       }
     }
   }

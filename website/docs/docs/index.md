@@ -23,6 +23,10 @@ Screenshots across this documentation and the [Scenario Tutorials](/tutorials/) 
 | [Security, Operations & Compliance](/docs/security-operations) | Protect ASP.NET Core Data Protection keys, run zero-downtime company backups, configure OpenTelemetry tracing/metrics, and align operational workflows with GDPR, EU CRA, and NIS2. |
 | [Editions & Roadmap](/docs/editions-and-roadmap) | Compare Free / Self-Hosted (MIT), Cloud (SaaS), and Enterprise capabilities, licensing commitments, and high-level platform roadmap. |
 
+## Looking for Standalone CLI Docs?
+
+Using the MIT-licensed **Tromba CLI** locally or in CI without a portal? Head to the [Tromba CLI Documentation](/cli/) for the [15-minute CLI Tutorial](/cli/tutorial), configuration guides (`tromba fix`, `tromba licenses`, `tromba org`, reachability, Azure DevOps), [live `--help` Command Reference](/cli/reference), and [Interactive Sample Reports](/cli/samples).
+
 ## Ready for Hands-On Walkthroughs?
 
 Follow the seven screenshot-backed [Scenario Tutorials](/tutorials/) to walk step-by-step through onboarding, AI Review setup, reachability + KEV/EPSS triage, license gating, EU CRA compliance, README badges, and portfolio management.

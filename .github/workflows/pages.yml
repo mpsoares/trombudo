@@ -6,6 +6,22 @@ on:
       - main
     paths:
       - 'website/**'
+      - 'cli/README.md'
+      - 'cli/docs/**'
+      - 'cli/site/assets/screens/**'
+      - 'cli/site/samples/**'
+      - 'cli/src/Tromba.Cli/**'
+      - '.github/workflows/pages.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'website/**'
+      - 'cli/README.md'
+      - 'cli/docs/**'
+      - 'cli/site/assets/screens/**'
+      - 'cli/site/samples/**'
+      - 'cli/src/Tromba.Cli/**'
       - '.github/workflows/pages.yml'
   workflow_dispatch:
     inputs:
@@ -20,8 +36,8 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -35,6 +51,11 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Setup .NET SDK (for CLI --help reference)
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -44,6 +65,7 @@ jobs:
 
       - name: Setup GitHub Pages
         id: pages
+        if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v5
 
       - name: Determine base path for custom domain or repo Pages URL
@@ -73,6 +95,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Capture CLI --help reference from cli/src/Tromba.Cli
+        run: npm run capture-cli-help
+
       - name: Build static site
         env:
           SITE_BASE: ${{ steps.base.outputs.site_base }}
@@ -85,11 +110,13 @@ jobs:
         run: npm run verify-links
 
       - name: Upload Pages artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
           path: website/docs/.vitepress/dist
 
   deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
