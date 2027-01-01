@@ -39,38 +39,36 @@ public sealed class AboutEndpointTests(WebApplicationFactory<Program> factory)
         await ResetUsersAsync();
         await using var host = Host(
             ("AUTH_MODE", "Local"),
-            ("Auth:BootstrapApiKey", "trmb_test_pipeline_key_about_0001"),
+            ("Auth:BootstrapApiKey", null),
             ("Email:Host", SecretMailHost),
             ("Email:Port", "587"),
             ("Email:Security", "StartTls"),
             ("Email:From", "noreply@internal.corp"));
 
-        await SeedUserAsync(host, "dev-about@tromba.test", UserRole.Dev);
-        await SeedUserAsync(host, "lic-about@tromba.test", UserRole.LicenseAuditor);
-        await SeedUserAsync(host, "admin-about@tromba.test", UserRole.Admin);
-
-        const string pipelineRawKey = "trmb_test_pipeline_key_about_0001";
-        Guid? seededKeyId = null;
-        using (var scope = host.Services.CreateScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
-            var key = new ApiKey
-            {
-                Id = Guid.NewGuid(),
-                Name = "AboutTestPipelineKey",
-                KeyPrefix = pipelineRawKey[..12],
-                KeyHash = ApiKeyHasher.Hash(pipelineRawKey),
-                ProjectId = null,
-                CreatedBy = "test",
-                CreatedAt = DateTimeOffset.UtcNow,
-            };
-            db.ApiKeys.Add(key);
-            await db.SaveChangesAsync();
-            seededKeyId = key.Id;
-        }
-
+        var (pipelineRawKey, prefix, hash) = ApiKeyHasher.Generate();
+        var keyId = Guid.NewGuid();
         try
         {
+            await SeedUserAsync(host, "dev-about@tromba.test", UserRole.Dev);
+            await SeedUserAsync(host, "lic-about@tromba.test", UserRole.LicenseAuditor);
+            await SeedUserAsync(host, "admin-about@tromba.test", UserRole.Admin);
+
+            using (var scope = host.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+                db.ApiKeys.Add(new ApiKey
+                {
+                    Id = keyId,
+                    Name = "AboutTestPipelineKey",
+                    KeyPrefix = prefix,
+                    KeyHash = hash,
+                    ProjectId = null,
+                    CreatedBy = "test",
+                    CreatedAt = DateTimeOffset.UtcNow,
+                });
+                await db.SaveChangesAsync();
+            }
+
             // 1. Anonymous -> 401
             using (var anon = host.CreateClient())
             {
@@ -81,9 +79,11 @@ public sealed class AboutEndpointTests(WebApplicationFactory<Program> factory)
             // 2. Pipeline X-Api-Key -> 403
             using (var pipeline = host.CreateClient())
             {
-                using var req = new HttpRequestMessage(HttpMethod.Get, "/api/v1/about");
-                req.Headers.Add("X-Api-Key", pipelineRawKey);
-                var resp = await pipeline.SendAsync(req);
+                pipeline.DefaultRequestHeaders.Add("X-Api-Key", pipelineRawKey);
+                using var policy = await pipeline.GetAsync("/api/v1/policy");
+                Assert.Equal(HttpStatusCode.OK, policy.StatusCode);
+
+                using var resp = await pipeline.GetAsync("/api/v1/about");
                 Assert.Equal(HttpStatusCode.Forbidden, resp.StatusCode);
             }
 
@@ -119,18 +119,9 @@ public sealed class AboutEndpointTests(WebApplicationFactory<Program> factory)
         }
         finally
         {
-            if (seededKeyId is { } keyId)
-            {
-                using var scope = host.Services.CreateScope();
-                var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
-                var row = await db.ApiKeys.FindAsync(keyId);
-                if (row is not null)
-                {
-                    db.ApiKeys.Remove(row);
-                    await db.SaveChangesAsync();
-                }
-            }
-
+            using var scope = host.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            await db.ApiKeys.Where(k => k.Id == keyId).ExecuteDeleteAsync();
             await ResetUsersAsync();
         }
     }
