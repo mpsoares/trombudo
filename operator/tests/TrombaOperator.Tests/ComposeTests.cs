@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -10,6 +11,38 @@ namespace TrombaOperator.Tests;
 
 public sealed class ComposeTests(WebApplicationFactory<Program> root) : IClassFixture<WebApplicationFactory<Program>>
 {
+    private sealed class UsageProbe(string key) : HttpMessageHandler
+    {
+        public int Calls { get; private set; }
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Calls++;
+            Assert.Equal(key, request.Headers.GetValues("X-Quota-Key").Single());
+            Assert.Equal("https://acme.internal/internal/operator/usage", request.RequestUri!.AbsoluteUri);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new ResourceUsage(Calls == 1 ? "another" : "acme", "2027-01", 4, 3, 2, 1, 0))
+            });
+        }
+    }
+
+    [Fact]
+    public async Task PrivateUsageNeverMixesTenantsOrSendsKeysOverPlainHttp()
+    {
+        var key = Guid.NewGuid().ToString("N");
+        var config = new ConfigurationBuilder().AddInMemoryCollection().Build();
+        var probe = new UsageProbe(key);
+        using var client = new HttpClient(probe);
+        var reader = new UsageReader(client, config);
+        config["QuotaReaders:acme:Key"] = key;
+        config["QuotaReaders:acme:Origin"] = "http://acme.internal";
+        Assert.Null(await reader.ReadAsync("acme", false, default));
+        Assert.Equal(0, probe.Calls);
+        config["QuotaReaders:acme:Origin"] = "https://acme.internal";
+        Assert.Null(await reader.ReadAsync("acme", false, default));
+        Assert.Equal(4, (await reader.ReadAsync("acme", false, default))!.Projects);
+    }
+
     [Fact]
     public async Task ComposeHasNoClusterOrManagementEvenWithDatabaseHost()
     {

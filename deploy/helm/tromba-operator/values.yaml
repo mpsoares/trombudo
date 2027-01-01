@@ -44,6 +44,9 @@ ingress:
   signInSecretName: ""
   image: nginxinc/nginx-unprivileged:1.29-alpine
 
+# Per-company private HTTPS origin and name of a Secret containing quota-read-key.
+quotaReaders: {}
+
 access:
   fleetEur: 0
   managed: false

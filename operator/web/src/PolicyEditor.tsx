@@ -1,6 +1,7 @@
 import { useContext, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { BudgetFields } from '@/AiBudget'
+import { ResourceFields } from '@/ResourceFields'
 import { Owner } from '@/Access'
 import { api, read, type Company } from '@/api/client'
 import { Button } from '@/components/button'
@@ -13,6 +14,7 @@ export function PolicyEditor({ company }: { company: Company }) {
   const pending = desired && desired.revision !== company.policy?.appliedRevision
   const [label, setLabel] = useState(desired?.displayName ?? company.name)
   const [budget, setBudget] = useState(desired?.budget)
+  const [limits, setLimits] = useState(desired?.limits)
   const [locale, setLocale] = useState(desired?.locale)
   const [regions, setRegions] = useState(desired?.regions)
   const defaults = locale ?? { language: 'en-GB', timeZone: 'UTC', currency: 'EUR' }
@@ -24,12 +26,12 @@ export function PolicyEditor({ company }: { company: Company }) {
   const enabled = (key: string) => overrides[key] ?? catalogue.data?.find((m) => m.key === key)?.includedIn.includes(plan)
   const conflict = enabled('ai-triage') && !enabled('ai-review')
   const changed = !desired || label.trim() !== desired.displayName || plan !== desired.plan || budget !== desired.budget ||
-    locale !== desired.locale || regions !== desired.regions || JSON.stringify(overrides) !== JSON.stringify(desired.overrides ?? {})
+    limits !== desired.limits || locale !== desired.locale || regions !== desired.regions || JSON.stringify(overrides) !== JSON.stringify(desired.overrides ?? {})
   const publish = useMutation({
     mutationFn: (retry: boolean) => read(api.PUT('/api/companies/{name}/policy', {
       params: { path: { name } },
       body: retry && desired ? desired : {
-        plan, overrides, budget, locale, regions,
+        plan, overrides, budget, locale, regions, limits,
         schemaVersion: 1, installation: name, revision: Number(desired?.revision ?? 0) + 1, displayName: label.trim(),
       },
     })),
@@ -40,6 +42,7 @@ export function PolicyEditor({ company }: { company: Company }) {
     <details className="space-y-2 text-sm sm:col-span-3">
       <summary className="cursor-pointer">Tenant settings · Desired {desired?.revision ?? '—'} · Applied {company.policy?.appliedRevision ?? '—'}</summary>
       <p>Published regions · {keys.map(key => `${locations[key]}: ${desired?.regions?.[key] ? 'Verified · ' + desired.regions[key] : 'Unknown'}`).join(' / ')}</p>
+      {!owner && <ResourceFields value={desired?.limits} usage={company.policy?.usage} storage={company.policy?.storageRequest} />}
       {owner ? (
         <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
           event.preventDefault()
@@ -83,6 +86,7 @@ export function PolicyEditor({ company }: { company: Company }) {
             {keys.map(key => <label key={key}>{locations[key]} <input className="block rounded border p-1" maxLength={64}
               placeholder="Unknown" value={regions?.[key] ?? ''} onChange={e => setRegions({ ...regions, [key]: e.target.value || null })} /></label>)}
           </fieldset>
+          <ResourceFields value={limits} usage={company.policy?.usage} change={setLimits} storage={company.policy?.storageRequest} />
           <BudgetFields value={budget} change={setBudget} />
           {conflict && <p role="alert">AI triage requires AI PR review.</p>}
           <Button type="submit" disabled={publish.isPending || !label.trim() || !changed || !catalogue.data || !!conflict}>Publish settings</Button>

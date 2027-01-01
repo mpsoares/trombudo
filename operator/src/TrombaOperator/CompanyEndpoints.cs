@@ -102,7 +102,20 @@ public static class CompanyEndpoints
             };
         if (context.RequestServices.GetService<AccessSettings>() == null)
             list = list with { Companies = [.. list.Companies.Select(c => c with { Policy = null })] };
-        else list = FilterBudgets(list, context.User);
+        else
+        {
+            list = FilterBudgets(list, context.User);
+            var readerUsage = context.RequestServices.GetRequiredService<UsageReader>();
+            var companies = list.Companies.ToArray();
+            await Parallel.ForEachAsync(Enumerable.Range(0, companies.Length), new ParallelOptions
+                { MaxDegreeOfParallelism = 8, CancellationToken = ct }, async (index, token) =>
+            {
+                var company = companies[index];
+                if (company.Policy is { } policy && company.State == CompanyState.Running)
+                    companies[index] = company with { Policy = policy with { Usage = await readerUsage.ReadAsync(company.Name, false, token) } };
+            });
+            list = list with { Companies = companies };
+        }
         if (context.RequestServices.GetService<CompanyManager>() is not { } manager) return list;
         list = list with
         {

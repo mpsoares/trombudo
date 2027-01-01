@@ -10,6 +10,21 @@ public sealed class PolicyTests : IDisposable
     private readonly TenantPolicy first = new(1, "local", 1, "Example");
 
     [Fact]
+    public void NoPlanImplicitlyAddsLimitsAndComposeRejectsContainerChanges()
+    {
+        var local = new LocalPolicy(root.FullName);
+        Assert.Null(first.Limits);
+        var limits = new ResourceLimits(Projects: 0, MonthlyUploads: 0, RetentionDays: 15);
+        Assert.True(local.Publish(first with { Limits = limits }));
+        Assert.Equal(limits, local.Read()!.Limits);
+        Assert.False((limits with { ActiveUsers = 0 }).Valid());
+        Assert.False((limits with { ConcurrentUploads = 257 }).Valid());
+        Assert.Throws<ManagementException>(() => local.Publish(first with
+            { Revision = 2, Limits = limits with { BackendCpuMillicores = 800 } }));
+        Assert.Equal(limits, local.Read()!.Limits);
+    }
+
+    [Fact]
     public void LocaleChangesKeepIndependentVerifiedRegions()
     {
         var local = new LocalPolicy(root.FullName);
