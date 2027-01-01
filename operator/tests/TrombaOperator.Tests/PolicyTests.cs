@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.Configuration;
 using Xunit;
 
 namespace TrombaOperator.Tests;
@@ -17,13 +18,22 @@ public sealed class PolicyTests : IDisposable
         var next = initial with { Revision = 2, Locale = new("pt-PT", "Europe/Lisbon", "GBP") };
         Assert.True(local.Publish(next));
         Assert.Equal(initial.Regions, local.Read()!.Regions);
-        var budget = new AiBudget("2027-01", false, 50, 20, 50, 30, [new("private-model", 5, 1, 10)]);
-        var funded = next with { Budget = budget };
-        var switched = funded with { Revision = 3, Locale = new("en-GB", "UTC", "USD") };
-        switched.CheckNext(funded);
-        Assert.True(switched.ValidFor("local"));
-        Assert.Same(budget, switched.Budget);
-        Assert.Equal(funded.Regions, switched.Regions);
+        var config = new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["AI_FLEET_EUR"] = "100" }).Build();
+        var settings = new AccessSettings("", "", "", "", null, "", "", root.FullName);
+        var fleet = new FleetBudget(settings, config, TimeProvider.System);
+        var publisher = new LocalPolicy(root.FullName, fleet);
+        var month = DateTimeOffset.UtcNow.ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
+        var budget = new AiBudget(month, false, 50, 20, 50, 30, [new("private-model", 5, 1, 10)]);
+        Assert.True(publisher.Publish(next with { Revision = 3, Budget = budget }));
+        var funded = publisher.Read()!;
+        var reserved = fleet.Summary();
+        Assert.Equal(50m, Assert.Single(reserved).ReservedEur);
+        Assert.True(publisher.Publish(funded with { Revision = 4, Locale = new("en-GB", "UTC", "USD") }));
+        var switched = publisher.Read()!;
+        Assert.Equal(reserved, fleet.Summary());
+        Assert.Equal(JsonSerializer.Serialize(budget), JsonSerializer.Serialize(switched.Budget));
+        Assert.Equal(initial.Regions, switched.Regions);
         Assert.False((next with { Locale = new("pt-PT", "GMT Standard Time", "EUR") }).ValidFor("local"));
         Assert.False((next with { Regions = new("bad\nvalue") }).ValidFor("local"));
     }

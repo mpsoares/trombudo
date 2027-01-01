@@ -39,7 +39,14 @@ As an Admin, open **Admin Console → Integrations & System → E-mail contacts*
 
 ## What a reminder says
 
-About a deadline: the step, the number of the case, the deadline in UTC and a link to the portal. About exploited vulnerabilities: how many are new, and a link to the list. It leaves out the vulnerability, the package, the project and the product on purpose: mail passes through other systems, and the hole may still be open. The link needs `Portal__PublicUrl`.
+Deadline reminders give the step, case number, UTC deadline and portal link.
+When a different [tenant time zone](operator.md#regional-defaults-and-verified-regions)
+is configured, the reminder also shows local time. Email uses the tenant
+language regardless of personal browser preferences.
+
+Exploitation alerts give the new count and a link to the list. They omit the
+vulnerability, package, project and product because mail passes through other
+systems while a vulnerability may still be open. Links need `Portal__PublicUrl`.
 
 ## Tell reviewers
 

@@ -1,6 +1,6 @@
 # Locale and residency (`OP-07`)
 
-Status: planned
+Status: partial
 Scope: `[operator]` `[backend]` `[frontend]` `[infra]` `[docs]`
 Depends on: OP-CLOUD, OP-02
 Locks: openapi-client, route:/admin
@@ -36,3 +36,17 @@ Update docs/operator.md and document any new storage or jobs in plan/ARCHITECTUR
 
 1. Test Portuguese and English reports, emails, DST and fallback.
 2. Changing language leaves storage, provider region and budget unchanged.
+
+## As built
+
+Schema 1 accepts optional regional defaults (en-GB or pt-PT, IANA zone,
+EUR/GBP/USD) and owner-verified region labels. Missing labels are unknown.
+Personal overrides live in the current browser and apply to common date
+formatters. Shared HTML, interactive HTML and PDF reports localize generation
+metadata. Notification templates use tenant preferences. Machine exports,
+resource placement, prices and UTC quota periods are unchanged.
+
+Full translation of technical tables, interactive controls and the portal
+interface remains outside this increment. Display currency is demonstrated
+in the preference preview. There is no FX conversion of denominated amounts,
+automatic provider discovery or cross-device preference synchronization.

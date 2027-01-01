@@ -1,5 +1,9 @@
 # Reporting Workspace
 
+Shared HTML, interactive HTML and PDF reports use the [tenant regional defaults](operator.md#regional-defaults-and-verified-regions)
+for their generation time and header labels. Personal date preferences apply
+in the portal. They do not change a downloaded report or a UTC filter.
+
 The Reporting Workspace (`/reports`) provides normalized security, vulnerability, license compliance, and SBOM reporting with both instant single-project downloads and asynchronous saved snapshots (including server-generated PDFs).
 
 The evidence report for the Cyber Resilience Act is not here, because its text is confidential and no copy is kept. See [Download the evidence report](cra.md#download-the-evidence-report).
