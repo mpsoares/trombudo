@@ -165,6 +165,36 @@ const tutorials = [
     link: '/tutorials/07-portfolio-overview',
   },
 ];
+
+const editions = [
+  {
+    name: 'Self-Hosted (MIT)',
+    status: 'Available now',
+    statusKind: 'available',
+    description:
+      'Run the core portal on your own infrastructure. Pair with the always-MIT Tromba CLI.',
+    ctaLabel: 'Self-host quickstart →',
+    ctaLink: '/docs/getting-started',
+  },
+  {
+    name: 'Cloud (SaaS)',
+    status: 'Coming soon / Waitlist',
+    statusKind: 'planned',
+    description:
+      'Managed multi-tenant hosting, automated backups, extended retention, and included AI review quotas.',
+    ctaLabel: 'See Cloud roadmap →',
+    ctaLink: '/docs/editions-and-roadmap#phase-2-trombudo-cloud-next',
+  },
+  {
+    name: 'Enterprise',
+    status: 'Contact us',
+    statusKind: 'enterprise',
+    description:
+      'Dedicated or air-gapped deployments, SSO/OIDC, custom governance workflows, and SLA support.',
+    ctaLabel: 'Explore Enterprise scope →',
+    ctaLink: '/docs/editions-and-roadmap#phase-3-enterprise-governance-later',
+  },
+];
 </script>
 
 <template>
@@ -365,6 +395,48 @@ const tutorials = [
             <span class="tromba-tutorial-num">Tutorial {{ t.num }}</span>
             <h3>{{ t.title }}</h3>
             <p>{{ t.desc }}</p>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Editions & Roadmap -->
+    <section class="tromba-section tromba-editions-section" id="editions">
+      <div class="tromba-container">
+        <div class="tromba-section-header">
+          <p class="tromba-kicker">Editions &amp; Roadmap</p>
+          <h2>Start free on your own stack, scale when you need it</h2>
+          <p>
+            Run the MIT-licensed Tromba CLI and self-hosted portal today, with a transparent path
+            toward managed Cloud hosting and Enterprise governance.
+          </p>
+        </div>
+
+        <div class="tromba-grid-3">
+          <a
+            v-for="edition in editions"
+            :key="edition.name"
+            :href="withBase(edition.ctaLink)"
+            class="tromba-card tromba-edition-card"
+          >
+            <div class="tromba-edition-head">
+              <h3>{{ edition.name }}</h3>
+              <span :class="['tromba-edition-badge', `is-${edition.statusKind}`]">
+                {{ edition.status }}
+              </span>
+            </div>
+            <p>{{ edition.description }}</p>
+            <span class="tromba-card-link">{{ edition.ctaLabel }}</span>
+          </a>
+        </div>
+
+        <div class="tromba-editions-footer">
+          <p class="tromba-editions-note">
+            Tromba CLI is always MIT. Existing MIT releases of Trombudo remain MIT; future cloud
+            and enterprise features may require a commercial license.
+          </p>
+          <a :href="withBase('/docs/editions-and-roadmap')" class="tromba-inline-link">
+            Full editions comparison &amp; roadmap →
           </a>
         </div>
       </div>
@@ -800,6 +872,78 @@ const tutorials = [
   line-height: 1.55;
   color: var(--vp-c-text-2);
   margin: 0;
+}
+
+.tromba-editions-section {
+  background: var(--vp-c-bg-alt);
+  border-top: 1px solid var(--vp-c-divider);
+  border-bottom: 1px solid var(--vp-c-divider);
+}
+
+.tromba-edition-card {
+  background: var(--vp-c-bg);
+}
+
+.tromba-edition-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.tromba-edition-head h3 {
+  margin: 0;
+}
+
+.tromba-edition-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tromba-edition-badge.is-available {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+}
+
+.dark .tromba-edition-badge.is-available {
+  background: rgba(16, 185, 129, 0.2);
+  color: #34d399;
+}
+
+.tromba-edition-badge.is-planned {
+  background: var(--vp-c-brand-soft);
+  color: var(--vp-c-brand-1);
+}
+
+.tromba-edition-badge.is-enterprise {
+  background: rgba(100, 116, 139, 0.14);
+  color: var(--vp-c-text-2);
+}
+
+.tromba-editions-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--vp-c-divider);
+}
+
+.tromba-editions-note {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.55;
+  color: var(--vp-c-text-2);
+  max-width: 780px;
 }
 
 .tromba-cta-section {

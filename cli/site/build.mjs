@@ -131,7 +131,7 @@ function shell({ title, description, root, current, body }) {
 ${topbar(root, current)}
 ${body}
 <footer class="site"><div class="inner">
-<span>Tromba is MIT licensed. Advisory data in the samples comes from <a href="https://osv.dev">OSV</a> (GitHub Advisory Database, CC-BY 4.0).</span>
+<span>Tromba CLI is and will remain MIT licensed. Optional web portal: <a href="https://tromba.dev/docs/editions-and-roadmap">Trombudo</a> (Self-Hosted MIT, Cloud &amp; Enterprise roadmap). Advisory data in the samples comes from <a href="https://osv.dev">OSV</a> (GitHub Advisory Database, CC-BY 4.0).</span>
 <a href="${REPO_URL}">Source</a><a href="${REPO_URL}/releases">Releases</a><a href="${REPO_URL}/issues">Issues</a>
 </div></footer>
 <script src="${root}assets/site.js" defer></script>

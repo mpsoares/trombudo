@@ -59,6 +59,7 @@ export default defineConfig({
 
     nav: [
       { text: 'Docs', link: '/docs/', activeMatch: '^/docs/' },
+      { text: 'Roadmap', link: '/docs/editions-and-roadmap' },
       { text: 'Tutorials', link: '/tutorials/', activeMatch: '^/tutorials/' },
       { text: 'Demo Portal', link: 'https://portal.tromba.dev' },
       {
@@ -83,6 +84,7 @@ export default defineConfig({
             { text: 'AI Review & Guardrails', link: '/docs/ai-review' },
             { text: 'Live README Status Badges', link: '/docs/badges' },
             { text: 'Security, Operations & Compliance', link: '/docs/security-operations' },
+            { text: 'Editions & Roadmap', link: '/docs/editions-and-roadmap' },
           ],
         },
         {
@@ -124,8 +126,8 @@ export default defineConfig({
     ],
 
     footer: {
-      message: 'Built for transparent software supply chain security and EU CRA / NIS2 readiness.',
-      copyright: '© Tromba — Open-source CLI & Portal',
+      message: 'Tromba CLI is always MIT. Core Trombudo portal is MIT for self-hosting; see Editions & Roadmap for planned Cloud & Enterprise options.',
+      copyright: '© Tromba — Open-source CLI & Self-Hosted Portal',
     },
 
     outline: {

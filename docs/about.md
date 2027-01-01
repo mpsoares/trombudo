@@ -9,7 +9,7 @@ The page presents five collapsible sections (**About** open by default; the othe
 1. **About:** Product overview, copyright, repository link, and configured organization name (if set under **Admin → Company Profile**).
 2. **Versions:** Portal API version, optional build commit SHA, frontend build version, `.NET` runtime version, and PostgreSQL server version, plus a one-click **Copy version summary** button.
 3. **Enabled Modules:** Live read-only active/inactive status of portal modules (`Authentication` mode, `Active Vulnerability Scanning`, `Outbox Delivery`, `Ticket & PR Integration`, `E-mail Delivery`, `AI PR Security Review`, `Developer AI-Assisted Fix`, `Package Health Sync`, `Product Watchlist Sync`, `SLA Engine & Alerts`, `EU CRA Compliance`, and `OpenTelemetry Export`).
-4. **License:** Tromba Portal's MIT license text (embedded from the repository root `LICENSE`).
+4. **License:** Tromba Portal's MIT license text (embedded from the repository root `LICENSE`) alongside a brief notice and link to the [Editions & Roadmap](editions-and-roadmap.md) page.
 5. **Third-Party Notices:** Consolidated open-source notices for backend (NuGet) and frontend (npm) runtime dependencies, with instant line filtering, copy, and `THIRD-PARTY-NOTICES.txt` download.
 
 ## Access & privacy
