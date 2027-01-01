@@ -5,7 +5,9 @@ namespace TrombaOperator;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record TenantPolicy(int SchemaVersion, string Installation, long Revision, string DisplayName,
-    string Plan = "Starter", Dictionary<string, bool>? Overrides = null, AiBudget? Budget = null)
+    string Plan = "Starter", Dictionary<string, bool>? Overrides = null, AiBudget? Budget = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RegionalDefaults? Locale = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] VerifiedRegions? Regions = null)
 {
     public string[] Modules => ModulePlans.Resolve(Plan, Overrides);
 
@@ -13,6 +15,7 @@ public sealed record TenantPolicy(int SchemaVersion, string Installation, long R
         JsonSerializer.SerializeToNode(this), JsonSerializer.SerializeToNode(other));
 
     public bool ValidFor(string name) => ModulePlans.Valid(this) && Budget?.Valid() != false && SchemaVersion == 1 && Installation == name && Revision > 0 &&
+        Locale?.Valid() != false && Regions?.Valid() != false &&
         !string.IsNullOrWhiteSpace(DisplayName) && DisplayName.Length <= 80 && !DisplayName.Any(char.IsControl);
 
     public void CheckNext(TenantPolicy? previous)

@@ -9,6 +9,26 @@ public sealed class PolicyTests : IDisposable
     private readonly TenantPolicy first = new(1, "local", 1, "Example");
 
     [Fact]
+    public void LocaleChangesKeepIndependentVerifiedRegions()
+    {
+        var local = new LocalPolicy(root.FullName);
+        var initial = first with { Regions = new("West Europe", null, "us-east-1") };
+        local.Publish(initial);
+        var next = initial with { Revision = 2, Locale = new("pt-PT", "Europe/Lisbon", "GBP") };
+        Assert.True(local.Publish(next));
+        Assert.Equal(initial.Regions, local.Read()!.Regions);
+        var budget = new AiBudget("2027-01", false, 50, 20, 50, 30, [new("private-model", 5, 1, 10)]);
+        var funded = next with { Budget = budget };
+        var switched = funded with { Revision = 3, Locale = new("en-GB", "UTC", "USD") };
+        switched.CheckNext(funded);
+        Assert.True(switched.ValidFor("local"));
+        Assert.Same(budget, switched.Budget);
+        Assert.Equal(funded.Regions, switched.Regions);
+        Assert.False((next with { Locale = new("pt-PT", "GMT Standard Time", "EUR") }).ValidFor("local"));
+        Assert.False((next with { Regions = new("bad\nvalue") }).ValidFor("local"));
+    }
+
+    [Fact]
     public void AtomicPublicationIsIdempotentAndScoped()
     {
         var local = new LocalPolicy(root.FullName);
