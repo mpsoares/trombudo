@@ -22,7 +22,25 @@ Group by Stable, Preview and Beta. Require pinned compatible chart and image, ex
 
 ## 4. Data, endpoints and jobs
 
-No new public API or job is approved here. Specify exact persistence, internal API and job changes before implementation. Keep the portal independent of Operator availability.
+Use the existing private, managed Kubernetes Operator and its PostgreSQL
+database. Store immutable JSON plans in upgrade_plans (UUID primary key,
+creation time, document). Add nullable operations.rollout_id referencing
+the plan and a unique index on (rollout_id, company) for planned operations.
+The existing operation identity, lock, outcomes and startup interruption
+handling remain authoritative. No new public API, job or portal dependency.
+
+GET /api/companies/rollouts lists recent plans with their operation results.
+POST to the same route saves a previewed selection and UTC start and end.
+POST /api/companies/rollouts/{id}/next/{name} admits only the next named
+company. Require managed Owner or Operations, audit each request and use
+the same backup, lock and Helm path as manual upgrades. Require fresh
+confirmation after an interruption. Do not retry failed steps automatically.
+
+The first selected company is the canary. Beta, Preview and Stable are
+ordered deployment groups for the same bundled release. Pin its full
+version and chart SHA-256, verify chart metadata and recheck source version,
+namespace UID, readiness and window before work. Check the window again
+after backup before applying the upgrade. Never interrupt a running migration.
 
 ## 7. UI, access and audit
 
