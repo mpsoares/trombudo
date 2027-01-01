@@ -6,10 +6,10 @@
 
 | Lock | Owner | Task / Branch |
 | :--- | :--- | :--- |
-| `migrations` (`TrombaDbContextModelSnapshot.cs`) | Codex | feat/op-08-limits |
+| `migrations` (`TrombaDbContextModelSnapshot.cs`) | — | — |
 | `openapi-client` (`frontend/src/api/schema.d.ts`) | — | — |
 | `cli-flags` (`cli/`: `ArgParser`, `CliApp`, options, env vars) | — | — |
-| `portal-contract` (`cli/` `PortalClient` + backend scan/policy/reachability DTOs) | Codex | feat/op-08-limits |
+| `portal-contract` (`cli/` `PortalClient` + backend scan/policy/reachability DTOs) | — | — |
 | `report-schema` (`cli/`: JSON/SARIF schema and models) | — | — |
 
 Ad hoc `route:<path>` locks (for example `route:/admin`) are added as rows here when claimed and removed when released (`plan/WORKFLOW.md`, section 2).
@@ -92,7 +92,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **OP-05** | `[x]` | `[operator]` `[infra]` `[docs]` | feat/op-05-access | Codex | [P0 · Private Operator access and audit](specs/operator-access.md) | Protect managed access before enabling tenant writes. |
 | **OP-06** | `[x]` | `[operator]` `[docs]` | feat/op-06-dashboard | Codex | [P1 · Fleet dashboard](specs/operator-overview.md) | Show aggregated health, version, AI spend and operational alerts. |
 | **OP-07** | `[x]` | `[operator]` `[backend]` `[frontend]` `[infra]` `[docs]` | feat/op-07-localization | Codex | [P1 · Locale and residency](specs/operator-localization.md) | Apply regional defaults and show actual hosting locations. |
-| **OP-08** | `[~]` | `[operator]` `[backend]` `[infra]` `[docs]` | feat/op-08-limits | Codex | [P1 · Resource quotas and retention](specs/operator-limits.md) | Apply resource ceilings without removing existing data. |
+| **OP-08** | `[x]` | `[operator]` `[backend]` `[infra]` `[docs]` | feat/op-08-limits | Codex | [P1 · Resource quotas and retention](specs/operator-limits.md) | Apply resource ceilings without removing existing data. |
 | **OP-09** | `[ ]` | `[operator]` `[infra]` `[docs]` | — | — | [P1 · Controlled upgrades](specs/operator-releases.md) | Roll out versions in stages with maintenance windows. |
 | **OP-10** | `[ ]` | `[operator]` `[docs]` | — | — | [P2 · Trials and subscriptions](specs/operator-subscriptions.md) | Track plan validity, trials and billing state. |
 | **OP-11** | `[ ]` | `[operator]` `[infra]` `[docs]` | — | — | [P2 · Regional deployments](specs/operator-regions.md) | Manage isolated regions without automatic data movement. |
