@@ -98,6 +98,16 @@ public sealed class VexExportTests
     }
 
     [Theory]
+    [InlineData("See wiki.corp.example/display/SEC-12 for it", "See [removed] for it")]
+    [InlineData(@"Report on \\files01\security\report.docx now", "Report on [removed] now")]
+    [InlineData("Behind 10.1.2.3 and 203.0.113.7:8443/admin only", "Behind [removed] and [removed] only")]
+    [InlineData("Ask admin@intranet, or x_https://a.corp/b", "Ask [removed], or x_[removed]")]
+    [InlineData("Ask <jane@example.com>", "Ask <[removed]>")]
+    [InlineData("src/index.js:12 calls lodash@4.17.21 and @scope/pkg.name/lib", "src/index.js:12 calls lodash@4.17.21 and @scope/pkg.name/lib")]
+    [InlineData("Shop.Api.Program.Main -> Newtonsoft.Json 13.0.1.2, or 10.1.2", "Shop.Api.Program.Main -> Newtonsoft.Json 13.0.1.2, or 10.1.2")]
+    public void InternalPlaces_AreRemoved_AndCodeStays(string text, string expected) => Assert.Equal(expected, VexMapper.ForOutside(text));
+
+    [Theory]
     [InlineData(Serial, "urn:cdx:3e671687-395b-41f5-a30f-a58921a69b79/1#project:shop", "urn:cdx:3e671687-395b-41f5-a30f-a58921a69b79/1#pkg:npm/%40scope/a@1.0.0")]
     [InlineData(null, "pkg:generic/shop@0123abc", "pkg:npm/%40scope/a@1.0.0")]
     public void AStatement_NamesThePackageInTheSbom(string? serial, string product, string component)

@@ -35,6 +35,12 @@ public sealed class VexExportTests(WebApplicationFactory<Program> root) : Portal
         Id = Guid.NewGuid(), ProjectId = project.Id, Branch = "main", CommitSha = "active-scan", Source = ScanSource.ActiveScan, ScannedAt = Now, SummaryJson = "{}"
     };
 
+    /// <summary>Without it, the scan is one that was cut off before it compared everything with the KEV catalog.</summary>
+    private Task FinishActiveScanAsync() => WithDbAsync(db => db.Database.ExecuteSqlAsync($"""
+        INSERT INTO job_runs ("Id", "JobName", "Trigger", "StartedAt", "FinishedAt", "DurationMs", "Status")
+        VALUES ({Guid.NewGuid()}, 'ActiveScan', 'Manual', {Now.AddMinutes(-1)}, {Now.AddMinutes(1)}, 1, 'Succeeded')
+        """));
+
     private static async Task<JsonElement> ReadAsync(HttpResponseMessage response)
     {
         Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
@@ -58,6 +64,7 @@ public sealed class VexExportTests(WebApplicationFactory<Program> root) : Portal
             Vulnerability(project, package, "CVE-6-expired", FindingStatus.Suppressed), Suppress(project, "CVE-6-expired", SuppressionStatus.Approved, -1),
             Vulnerability(project, package, "CVE-7-resolved", FindingStatus.Resolved),
             Vulnerability(project, package, "GPL-3.0", type: FindingType.License));
+        await FinishActiveScanAsync();
         return (project, package);
     }
 
@@ -103,6 +110,11 @@ public sealed class VexExportTests(WebApplicationFactory<Program> root) : Portal
         var document = await ReadAsync(await dev.GetAsync($"/api/v1/reports/vex/{project.Id}"));
         Assert.Equal("in_triage", States(document)["CVE-1"]);
         Assert.Equal("the last scan did not cover everything", document.GetProperty("metadata").GetProperty("properties")[0].GetProperty("value").GetString());
+
+        await SeedAsync(ActiveScan(project));
+        Assert.Equal("in_triage", States(await ReadAsync(await dev.GetAsync($"/api/v1/reports/vex/{project.Id}")))["CVE-1"]);
+        await FinishActiveScanAsync();
+        Assert.Equal("not_affected", States(await ReadAsync(await dev.GetAsync($"/api/v1/reports/vex/{project.Id}")))["CVE-1"]);
     }
 
     [Fact]
@@ -111,6 +123,7 @@ public sealed class VexExportTests(WebApplicationFactory<Program> root) : Portal
         var (project, scan) = NewProject("exploited");
         var package = NewPackage("lib");
         await SeedAsync(project, scan, ActiveScan(project), package);
+        await FinishActiveScanAsync();
         var finding = Vulnerability(project, package, "GHSA-1", reachability: ReachabilityStatus.Unreachable);
         finding.Aliases = ["CVE-2026-1"];
         await SeedAsync(finding, new ExploitationSignal
@@ -190,6 +203,10 @@ public sealed class VexExportTests(WebApplicationFactory<Program> root) : Portal
 
         // A verdict about other code than what was sold does not count.
         await WithDbAsync(db => db.Findings.ExecuteUpdateAsync(f => f.SetProperty(x => x.ReachabilitySourceRevision, "newer")));
+        Assert.Equal("in_triage", States(await ReadAsync(await auditor.GetAsync(address)))["CVE-2-unreachable"]);
+
+        await WithDbAsync(db => db.Findings.ExecuteUpdateAsync(f => f.SetProperty(x => x.ReachabilitySourceRevision, Revision)));
+        await WithDbAsync(db => db.Database.ExecuteSqlAsync($"""UPDATE job_runs SET "Status" = 'Failed'"""));
         Assert.Equal("in_triage", States(await ReadAsync(await auditor.GetAsync(address)))["CVE-2-unreachable"]);
 
         Assert.Equal(3, (await ReadAsync(await auditor.GetAsync(address + "?format=openvex"))).GetProperty("statements").GetArrayLength());

@@ -10,8 +10,10 @@ internal static class Spdx3Reader
 {
     /// <summary>Real files have a few for each package. More would only use up memory.</summary>
     private const int MaxLinksPerComponent = 20;
-    /// <summary>Longer than any license the importer keeps, so that it can still tell that one was too long.</summary>
-    private const int MaxLicenseLength = 1_000;
+    /// <summary>A file describes one thing, or a few. They come on top of the packages.</summary>
+    private const int MaxSubjects = 100;
+    /// <summary>One more than the importer keeps, so that it can still tell that a license was too long. Many packages can share one.</summary>
+    private const int MaxLicenseLength = 201;
     private const string ListedLicense = "https://spdx.org/licenses/";
 
     /// <param name="Document">In the form of SPDX 2.3.</param>
@@ -46,7 +48,7 @@ internal static class Spdx3Reader
         var edges = links.Where(l => l.Type is "dependsOn" or "contains" && keys.ContainsKey(l.From))
             .SelectMany(l => l.To.Where(keys.ContainsKey).Select(to => new { spdxElementId = keys[l.From], relationshipType = l.Type == "contains" ? "CONTAINS" : "DEPENDS_ON", relatedSpdxElement = keys[to] }))
             .Take((maxComponents * MaxLinksPerComponent) + 1).ToList();
-        if (keys.Count - subjects.Count > maxComponents || edges.Count > maxComponents * MaxLinksPerComponent) return null;
+        if (subjects.Count > MaxSubjects || keys.Count - subjects.Count > maxComponents || edges.Count > maxComponents * MaxLinksPerComponent) return null;
 
         var licenses = links.Where(l => l.Type is "hasConcludedLicense" or "hasDeclaredLicense").ToLookup(l => (l.From, l.Type));
 

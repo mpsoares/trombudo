@@ -67,9 +67,16 @@ public static partial class VexMapper
 
     public static (VexVerdict Verdict, string Detail) Fixed { get; } = (Resolved, "No longer found in the project");
 
-    /// <summary>VEX documents go to customers. Links and mail addresses in a free text may be internal, so they are left out.</summary>
+    /// <summary>VEX documents go to customers. Links, mail addresses, file shares and servers in a free text may be internal, so they are left out.</summary>
     public static string ForOutside(string text) => Private().Replace(text, "[removed]").Trim();
 
-    [GeneratedRegex(@"\b[a-z][a-z0-9+.-]*://\S+|\b[^\s@<>()]+@[^\s@<>()]+\.[a-z]{2,}\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    // In this order: link, file share, mail address (also one without a domain ending), IP address, and server with a path.
+    [GeneratedRegex("""
+        (?<![a-z0-9])[a-z][a-z0-9+.-]*://\S+
+        |\\\\[^\s\\]+\\\S*
+        |(?<![^\s<>()\[\],;:"'])[^\s@<>()\[\],;:"'/]+@[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)*(?![\w/])
+        |(?<![\w.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]+\S*|(?<![\w.])(?:(?:10|127)\.[0-9]{1,3}|192\.168|172\.(?:1[6-9]|2[0-9]|3[01]))(?:\.[0-9]{1,3}){2}(?![\w.]*\w)
+        |(?<![\w./@\\-])(?:[a-z0-9-]+\.)+[a-z]{2,}(?::[0-9]+)?/\S*
+        """, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.IgnorePatternWhitespace)]
     private static partial Regex Private();
 }
