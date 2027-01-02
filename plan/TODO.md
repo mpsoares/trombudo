@@ -68,6 +68,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `plan/specs/ai-assisted-fix.md` — Local developer AI-assisted auto-fix, user PATs, separate per-developer AI Fix budget pool, and CLI/TUI parity (`AUTH-04`, `AI-14`, `AI-15`).
 * `plan/specs/ai-fix-verification.md` — AI Fix verification and rollback (`AI-16`).
 * `plan/specs/ai-fix-findings-and-budget.md` — AI Fix findings and budget consistency (`AI-17`).
+* `plan/specs/ide-security-integration.md` — IDE security integration via NativeAOT `tromba lsp`, read-only PAT policy access, VS Code extension and JetBrains Rider plugin (`IDE-01`..`IDE-04`).
 * `plan/specs/personal-token-lifecycle.md` — Personal token handling and revocation (`AUTH-05`).
 * `plan/specs/github-integration.md` — One provider per company, GitHub Issues and AI PR comments (`GH-01`).
 * `plan/specs/dashboard-declutter.md` — Declutter Executive Dashboard Row 5 into exception-only incomplete banner, unified Scan Gaps tab, and compact scope summary (`DASH-09`).
@@ -116,6 +117,10 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **SBOM-14** | `[ ]` | `[backend]` `[frontend]` `[docs]` | — | — | [SBOM & VEX Generation](specs/sbom-vex-generation.md) | Portal-owned 4-pillar scoring (security, activity, popularity, quality) via `PackageScoreSync` across all 6 ecosystems for both first-party and imported SBOMs. |
 | **SBOM-15** | `[ ]` | `[backend]` `[frontend]` `[docs]` | — | — | [SBOM & VEX Generation](specs/sbom-vex-generation.md) | Configurable `ActiveScan` alert severity threshold and batched e-mail notifications when new advisories affect stored SBOMs without re-scanning. |
 | **SBOM-16** | `[ ]` | `[backend]` `[frontend]` `[docs]` | — | — | [SBOM & VEX Generation](specs/sbom-vex-generation.md) | Unified first-party/vendor filtering, `purl` search, War Room reachability/VEX + CRA release visibility, and one-click CSV/JSON/OpenVEX incident export. |
+| **IDE-01** | `[ ]` | `[backend]` `[cli]` `[docs]` | — | — | [IDE Security Integration](specs/ide-security-integration.md) | `UserPat` accesses read-only `GET /api/v1/policy` and `POST /api/v1/policy/packages` (all other restricted routes stay denied), and CLI policy reads accept `TROMBA_USER_TOKEN`. |
+| **IDE-02** | `[ ]` | `[cli]` `[docs]` | — | — | [IDE Security Integration](specs/ide-security-integration.md) | NativeAOT `tromba lsp` serves column-accurate dependency/license diagnostics, hover cards, deterministic upgrade quick fixes, on-demand AI diff checks/fixes, and in-IDE report generation on Windows/Linux. |
+| **IDE-03** | `[ ]` | `[ide]` `[docs]` | — | — | [IDE Security Integration](specs/ide-security-integration.md) | VS Code extension (`ide/vscode/`) wraps `tromba lsp` with `SecretStorage` PAT auth, verified binary bootstrap, Findings/Status sidebar, native AI diff approval, and report preview/export. |
+| **IDE-04** | `[ ]` | `[ide]` `[docs]` | — | — | [IDE Security Integration](specs/ide-security-integration.md) | JetBrains Rider plugin (`ide/rider/`) wraps `tromba lsp` via Rider's LSP API with `PasswordSafe` PAT auth, Tool Window, native `DiffManager` AI approval, and report preview/export. |
 
 ## Completed Milestones (Summary)
 
