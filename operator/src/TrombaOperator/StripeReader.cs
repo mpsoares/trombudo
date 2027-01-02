@@ -21,7 +21,14 @@ public sealed record StripePeriod(string SubscriptionId, bool Live, string Plan,
     };
 }
 
-public sealed class StripeReader(HttpClient client, IConfiguration config)
+public interface ISubscriptionSource
+{
+    bool Configured { get; }
+    bool Live { get; }
+    Task<StripePeriod> ReadAsync(string subscriptionId, string? eventId, CancellationToken ct);
+}
+
+public sealed class StripeReader(HttpClient client, IConfiguration config) : ISubscriptionSource
 {
     private readonly string? file = config["Stripe:KeyFile"];
     private readonly Dictionary<string, string> prices = ModulePlans.Names

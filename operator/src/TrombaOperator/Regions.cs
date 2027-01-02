@@ -80,7 +80,7 @@ public sealed class RegionExchange(RegionalSettings settings, AccessSettings acc
         return Sign(snapshot, key);
     }
 
-    private static SignedRegion Sign(RegionSnapshot snapshot, ECDsa key) =>
+    internal static SignedRegion Sign(RegionSnapshot snapshot, ECDsa key) =>
         new(snapshot, Convert.ToBase64String(key.SignData(Payload(snapshot), HashAlgorithmName.SHA256)));
 
     private void Verify(SignedRegion input, string peer)

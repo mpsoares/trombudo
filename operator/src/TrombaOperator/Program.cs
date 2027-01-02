@@ -74,11 +74,17 @@ static void RegisterCluster(WebApplicationBuilder builder)
 }
 
 var localPassword = builder.Configuration["OPERATOR_ACCESS"] == "LocalPassword";
+if (builder.Configuration.GetValue<bool>("OPERATOR_SANDBOX"))
+{
+    if (!compose || !localPassword || !builder.Environment.IsDevelopment())
+        throw new InvalidOperationException("Sandbox requires Compose Development with LocalPassword.");
+    builder.Services.AddSingleton<DeveloperSandbox>();
+}
 var access = localPassword ? LocalPassword.Register(builder) : AccessSettings.Read(builder.Configuration);
 if (access != null && !localPassword) OperatorAccess.Register(builder.Services, access);
 if (access != null)
 {
-    builder.Services.AddHttpClient<StripeReader>(client =>
+    builder.Services.AddHttpClient<ISubscriptionSource, StripeReader>(client =>
     {
         client.Timeout = TimeSpan.FromSeconds(10);
         client.MaxResponseContentBufferSize = 1024 * 1024;
@@ -155,6 +161,7 @@ OperatorAccess.Map(app, access != null, localPassword);
 app.MapPolicy();
 app.MapSubscriptions();
 app.MapRegions();
+app.MapSandbox();
 app.MapGet("/healthz", () => Results.Ok()).WithMetadata(new OperatorAccess.PublicRoute()).ExcludeFromDescription();
 if (compose)
     app.MapGet("/api/companies", async (ComposePortal portal, HttpContext ctx, CancellationToken ct) =>

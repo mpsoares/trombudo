@@ -11,7 +11,7 @@ public sealed record SubscriptionSummary(string Name, long Version, string Plan,
     string? SubscriptionId, string? Proposal, PreviousEntitlements? Previous);
 public sealed record SubscriptionList(bool Configured, bool Live, SubscriptionSummary[] Records);
 
-public sealed class Subscriptions(AccessSettings access, StripeReader stripe, TimeProvider clock,
+public sealed class Subscriptions(AccessSettings access, ISubscriptionSource stripe, TimeProvider clock,
     LocalPolicy? local = null, ICluster? cluster = null, CompanyReader? reader = null, CompanyManager? manager = null)
 {
     private sealed record Entry(string Installation, string Name, long Version, StripePeriod Period,

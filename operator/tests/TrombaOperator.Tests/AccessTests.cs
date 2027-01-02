@@ -86,6 +86,8 @@ public sealed class AccessTests : IDisposable
         Assert.Equal(maintenance, OperatorAccess.Allowed(actor,"GetRegions"));
         Assert.Equal(owner, OperatorAccess.Allowed(actor,"ExportRegion"));
         Assert.Equal(owner, OperatorAccess.Allowed(actor,"ImportRegion"));
+        foreach (var action in new[] { "GetSandbox", "RunSandbox", "ExportSandbox" })
+            Assert.Equal(owner, OperatorAccess.Allowed(actor, action));
         foreach (var action in new[] { "BackUpCompany","UpgradeCompany","GetRollouts","PlanRollout","AdvanceRollout","GetBackups","GetOperations" })
             Assert.Equal(maintenance, OperatorAccess.Allowed(actor, action));
         foreach (var action in new[] { "DownloadBackup","DeleteBackup","CreateCompany","SuspendCompany","RemoveCompany","ResumeCompany" })

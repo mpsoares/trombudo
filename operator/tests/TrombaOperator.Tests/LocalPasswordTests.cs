@@ -12,13 +12,14 @@ public sealed class LocalPasswordTests(WebApplicationFactory<Program> root) : IC
     private readonly string password = Guid.NewGuid().ToString("N");
     private const string Origin = "http://127.0.0.1:8090";
 
-    private WebApplicationFactory<Program> App(string environment = "Development", string runtime = "Compose")
+    private WebApplicationFactory<Program> App(string environment = "Development", string runtime = "Compose", bool sandbox = false)
     {
         var path = Path.Combine(folder.FullName, "password");
         File.WriteAllText(path, password);
         return root.WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment(environment);
+            builder.UseSetting("OPERATOR_SANDBOX", sandbox.ToString());
             builder.UseSetting("OPERATOR_MODE", runtime);
             builder.UseSetting("OPERATOR_ACCESS", "LocalPassword");
             builder.UseSetting("Local:PasswordFile", path);
@@ -35,6 +36,8 @@ public sealed class LocalPasswordTests(WebApplicationFactory<Program> root) : IC
     {
         using var app = App(environment, runtime);
         Assert.Throws<InvalidOperationException>(() => app.CreateClient());
+        using var demo = App(environment, runtime, true);
+        Assert.Throws<InvalidOperationException>(() => demo.CreateClient());
     }
 
     [Fact]
@@ -54,6 +57,8 @@ public sealed class LocalPasswordTests(WebApplicationFactory<Program> root) : IC
         var session = await client.GetFromJsonAsync<OperatorAccess.Session>("/auth/session");
         Assert.True(session!.SignedIn && session.LocalPassword);
         Assert.Equal("Owner", Assert.Single(session.Roles));
+        Assert.False(session.Sandbox);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/sandbox")).StatusCode);
         var billing = await client.GetFromJsonAsync<SubscriptionList>("/api/subscriptions");
         Assert.Empty(billing!.Records);
         Assert.False(billing.Configured);
@@ -65,6 +70,36 @@ public sealed class LocalPasswordTests(WebApplicationFactory<Program> root) : IC
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync("/auth/logout", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.PutAsJsonAsync(policy, body)).StatusCode);
         Assert.DoesNotContain(password, File.ReadAllText(Path.Combine(folder.FullName, "access.jsonl")));
+    }
+
+    [Fact]
+    public async Task SandboxRequiresOwnerAndOriginAndNeverWritesToLocalPolicy()
+    {
+        using var app = App(sandbox: true);
+        using var client = app.CreateClient(new() { BaseAddress = new Uri(Origin) });
+        const string api = "/api/sandbox";
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(api)).StatusCode);
+        client.DefaultRequestHeaders.Add("Origin", Origin);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync("/auth/local", new { password })).StatusCode);
+        Assert.True((await client.GetFromJsonAsync<OperatorAccess.Session>("/auth/session"))!.Sandbox);
+        var local = new LocalPolicy(folder.FullName);
+        local.Publish(new(1, "local", 1, "Real portal", "Enterprise"));
+        var original = File.ReadAllBytes(Path.Combine(folder.FullName, "policy.json"));
+        var view = (await client.GetFromJsonAsync<SandboxView>(api))!;
+        client.DefaultRequestHeaders.Remove("Origin");
+        var trial = new SandboxAction("trial", view.Version, "Starter");
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(api, trial)).StatusCode);
+        client.DefaultRequestHeaders.Add("Origin", Origin);
+        foreach (var action in new[] { "trial", "confirm", "reset" })
+        {
+            var result = await client.PostAsJsonAsync(api, new SandboxAction(action, view.Version, "Starter"));
+            view = (await result.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<SandboxView>())!;
+            if (action == "confirm") Assert.Equal("Starter", view.Policy.Plan);
+        }
+        Assert.Null(view.Subscription);
+        Assert.Equal(original, File.ReadAllBytes(Path.Combine(folder.FullName, "policy.json")));
+        Assert.False(File.Exists(Path.Combine(folder.FullName, "subscriptions.json")));
+        Assert.Contains("RunSandbox", File.ReadAllText(Path.Combine(folder.FullName, "access.jsonl")));
     }
 
     public void Dispose() => folder.Delete(true);

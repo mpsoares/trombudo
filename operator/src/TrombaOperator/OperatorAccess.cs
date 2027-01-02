@@ -123,6 +123,7 @@ public static class OperatorAccess
         "SyncSubscription" or "ConfirmSubscriptionPlan" => actor.IsInRole("Owner"),
         "GetCompanies" => actor.IsInRole("Support") || actor.IsInRole("Operations") || actor.IsInRole("Owner"),
         "GetRegions" => actor.IsInRole("Operations") || actor.IsInRole("Owner"),
+        "GetSandbox" or "RunSandbox" or "ExportSandbox" => actor.IsInRole("Owner"),
         "ExportRegion" or "ImportRegion" => actor.IsInRole("Owner"),
         "GetBackups" or "GetOperations" or "BackUpCompany" or "UpgradeCompany" or "GetRollouts" or "PlanRollout" or "AdvanceRollout" or "GetModulePlans" =>
             actor.IsInRole("Operations") || actor.IsInRole("Owner"),
@@ -167,13 +168,14 @@ public static class OperatorAccess
     }
 
     public sealed record PublicRoute;
-    public sealed record Session(bool Managed, bool SignedIn, string[] Roles, bool Emergency, bool LocalPassword);
+    public sealed record Session(bool Managed, bool SignedIn, string[] Roles, bool Emergency, bool LocalPassword, bool Sandbox = false);
 
     public static void Map(WebApplication app, bool managed, bool localPassword)
     {
         app.MapGet("/auth/session", (HttpContext ctx) => new Session(managed,
             ctx.User.Identity?.IsAuthenticated == true, Roles.Where(ctx.User.IsInRole).ToArray(),
-            ctx.User.HasClaim(c => c.Type == "emergencyVersion"), localPassword)).WithMetadata(new PublicRoute());
+            ctx.User.HasClaim(c => c.Type == "emergencyVersion"), localPassword,
+            localPassword && ctx.User.IsInRole("Owner") && app.Configuration.GetValue<bool>("OPERATOR_SANDBOX"))).WithMetadata(new PublicRoute());
         app.MapPost("/auth/local", LocalPassword.LoginAsync).Produces(204).WithMetadata(new PublicRoute());
         app.MapGet("/auth/login", () => managed && !localPassword ? Results.Challenge(new AuthenticationProperties { RedirectUri = "/" }, ["oidc"]) : Results.NotFound())
             .WithMetadata(new PublicRoute());
