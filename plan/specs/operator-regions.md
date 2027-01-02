@@ -1,6 +1,6 @@
 # Regional deployments (`OP-11`)
 
-Status: planned
+Status: built
 Scope: `[operator]` `[infra]` `[docs]`
 Depends on: OP-CLOUD, OP-07, OP-09
 Locks: none
@@ -48,3 +48,13 @@ Update docs/operator.md and document any new storage or jobs in plan/ARCHITECTUR
 
 1. Identical tenant slugs in two regions stay distinct.
 2. Reject disallowed placement and confirm an outage does not reroute data.
+
+## As built
+
+Managed Kubernetes only, disabled by default. Regional creation requires
+an explicit cluster initial plan and publishes the selected locations in
+revision one. Existing tenants retain their policies. The next publication
+checks all three locations. This validates declared placement, without
+provider verification, migration or traffic control. Owner transfers signed
+JSON snapshots manually. Owner and Operations see freshness and last
+observed health. Missing updates do not prove an outage.

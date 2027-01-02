@@ -197,6 +197,67 @@ default Compose profile remains read-only. On either runtime, a missing or
 malformed update never replaces a validated document. The policy contains no
 secrets.
 
+## Regional deployments
+
+Run one private managed Operator per Kubernetes cluster. Each cluster keeps
+its own Kubernetes credentials, database and backup volume. Regional
+management is optional and disabled by default. Local Docker keeps the
+existing manual location fields.
+
+Before enabling it, verify the actual cluster, backup storage and AI provider
+locations. These controls validate the Owner's declaration at creation and
+policy publication. They do not provision storage, inspect provider traffic
+or move tenant data. Use a separate approved migration procedure for moves.
+
+Add these values to the managed Operator release, adapting the example to
+the verified locations. Choose the initial plan explicitly and remove any
+shared `companies.values.installationPolicy` first.
+
+```yaml
+regional:
+  enabled: true
+  keySecret: operator-region-keys
+  settings:
+    region: west
+    hosting: West Europe
+    backup: [West Europe, North Europe]
+    aiProcessing: [West Europe]
+    initialPlan: Professional
+    maxAgeMinutes: 60
+    peers: [north]
+```
+
+Use unique region IDs of up to 63 lowercase ASCII letters, digits or
+hyphens, starting with a letter or digit. Set the observation lifetime
+between 1 and 10080 minutes. Provision a separate ECDSA P-256 key pair
+per region outside the repository. Mount an existing Kubernetes Secret
+containing the local private key as `signing.pem` (PKCS#8 PEM) and each
+trusted peer's public key as `<region>.public.pem` (SubjectPublicKeyInfo
+PEM). For the example above, west gets its own signing key and
+`north.public.pem`. Verify public keys through a trusted channel. Never
+copy a peer's private key or kubeconfig. After rotation update the public
+key at receivers and import a newer snapshot.
+
+1. As Owner open **Add a company**, confirm the local hosting location and
+   choose allowed backup and AI locations independently. The first policy
+   uses the configured initial plan. Activation leaves existing tenants
+   unchanged. Their next policy publication requires all three eligible
+   locations under **Tenant settings → Regional defaults**.
+2. On the source cluster select **Export signed snapshot**. Transfer the
+   JSON file over an approved private channel. Signing protects integrity,
+   not confidentiality. Only region, observation time, installation UIDs,
+   slugs and health states are shared.
+3. On the receiving cluster select **Import peer snapshot** as Owner.
+   Keep files under 1 MiB. Imports require a trusted signature, a fresh
+   timestamp and a newer observation than the last accepted one. Keep
+   cluster clocks synchronized.
+4. Owner and Operations can expand each region to inspect the last known
+   health. **Unknown** means no observation, **Unavailable** means it
+   could not be verified and **Stale** means it expired. A current snapshot
+   describes the observation time only. If a region stops reporting,
+   investigate locally and import a new observation after recovery.
+   There is no automatic failover or remote management.
+
 ## Regional defaults and verified regions
 
 Upgrade the portal first. Earlier portal versions reject new policy fields
