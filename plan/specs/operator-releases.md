@@ -1,6 +1,6 @@
 # Controlled upgrades (`OP-09`)
 
-Status: planned
+Status: built
 Scope: `[operator]` `[infra]` `[docs]`
 Depends on: OP-CLOUD, OP-05
 Locks: none
@@ -54,3 +54,12 @@ Update docs/operator.md and document any new storage or jobs in plan/ARCHITECTUR
 
 1. A failed canary prevents the next batch. A failed backup prevents upgrade.
 2. Restart during a batch and verify completed tenants are skipped and interrupted work is visible.
+
+## As built
+
+The managed Kubernetes dashboard lists 20 recent plans and advances one
+explicitly confirmed company per request. A channel is a deployment group,
+not a source of prerelease images. The release tag must be immutable in the
+registry. Only the bundled chart has a pinned digest. A failed or interrupted
+step stops its plan. Recovery uses the manual path and a new plan for the
+remaining eligible installations. No scheduled execution or rollback.

@@ -93,7 +93,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **OP-06** | `[x]` | `[operator]` `[docs]` | feat/op-06-dashboard | Codex | [P1 · Fleet dashboard](specs/operator-overview.md) | Show aggregated health, version, AI spend and operational alerts. |
 | **OP-07** | `[x]` | `[operator]` `[backend]` `[frontend]` `[infra]` `[docs]` | feat/op-07-localization | Codex | [P1 · Locale and residency](specs/operator-localization.md) | Apply regional defaults and show actual hosting locations. |
 | **OP-08** | `[x]` | `[operator]` `[backend]` `[infra]` `[docs]` | feat/op-08-limits | Codex | [P1 · Resource quotas and retention](specs/operator-limits.md) | Apply resource ceilings without removing existing data. |
-| **OP-09** | `[~]` | `[operator]` `[infra]` `[docs]` | feat/op-09-releases | Codex | [P1 · Controlled upgrades](specs/operator-releases.md) | Roll out versions in stages with maintenance windows. |
+| **OP-09** | `[x]` | `[operator]` `[infra]` `[docs]` | feat/op-09-releases | Codex | [P1 · Controlled upgrades](specs/operator-releases.md) | Roll out versions in stages with maintenance windows. |
 | **OP-10** | `[ ]` | `[operator]` `[docs]` | — | — | [P2 · Trials and subscriptions](specs/operator-subscriptions.md) | Track plan validity, trials and billing state. |
 | **OP-11** | `[ ]` | `[operator]` `[infra]` `[docs]` | — | — | [P2 · Regional deployments](specs/operator-regions.md) | Manage isolated regions without automatic data movement. |
 | **AI-13** | `[~]` | `[backend]` `[frontend]` `[docs]` | feat/ai-13-benchmark-diagnostics | Codex | [ai-pr-security-review.md](specs/ai-pr-security-review.md) §3.12 | Explain benchmark results, normalize CWE IDs and offer temporary Admin previews. |

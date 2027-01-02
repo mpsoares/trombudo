@@ -31,6 +31,35 @@ cluster access. Creation, edits, upgrades, backups and deletion are unavailable.
 Kubernetes remains the default when the mode is unset. Its private listener and
 [deployment procedure](../deploy/helm/README.md) are unchanged.
 
+## Controlled upgrades
+
+On a managed Kubernetes installation, Owner and Operations can use
+**Companies → Controlled upgrades**. The private Operator verifies the
+bundled portal chart name, version and appVersion against its full image
+release tag. Use immutable release tags. The chart SHA-256 is recorded
+with each plan. An unknown version or incompatible package cannot start
+a rollout. Docker Compose keeps its single local installation.
+
+1. Assign eligible running companies explicitly to Beta, Preview or Stable.
+   These groups determine deployment order for one release. Within a group,
+   the order follows selection. The first company in the preview is the canary.
+2. Set the UTC start and end and check the proposed versions. Save the plan.
+   Saving does not authorize unattended work. The dashboard lists the most
+   recent 20 plans. No timer starts an upgrade.
+3. During the window, confirm **Back up and upgrade** for the canary. Wait
+   for success and check tenant health. Confirm each following company
+   separately. The existing per-company lock also covers manual operations.
+4. If the backup fails, the target version is never applied. If the window
+   closes during backup, the upgrade stops before applying the new chart.
+   A running migration is allowed to finish. There is no automatic rollback.
+
+On restart, completed companies retain their successful results. An
+unfinished operation appears as Interrupted and blocks later companies.
+Investigate the actual API version and operation history. Use the existing
+manual upgrade recovery path when a migration may already have run.
+Create a new plan for the remaining eligible companies after recovery.
+Never restore a database solely because an upgrade reported an error.
+
 ## Fleet overview
 
 Select a count to filter the company list. **Running** covers running
