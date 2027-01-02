@@ -22,7 +22,27 @@ Keep commercial records in Operator. Model trial, active, grace and expired stat
 
 ## 4. Data, endpoints and jobs
 
-No new public API or job is approved here. Specify exact persistence, internal API and job changes before implementation. Keep the portal independent of Operator availability.
+Keep the portal independent of Operator availability. No new public API or job.
+Persist the subscription snapshot, processed event IDs and previous
+entitlements in subscriptions.json on the private Operator audit volume.
+Serialize writes in the single replica and replace the file atomically.
+Keep commercial metadata out of the installation policy and portal.
+
+GET /api/subscriptions returns billing state and validity dates to Finance
+and Owner. Owner sees a preview of the current and proposed modules.
+After a trial or paid period ends, retain access for seven days UTC. At
+the end of grace propose Starter. A renewal before confirmation invalidates
+the proposal. Require explicit Owner confirmation and the current policy
+revision. Preserve tenant overrides, non-commercial fields and data. A
+recorded event ID cannot change the subscription a second time.
+
+Owner-only POST /api/subscriptions/{name}/sync takes a subscription ID
+for association or refresh and an optional Stripe event ID for import.
+POST /api/subscriptions/{name}/confirm requires the expected commercial
+version, target plan and policy revision. Fetch the live subscription
+again before publishing. Use restricted read-only Stripe access, mapped
+price IDs and test mode only in Compose. Bind Kubernetes records to the
+namespace UID. Do not retain payment data or raw provider payloads.
 
 ## 7. UI, access and audit
 
