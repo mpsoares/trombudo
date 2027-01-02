@@ -6,11 +6,12 @@
 
 | Lock | Owner | Task / Branch |
 | :--- | :--- | :--- |
-| `migrations` (`TrombaDbContextModelSnapshot.cs`) | — | — |
-| `openapi-client` (`frontend/src/api/schema.d.ts`) | — | — |
+| `migrations` (`TrombaDbContextModelSnapshot.cs`) | Claude | SBOM-15 / feat/sbom-15-advisory-alerts |
+| `openapi-client` (`frontend/src/api/schema.d.ts`) | Claude | SBOM-15 / feat/sbom-15-advisory-alerts |
 | `cli-flags` (`cli/`: `ArgParser`, `CliApp`, options, env vars) | — | — |
 | `portal-contract` (`cli/` `PortalClient` + backend scan/policy/reachability DTOs) | — | — |
 | `report-schema` (`cli/`: JSON/SARIF schema and models) | — | — |
+| `route:/admin` | Claude | SBOM-15 / feat/sbom-15-advisory-alerts |
 
 Ad hoc `route:<path>` locks (for example `route:/admin`) are added as rows here when claimed and removed when released (`plan/WORKFLOW.md`, section 2).
 
