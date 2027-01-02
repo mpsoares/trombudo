@@ -129,7 +129,7 @@ public sealed partial class AdvisoryFeedsTests
 
         var response = await dev.PostAsJsonAsync("/api/v1/incidents/export", new { query = Cve, format = "openvex" });
         var text = await response.EnsureSuccessStatusCode().Content.ReadAsStringAsync();
-        var schema = Json.Schema.JsonSchema.FromText(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "vex", "openvex-0.2.0.schema.json")));
+        var schema = global::Json.Schema.JsonSchema.FromText(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "vex", "openvex-0.2.0.schema.json")));
         Assert.True(schema.Evaluate(System.Text.Json.Nodes.JsonNode.Parse(text)).IsValid, text);
         var statements = JsonDocument.Parse(text).RootElement.GetProperty("statements").EnumerateArray().ToList();
         Assert.Equal(4, statements.Count);
