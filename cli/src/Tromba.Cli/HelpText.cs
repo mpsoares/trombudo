@@ -31,6 +31,8 @@ internal static class HelpText
                                              see 'tromba ai-review --help')
           tromba sync [target] [--push]      copy the portal's decisions to .tromba/portal-policy.yaml and compare the
                                              repository's rules with them; --push requests the rules (see 'tromba sync --help')
+          tromba sbom push <file>|--generate [target]
+                                             send an SBOM to a portal, also with a vendor key (see 'tromba sbom push --help')
           tromba update                      check for a newer release and print the upgrade command for this install
                                              (queries api.github.com; never downloads or replaces anything)
           tromba cache info|clean [--expired-only] [--cache-dir <path>] [--format table|json]

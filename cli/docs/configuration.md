@@ -310,6 +310,20 @@ It uses the same portal options and environment variables as a scan. It exits 0 
 
 For a first upload with a **global key**, run `tromba scan . --portal-project shop-api --portal-create-project`. The CLI prints the project link on stderr when the portal confirms creation. An existing project accepts an authorized scan as usual. Remove the flag or unset the variable after onboarding. Both boolean environment variables accept `1`, `true`, `yes` or `on` (case-insensitive). Repository config cannot enable creation.
 
+### Send an SBOM to a portal (`tromba sbom push`)
+
+```shell
+tromba sbom push sbom.json --portal-project vendor-app --product-version 4.2     # a file from any tool
+tromba sbom push --generate . --portal-project vendor-app --product-version 4.2  # make a CycloneDX 1.6 SBOM and send it
+```
+
+This is for a software vendor whose customer runs a Tromba Portal. The customer gives you the portal address, the project name and a key that can only send SBOMs. Set the key as `TROMBA_API_KEY`.
+
+* A file is sent as it is: CycloneDX 1.4 to 1.6 or SPDX 2.2, 2.3 or 3.0, as JSON.
+* `--generate` covers NuGet and npm packages. No portal policy is read, no advisory source is asked, and the SBOM has no findings. If the inventory is incomplete, nothing is sent and the command says why.
+* `--portal-project` (or `TROMBA_PORTAL_PROJECT`) is required. The branch and commit come from CI or Git, as for a scan; `--portal-branch` and `--commit-sha` override them. Only a protected branch replaces the project's inventory.
+* Busy or unreachable portals are tried three times. Exit codes: `0` accepted, `2` anything else.
+
 ## Managed Trivy integration
 
 Managed Trivy checks (`--trivy secrets,iac,containers`) are strictly opt-in from the command line or interactive UI. See [Tromba vs Trivy](trivy.md) for a capability comparison and adoption decision matrix. Install and pin Trivy (`>= 0.58.0`, tested with `0.77.0`) separately on `PATH` or pass an absolute path via `--trivy-path <abs-path>`. Tromba never auto-installs Trivy, never resolves a binary inside the scanned target, scrubs uncontrolled `TRIVY_*` variables (preserving `TRIVY_CACHE_DIR` and registry auth variables), and disables implicit `.trivyignore` / `trivy.yaml` files.

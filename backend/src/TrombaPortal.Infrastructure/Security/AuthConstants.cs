@@ -11,6 +11,8 @@ public static class AuthRoles
     public const string Auditor = "Auditor";
     public const string Admin = "Admin";
     public const string Pipeline = "Pipeline";
+    /// <summary>An API key for a vendor. Not a kind of <see cref="Pipeline"/>, so that it gets nothing that is meant for pipelines.</summary>
+    public const string VendorIngest = "VendorIngest";
 
     public static readonly IReadOnlySet<string> UserRoles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
@@ -64,6 +66,9 @@ public static class AuthPolicies
     public const string RequireAnyAuditor = "RequireAnyAuditor";
     public const string RequireAdmin = "RequireAdmin";
     public const string RequirePipeline = "RequirePipeline";
+
+    /// <summary>Sending SBOMs: the only policy that lets a vendor key in.</summary>
+    public const string RequireSbomIngest = "RequireSbomIngest";
 }
 
 public static class AuthHeaders

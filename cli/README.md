@@ -109,11 +109,12 @@ tromba init
 | Scan a folder of checkouts into one dashboard | `tromba org C:\src\repos --output-dir org-report` |
 | Check repo, config, inventories, cache, toolchains, endpoint reachability & available updates | `tromba doctor .` (or `tromba doctor . --json`) |
 | Compare the repository's rules with a Tromba Portal, or request them there | `tromba sync .` / `tromba sync . --push` |
+| Send an SBOM to a customer's Tromba Portal | `tromba sbom push sbom.json --portal-project <slug>` / `tromba sbom push --generate . --portal-project <slug>` |
 | Check for a newer release and print the upgrade command for this install | `tromba update` |
 | Managed Trivy checks (secrets, IaC, containers) | `tromba doctor --trivy` then `tromba scan . --no-tui --trivy secrets,iac` (or `--trivy containers --image <ref>` / `--image-tar <file>`) |
 | Inspect or clear the shared advisory cache (on by default, per user) | `tromba cache info`, `tromba cache clean` (`--no-cache` to bypass) |
 
-Full option list: `tromba --help`, `tromba fix --help`, `tromba why --help`, `tromba licenses --help`, `tromba org --help`, `tromba doctor --help`, `tromba ado pr-comment --help`.
+Full option list: `tromba --help`, `tromba fix --help`, `tromba why --help`, `tromba licenses --help`, `tromba org --help`, `tromba doctor --help`, `tromba sbom push --help`, `tromba ado pr-comment --help`.
 
 ## Configuration
 

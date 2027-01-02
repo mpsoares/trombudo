@@ -60,12 +60,21 @@ public sealed class AuditLog
     public DateTimeOffset Timestamp { get; set; }
 }
 
+public enum ApiKeyScope
+{
+    /// <summary>Everything a pipeline may do.</summary>
+    Full,
+    /// <summary>Only to send SBOMs to its one vendor project. It reads nothing.</summary>
+    VendorIngest
+}
+
 public sealed class ApiKey
 {
     public Guid Id { get; set; }
     public string Name { get; set; } = string.Empty;
     public string KeyPrefix { get; set; } = string.Empty;
     public string KeyHash { get; set; } = string.Empty;
+    public ApiKeyScope Scope { get; set; }
     public Guid? ProjectId { get; set; }
     public string CreatedBy { get; set; } = string.Empty;
     public DateTimeOffset CreatedAt { get; set; }

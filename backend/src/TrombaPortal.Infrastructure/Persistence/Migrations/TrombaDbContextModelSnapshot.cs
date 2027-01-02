@@ -892,6 +892,13 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("RevokedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasDefaultValue("Full");
+
                     b.HasKey("Id");
 
                     b.HasIndex("KeyHash")
@@ -899,7 +906,12 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ProjectId");
 
-                    b.ToTable("api_keys", (string)null);
+                    b.ToTable("api_keys", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_api_keys_scope", "\"Scope\" IN ('Full', 'VendorIngest')");
+
+                            t.HasCheckConstraint("ck_api_keys_vendor_scoped", "\"Scope\" <> 'VendorIngest' OR \"ProjectId\" IS NOT NULL");
+                        });
                 });
 
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.AuditLog", b =>
@@ -2216,6 +2228,13 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("Origin")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("FirstParty");
+
                     b.Property<string>("OwnerEmail")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
@@ -2248,6 +2267,18 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasDefaultValue("[]");
 
+                    b.Property<string>("VendorContactEmail")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<string>("VendorName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("VendorProductVersion")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("BaselineAssessmentStatus");
@@ -2256,12 +2287,17 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("IsArchived");
 
+                    b.HasIndex("Origin");
+
                     b.HasIndex("OwnerTeam");
 
                     b.HasIndex("Slug")
                         .IsUnique();
 
-                    b.ToTable("projects", (string)null);
+                    b.ToTable("projects", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_projects_origin", "\"Origin\" IN ('FirstParty', 'ThirdParty')");
+                        });
                 });
 
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.ProjectAiReviewGuidance", b =>

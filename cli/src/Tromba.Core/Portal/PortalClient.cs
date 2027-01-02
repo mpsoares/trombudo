@@ -550,6 +550,7 @@ public sealed record PortalScanUploadResult(
 [JsonSerializable(typeof(PortalPackageQuestions))]
 [JsonSerializable(typeof(PortalSyncRequest))]
 [JsonSerializable(typeof(PortalSyncAnswer))]
+[JsonSerializable(typeof(PortalSbomAnswer))]
 [JsonSerializable(typeof(PrReviewConfig))]
 [JsonSerializable(typeof(PrReviewUpload))]
 [JsonSerializable(typeof(PrReviewAnswer))]
@@ -1315,12 +1316,25 @@ public static partial class PortalClient
         var bytes = useGzip ? CompressGzip(json) : json;
         var note = useGzip ? $", gzip {bytes.Length / 1024}KB/{json.Length / 1024}KB" : "";
 
-        for (var attempt = 0; attempt <= MaxTransientRetries; attempt++)
+        HttpContent Content()
         {
-            using var content = new ByteArrayContent(bytes);
+            var content = new ByteArrayContent(bytes);
             content.Headers.ContentType = new MediaTypeHeaderValue("application/json") { CharSet = "utf-8" };
             if (useGzip) content.Headers.ContentEncoding.Add("gzip");
+            return content;
+        }
 
+        var (status, body) = await PostAsync(http, uri, apiKey, Content, timeout, delay, ct).ConfigureAwait(false);
+        return (status, body, note);
+    }
+
+    /// <summary>POSTs and retries transient failures. Each attempt needs new content, because sending disposes it.</summary>
+    internal static async Task<(HttpStatusCode Status, string Body)> PostAsync(
+        HttpClient http, Uri uri, string apiKey, Func<HttpContent> newContent, TimeSpan timeout, Func<TimeSpan, CancellationToken, Task>? delay, CancellationToken ct)
+    {
+        for (var attempt = 0; attempt <= MaxTransientRetries; attempt++)
+        {
+            using var content = newContent();
             using var req = new HttpRequestMessage(HttpMethod.Post, uri) { Content = content };
             req.Headers.TryAddWithoutValidation(ApiKeyHeader, apiKey);
             req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
@@ -1332,7 +1346,7 @@ public static partial class PortalClient
             {
                 using var resp = await http.SendAsync(req, timeoutCts.Token).ConfigureAwait(false);
                 var body = await resp.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false);
-                if (!IsTransientStatus(resp.StatusCode) || attempt == MaxTransientRetries) return (resp.StatusCode, body, note);
+                if (!IsTransientStatus(resp.StatusCode) || attempt == MaxTransientRetries) return (resp.StatusCode, body);
             }
             catch (HttpRequestException) when (attempt < MaxTransientRetries)
             {

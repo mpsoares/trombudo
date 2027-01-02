@@ -19,12 +19,14 @@ public sealed record ApiKeyListItem(
     DateTimeOffset? ExpiresAt,
     DateTimeOffset? RevokedAt,
     DateTimeOffset? LastUsedAt,
-    bool IsActive);
+    bool IsActive,
+    ApiKeyScope Scope = ApiKeyScope.Full);
 
 public sealed record CreateApiKeyRequest(
     string Name,
     Guid? ProjectId = null,
-    DateTimeOffset? ExpiresAt = null);
+    DateTimeOffset? ExpiresAt = null,
+    ApiKeyScope Scope = ApiKeyScope.Full);
 
 public sealed record CreateApiKeyResponse(
     Guid Id,
@@ -34,7 +36,8 @@ public sealed record CreateApiKeyResponse(
     Guid? ProjectId,
     string? ProjectSlug,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? ExpiresAt);
+    DateTimeOffset? ExpiresAt,
+    ApiKeyScope Scope = ApiKeyScope.Full);
 
 public sealed record RotateApiKeyRequest(
     DateTimeOffset? ExpiresAt = null);
@@ -47,7 +50,8 @@ public sealed record RotateApiKeyResponse(
     Guid? ProjectId,
     string? ProjectSlug,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? ExpiresAt);
+    DateTimeOffset? ExpiresAt,
+    ApiKeyScope Scope = ApiKeyScope.Full);
 
 public sealed record ProjectOnboardingResponse(
     Guid ProjectId,
@@ -56,10 +60,16 @@ public sealed record ProjectOnboardingResponse(
     string PortalUrl,
     string CliCommand,
     string AzurePipelinesYaml,
-    string GitHubActionsYaml);
+    string GitHubActionsYaml,
+    VendorPushSnippets? VendorPush = null);
+
+/// <summary>What a vendor runs to send an SBOM. Only for third-party projects.</summary>
+public sealed record VendorPushSnippets(string File, string Generate);
 
 public static class ApiKeyEndpoints
 {
+    private const string VendorKeysNeedThirdParty = "VendorIngest keys may only be scoped to ThirdParty projects.";
+
     public static IEndpointRouteBuilder MapApiKeyEndpoints(this IEndpointRouteBuilder endpoints)
     {
         endpoints.MapGet("/api/v1/api-keys", ListApiKeysAsync)
@@ -126,7 +136,8 @@ public static class ApiKeyEndpoints
                 k.CreatedAt,
                 k.ExpiresAt,
                 k.RevokedAt,
-                k.LastUsedAt
+                k.LastUsedAt,
+                k.Scope
             })
             .ToListAsync(ct);
 
@@ -141,7 +152,8 @@ public static class ApiKeyEndpoints
             k.ExpiresAt,
             k.RevokedAt,
             k.LastUsedAt,
-            IsActive: k.RevokedAt is null && (k.ExpiresAt is null || k.ExpiresAt > now))).ToList();
+            IsActive: k.RevokedAt is null && (k.ExpiresAt is null || k.ExpiresAt > now),
+            Scope: k.Scope)).ToList();
 
         return Results.Ok(items);
     }
@@ -163,16 +175,29 @@ public static class ApiKeyEndpoints
             errors[nameof(request.ExpiresAt)] = ["ExpiresAt must be a future UTC timestamp when provided."];
         }
 
+        if (!Enum.IsDefined(request.Scope))
+        {
+            errors[nameof(request.Scope)] = ["Scope must be Full or VendorIngest."];
+        }
+        if (request.Scope == ApiKeyScope.VendorIngest && request.ProjectId is null)
+        {
+            errors[nameof(request.ProjectId)] = ["A VendorIngest key needs a project."];
+        }
+
         string? projectSlug = null;
         if (request.ProjectId is not null)
         {
             var project = await db.Projects.AsNoTracking()
                 .Where(p => p.Id == request.ProjectId.Value)
-                .Select(p => new { p.Id, p.Slug })
+                .Select(p => new { p.Id, p.Slug, p.Origin })
                 .FirstOrDefaultAsync(ct);
             if (project is null)
             {
                 errors[nameof(request.ProjectId)] = [$"Project '{request.ProjectId}' does not exist."];
+            }
+            else if (request.Scope == ApiKeyScope.VendorIngest && project.Origin != ProjectOrigin.ThirdParty)
+            {
+                errors[nameof(request.Scope)] = [VendorKeysNeedThirdParty];
             }
             else
             {
@@ -194,6 +219,7 @@ public static class ApiKeyEndpoints
             Name = request.Name.Trim(),
             KeyPrefix = prefix,
             KeyHash = hash,
+            Scope = request.Scope,
             ProjectId = request.ProjectId,
             CreatedBy = actor,
             CreatedAt = now,
@@ -213,6 +239,7 @@ public static class ApiKeyEndpoints
                 entity.Name,
                 entity.KeyPrefix,
                 entity.ProjectId,
+                Scope = entity.Scope.ToString(),
                 ProjectSlug = projectSlug,
                 entity.ExpiresAt
             }),
@@ -229,7 +256,8 @@ public static class ApiKeyEndpoints
             entity.ProjectId,
             projectSlug,
             entity.CreatedAt,
-            entity.ExpiresAt));
+            entity.ExpiresAt,
+            entity.Scope));
     }
 
     private static async Task<IResult> RotateApiKeyAsync(
@@ -254,6 +282,12 @@ public static class ApiKeyEndpoints
                 title: "API key is revoked",
                 detail: "Revoked API keys cannot be rotated. Create a new API key instead.",
                 statusCode: StatusCodes.Status409Conflict);
+        }
+
+        // An expired key does not stop a change of origin, and rotating would bring it back.
+        if (entity.Scope == ApiKeyScope.VendorIngest && entity.Project?.Origin != ProjectOrigin.ThirdParty)
+        {
+            return Results.Problem(title: "Project is not third-party", detail: VendorKeysNeedThirdParty, statusCode: StatusCodes.Status409Conflict);
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -289,6 +323,7 @@ public static class ApiKeyEndpoints
                 PreviousKeyPrefix = previousPrefix,
                 NewKeyPrefix = prefix,
                 entity.ProjectId,
+                Scope = entity.Scope.ToString(),
                 ProjectSlug = entity.Project?.Slug,
                 PreviousExpiresAt = previousExpiresAt,
                 ExpiresAt = entity.ExpiresAt,
@@ -307,7 +342,8 @@ public static class ApiKeyEndpoints
             entity.ProjectId,
             entity.Project?.Slug,
             entity.CreatedAt,
-            entity.ExpiresAt));
+            entity.ExpiresAt,
+            entity.Scope));
     }
 
     private static async Task<IResult> RevokeApiKeyAsync(
@@ -352,7 +388,8 @@ public static class ApiKeyEndpoints
             entity.ExpiresAt,
             entity.RevokedAt,
             entity.LastUsedAt,
-            IsActive: false));
+            IsActive: false,
+            Scope: entity.Scope));
     }
 
     private static async Task<IResult> GetProjectOnboardingAsync(
@@ -364,7 +401,7 @@ public static class ApiKeyEndpoints
     {
         var project = await db.Projects.AsNoTracking()
             .Where(p => p.Id == id)
-            .Select(p => new { p.Id, p.Slug, p.DefaultBranch })
+            .Select(p => new { p.Id, p.Slug, p.DefaultBranch, p.Origin })
             .FirstOrDefaultAsync(ct);
 
         if (project is null)
@@ -374,15 +411,16 @@ public static class ApiKeyEndpoints
 
         var portalUrl = PortalAddress.From(configuration) ?? $"{httpContext.Request.Scheme}://{httpContext.Request.Host}";
 
-        var cli = $"tromba scan . --portal-url {portalUrl} --api-key $TROMBA_API_KEY --portal-project {project.Slug} --portal-default-branch {project.DefaultBranch} --no-tui";
+        var (slug, branch) = (Quote(project.Slug), Quote(project.DefaultBranch));
+        var cli = $"tromba scan . --portal-url {portalUrl} --api-key $TROMBA_API_KEY --portal-project {slug} --portal-default-branch {branch} --no-tui";
 
         var adoYaml = $"""
             - script: |
                 tromba scan . \
                   --portal-url $(TROMBA_PORTAL_URL) \
                   --api-key $(TROMBA_API_KEY) \
-                  --portal-project {project.Slug} \
-                  --portal-default-branch {project.DefaultBranch} \
+                  --portal-project {slug} \
+                  --portal-default-branch {branch} \
                   --no-tui
               displayName: 'Tromba Dependency & License Scan'
             """;
@@ -394,10 +432,15 @@ public static class ApiKeyEndpoints
                 TROMBA_API_KEY: ${{ secrets.TROMBA_API_KEY }}
               run: |
                 tromba scan . \
-                  --portal-project {{{project.Slug}}} \
-                  --portal-default-branch {{{project.DefaultBranch}}} \
+                  --portal-project {{{slug}}} \
+                  --portal-default-branch {{{branch}}} \
                   --no-tui
             """;
+
+        // The key is not in the command: the CLI reads TROMBA_API_KEY.
+        var push = $"--portal-url {portalUrl} --portal-project {slug} --portal-branch {branch}";
+        var vendorPush = project.Origin != ProjectOrigin.ThirdParty ? null : new VendorPushSnippets(
+            $"tromba sbom push sbom.json {push}", $"tromba sbom push --generate . {push}");
 
         return Results.Ok(new ProjectOnboardingResponse(
             project.Id,
@@ -406,6 +449,11 @@ public static class ApiKeyEndpoints
             portalUrl,
             cli,
             adoYaml,
-            ghaYaml));
+            ghaYaml,
+            vendorPush));
     }
+
+    /// <summary>People paste the commands into a shell, and a branch name may contain characters that a shell runs.</summary>
+    private static string Quote(string value) =>
+        value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or '/') ? value : $"'{value.Replace("'", "'\\''").ReplaceLineEndings(" ")}'";
 }

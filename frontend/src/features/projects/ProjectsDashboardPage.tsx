@@ -23,6 +23,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { AssessmentBadge } from '@/features/assessment/Assessment'
 import { ProjectFormModal } from '@/features/projects/ProjectFormModal'
 import { ProjectGroupsModal } from '@/features/projects/ProjectGroupsModal'
+import { VendorBadge } from '@/features/projects/VendorBadge'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import {
@@ -49,6 +50,9 @@ export function ProjectsDashboardPage() {
   const [submittedTeam, setSubmittedTeam] = useState('')
   const [groupId, setGroupId] = useState('')
   const [tier, setTier] = useState<'' | ProjectCriticalityTier>('')
+  const [origin, setOrigin] = useState('')
+  const [vendorInput, setVendorInput] = useState('')
+  const [submittedVendor, setSubmittedVendor] = useState('')
   const [includeArchived, setIncludeArchived] = useState(false)
   const [page, setPage] = useState(1)
 
@@ -74,6 +78,8 @@ export function ProjectsDashboardPage() {
         team: submittedTeam,
         groupId,
         tier,
+        origin,
+        vendor: submittedVendor,
         includeArchived,
         page,
         pageSize: PAGE_SIZE,
@@ -87,6 +93,8 @@ export function ProjectsDashboardPage() {
             team: submittedTeam || undefined,
             groupId: groupId || undefined,
             tier: tier || undefined,
+            origin: origin || undefined,
+            vendor: submittedVendor || undefined,
             includeArchived: includeArchived || undefined,
             page,
             pageSize: PAGE_SIZE,
@@ -110,7 +118,7 @@ export function ProjectsDashboardPage() {
   const pageDeps = items.reduce((sum, p) => sum + toNumber(p.dependencyCount), 0)
 
   const hasActiveFilters = Boolean(
-    submittedSearch || submittedTeam || groupId || tier || includeArchived,
+    submittedSearch || submittedTeam || groupId || tier || origin || submittedVendor || includeArchived,
   )
 
   function clearFilters() {
@@ -120,6 +128,9 @@ export function ProjectsDashboardPage() {
     setSubmittedTeam('')
     setGroupId('')
     setTier('')
+    setOrigin('')
+    setVendorInput('')
+    setSubmittedVendor('')
     setIncludeArchived(false)
     setPage(1)
   }
@@ -207,11 +218,12 @@ export function ProjectsDashboardPage() {
           </div>
 
           <form
-            className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6"
+            className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4"
             onSubmit={(e) => {
               e.preventDefault()
               setSubmittedSearch(searchInput.trim())
               setSubmittedTeam(teamInput.trim())
+              setSubmittedVendor(vendorInput.trim())
               setPage(1)
             }}
           >
@@ -260,6 +272,26 @@ export function ProjectsDashboardPage() {
               value={teamInput}
               onChange={(e) => setTeamInput(e.target.value)}
               placeholder="Owner team…"
+            />
+
+            <Select
+              aria-label="Filter by origin"
+              value={origin}
+              onChange={(e) => {
+                setOrigin(e.target.value)
+                setPage(1)
+              }}
+            >
+              <option value="">All origins</option>
+              <option value="first-party">First party</option>
+              <option value="third-party">Third party</option>
+            </Select>
+
+            <Input
+              aria-label="Filter by vendor"
+              value={vendorInput}
+              onChange={(e) => setVendorInput(e.target.value)}
+              placeholder="Vendor…"
             />
 
             <div className="flex items-center gap-2">
@@ -370,6 +402,7 @@ export function ProjectsDashboardPage() {
                               >
                                 {tierLabel(project.criticalityTier)}
                               </Badge>
+                              <VendorBadge project={project} />
                               {project.isArchived && (
                                 <Badge variant="secondary" className="gap-1">
                                   <Archive className="h-3 w-3" />

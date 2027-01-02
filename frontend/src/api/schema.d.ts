@@ -3675,7 +3675,13 @@ export interface components {
             /** Format: date-time */
             lastUsedAt: null | string;
             isActive: boolean;
+            scope?: components["schemas"]["ApiKeyScope"];
         };
+        /**
+         * @default Full
+         * @enum {unknown}
+         */
+        ApiKeyScope: "Full" | "VendorIngest";
         AppliedReviewGroup: {
             componentPath: null | string;
             /** Format: int32 */
@@ -4263,6 +4269,7 @@ export interface components {
             projectId?: null | string;
             /** Format: date-time */
             expiresAt?: null | string;
+            scope?: components["schemas"]["ApiKeyScope"];
         };
         CreateApiKeyResponse: {
             /** Format: uuid */
@@ -4277,6 +4284,7 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             expiresAt: null | string;
+            scope?: components["schemas"]["ApiKeyScope"];
         };
         CreateEmailContactRequest: {
             name: null | string;
@@ -4307,6 +4315,10 @@ export interface components {
             criticalityTier?: components["schemas"]["ProjectCriticalityTier"];
             tags?: null | string[];
             protectedBranches?: null | string[];
+            origin?: components["schemas"]["ProjectOrigin"];
+            vendorName?: null | string;
+            vendorContactEmail?: null | string;
+            vendorProductVersion?: null | string;
         };
         CreateReleaseForm: {
             release?: string;
@@ -5717,6 +5729,7 @@ export interface components {
             projectName?: null | string;
             defaultBranch?: null | string;
             repositoryUrl?: null | string;
+            productVersion?: null | string;
         };
         PostureBreakdownItem: {
             /** Format: uuid */
@@ -5933,6 +5946,10 @@ export interface components {
             protectedBranches?: null | string[];
             /** @default false */
             slaIncludesNonProduction: boolean;
+            origin?: components["schemas"]["ProjectOrigin"];
+            vendorName?: null | string;
+            vendorContactEmail?: null | string;
+            vendorProductVersion?: null | string;
         };
         ProjectGroupResponse: {
             /** Format: uuid */
@@ -5982,6 +5999,10 @@ export interface components {
             protectedBranches?: null | string[];
             /** @default false */
             slaIncludesNonProduction: boolean;
+            origin?: components["schemas"]["ProjectOrigin"];
+            vendorName?: null | string;
+            vendorContactEmail?: null | string;
+            vendorProductVersion?: null | string;
         };
         ProjectOnboardingResponse: {
             /** Format: uuid */
@@ -5992,7 +6013,13 @@ export interface components {
             cliCommand: string;
             azurePipelinesYaml: string;
             gitHubActionsYaml: string;
+            vendorPush?: null | components["schemas"]["VendorPushSnippets"];
         };
+        /**
+         * @default FirstParty
+         * @enum {unknown}
+         */
+        ProjectOrigin: "FirstParty" | "ThirdParty";
         ProjectPackageHealthSummary: {
             enabled: boolean;
             /** Format: int32 */
@@ -6696,6 +6723,7 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             expiresAt: null | string;
+            scope?: components["schemas"]["ApiKeyScope"];
         };
         SaveCompanyProfileRequest: {
             name: null | string;
@@ -7544,6 +7572,10 @@ export interface components {
             tags?: null | string[];
             protectedBranches?: null | string[];
             slaIncludesNonProduction?: null | boolean;
+            origin?: null | components["schemas"]["ProjectOrigin"];
+            vendorName?: null | string;
+            vendorContactEmail?: null | string;
+            vendorProductVersion?: null | string;
         };
         UpdateReportSettingsRequest: {
             /** Format: int32 */
@@ -7687,6 +7719,10 @@ export interface components {
         UserPersonalTokenStatus: "Active" | "Expired" | "Revoked";
         /** @enum {unknown} */
         UserRole: "Dev" | "Auditor" | "Admin" | "LicenseAuditor" | "AppSecAuditor";
+        VendorPushSnippets: {
+            file: string;
+            generate: string;
+        };
         /** @enum {unknown} */
         VulnerabilityDataStatus: "Current" | "UpdateFailed" | "Stale" | "NeverChecked";
         VulnerabilityDataStatusResponse: {
@@ -8874,6 +8910,8 @@ export interface operations {
                 tier?: components["schemas"]["ProjectCriticalityTier"];
                 tag?: string;
                 includeArchived?: boolean;
+                origin?: string;
+                vendor?: string;
                 page?: number | string;
                 pageSize?: number | string;
             };
@@ -8890,6 +8928,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PagedResponseOfProjectListItem"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
             /** @description Unauthorized */

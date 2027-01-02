@@ -198,7 +198,7 @@ addition to the existing AI Fix and review counters.
   - `Admin`: All permissions + manage projects, API keys, integrations, jobs and user accounts.
   - *Local Dev Bypass:* The `Dev` auth mode is enabled ONLY in the `Development` environment (the bundled compose binds to `127.0.0.1`), to test all roles without an identity provider.
 - **User Personal Access Tokens (`AUTH-04`):** `Authorization: Bearer tromba_pat_*` routes to the `UserPat` scheme (after `X-Api-Key` precedence, before JWT `Bearer`), validated live against `user_personal_tokens` (SHA-256 hash) and `users` (`IsActive`, `MustChangePassword`, live `Role`). Fixed single permission: `GET /api/v1/auth/me` and CLI AI Fix routes only (denied on all other policies, even for Admin PATs). Managed strictly by local cookie sessions; active tokens are revoked transactionally on account disablement or password reset.
-- **Pipeline Auth:** `X-Api-Key` header validated against SHA-256 hashed keys in DB (scoped globally or to a specific `ProjectId`).
+- **Pipeline Auth:** `X-Api-Key` header validated against SHA-256 hashed keys in DB (scoped globally or to a specific `ProjectId`). `ApiKey.Scope` decides the role: `Full` keys are `Pipeline`, `VendorIngest` keys (only for a `ThirdParty` project) are `VendorIngest`, which only `RequireSbomIngest` (`POST /api/v1/sbom-imports`) accepts.
 
 ## 5. Scalability Path (Do Not Over-Engineer Now)
 - **High CI Concurrency:** `POST /api/v1/scans` can later enqueue payloads to a Postgres table (`FOR UPDATE SKIP LOCKED`) and return `202 Accepted`.

@@ -24,6 +24,7 @@ internal static class IngestionReadEndpoints
             .WithName("GetProjects")
             .WithTags("Ingestion")
             .Produces<PagedResponse<ProjectListItem>>(StatusCodes.Status200OK)
+            .ProducesValidationProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
@@ -111,17 +112,24 @@ internal static class IngestionReadEndpoints
         ProjectCriticalityTier? tier = null,
         string? tag = null,
         bool includeArchived = false,
+        string? origin = null,
+        string? vendor = null,
         int? page = null,
         int? pageSize = null,
         CancellationToken ct = default)
     {
+        if (ProjectOriginFilter.Validate(origin) is { } originErrors)
+        {
+            return Results.ValidationProblem(originErrors);
+        }
+
         var currentPageSize = Math.Clamp(pageSize ?? 50, 1, 200);
         var currentPage = Math.Clamp(page ?? 1, 1, int.MaxValue / currentPageSize);
 
         var query = db.Projects
             .AsNoTracking()
             .Include(p => p.Group)
-            .AsQueryable();
+            .OfOrigin(origin, vendor);
 
         if (!includeArchived)
         {
@@ -244,7 +252,11 @@ internal static class IngestionReadEndpoints
             AssessmentIncomplete: AssessmentRules.IsIncomplete(p.BaselineAssessmentStatus, p.BaselineReportView),
             UnconfirmedFindings: unconfirmedByProject.GetValueOrDefault(p.Id, 0),
             ProtectedBranches: p.EffectiveProtectedBranches(),
-            SlaIncludesNonProduction: p.SlaIncludesNonProduction)).ToList();
+            SlaIncludesNonProduction: p.SlaIncludesNonProduction,
+            Origin: p.Origin,
+            VendorName: p.VendorName,
+            VendorContactEmail: p.VendorContactEmail,
+            VendorProductVersion: p.VendorProductVersion)).ToList();
 
         return Results.Ok(new PagedResponse<ProjectListItem>(items, totalCount, currentPage, currentPageSize));
     }
@@ -356,7 +368,11 @@ internal static class IngestionReadEndpoints
             LicenseBreakdown: licenseBreakdown,
             Assessment: assessment,
             ProtectedBranches: project.EffectiveProtectedBranches(),
-            SlaIncludesNonProduction: project.SlaIncludesNonProduction);
+            SlaIncludesNonProduction: project.SlaIncludesNonProduction,
+            Origin: project.Origin,
+            VendorName: project.VendorName,
+            VendorContactEmail: project.VendorContactEmail,
+            VendorProductVersion: project.VendorProductVersion);
 
         return Results.Ok(response);
     }

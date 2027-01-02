@@ -80,7 +80,7 @@ public static class PortalSync
         return new(portal, fetched.Policy, answer, compared, file, changed, cache is not null);
     }
 
-    private static string WithoutFallback(string warning) => warning.Split("; continuing", 2)[0];
+    internal static string WithoutFallback(string warning) => warning.Split("; continuing", 2)[0];
 
     private static (string File, bool Changed) Write(string target, PortalContext portal, string text)
     {

@@ -3,6 +3,7 @@ using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
 
@@ -61,7 +62,7 @@ public sealed class ApiKeyAuthenticationHandler(
         {
             new(ClaimTypes.NameIdentifier, apiKey.Id.ToString()),
             new(ClaimTypes.Name, $"apikey:{apiKey.Name}"),
-            new(ClaimTypes.Role, AuthRoles.Pipeline),
+            new(ClaimTypes.Role, apiKey.Scope == ApiKeyScope.Full ? AuthRoles.Pipeline : AuthRoles.VendorIngest),
             new(AuthClaimTypes.ApiKeyId, apiKey.Id.ToString()),
             new(AuthClaimTypes.AuthScheme, AuthSchemes.ApiKey)
         };

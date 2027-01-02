@@ -38,7 +38,11 @@ export function ProjectSettingsTab({
   const { navigate } = useRouter()
   const queryClient = useQueryClient()
 
-  const [snippetTab, setSnippetTab] = useState<'cli' | 'ado' | 'gha'>('cli')
+  const [chosenTab, setSnippetTab] = useState<'vendor-file' | 'vendor-generate' | 'cli' | 'ado' | 'gha'>(
+    project.origin === 'ThirdParty' ? 'vendor-file' : 'cli',
+  )
+  // The origin can change while this tab is open.
+  const snippetTab = project.origin !== 'ThirdParty' && chosenTab.startsWith('vendor') ? 'cli' : chosenTab
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [lifetimeDays, setLifetimeDays] = useState(DEFAULT_KEY_DAYS)
   const [newKeyName, setNewKeyName] = useState('')
@@ -75,11 +79,12 @@ export function ProjectSettingsTab({
   })
 
   const createKeyMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (scope: 'Full' | 'VendorIngest') => {
       const { data, error } = await apiClient.POST('/api/v1/api-keys', {
         body: {
           name: newKeyName.trim(),
           projectId: project.id,
+          scope,
           expiresAt: keyExpiresAt(lifetimeDays),
         },
       })
@@ -152,13 +157,15 @@ export function ProjectSettingsTab({
     setTimeout(() => setCopiedKey(null), 2000)
   }
 
-  const activeSnippet = onboardingQuery.data
-    ? snippetTab === 'cli'
-      ? onboardingQuery.data.cliCommand
-      : snippetTab === 'ado'
-        ? onboardingQuery.data.azurePipelinesYaml
-        : onboardingQuery.data.gitHubActionsYaml
-    : ''
+  const onboarding = onboardingQuery.data
+  const activeSnippet =
+    {
+      'vendor-file': onboarding?.vendorPush?.file,
+      'vendor-generate': onboarding?.vendorPush?.generate,
+      cli: onboarding?.cliCommand,
+      ado: onboarding?.azurePipelinesYaml,
+      gha: onboarding?.gitHubActionsYaml,
+    }[snippetTab] ?? ''
 
   return (
     <div className="space-y-6">
@@ -183,7 +190,25 @@ export function ProjectSettingsTab({
               (default branch <code className="font-mono">{project.defaultBranch}</code>).
             </CardDescription>
           </div>
-          <div className="flex gap-1.5">
+          <div className="flex flex-wrap gap-1.5">
+            {project.origin === 'ThirdParty' && (
+              <>
+                <Button
+                  size="sm"
+                  variant={snippetTab === 'vendor-file' ? 'default' : 'outline'}
+                  onClick={() => setSnippetTab('vendor-file')}
+                >
+                  Vendor: send a file
+                </Button>
+                <Button
+                  size="sm"
+                  variant={snippetTab === 'vendor-generate' ? 'default' : 'outline'}
+                  onClick={() => setSnippetTab('vendor-generate')}
+                >
+                  Vendor: make and send
+                </Button>
+              </>
+            )}
             <Button
               size="sm"
               variant={snippetTab === 'cli' ? 'default' : 'outline'}
@@ -229,6 +254,13 @@ export function ProjectSettingsTab({
               )}
             </Button>
           </div>
+          {snippetTab.startsWith('vendor') && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              Give the vendor this command and a vendor push key. The CLI reads the key from{' '}
+              <code className="font-mono">TROMBA_API_KEY</code>. Making an SBOM works for NuGet and npm; for other
+              ecosystems the vendor sends a file from their own tool.
+            </p>
+          )}
         </CardContent>
       </Card>
 
@@ -243,6 +275,8 @@ export function ProjectSettingsTab({
             <CardDescription>
               Mint pipeline keys restricted strictly to uploading scans and syncing policy for{' '}
               <code className="font-mono">{project.slug}</code>.
+              {project.origin === 'ThirdParty' &&
+                ' A vendor push key can only send SBOMs for this project. Give a vendor no other kind.'}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -251,7 +285,7 @@ export function ProjectSettingsTab({
               onSubmit={(e) => {
                 e.preventDefault()
                 if (!newKeyName.trim()) return
-                createKeyMutation.mutate()
+                createKeyMutation.mutate('Full')
               }}
             >
               <Input
@@ -265,6 +299,17 @@ export function ProjectSettingsTab({
                 <Plus className="h-4 w-4" />
                 Mint API Key
               </Button>
+              {project.origin === 'ThirdParty' && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={createKeyMutation.isPending || !newKeyName.trim()}
+                  onClick={() => createKeyMutation.mutate('VendorIngest')}
+                >
+                  <KeyRound className="h-4 w-4" />
+                  Mint Vendor Push Key
+                </Button>
+              )}
             </form>
 
             {createdRawKey && (
@@ -306,7 +351,12 @@ export function ProjectSettingsTab({
                 <TableBody>
                   {(apiKeysQuery.data ?? []).map((k) => (
                     <TableRow key={k.id}>
-                      <TableCell className="text-xs font-medium">{k.name}</TableCell>
+                      <TableCell className="text-xs font-medium">
+                        {k.name}
+                        {k.scope === 'VendorIngest' && (
+                          <Badge variant="outline" className="ml-1.5">Vendor, SBOM only</Badge>
+                        )}
+                      </TableCell>
                       <TableCell className="font-mono text-xs">{k.keyPrefix}…</TableCell>
                       <TableCell>
                         {k.isActive ? (

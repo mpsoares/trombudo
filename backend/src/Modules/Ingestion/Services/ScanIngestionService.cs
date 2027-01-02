@@ -29,7 +29,8 @@ public sealed record SbomScanMetadata(
     string? DocumentTimestamp,
     int Components,
     int Imported,
-    IReadOnlyDictionary<string, int> Skipped);
+    IReadOnlyDictionary<string, int> Skipped,
+    string? ProductVersion = null);
 
 public sealed class ScanIngestionService(
     TrombaDbContext db,
@@ -362,6 +363,10 @@ public sealed class ScanIngestionService(
             project.BaselineAssessmentStatus = assessment?.Status;
             project.BaselineReportView = assessment?.ViewKind;
             project.BaselineScanId = scan.Id;
+            if (project.Origin == ProjectOrigin.ThirdParty && sbomMetadata?.ProductVersion is { } productVersion)
+            {
+                project.VendorProductVersion = productVersion;
+            }
         }
 
         // Findings saved before the SLA recorder runs at the end of the upload.
@@ -380,7 +385,8 @@ public sealed class ScanIngestionService(
         var packageLicenses = new Dictionary<PackageKey, string?>();
         foreach (var (pkgKey, pkgInfo) in dedupedPackages)
         {
-            packageLicenses[pkgKey] = pkgInfo.License;
+            // Other projects share the package. What a vendor says about its license stays with the vendor's project.
+            packageLicenses[pkgKey] = project.Origin == ProjectOrigin.ThirdParty ? null : pkgInfo.License;
         }
         foreach (var finding in dedupedFindings.Values)
         {

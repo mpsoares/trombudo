@@ -1,4 +1,5 @@
 using TrombaPortal.Infrastructure.Governance;
+using System.Net.Mail;
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
@@ -244,6 +245,7 @@ internal static class ProjectManagementEndpoints
         CheckLength(errors, nameof(request.RepositoryUrl), request.RepositoryUrl, 500);
         CheckLength(errors, nameof(request.OwnerTeam), request.OwnerTeam, 150);
         CheckLength(errors, nameof(request.OwnerEmail), request.OwnerEmail, 200);
+        CheckVendor(errors, request.Origin, request.VendorName, request.VendorContactEmail, request.VendorProductVersion);
         if (!Enum.IsDefined(request.CriticalityTier)) errors[nameof(request.CriticalityTier)] = ["Choose a criticality tier."];
         if (ProtectedBranches.Validate(request.ProtectedBranches) is { } protectedBranchesError)
         {
@@ -296,6 +298,7 @@ internal static class ProjectManagementEndpoints
             TagsJson = JsonSerializer.Serialize(tags),
             CreatedAt = now
         };
+        SetVendor(entity, request.Origin, request.VendorName, request.VendorContactEmail, request.VendorProductVersion);
 
         db.Projects.Add(entity);
         AddAudit(db, user, "Project.Created", "Project", entity.Id, new
@@ -307,7 +310,9 @@ internal static class ProjectManagementEndpoints
             entity.GroupId,
             entity.OwnerTeam,
             entity.CriticalityTier,
-            Tags = tags
+            Tags = tags,
+            Origin = entity.Origin.ToString(),
+            entity.VendorName
         }, now);
 
         try
@@ -339,7 +344,11 @@ internal static class ProjectManagementEndpoints
             OpenFindings: FindingSeverityCounts.Empty,
             LatestScan: null,
             LicenseBreakdown: [],
-            ProtectedBranches: entity.EffectiveProtectedBranches()));
+            ProtectedBranches: entity.EffectiveProtectedBranches(),
+            Origin: entity.Origin,
+            VendorName: entity.VendorName,
+            VendorContactEmail: entity.VendorContactEmail,
+            VendorProductVersion: entity.VendorProductVersion));
     }
 
     private static async Task<IResult> UpdateProjectAsync(
@@ -367,6 +376,11 @@ internal static class ProjectManagementEndpoints
         CheckLength(errors, nameof(request.RepositoryUrl), request.RepositoryUrl, 500);
         CheckLength(errors, nameof(request.OwnerTeam), request.OwnerTeam, 150);
         CheckLength(errors, nameof(request.OwnerEmail), request.OwnerEmail, 200);
+        CheckVendor(errors, request.Origin, request.VendorName, request.VendorContactEmail, request.VendorProductVersion);
+        if (request.Origin is null && (request.VendorName ?? request.VendorContactEmail ?? request.VendorProductVersion) is not null)
+        {
+            errors[nameof(request.Origin)] = ["Send the origin together with the vendor data."];
+        }
         if (!Enum.IsDefined(request.CriticalityTier)) errors[nameof(request.CriticalityTier)] = ["Choose a criticality tier."];
         if (ProtectedBranches.Validate(request.ProtectedBranches) is { } protectedBranchesError)
         {
@@ -384,7 +398,14 @@ internal static class ProjectManagementEndpoints
 
         var tags = NormalizeTags(request.Tags);
         var now = DateTimeOffset.UtcNow;
+        if (entity.Origin == ProjectOrigin.ThirdParty && request.Origin == ProjectOrigin.FirstParty && await db.ApiKeys.AnyAsync(k =>
+                k.ProjectId == id && k.Scope == ApiKeyScope.VendorIngest && k.RevokedAt == null && (k.ExpiresAt == null || k.ExpiresAt > now), ct))
+        {
+            return Results.Problem(title: "A vendor can still send SBOMs", statusCode: StatusCodes.Status409Conflict,
+                detail: "This project has active VendorIngest keys. Revoke them before you make it a first-party project.");
+        }
 
+        if (request.Origin is { } origin) SetVendor(entity, origin, request.VendorName, request.VendorContactEmail, request.VendorProductVersion);
         entity.Name = request.Name.Trim();
         entity.DefaultBranch = request.DefaultBranch.Trim();
         // Not sent keeps the current list; the default branch is always part of it.
@@ -431,6 +452,8 @@ internal static class ProjectManagementEndpoints
             entity.OwnerEmail,
             entity.CriticalityTier,
             Tags = tags,
+            Origin = entity.Origin.ToString(),
+            entity.VendorName,
             SlaIncludesNonProduction = slaSettingChanged
                 ? new { From = oldSlaIncludes, To = entity.SlaIncludesNonProduction }
                 : null,
@@ -440,6 +463,25 @@ internal static class ProjectManagementEndpoints
         await SlaRecorder.SaveAsync(db, now, ct, refresh: tierChanged || slaSettingChanged, projectId: id);
 
         return await IngestionReadEndpoints.GetProjectDetailResultAsync(id, db, ct);
+    }
+
+    private static void CheckVendor(Dictionary<string, string[]> errors, ProjectOrigin? origin, string? name, string? email, string? version)
+    {
+        if (origin is { } value && !Enum.IsDefined(value)) errors["Origin"] = ["Origin must be FirstParty or ThirdParty."];
+        CheckLength(errors, "VendorName", name, 200);
+        CheckLength(errors, "VendorProductVersion", version, 128);
+        if (email?.Trim() is { Length: > 0 } text
+            && (text.Length > 256 || text.Any(char.IsWhiteSpace) || !MailAddress.TryCreate(text, out var mail) || mail.Address != text))
+        {
+            errors["VendorContactEmail"] = ["VendorContactEmail must be one e-mail address of 256 characters or fewer."];
+        }
+    }
+
+    private static void SetVendor(Project project, ProjectOrigin origin, string? name, string? email, string? version)
+    {
+        string? Text(string? value) => origin == ProjectOrigin.FirstParty || string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        project.Origin = origin;
+        (project.VendorName, project.VendorContactEmail, project.VendorProductVersion) = (Text(name), Text(email), Text(version));
     }
 
     private static async Task<IResult> ArchiveProjectAsync(

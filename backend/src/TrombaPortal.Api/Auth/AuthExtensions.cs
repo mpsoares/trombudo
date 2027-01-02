@@ -145,7 +145,11 @@ public static class AuthExtensions
             .AddPolicy(AuthPolicies.RequirePipeline, policy =>
                 policy.AddAuthenticationSchemes(AuthSchemes.ApiKey)
                     .RequireAuthenticatedUser()
-                    .RequireRole(AuthRoles.Pipeline));
+                    .RequireRole(AuthRoles.Pipeline))
+            .AddPolicy(AuthPolicies.RequireSbomIngest, policy =>
+                policy.AddAuthenticationSchemes(AuthSchemes.ApiKey)
+                    .RequireAuthenticatedUser()
+                    .RequireRole(AuthRoles.Pipeline, AuthRoles.VendorIngest));
 
         return services;
     }

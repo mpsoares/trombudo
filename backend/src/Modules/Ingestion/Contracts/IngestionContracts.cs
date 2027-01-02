@@ -365,8 +365,13 @@ public sealed record CreateProjectRequest(
     string? OwnerEmail = null,
     ProjectCriticalityTier CriticalityTier = ProjectCriticalityTier.Tier2,
     IReadOnlyList<string>? Tags = null,
-    IReadOnlyList<string>? ProtectedBranches = null);
+    IReadOnlyList<string>? ProtectedBranches = null,
+    ProjectOrigin Origin = ProjectOrigin.FirstParty,
+    string? VendorName = null,
+    string? VendorContactEmail = null,
+    string? VendorProductVersion = null);
 
+/// <param name="Origin">Not sent keeps the current origin and vendor data. A first-party project has no vendor data.</param>
 public sealed record UpdateProjectRequest(
     string Name,
     string DefaultBranch,
@@ -377,7 +382,11 @@ public sealed record UpdateProjectRequest(
     ProjectCriticalityTier CriticalityTier = ProjectCriticalityTier.Tier2,
     IReadOnlyList<string>? Tags = null,
     IReadOnlyList<string>? ProtectedBranches = null,
-    bool? SlaIncludesNonProduction = null);
+    bool? SlaIncludesNonProduction = null,
+    ProjectOrigin? Origin = null,
+    string? VendorName = null,
+    string? VendorContactEmail = null,
+    string? VendorProductVersion = null);
 
 public sealed record ArchiveProjectRequest(bool Archived);
 
@@ -405,7 +414,11 @@ public sealed record ProjectListItem(
     bool AssessmentIncomplete = false,
     int UnconfirmedFindings = 0,
     IReadOnlyList<string>? ProtectedBranches = null,
-    bool SlaIncludesNonProduction = false);
+    bool SlaIncludesNonProduction = false,
+    ProjectOrigin Origin = ProjectOrigin.FirstParty,
+    string? VendorName = null,
+    string? VendorContactEmail = null,
+    string? VendorProductVersion = null);
 
 public sealed record LicenseBreakdownItem(
     string SpdxId,
@@ -436,7 +449,11 @@ public sealed record ProjectDetailResponse(
     IReadOnlyList<LicenseBreakdownItem> LicenseBreakdown,
     ProjectAssessment? Assessment = null,
     IReadOnlyList<string>? ProtectedBranches = null,
-    bool SlaIncludesNonProduction = false);
+    bool SlaIncludesNonProduction = false,
+    ProjectOrigin Origin = ProjectOrigin.FirstParty,
+    string? VendorName = null,
+    string? VendorContactEmail = null,
+    string? VendorProductVersion = null);
 
 /// <summary>Packages in a project's current dependency list by where they are used. Excluded is counted on top, not instead.</summary>
 public sealed record DependencyScopeCounts(int Production, int Dev, int Test, int Excluded)

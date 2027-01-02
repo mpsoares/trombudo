@@ -13,8 +13,8 @@ export const projectsTour: Tour = {
     {
       id: 'projects.filters',
       title: 'Find or add a project',
-      shows: 'A search, and filters for product group, tier and owner team.',
-      read: 'The tier says how critical a project is. Tier 1 weighs most in the health grade and can have shorter deadlines.',
+      shows: 'A search, and filters for product group, tier, owner team, origin and vendor.',
+      read: 'The tier says how critical a project is. Tier 1 weighs most in the health grade and can have shorter deadlines. Third party means that a vendor makes the software.',
       act: 'Filter the list, or show archived projects too. Admins can add a project and manage product groups.',
     },
     {
@@ -167,14 +167,14 @@ export const projectDetailTour: Tour = {
       id: 'project.onboarding',
       title: 'CI & CLI Onboarding',
       shows: 'Ready commands to scan this project, for your own computer, Azure Pipelines and GitHub Actions.',
-      read: 'The project name and default branch are already filled in. You still need an API key.',
+      read: 'The project name and default branch are already filled in. You still need an API key. For a third-party project there are also commands for the vendor.',
       act: 'Choose your tool and copy the commands. Keep the key in the secrets of your pipeline, never in the code.',
     },
     {
       id: 'project.keys',
       title: 'Project-Scoped API Keys',
       shows: 'The keys that let a pipeline send scans for this project only.',
-      read: 'The full key is shown once, when you create or rotate it. The list shows only its first characters.',
+      read: 'The full key is shown once, when you create or rotate it. The list shows only its first characters. A vendor push key can only send SBOMs.',
       act: 'Create a key for a pipeline, rotate active or expired keys in place, and revoke keys that are no longer used.',
     },
     {

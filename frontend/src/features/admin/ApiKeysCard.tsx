@@ -158,6 +158,9 @@ export function ApiKeysCard() {
                     ) : (
                       <Badge variant="secondary">Global</Badge>
                     )}
+                    {k.scope === 'VendorIngest' && (
+                      <Badge variant="outline" className="ml-1.5">Vendor, SBOM only</Badge>
+                    )}
                   </TableCell>
                   <TableCell>
                     {k.isActive ? (

@@ -271,7 +271,7 @@ public static class ScanPipeline
 
         using var gc = new GcOnExit(cache, verbose);
         using var http = CreateHttpClient(deps);
-        var portalContext = PortalContext.Resolve(opts, displayTarget, SourceRevision(displayTarget, deps.GetEnvironmentVariable), deps.GetEnvironmentVariable, warnings);
+        var portalContext = opts.NoPortal ? null : PortalContext.Resolve(opts, displayTarget, SourceRevision(displayTarget, deps.GetEnvironmentVariable), deps.GetEnvironmentVariable, warnings);
         PortalEffectivePolicy? portalPolicy = null;
         PortalPackageSummary? portalPackages = null;
         List<SuppressionRule>? portalSuppressions = null; // Null when the portal does not decide: none is used, or it gave no policy.

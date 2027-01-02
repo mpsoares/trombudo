@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -48,7 +49,7 @@ public sealed class BootstrapApiKeyTests(WebApplicationFactory<Program> root) : 
             request.Headers.Add(AuthHeaders.DevRole, AuthRoles.Admin);
             using var client = first.CreateClient();
             var response = (await client.SendAsync(request)).EnsureSuccessStatusCode();
-            if (action == "rotate") replacement = (await response.Content.ReadFromJsonAsync<RotateApiKeyResponse>())!.RawKey;
+            if (action == "rotate") replacement = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("rawKey").GetString();
             Assert.Equal(HttpStatusCode.Unauthorized, await UseAsync(first, _secret));
         }
 
