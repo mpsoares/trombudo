@@ -66,6 +66,12 @@ public sealed class ScanOptions
     public string? Output { get; set; }
     /// <summary>--emit: extra reports rendered from the same scan (CLI only; not part of the report's effective options).</summary>
     public List<ReportEmit> Emits { get; set; } = [];
+    /// <summary>--sbom-clean: a CycloneDX SBOM without vulnerabilities.</summary>
+    public bool SbomClean { get; set; }
+    /// <summary>--vex-author: author of an OpenVEX document (default Tromba).</summary>
+    public string? VexAuthor { get; set; }
+    /// <summary>--vex-sbom-serial: serialNumber of the SBOM that VEX documents refer to, when it was not written by this run.</summary>
+    public string? VexSbomSerial { get; set; }
     /// <summary>--output-dir for split work-item reports (requires SplitBy).</summary>
     public string? OutputDir { get; set; }
     /// <summary>service | package.</summary>

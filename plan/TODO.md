@@ -8,9 +8,9 @@
 | :--- | :--- | :--- |
 | `migrations` (`TrombaDbContextModelSnapshot.cs`) | — | — |
 | `openapi-client` (`frontend/src/api/schema.d.ts`) | — | — |
-| `cli-flags` (`cli/`: `ArgParser`, `CliApp`, options, env vars) | Claude | `SBOM-11` / feat/sbom-11-cli-sbom-vex |
+| `cli-flags` (`cli/`: `ArgParser`, `CliApp`, options, env vars) | — | — |
 | `portal-contract` (`cli/` `PortalClient` + backend scan/policy/reachability DTOs) | — | — |
-| `report-schema` (`cli/`: JSON/SARIF schema and models) | Claude | `SBOM-11` / feat/sbom-11-cli-sbom-vex |
+| `report-schema` (`cli/`: JSON/SARIF schema and models) | — | — |
 
 Ad hoc `route:<path>` locks (for example `route:/admin`) are added as rows here when claimed and removed when released (`plan/WORKFLOW.md`, section 2).
 
@@ -110,7 +110,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **REP-09** | `[x]` | `[backend]` `[frontend]` `[cli]` `[docs]` | tromba_interactive_report_portal | Antigravity | [interactive-reports.md](specs/interactive-reports.md) | Persist advisory summary, CVSS score and `Introduced By` paths (CLI + SBOM import), and ship separate `interactive-html` reports for Technical, Executive and License & Compliance. |
 | **REP-10** | `[x]` | `[backend]` `[frontend]` `[docs]` | tromba_interactive_report_portal | Antigravity | [interactive-reports.md](specs/interactive-reports.md) | Expose the shared Remediation Plan API and add the in-app interactive Remediation Plan view on Project Detail and Global Findings. |
 | **DASH-09** | `[x]` | `[frontend]` `[docs]` | feat/dash-09-dashboard-declutter | Antigravity | [dashboard-declutter.md](specs/dashboard-declutter.md) | Executive Dashboard removes Row 5 cards, surfaces exception-only incomplete scan alerts + inline badges + Scan Gaps tab, and folds dependency scope into Org License & SBOM Posture. |
-| **SBOM-11** | `[~]` | `[cli]` `[docs]` | feat/sbom-11-cli-sbom-vex | Claude | [SBOM & VEX Generation](specs/sbom-vex-generation.md) | CLI emits schema-valid CycloneDX 1.6 (with `--sbom-clean`), SPDX 2.3, SPDX 3.0.1, and standalone CycloneDX 1.6 VEX + OpenVEX v0.2.0 with reachability justifications. |
+| **SBOM-11** | `[x]` | `[cli]` `[docs]` | feat/sbom-11-cli-sbom-vex | Claude | [SBOM & VEX Generation](specs/sbom-vex-generation.md) | CLI emits schema-valid CycloneDX 1.6 (with `--sbom-clean`), SPDX 2.3, SPDX 3.0.1, and standalone CycloneDX 1.6 VEX + OpenVEX v0.2.0 with reachability justifications. |
 | **SBOM-12** | `[~]` | `[backend]` `[frontend]` `[docs]` | feat/sbom-12-portal-vex | Claude | [SBOM & VEX Generation](specs/sbom-vex-generation.md) | Portal exports standalone CycloneDX 1.6 VEX & OpenVEX (UI, `/reports`, CRA releases, pipeline export API) and imports SPDX 3.0.1 JSON-LD. |
 | **SBOM-13** | `[~]` | `[backend]` `[frontend]` `[cli]` `[docs]` | feat/sbom-13-vendor-inventory | Claude | [SBOM & VEX Generation](specs/sbom-vex-generation.md) | First-party/third-party project origin, push-only `VendorIngest` API key scope (no policy read), and CLI `tromba sbom push` (file or `--generate`). |
 | **SBOM-14** | `[~]` | `[backend]` `[frontend]` `[docs]` | feat/sbom-14-package-scoring | Claude | [SBOM & VEX Generation](specs/sbom-vex-generation.md) | Portal-owned 4-pillar scoring (security, activity, popularity, quality) via `PackageScoreSync` across all 6 ecosystems for both first-party and imported SBOMs. |

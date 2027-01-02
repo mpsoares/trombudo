@@ -4,7 +4,7 @@ namespace Tromba.Inventory;
 
 /// <summary>
 /// Parses and validates cryptographic digests from NuGet and npm/pnpm/yarn lockfiles into canonical
-/// CycloneDX 1.5 algorithm names (<c>SHA-512</c>, <c>SHA-384</c>, <c>SHA-256</c>, <c>SHA-1</c>) and lowercase hex.
+/// CycloneDX algorithm names (<c>SHA-512</c>, <c>SHA-384</c>, <c>SHA-256</c>, <c>SHA-1</c>) and lowercase hex.
 /// Malformed or placeholder values are ignored rather than emitted as schema-invalid hashes.
 /// </summary>
 public static class PackageHashes

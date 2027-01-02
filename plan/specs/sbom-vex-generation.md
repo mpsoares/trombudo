@@ -1,6 +1,6 @@
 # SBOM & VEX Generation, Unified Inventory Scoring, and Continuous Advisory Response (`SBOM-11`..`SBOM-16`)
 
-Status: planned
+Status: partial
 Scope: `[cli]` (`SBOM-11`, `SBOM-13`) `[backend]` (`SBOM-12`..`SBOM-16`) `[frontend]` (`SBOM-12`..`SBOM-16`) `[docs]` (`SBOM-11`..`SBOM-16`)
 Depends on: decision `SBOM-VEX` in `plan/DECISIONS.md`; builds on `SBOM-01`..`SBOM-10`, `REP-07`, `REP-08`, `PH-01`, `PH-02`, `CRA-01`..`CRA-07`, `CLI-02` (all built). Task order: `SBOM-11` and `SBOM-12` can run in parallel (sharing the §3.2 VEX mapping contract); `SBOM-13` before `SBOM-16`; `SBOM-14` and `SBOM-15` are independent after `SBOM-13` (or `SBOM-14` can start immediately on `Packages`).
 Locks: `SBOM-11`: `cli-flags`, `report-schema`. `SBOM-12`: `openapi-client`, `route:/reports`. `SBOM-13`: `migrations`, `portal-contract`, `cli-flags`, `openapi-client`, `route:/projects`, `route:/admin`. `SBOM-14`: `migrations`, `openapi-client`, `route:/projects`, `route:/packages`, `route:/admin`. `SBOM-15`: `migrations` (including `BackgroundJobs.sql`), `openapi-client`, `route:/admin`. `SBOM-16`: `openapi-client`, `route:/packages`, `route:/war-room`.
@@ -364,4 +364,12 @@ All errors return `ProblemDetails` (or `ValidationProblem` on `400`).
 
 ## 12. As Built
 
-*(Pending implementation.)*
+**`SBOM-11` (2027-01-02):**
+
+* A clean build gives `statements: []` in OpenVEX as §3.1 asks. The official OpenVEX schema has `minItems: 1`, so a strict validator rejects that one document. Documented in `cli/docs/output-formats.md`.
+* The mapping of §3.2 also applies to the `analysis` embedded in the CycloneDX SBOM. A finding without a reachability verdict now has `in_triage` there; before it had no `analysis`.
+* `affected` needs an `action_statement` in OpenVEX. When no fixed version is known it says so.
+* VEX documents always cover every active and suppressed finding. Display filters do not apply.
+* `--sbom-clean` also leaves out finding counts, filters and health signals, so a new advisory does not change the SBOM.
+* SPDX 2.3 has no completeness field. An incomplete SBOM says so in the document comment and in a `DEPENDS_ON NOASSERTION` relationship.
+* The acceptance tests are in one class, `SbomVexTests`. The site sample `cli/site/samples/sbom.cdx.json` is still 1.5 until the next capture.

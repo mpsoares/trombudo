@@ -38,7 +38,7 @@ public static class ArgParser
         "--fixable-only", "--unfixable-only", "--prod-only", "--exclude-dev", "--exclude-optional", "--exclude-test-projects",
         "--quick-wins-only", "--direct-only", "--no-color", "--html-interactive", "--verbose", "--no-tui",
         "--kev-only", "--fail-on-kev", "--fail-on-new-only", "--licenses", "--no-config", "--no-baseline", "--no-license-overrides", "--no-cache", "--check-feeds", "--allow-restore", "--tui",
-        "--reachability", "--hide-unreachable", "--ignore-unreachable-in-policy", "--portal-create-project",
+        "--reachability", "--hide-unreachable", "--ignore-unreachable-in-policy", "--portal-create-project", "--sbom-clean",
     };
 
     private static readonly HashSet<string> CliOutputFlags = new(StringComparer.Ordinal)
@@ -208,6 +208,23 @@ public static class ArgParser
                     var full = format.StartsWith("full:", StringComparison.OrdinalIgnoreCase);
                     var ef = ReportFormats.Normalize(full ? format[5..] : format) ?? throw new UsageException($"invalid --emit format \"{format}\" (expected one of: {string.Join(", ", ReportFormats.Accepted)})");
                     o.Emits.Add(new ReportEmit(ef, v[(sep + 1)..], full));
+                    break;
+                }
+
+                case "--vex-author":
+                    Single(flag);
+                    o.VexAuthor = NonEmpty(flag, Value()).Trim();
+                    break;
+                case "--vex-sbom-serial":
+                {
+                    Single(flag);
+                    var raw = Value().Trim().ToLowerInvariant();
+                    if (!raw.StartsWith("urn:uuid:", StringComparison.Ordinal) || !Guid.TryParseExact(raw["urn:uuid:".Length..], "D", out _))
+                    {
+                        throw new UsageException($"invalid --vex-sbom-serial \"{raw}\" (expected the serialNumber of a CycloneDX SBOM, urn:uuid:<uuid>)");
+                    }
+
+                    o.VexSbomSerial = raw;
                     break;
                 }
 
@@ -586,9 +603,9 @@ public static class ArgParser
             {
                 o.Format = ReportFormats.ActionMarkdown;
             }
-            else if (o.Format == ReportFormats.CycloneDx)
+            else if (ReportFormats.IsSbomOrVex(o.Format))
             {
-                throw new UsageException("--split-by does not support --format cyclonedx-json (an SBOM describes the whole target; use --output)");
+                throw new UsageException($"--split-by does not support --format {o.Format} (an SBOM or VEX document describes the whole target; use --output)");
             }
             else if (o.Format == ReportFormats.SuppressionsHtml)
             {
@@ -598,6 +615,22 @@ public static class ArgParser
             {
                 throw new UsageException("--split-by does not support --format pr-comment (one comment summarises the whole change; use --output)");
             }
+        }
+
+        var outputs = o.Emits.Select(e => e.Format).Append(o.Format).ToList();
+        if (o.SbomClean && !outputs.Contains(ReportFormats.CycloneDx, StringComparer.Ordinal))
+        {
+            throw new UsageException("--sbom-clean requires cyclonedx-json as --format or --emit (the other SBOM formats never contain vulnerabilities)");
+        }
+
+        if (o.VexAuthor is not null && !outputs.Contains(ReportFormats.OpenVex, StringComparer.Ordinal))
+        {
+            throw new UsageException("--vex-author requires openvex as --format or --emit");
+        }
+
+        if (o.VexSbomSerial is not null && !outputs.Any(ReportFormats.IsVex))
+        {
+            throw new UsageException("--vex-sbom-serial requires cdx-vex or openvex as --format or --emit");
         }
 
         if (o.TrivyPath is not null && o.Trivy.Count == 0)
@@ -679,6 +712,7 @@ public static class ArgParser
             case "--quick-wins-only": o.QuickWinsOnly = true; break;
             case "--direct-only": o.DirectOnly = true; break;
             case "--html-interactive": o.HtmlInteractive = true; break;
+            case "--sbom-clean": o.SbomClean = true; break;
             case "--no-color": o.NoColor = true; break;
             case "--verbose": o.Verbose = true; break;
             case "--no-tui": parsed.NoTui = true; break;

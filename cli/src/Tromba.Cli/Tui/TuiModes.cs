@@ -563,7 +563,7 @@ public sealed partial class TuiApp
                     MaxWidth = 140,
                     Manifests = FileManifestLocator.ForTarget(Outcome!.Report.Metadata.TargetPath),
                 };
-                var report = ExportFull ? Outcome.FullReport() : ViewReport();
+                var report = ExportFull || ReportFormats.IsVex(fmt) ? Outcome.FullReport() : ViewReport();
                 return (ReportFormats.Render(report, fmt, settings, Outcome.Occurrences),
                     $"Exported {report.Findings.Count} finding(s) as {choice}");
             }
