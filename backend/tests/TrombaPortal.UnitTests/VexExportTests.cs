@@ -103,6 +103,8 @@ public sealed class VexExportTests
     [InlineData("Behind 10.1.2.3 and 203.0.113.7:8443/admin only", "Behind [removed] and [removed] only")]
     [InlineData("Ask admin@intranet, or x_https://a.corp/b", "Ask [removed], or x_[removed]")]
     [InlineData("Ask <jane@example.com>", "Ask <[removed]>")]
+    [InlineData("Ask a/jane@corp.example, bob@3m.com or eva@bücher.example.", "Ask a/[removed], [removed] or [removed].")]
+    [InlineData("Runs on db01.corp and vault.prod.internal:8200 only", "Runs on [removed] and [removed] only")]
     [InlineData("src/index.js:12 calls lodash@4.17.21 and @scope/pkg.name/lib", "src/index.js:12 calls lodash@4.17.21 and @scope/pkg.name/lib")]
     [InlineData("Shop.Api.Program.Main -> Newtonsoft.Json 13.0.1.2, or 10.1.2", "Shop.Api.Program.Main -> Newtonsoft.Json 13.0.1.2, or 10.1.2")]
     public void InternalPlaces_AreRemoved_AndCodeStays(string text, string expected) => Assert.Equal(expected, VexMapper.ForOutside(text));

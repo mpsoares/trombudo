@@ -41,7 +41,7 @@ The first row that matches decides. Only approved suppressions that have not exp
 
 ## Before you send it
 
-- **Read the suppression reasons.** The reason and its end date are in the document. Links, e-mail addresses, file shares, IP addresses with a port or from a private network, and server names with a path are replaced with `[removed]`. Other internal details are not, such as the name of a server or a person. Names of requesters and reviewers, review comments and the project owner's address are never included.
+- **Read the suppression reasons.** The reason and its end date are in the document. Links, e-mail addresses, file shares, IP addresses with a port or from a private network, and server names with a path or an internal ending such as `.corp` or `.local` are replaced with `[removed]`. Other internal details are not, such as the name of a person, or `wiki.example.com` alone. Names of requesters and reviewers, review comments and the project owner's address are never included.
 - **Look for gaps.** If the last scan was incomplete, the release was not checked yet, or its package list has gaps, the document says so: `tromba:vex-incomplete` in the CycloneDX `metadata.properties`, and `(incomplete: …)` in the OpenVEX `tooling`. A vulnerability without a statement is then not proven to be absent.
 - **A project without vulnerabilities** gives an empty list. The official OpenVEX schema asks for at least one statement, so a strict validator rejects that file.
 
