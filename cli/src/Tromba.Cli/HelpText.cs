@@ -83,11 +83,19 @@ internal static class HelpText
 
         OUTPUT
           --format <fmt>               table (default) | json | markdown (md) | action-md | pr-comment | html |
-                                       suppressions-html | sarif | csv | feeds-csv | cyclonedx-json (cyclonedx).
+                                       suppressions-html | sarif | csv | feeds-csv | cyclonedx-json (cyclonedx) |
+                                       spdx-json (spdx) | spdx3-json (spdx3) | cdx-vex | openvex.
+                                       cdx-vex and openvex state for every finding whether the project is affected
+                                       (use --reachability, which also loads KEV for them
+                                       unless --enrich is given); display filters do not apply to them.
                                        JSON follows schemas/report.v1.schema.json.
                                        suppressions-html covers all configured rules, independent of display filters.
                                        pr-comment: compact gate + baseline delta + top actions for a PR comment.
           --output <file>              Write atomically to <file> instead of stdout.
+          --sbom-clean                 Leave vulnerabilities out of the CycloneDX SBOM (publish them as cdx-vex or openvex).
+          --vex-author <name>          Author of the openvex document (default Tromba).
+          --vex-sbom-serial <urn>      serialNumber of the CycloneDX SBOM the VEX refers to. Default: the one written by
+                                       the same run, else packages are named by purl.
           --report-scope <scope>       current (default) | full. Export all active findings with full, keeping the scan policy.
           --html-interactive           Enable offline search, filters and sorting in HTML outputs only.
           --emit <format>=<file>       Also write <format> to <file> from the same scan (repeatable), e.g.
@@ -95,7 +103,7 @@ internal static class HelpText
                                        Prefix a format with full: to export all active findings to that file.
           --split-by service|package   One work-item report per service or package version, plus an index
           --output-dir <dir>           (index.md, or index.html for html); both flags required together.
-                                       Default format with --split-by: action-md. Not with --output, cyclonedx-json, suppressions-html or pr-comment.
+                                       Default format with --split-by: action-md. Not with --output, SBOM or VEX formats, suppressions-html or pr-comment.
           --view summary|compact|detailed   --limit <n>   --show-coverage summary|gaps|all
           --max-width <cols>           Default 140; 0 = unlimited; minimum 60.   --no-color   --verbose
           --sort cvss|severity|package|count|epss|reachability

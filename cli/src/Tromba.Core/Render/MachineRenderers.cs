@@ -629,12 +629,12 @@ public static class CsvRenderer
     private static bool IsNumber(string v) => double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out _);
 }
 
-/// <summary>Deterministic CycloneDX 1.5 JSON SBOM of every resolved component (direct and transitive) with dependency edges.</summary>
+/// <summary>Deterministic CycloneDX 1.6 JSON SBOM of every resolved component (direct and transitive) with dependency edges.</summary>
 public static class CycloneDxRenderer
 {
     /// <summary>
     /// Name-based UUID URN from the SHA-256 of <paramref name="content"/>: deterministic and unique per BOM content. Version bits are
-    /// set to 5 because the CycloneDX 1.5 schema only accepts versions 1-5 in <c>serialNumber</c> (hash is SHA-256, not SHA-1).
+    /// set to 5 because CycloneDX only accepts versions 1-5 in <c>serialNumber</c> (hash is SHA-256, not SHA-1).
     /// </summary>
     internal static string ContentSerial(string content)
     {
@@ -670,65 +670,16 @@ public static class CycloneDxRenderer
         return $"pkg:generic/{E(n)}@{ver}";
     }
 
-    private sealed class Agg
-    {
-        public required string Eco { get; init; }
-        public required string Name { get; init; }
-        public required string Version { get; init; }
-        public bool Direct { get; set; }
-        public bool AllOptional { get; set; } = true;
-        public bool HasOptional { get; set; }
-        public bool AllDev { get; set; } = true;
-        public bool HasDev { get; set; }
-        public LicenseInventoryItem? Inventory { get; init; }
-        public string? License { get; set; }
-        public string? Tier { get; set; }
-        public HashSet<ComponentHash> Hashes { get; } = [];
-        public SortedSet<string> Children { get; } = new(StringComparer.Ordinal);
-    }
-
-    private sealed record VexAnalysis(string State, string? Justification, IReadOnlyList<string>? Response, string? Detail);
-
-    private sealed record VulnEntry(
+    internal sealed record VulnEntry(
         Finding Representative,
         SuppressedFinding? Suppressed,
-        VexAnalysis? Analysis,
+        VexAnalysis Analysis,
         List<(string Purl, string Version)> Affects);
 
-    public static string Render(AssessmentReport r, IReadOnlyList<PackageOccurrence> occurrences)
+    /// <param name="clean">Only the inventory: no vulnerabilities, and nothing that changes when a new one is published.</param>
+    public static string Render(AssessmentReport r, IReadOnlyList<PackageOccurrence> occurrences, bool clean = false)
     {
-        // Preserve the inventory's display casing for every reference to the same component.
-        var inventory = (r.Licenses?.Packages ?? []).ToDictionary(p => LicenseInventory.Identity(p.Ecosystem, p.Name, p.ResolvedVersion));
-        string ComponentRef(string eco, string name, string version) =>
-            Purl(eco, inventory.GetValueOrDefault(LicenseInventory.Identity(eco, name, version))?.Name ?? name, version);
-
-        var byRef = new SortedDictionary<string, Agg>(StringComparer.Ordinal);
-        var lookup = new Dictionary<string, string>(StringComparer.Ordinal);
-        string Key(string eco, string name, string ver) => eco + "|" + (eco == Ecosystems.NuGet ? name.ToLowerInvariant() : name) + "@" + ver.ToLowerInvariant();
-        foreach (var o in occurrences)
-        {
-            var item = inventory.GetValueOrDefault(LicenseInventory.Identity(o.Ecosystem, o.Name, o.ResolvedVersion));
-            var name = item?.Name ?? o.Name;
-            var purl = Purl(o.Ecosystem, name, o.ResolvedVersion);
-            if (!byRef.TryGetValue(purl, out var a))
-            {
-                byRef[purl] = a = new Agg
-                {
-                    Eco = o.Ecosystem, Name = name, Version = o.ResolvedVersion,
-                    Inventory = item, License = item?.License, Tier = item?.Tier,
-                };
-            }
-
-            a.Direct |= o.DependencyContext == DependencyRelationships.Direct;
-            if (o.IsOptional is { } opt) { a.HasOptional = true; a.AllOptional &= opt; } else a.AllOptional = false;
-            if (o.IsDev is { } dev) { a.HasDev = true; a.AllDev &= dev; } else a.AllDev = false;
-            var lic = (o.License ?? o.RawLicense)?.Trim();
-            if (a.License is null && !string.IsNullOrEmpty(lic)) a.License = lic;
-            if (a.Tier is null && !string.IsNullOrEmpty(o.LicenseTier)) a.Tier = o.LicenseTier;
-            lookup[Key(o.Ecosystem, o.Name, o.ResolvedVersion)] = purl;
-            foreach (var h in o.Hashes ?? []) a.Hashes.Add(h);
-            foreach (var d in o.Dependencies ?? []) a.Children.Add(d);
-        }
+        var graph = new SbomGraph(r, occurrences);
 
         // License policy status per component, only when a license gate ran (fail_on tiers or deny list).
         var eff = r.Metadata.EffectiveOptions;
@@ -737,19 +688,18 @@ public static class CycloneDxRenderer
         var violationRule = new Dictionary<string, string>(StringComparer.Ordinal);
         if (policyRan)
         {
-            foreach (var v in r.Licenses!.PolicyViolations ?? []) violationRule.TryAdd(ComponentRef(v.Ecosystem, v.Package, v.ResolvedVersion), v.Rule);
+            foreach (var v in r.Licenses!.PolicyViolations ?? []) violationRule.TryAdd(graph.Ref(v.Ecosystem, v.Package, v.ResolvedVersion), v.Rule);
         }
 
         var healthByPurl = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-        foreach (var h in r.Health?.Signals ?? [])
+        foreach (var h in clean ? [] : r.Health?.Signals ?? [])
         {
-            var hp = ComponentRef(h.Ecosystem, h.Package, h.ResolvedVersion);
+            var hp = graph.Ref(h.Ecosystem, h.Package, h.ResolvedVersion);
             if (!healthByPurl.TryGetValue(hp, out var set)) healthByPurl[hp] = set = new HashSet<string>(StringComparer.Ordinal);
             set.Add(h.Kind);
         }
 
-        var root = ReportText.ScopeTitle(r.Metadata.TargetPath) is { Length: > 0 } t ? t : "project";
-        var vulnerabilities = BuildVulnerabilities(r, byRef, ComponentRef);
+        var vulnerabilities = clean ? [] : BuildVulnerabilities(r, graph);
 
         // serialNumber is optional in CycloneDX but required by SBOM consumers such as actions/attest. It is derived from the
         // BOM's own content (UUID-formatted SHA-256 of the serial-less document), so identical inputs keep byte-identical output.
@@ -759,9 +709,9 @@ public static class CycloneDxRenderer
         string Write(string? serial) => JsonOut.Write(w =>
         {
             w.WriteStartObject();
-            w.WriteString("$schema", "http://cyclonedx.org/schema/bom-1.5.schema.json");
+            w.WriteString("$schema", "http://cyclonedx.org/schema/bom-1.6.schema.json");
             w.WriteString("bomFormat", "CycloneDX");
-            w.WriteString("specVersion", "1.5");
+            w.WriteString("specVersion", "1.6");
             if (serial is not null) w.WriteString("serialNumber", serial);
             w.WriteNumber("version", 1);
             w.WriteStartObject("metadata");
@@ -774,10 +724,13 @@ public static class CycloneDxRenderer
                     if (r.Metadata.AssessmentId is { } id) Prop(w, "tromba:assessment-id", id);
                     if (r.Metadata.SourceRevision is { } revision) Prop(w, "tromba:source-revision", revision);
                     Prop(w, "tromba:report-kind", rv.Kind);
-                    Prop(w, "tromba:total-findings", rv.Total.ToString(CultureInfo.InvariantCulture));
-                    Prop(w, "tromba:visible-findings", rv.Visible.ToString(CultureInfo.InvariantCulture));
-                    foreach (var filter in rv.Filters) Prop(w, "tromba:filter", filter);
-                    if (r.Metadata.PolicyDecision is { } gate) Prop(w, "tromba:policy-scope", gate.Scope);
+                    if (!clean)
+                    {
+                        Prop(w, "tromba:total-findings", rv.Total.ToString(CultureInfo.InvariantCulture));
+                        Prop(w, "tromba:visible-findings", rv.Visible.ToString(CultureInfo.InvariantCulture));
+                        foreach (var filter in rv.Filters) Prop(w, "tromba:filter", filter);
+                        if (r.Metadata.PolicyDecision is { } gate) Prop(w, "tromba:policy-scope", gate.Scope);
+                    }
                 }
 
                 if (r.Managed is { } managedBom)
@@ -788,24 +741,11 @@ public static class CycloneDxRenderer
 
                 w.WriteEndArray();
             }
-            w.WriteStartObject("tools");
-            w.WriteStartArray("components");
-            w.WriteStartObject();
-            w.WriteString("type", "application");
-            w.WriteString("name", ToolInfo.Name);
-            w.WriteString("version", r.Metadata.ToolVersion);
-            w.WriteEndObject();
-            w.WriteEndArray();
-            w.WriteEndObject();
-            w.WriteStartObject("component");
-            w.WriteString("type", "application");
-            w.WriteString("bom-ref", "root");
-            w.WriteString("name", root);
-            w.WriteEndObject();
+            WriteToolAndSubject(w, r, graph.RootName);
             w.WriteEndObject();
 
             w.WriteStartArray("components");
-            foreach (var (purl, a) in byRef)
+            foreach (var (purl, a) in graph.Components)
             {
                 w.WriteStartObject();
                 w.WriteString("type", "library");
@@ -817,7 +757,7 @@ public static class CycloneDxRenderer
                 if (a.Hashes.Count > 0)
                 {
                     w.WriteStartArray("hashes");
-                    foreach (var h in a.Hashes.OrderBy(x => x.Algorithm, StringComparer.Ordinal).ThenBy(x => x.Content, StringComparer.Ordinal))
+                    foreach (var h in a.SortedHashes)
                     {
                         w.WriteStartObject();
                         w.WriteString("alg", h.Algorithm);
@@ -857,21 +797,13 @@ public static class CycloneDxRenderer
             w.WriteStartArray("dependencies");
             w.WriteStartObject();
             w.WriteString("ref", "root");
-            w.Strings("dependsOn", byRef.Where(kv => kv.Value.Direct).Select(kv => kv.Key));
+            w.Strings("dependsOn", graph.Components.Where(kv => kv.Value.Direct).Select(kv => kv.Key));
             w.WriteEndObject();
-            foreach (var (purl, a) in byRef)
+            foreach (var (purl, a) in graph.Components)
             {
-                var deps = new SortedSet<string>(StringComparer.Ordinal);
-                foreach (var child in a.Children)
-                {
-                    var at = child.LastIndexOf('@');
-                    if (at <= 0 || at == child.Length - 1) continue;
-                    if (lookup.TryGetValue(Key(a.Eco, child[..at], child[(at + 1)..]), out var cref) && cref != purl) deps.Add(cref);
-                }
-
                 w.WriteStartObject();
                 w.WriteString("ref", purl);
-                w.Strings("dependsOn", deps);
+                w.Strings("dependsOn", a.DependsOn);
                 w.WriteEndObject();
             }
 
@@ -891,19 +823,39 @@ public static class CycloneDxRenderer
         });
     }
 
-    private static List<VulnEntry> BuildVulnerabilities(AssessmentReport r, SortedDictionary<string, Agg> components, Func<string, string, string, string> componentRef)
+    /// <summary>The tool and the scanned project, in an open <c>metadata</c> object.</summary>
+    internal static void WriteToolAndSubject(Utf8JsonWriter w, AssessmentReport r, string rootName)
     {
-        var items = new List<(Finding Finding, SuppressedFinding? Suppressed, string Purl, VexAnalysis? Analysis)>();
+        w.WriteStartObject("tools");
+        w.WriteStartArray("components");
+        w.WriteStartObject();
+        w.WriteString("type", "application");
+        w.WriteString("name", ToolInfo.Name);
+        w.WriteString("version", r.Metadata.ToolVersion);
+        w.WriteEndObject();
+        w.WriteEndArray();
+        w.WriteEndObject();
+        w.WriteStartObject("component");
+        w.WriteString("type", "application");
+        w.WriteString("bom-ref", "root");
+        w.WriteString("name", rootName);
+        w.WriteEndObject();
+    }
 
+    internal static List<VulnEntry> BuildVulnerabilities(AssessmentReport r, SbomGraph graph)
+    {
+        var items = new List<(Finding Finding, SuppressedFinding? Suppressed, string Purl, VexAnalysis Analysis)>();
+
+        var kevChecked = VexMapper.KevChecked(r);
         void Add(Finding f, SuppressedFinding? sup)
         {
-            var purl = componentRef(f.Package.Ecosystem, f.Package.Name, f.Package.ResolvedVersion);
-            if (!components.ContainsKey(purl))
+            var purl = graph.Ref(f.Package.Ecosystem, f.Package.Name, f.Package.ResolvedVersion);
+            if (!graph.Components.ContainsKey(purl))
             {
                 return;
             }
 
-            items.Add((f, sup, purl, ComputeVex(f, sup)));
+            items.Add((f, sup, purl, VexMapper.Analyze(f, sup, kevChecked)));
         }
 
         foreach (var f in r.Findings) Add(f, null);
@@ -923,10 +875,8 @@ public static class CycloneDxRenderer
                 Kind: x.Suppressed?.Kind ?? "",
                 Expires: x.Suppressed?.Expires ?? "",
                 Author: x.Suppressed?.Author ?? "",
-                State: x.Analysis?.State ?? "",
-                Justification: x.Analysis?.Justification ?? "",
-                Response: x.Analysis?.Response is { Count: > 0 } resp ? string.Join(",", resp) : "",
-                Detail: x.Analysis?.Detail ?? ""))
+                x.Analysis.Verdict,
+                x.Analysis.Detail))
             .Select(g =>
             {
                 var ordered = g.OrderBy(x => x.Purl, StringComparer.Ordinal).ToList();
@@ -940,54 +890,15 @@ public static class CycloneDxRenderer
             })
             .OrderBy(v => v.Representative.Advisory.Id, StringComparer.Ordinal)
             .ThenBy(v => v.Suppressed is not null ? 1 : 0)
-            .ThenBy(v => v.Analysis?.State ?? "", StringComparer.Ordinal)
+            .ThenBy(v => v.Analysis.Verdict.State, StringComparer.Ordinal)
             .ThenBy(v => v.Affects[0].Purl, StringComparer.Ordinal)
             .ToList();
 
         return grouped;
     }
 
-    private static VexAnalysis? ComputeVex(Finding f, SuppressedFinding? sup)
-    {
-        if (sup is not null)
-        {
-            var kind = (sup.Kind ?? "risk-accepted").Trim().ToLowerInvariant();
-            var author = string.IsNullOrWhiteSpace(sup.Author) ? "" : $" (author: {TerminalText.Sanitize(sup.Author)})";
-            var detail = $"Suppressed ({kind}) in tromba config until {TerminalText.Sanitize(sup.Expires)}{author}: {TerminalText.Sanitize(sup.Reason)}";
-            return kind switch
-            {
-                "false-positive" => new VexAnalysis("false_positive", null, null, detail),
-                "mitigated" => new VexAnalysis("not_affected", "protected_by_mitigating_control", ["workaround_available"], detail),
-                "not-affected" => new VexAnalysis("not_affected", "code_not_reachable", null, detail),
-                // Plain risk acceptance does not assert technical non-impact unless static reachability also proved unreachable (non-KEV).
-                _ when f.Reachability?.Status == ReachabilityStatuses.Unreachable && f.ThreatIntel?.KnownExploited != true =>
-                    new VexAnalysis("not_affected", "code_not_reachable", null, detail),
-                _ => new VexAnalysis("in_triage", null, ["will_not_fix"], detail),
-            };
-        }
-
-        if (f.Reachability is not { } ra)
-        {
-            return null;
-        }
-
-        var ev = ra.Evidence is { Count: > 0 } ? TerminalText.Sanitize(ra.Evidence[0]) : null;
-        var reason = !string.IsNullOrWhiteSpace(ra.Reason) ? TerminalText.Sanitize(ra.Reason) : null;
-        return ra.Status switch
-        {
-            ReachabilityStatuses.Unreachable when f.ThreatIntel?.KnownExploited == true =>
-                new VexAnalysis("in_triage", null, null, "Known exploited (CISA KEV); static reachability found no path, manual review required" + (ev is not null ? $": {ev}" : "")),
-            ReachabilityStatuses.Unreachable =>
-                new VexAnalysis("not_affected", "code_not_reachable", null, ev ?? reason ?? "No static path found from first-party code"),
-            ReachabilityStatuses.Reachable =>
-                new VexAnalysis("exploitable", null, null, "Vulnerable symbol statically reachable" + (ev is not null ? $": {ev}" : "")),
-            ReachabilityStatuses.PackageReachable =>
-                new VexAnalysis("in_triage", null, null, "Package code statically reachable (no vulnerable symbol data to narrow further)" + (ev is not null ? $": {ev}" : "")),
-            _ => null,
-        };
-    }
-
-    private static void WriteVulnerability(Utf8JsonWriter w, VulnEntry entry)
+    /// <param name="refPrefix">Put before each purl, for a document that refers to the components of another one.</param>
+    internal static void WriteVulnerability(Utf8JsonWriter w, VulnEntry entry, string refPrefix = "")
     {
         var f = entry.Representative;
         w.WriteStartObject();
@@ -1069,21 +980,19 @@ public static class CycloneDxRenderer
         if (!string.IsNullOrWhiteSpace(f.Advisory.Published)) w.WriteString("published", f.Advisory.Published);
         if (!string.IsNullOrWhiteSpace(f.Advisory.Modified)) w.WriteString("updated", f.Advisory.Modified);
 
-        if (entry.Analysis is { } vex)
-        {
-            w.WriteStartObject("analysis");
-            w.WriteString("state", vex.State);
-            if (vex.Justification is not null) w.WriteString("justification", vex.Justification);
-            if (vex.Response is { Count: > 0 } resp) w.Strings("response", resp);
-            if (vex.Detail is not null) w.WriteString("detail", vex.Detail);
-            w.WriteEndObject();
-        }
+        var vex = entry.Analysis.Verdict;
+        w.WriteStartObject("analysis");
+        w.WriteString("state", vex.State);
+        if (vex.Justification is not null) w.WriteString("justification", vex.Justification);
+        if (vex.Response is not null) w.Strings("response", [vex.Response]);
+        w.WriteString("detail", entry.Analysis.Detail);
+        w.WriteEndObject();
 
         w.WriteStartArray("affects");
         foreach (var (purl, ver) in entry.Affects)
         {
             w.WriteStartObject();
-            w.WriteString("ref", purl);
+            w.WriteString("ref", refPrefix + purl);
             w.WriteStartArray("versions");
             w.WriteStartObject();
             w.WriteString("version", ver);
@@ -1147,30 +1056,23 @@ public static class CycloneDxRenderer
         w.WriteEndObject();
     }
 
-    /// <summary>Known SPDX ids as <c>license.id</c>, SPDX expressions as <c>expression</c>, anything else as <c>license.name</c>; unknown omitted.</summary>
+    /// <summary>Listed SPDX ids as <c>license.id</c>, SPDX expressions as <c>expression</c>, anything else as <c>license.name</c>; unknown omitted.</summary>
     private static void WriteLicense(Utf8JsonWriter w, string? license)
     {
-        if (string.IsNullOrWhiteSpace(license) || license.Equals("UNKNOWN", StringComparison.OrdinalIgnoreCase)) return;
+        if (SpdxLicenses.IsMissing(license)) return;
         w.WriteStartArray("licenses");
         w.WriteStartObject();
-        var isExpr = license.Contains(" OR ", StringComparison.OrdinalIgnoreCase) || license.Contains(" AND ", StringComparison.OrdinalIgnoreCase)
-                     || license.Contains(" WITH ", StringComparison.OrdinalIgnoreCase) || license.StartsWith('(');
-        if (isExpr)
+        var id = SpdxLicenses.CycloneDxId(license!);
+        if (id is null && SpdxLicenses.IsListedExpression(license!))
         {
-            w.WriteString("expression", license);
+            w.WriteString("expression", new SpdxLicenses().Convert(license, "", ""));
+            w.WriteString("acknowledgement", "concluded");
         }
         else
         {
             w.WriteStartObject("license");
-            if (LicenseTiers.IsKnownSpdxId(license) || license.StartsWith("LicenseRef-", StringComparison.Ordinal) && !license.Contains(' ', StringComparison.Ordinal))
-            {
-                w.WriteString(license.StartsWith("LicenseRef-", StringComparison.Ordinal) ? "name" : "id", license);
-            }
-            else
-            {
-                w.WriteString("name", license);
-            }
-
+            w.WriteString(id is null ? "name" : "id", id ?? license);
+            w.WriteString("acknowledgement", "concluded");
             w.WriteEndObject();
         }
 

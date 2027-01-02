@@ -17,6 +17,12 @@ public sealed record RenderSettings
     public string Sort { get; init; } = "cvss";
     /// <summary>Reads manifests under the scan target for line-accurate SARIF locations and owner-aware fix commands.</summary>
     public IManifestLocator? Manifests { get; init; }
+    /// <summary>--sbom-clean: leave vulnerabilities out of the CycloneDX SBOM.</summary>
+    public bool SbomClean { get; init; }
+    /// <summary>--vex-author: who makes the statements in an OpenVEX document.</summary>
+    public string? VexAuthor { get; init; }
+    /// <summary>serialNumber of the CycloneDX SBOM that VEX documents refer to.</summary>
+    public string? VexSbomSerial { get; init; }
 }
 
 /// <summary>Single dispatch point from a <c>--format</c> value to report bytes (UTF-8, no BOM).</summary>
@@ -32,17 +38,29 @@ public static class ReportFormats
     public const string FeedsCsv = "feeds-csv";
     public const string Csv = "csv";
     public const string CycloneDx = "cyclonedx-json";
+    public const string Spdx = "spdx-json";
+    public const string Spdx3 = "spdx3-json";
+    public const string CycloneDxVex = "cdx-vex";
+    public const string OpenVex = "openvex";
     public const string PrComment = "pr-comment";
 
-    public static readonly string[] All = [Table, Json, Markdown, ActionMarkdown, PrComment, Html, SuppressionsHtml, Sarif, Csv, FeedsCsv, CycloneDx];
+    public static readonly string[] All = [Table, Json, Markdown, ActionMarkdown, PrComment, Html, SuppressionsHtml, Sarif, Csv, FeedsCsv, CycloneDx, Spdx, Spdx3, CycloneDxVex, OpenVex];
 
     /// <summary>Accepted spellings, including aliases (<c>md</c>, <c>cyclonedx</c>).</summary>
-    public static readonly string[] Accepted = [Table, Json, Markdown, "md", ActionMarkdown, PrComment, Html, SuppressionsHtml, Sarif, Csv, FeedsCsv, CycloneDx, "cyclonedx"];
+    public static readonly string[] Accepted = [Table, Json, Markdown, "md", ActionMarkdown, PrComment, Html, SuppressionsHtml, Sarif, Csv, FeedsCsv, CycloneDx, "cyclonedx", Spdx, "spdx", Spdx3, "spdx3", CycloneDxVex, OpenVex];
+
+    /// <summary>Statements about every active and suppressed finding, so display filters never apply.</summary>
+    public static bool IsVex(string format) => format is CycloneDxVex or OpenVex;
+
+    /// <summary>Formats that describe the whole target and cannot be split.</summary>
+    public static bool IsSbomOrVex(string format) => format is CycloneDx or Spdx or Spdx3 || IsVex(format);
 
     public static string? Normalize(string value) => value.ToLowerInvariant() switch
     {
         "md" => Markdown,
         "cyclonedx" => CycloneDx,
+        "spdx" => Spdx,
+        "spdx3" => Spdx3,
         var v when Array.IndexOf(All, v) >= 0 => v,
         _ => null,
     };
@@ -55,6 +73,10 @@ public static class ReportFormats
         Csv or FeedsCsv => ".csv",
         Table => ".txt",
         CycloneDx => ".cdx.json",
+        Spdx => ".spdx.json",
+        Spdx3 => ".spdx3.json",
+        CycloneDxVex => ".vex.cdx.json",
+        OpenVex => ".openvex.json",
         _ => ".md",
     };
 
@@ -69,7 +91,11 @@ public static class ReportFormats
         Sarif => Utf8(SarifRenderer.Render(report, s.Manifests)),
         FeedsCsv => Utf8(FeedRenderer.Csv(report.Feeds)),
         Csv => Utf8(CsvRenderer.Render(report)),
-        CycloneDx => Utf8(CycloneDxRenderer.Render(report, occurrences ?? [])),
+        CycloneDx => Utf8(CycloneDxRenderer.Render(report, occurrences ?? [], s.SbomClean)),
+        Spdx => Utf8(SpdxRenderer.Render(report, occurrences ?? [])),
+        Spdx3 => Utf8(Spdx3Renderer.Render(report, occurrences ?? [])),
+        CycloneDxVex => Utf8(CycloneDxVexRenderer.Render(report, occurrences ?? [], s.VexSbomSerial)),
+        OpenVex => Utf8(OpenVexRenderer.Render(report, occurrences ?? [], s.VexAuthor, s.VexSbomSerial)),
         _ => Utf8(TableRenderer.Render(report, new TableOptions
         {
             UseColor = s.UseColor,

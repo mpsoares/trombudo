@@ -1,0 +1,15 @@
+[
+  { "name": "false-positive", "suppression": "false-positive", "reachability": "reachable", "kev": true, "state": "false_positive", "status": "not_affected", "openVexJustification": "vulnerable_code_not_present" },
+  { "name": "mitigated", "suppression": "mitigated", "reachability": null, "kev": false, "state": "not_affected", "cdxJustification": "protected_by_mitigating_control", "response": ["workaround_available"], "status": "not_affected", "openVexJustification": "inline_mitigations_already_exist" },
+  { "name": "not-affected", "suppression": "not-affected", "reachability": null, "kev": false, "state": "not_affected", "cdxJustification": "code_not_reachable", "status": "not_affected", "openVexJustification": "vulnerable_code_not_in_execute_path" },
+  { "name": "risk-accepted and unreachable", "suppression": "risk-accepted", "reachability": "unreachable", "kev": false, "state": "not_affected", "cdxJustification": "code_not_reachable", "status": "not_affected", "openVexJustification": "vulnerable_code_not_in_execute_path" },
+  { "name": "risk-accepted, unreachable, KEV", "suppression": "risk-accepted", "reachability": "unreachable", "kev": true, "state": "in_triage", "response": ["will_not_fix"], "status": "under_investigation" },
+  { "name": "risk-accepted", "suppression": "risk-accepted", "reachability": null, "kev": false, "state": "in_triage", "response": ["will_not_fix"], "status": "under_investigation" },
+  { "name": "risk-accepted and reachable", "suppression": "risk-accepted", "reachability": "reachable", "kev": false, "state": "in_triage", "response": ["will_not_fix"], "status": "under_investigation" },
+  { "name": "open, unreachable, KEV", "suppression": null, "reachability": "unreachable", "kev": true, "state": "in_triage", "status": "under_investigation" },
+  { "name": "open, unreachable", "suppression": null, "reachability": "unreachable", "kev": false, "state": "not_affected", "cdxJustification": "code_not_reachable", "status": "not_affected", "openVexJustification": "vulnerable_code_not_in_execute_path" },
+  { "name": "open, reachable", "suppression": null, "reachability": "reachable", "kev": false, "state": "exploitable", "status": "affected" },
+  { "name": "open, package reachable", "suppression": null, "reachability": "package-reachable", "kev": false, "state": "in_triage", "status": "under_investigation" },
+  { "name": "open, unknown", "suppression": null, "reachability": "unknown", "kev": false, "state": "in_triage", "status": "under_investigation" },
+  { "name": "open, not analyzed", "suppression": null, "reachability": null, "kev": true, "state": "in_triage", "status": "under_investigation" }
+]

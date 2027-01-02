@@ -14,7 +14,7 @@ Dependency vulnerability scanner for **NuGet** and **npm** (incl. pnpm and Yarn)
 - Reads committed lockfiles and restore outputs only: no build, no package-manager execution, nothing written into the repository.
 - Advisories from [OSV](https://osv.dev) (default), GitHub Advisory Database, or local OSV files (fully offline).
 - Optional CISA KEV and FIRST EPSS enrichment, license policy, package-health signals, static reachability.
-- 10 report formats: `table`, `json`, `markdown`, `action-md`, `pr-comment`, `html`, `suppressions-html`, `sarif`, `csv`, `cyclonedx-json`.
+- 14 report formats: `table`, `json`, `markdown`, `action-md`, `pr-comment`, `html`, `suppressions-html`, `sarif`, `csv`, `cyclonedx-json`, `spdx-json`, `spdx3-json`, `cdx-vex`, `openvex`.
 - Baselines (gate only on new findings), time-bounded suppressions, repository config file.
 - `tromba fix` plans and applies version upgrades; `tromba why` traces every dependency path introducing a package; `tromba licenses` builds third-party license compliance reports and `THIRD-PARTY-NOTICES` files; `tromba org` scans many repositories into one dashboard.
 
@@ -97,7 +97,7 @@ tromba init
 | HTML remediation plan | `tromba scan . --format html --output tromba.html` |
 | JSON + SARIF + PR comment from one scan | `tromba scan . --format json --output tromba.json --emit sarif=tromba.sarif --emit pr-comment=comment.md` |
 | One work-item report per service | `tromba scan . --split-by service --output-dir reports` |
-| SBOM + VEX | `tromba scan . --format cyclonedx-json --output sbom.cdx.json` |
+| SBOM + separate VEX | `tromba scan . --no-tui --reachability --sbom-clean --format cyclonedx-json --output sbom.cdx.json --emit openvex=vex.openvex.json` |
 | Why is a package installed? (all dependency paths, offline) | `tromba why System.Text.Encodings.Web .` |
 | Save a baseline, then gate only on new findings | `tromba scan . --report-scope full --format json --output base.json` then `tromba scan . --baseline base.json --fail-on-new-only` |
 | License gate | `tromba scan . --fail-on-license strong-copyleft,unknown --deny-license AGPL-3.0-only` |
@@ -227,7 +227,9 @@ SARIF results point at the line to edit (`PackageReference` in the `.csproj`, `P
 | `suppressions-html` | Whole-scan suppression register with applied, expired, unmatched and (with a portal) not approved rules, affected locations, reasons, authors and expiry. |
 | `sarif` | SARIF 2.1.0 for code scanning |
 | `csv` | spreadsheet export |
-| `cyclonedx-json` (`cyclonedx`) | CycloneDX 1.5 SBOM + embedded VEX of every resolved component (hashes, dependency edges, vulnerabilities, reachability/suppression analysis) |
+| `cyclonedx-json` (`cyclonedx`) | CycloneDX 1.6 SBOM of every resolved component (hashes, dependency edges) with embedded vulnerabilities and VEX analysis; `--sbom-clean` leaves the vulnerabilities out |
+| `spdx-json` (`spdx`), `spdx3-json` (`spdx3`) | The same SBOM as SPDX 2.3 JSON or SPDX 3.0.1 JSON-LD, never with vulnerabilities |
+| `cdx-vex`, `openvex` | Standalone VEX (CycloneDX 1.6 or OpenVEX 0.2.0): whether each vulnerability affects the project, from reachability and suppressions |
 
 Details, split reports and the JSON report schema: [docs/output-formats.md](https://github.com/mpsoares/tromba/blob/main/docs/output-formats.md).
 

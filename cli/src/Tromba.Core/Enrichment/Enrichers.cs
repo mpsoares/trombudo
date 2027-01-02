@@ -53,7 +53,8 @@ public sealed class KevEnricher(AdvisoryHttp http, Action<string>? verboseLog = 
 
         var byCve = new Dictionary<string, (string Added, string Due, string Ransomware)>(StringComparer.Ordinal);
         var cacheKey = UrlRedaction.SanitizeUrl(FeedUrl);
-        if (cache is not null && cache.TryGet(CacheNamespace, cacheKey, Cache.CacheJsonContext.Default.KevCatalog, out var cached, Reads))
+        if (cache is not null && cache.TryGet(CacheNamespace, cacheKey, Cache.CacheJsonContext.Default.KevCatalog, out var cached, Reads)
+            && cached.Vulnerabilities.Count > 0)
         {
             verboseLog?.Invoke($"CISA KEV catalog loaded from local disk cache ({cached.Vulnerabilities.Count} entries)");
             foreach (var v in cached.Vulnerabilities)
@@ -81,6 +82,9 @@ public sealed class KevEnricher(AdvisoryHttp http, Action<string>? verboseLog = 
                         byCve[id] = (JsonUtil.Str(v, "dateAdded").Trim(), JsonUtil.Str(v, "dueDate").Trim(), JsonUtil.Str(v, "knownRansomwareCampaignUse").Trim());
                     }
                 }
+
+                // An empty catalog would say that nothing is exploited.
+                if (byCve.Count == 0) throw new AdvisoryHttpException("the CISA KEV catalog is empty");
             }
             catch (AdvisoryHttpException ex)
             {

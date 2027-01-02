@@ -20,7 +20,11 @@ tromba scan . --format <fmt> [--report-scope current|full] [--output <file>] [--
 | `suppressions-html` | A whole-scan register of configured native and managed suppression rules and the findings each rule suppressed. |
 | `sarif` | SARIF 2.1.0. Rules carry `security-severity` from CVSS; results have stable fingerprints and point at the line to edit (see below). License violations are rules `tromba/license/*`, health signals `tromba/health/*`, managed findings `trivy/<category>/<ruleId>` (relative file locations for secrets/IaC; `logicalLocations` for containers). |
 | `csv` | One row per finding (locations joined), RFC 4180, CRLF. Cells starting with `= + - @` are prefixed with `'` (formula-injection guard). When `--trivy` ran, appends `category` and `target` columns; native-only CSV columns remain unchanged. |
-| `cyclonedx-json` / `cyclonedx` | CycloneDX 1.5 SBOM of every resolved native source component with dependency edges, scope, licenses, validated lockfile hashes (`SHA-512` / `SHA-384` / `SHA-256` / `SHA-1`), and embedded VEX `vulnerabilities` (active and suppressed findings, CVSS ratings, recommendations, and VEX `analysis` statements from `--reachability` and repository `suppressions` using `kind`: `risk-accepted`, `mitigated`, `not-affected`, or `false-positive`). Never invents components for secrets or IaC; when `--trivy` ran, emits `tromba:managed-scope-note` and `tromba:managed-categories`. Tromba-specific properties: `tromba:license-tier`, `tromba:license-policy`, `tromba:health`, `tromba:kev`, `tromba:epss`, `tromba:reachability`, `tromba:suppressed`, `tromba:suppression-kind`. |
+| `cyclonedx-json` / `cyclonedx` | CycloneDX 1.6 SBOM of every resolved native source component with dependency edges, scope, licenses, validated lockfile hashes (`SHA-512` / `SHA-384` / `SHA-256` / `SHA-1`), and embedded VEX `vulnerabilities` (active and suppressed findings, CVSS ratings, recommendations, and VEX `analysis` statements from `--reachability` and repository `suppressions` using `kind`: `risk-accepted`, `mitigated`, `not-affected`, or `false-positive`). Never invents components for secrets or IaC; when `--trivy` ran, emits `tromba:managed-scope-note` and `tromba:managed-categories`. Tromba-specific properties: `tromba:license-tier`, `tromba:license-policy`, `tromba:health`, `tromba:kev`, `tromba:epss`, `tromba:reachability`, `tromba:suppressed`, `tromba:suppression-kind`. `--sbom-clean` leaves out the vulnerabilities and everything derived from them. See [SBOM and VEX](#sbom-and-vex). |
+| `spdx-json` / `spdx` | SPDX 2.3 JSON SBOM with the same packages, hashes, licenses and dependency edges. Never contains vulnerabilities. |
+| `spdx3-json` / `spdx3` | The same SBOM as SPDX 3.0.1 JSON-LD (`core`, `software` and `simpleLicensing` profiles). |
+| `cdx-vex` | Standalone CycloneDX 1.6 VEX: one statement per vulnerability, no components. |
+| `openvex` | Standalone OpenVEX 0.2.0 document with the same statements. |
 
 ## HTML reports
 
@@ -63,6 +67,59 @@ The JSON `metadata` object records how to interpret the report.
 
 SARIF run properties and CycloneDX metadata properties also identify the assessment and finding scope. CSV keeps its finding-only columns. For automation that needs the full policy record alongside CSV, add `--emit json=report.json`.
 
+## SBOM and VEX
+
+An SBOM lists what is inside a build and does not change until the build does. A VEX document says which known vulnerabilities affect it, and changes whenever an advisory does. Write both from one scan:
+
+```sh
+tromba scan . --no-tui --reachability --sbom-clean \
+  --format cyclonedx-json --output sbom.cdx.json \
+  --emit spdx-json=sbom.spdx.json \
+  --emit spdx3-json=sbom.spdx3.json \
+  --emit cdx-vex=vex.cdx.json \
+  --emit openvex=vex.openvex.json
+```
+
+The files are written before the policy verdict sets the exit code, so publish them in a step that also runs when the scan fails:
+
+```yaml
+- run: tromba scan . --no-tui --reachability --sbom-clean --format cyclonedx-json --output sbom.cdx.json --emit openvex=vex.openvex.json
+- uses: actions/upload-artifact@v4
+  if: always()
+  with:
+    name: sbom-vex
+    path: |
+      sbom.cdx.json
+      vex.openvex.json
+```
+
+- `--sbom-clean` removes vulnerabilities, finding counts and health signals from the CycloneDX SBOM. Without it the vulnerabilities stay embedded. The SPDX formats never contain them.
+- The CycloneDX `serialNumber` is derived from the content, so scanning the same build twice gives the same serial number.
+- **VEX documents cover every vulnerability**, including those hidden by `--severity` or by a filter in the TUI.
+- **Link to the SBOM:** when the same run writes a CycloneDX SBOM, the VEX statements point to its components with a BOM-Link (`urn:cdx:<serial>/1#<purl>`). For an SBOM from an earlier run, pass its serial number with `--vex-sbom-serial urn:uuid:...`. Otherwise the statements name the package by purl.
+- **Known exploited:** with `--reachability`, a VEX format also loads the CISA KEV catalog, unless you choose the enrichments with `--enrich` or in the config. If the catalog is not loaded, unreachable vulnerabilities stay under investigation. Add `--enrich kev` when the CycloneDX SBOM keeps its embedded vulnerabilities.
+- **Gaps:** after an incomplete assessment, or with excluded advisories or packages, the document says what is missing: in the property `tromba:vex-incomplete` (CycloneDX) or in `tooling` (OpenVEX). A vulnerability without a statement is then not proof of anything.
+- **Author:** `--vex-author "Example GmbH"` sets the OpenVEX author. The default is `Tromba`.
+- **Completeness:** the SBOM claims to be complete only after a complete assessment without excluded paths or `--ecosystem`.
+- **Licenses:** listed SPDX ids and expressions are written as such. Any other text becomes a `LicenseRef-` in SPDX and a license name in CycloneDX.
+
+The status comes from approved suppressions first, then from `--reachability`:
+
+| Finding | CycloneDX `state` | OpenVEX `status` |
+| --- | --- | --- |
+| Suppressed as `false-positive` | `false_positive` | `not_affected` (`vulnerable_code_not_present`) |
+| Suppressed as `mitigated` | `not_affected` (`protected_by_mitigating_control`) | `not_affected` (`inline_mitigations_already_exist`) |
+| Suppressed as `not-affected` | `not_affected` (`code_not_reachable`) | `not_affected` (`vulnerable_code_not_in_execute_path`) |
+| Suppressed as `risk-accepted` | `in_triage` (`will_not_fix`), or `not_affected` if also unreachable and not in KEV | `under_investigation`, or `not_affected` |
+| Unreachable, not in CISA KEV | `not_affected` (`code_not_reachable`) | `not_affected` (`vulnerable_code_not_in_execute_path`) |
+| Unreachable, in CISA KEV or KEV not checked | `in_triage` | `under_investigation` |
+| Reachable | `exploitable` | `affected`, with the fixed version as the action |
+| Package reachable, unknown, or scanned without `--reachability` | `in_triage` | `under_investigation` |
+
+Static reachability cannot see every path (see [reachability](reachability.md)). Review `not_affected` statements before you send them to a customer. Suppression reasons and authors are part of the statements.
+
+A build without vulnerabilities gives an empty list in both documents. The OpenVEX JSON schema asks for at least one statement, so a strict validator rejects that one document: skip the check when `statements` is empty.
+
 ## Fix commands
 
 `action-md`, `html` and `pr-comment` print commands for the files that actually declare a package:
@@ -96,7 +153,7 @@ tromba scan . --split-by service --output-dir reports
 - `--split-by service`: one report per owning service. The service is the first path segment, or the first two when the first is a monorepo container folder (`services`, `apps`, `packages`, `nugetpackages`, `src`, `libs`, `modules`, `microservices`) and the path is deep enough.
 - `--split-by package`: one report per `ecosystem/name@version`.
 - Each report is scoped to its key (metrics recomputed); `index.md` (or `index.html` for `--format html`) lists all items by priority.
-- Default format with `--split-by` is `action-md`. Cannot be combined with `--output`, `--trivy`, `cyclonedx-json`, `suppressions-html` or `pr-comment`.
+- Default format with `--split-by` is `action-md`. Cannot be combined with `--output`, `--trivy`, SBOM or VEX formats, `suppressions-html` or `pr-comment`.
 - The output directory is created if missing. File names are filesystem-safe and unique case-insensitively.
 
 ## Security of rendered output

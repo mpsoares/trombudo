@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Tromba.IO;
 using Tromba.Model;
 using Tromba.Render;
@@ -224,7 +225,12 @@ public static class CliApp
             GroupBy = opts.GroupBy,
             Sort = opts.Sort,
             Manifests = FileManifestLocator.ForTarget(report.Metadata.TargetPath),
+            SbomClean = opts.SbomClean,
+            VexAuthor = opts.VexAuthor,
+            VexSbomSerial = opts.VexSbomSerial,
         };
+        AssessmentReport ViewFor(string format, bool full) =>
+            full || ReportFormats.IsVex(format) ? fullReport ??= outcome.FullReport() : report;
 
         var exit = ExitCodes.Compute(report.AssessmentStatus, report.PolicyStatus);
         if (opts.SplitBy is not null && opts.OutputDir is not null)
@@ -249,6 +255,15 @@ public static class CliApp
             }
         }
 
+        // A VEX document points to the SBOM of the same run. The serial number is made from the SBOM's content, so take it from there.
+        var formats = opts.Emits.Append(new ReportEmit(opts.Format, "")).ToList();
+        if (settings.VexSbomSerial is null && formats.Any(e => ReportFormats.IsVex(e.Format))
+            && formats.Find(e => e.Format == ReportFormats.CycloneDx) is { } sbom)
+        {
+            using var bom = JsonDocument.Parse(ReportFormats.Render(ViewFor(sbom.Format, sbom.Full), sbom.Format, settings, outcome.Occurrences));
+            settings = settings with { VexSbomSerial = bom.RootElement.GetProperty("serialNumber").GetString() };
+        }
+
         // --emit: every extra report comes from this one scan, so JSON, SARIF and a PR comment never disagree.
         // Written before the primary report; colour is never used in files.
         var fileSettings = settings with { UseColor = false };
@@ -256,8 +271,7 @@ public static class CliApp
         {
             try
             {
-                var view = e.Full ? (fullReport ??= outcome.FullReport()) : report;
-                AtomicFile.Write(e.Path, ReportFormats.Render(view, e.Format, fileSettings, outcome.Occurrences));
+                AtomicFile.Write(e.Path, ReportFormats.Render(ViewFor(e.Format, e.Full), e.Format, fileSettings, outcome.Occurrences));
                 Verbose($"wrote {e.Format} report atomically to {e.Path}");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -267,7 +281,7 @@ public static class CliApp
             }
         }
 
-        var payload = ReportFormats.Render(report, opts.Format, settings, outcome.Occurrences);
+        var payload = ReportFormats.Render(ViewFor(opts.Format, false), opts.Format, settings, outcome.Occurrences);
 
         try
         {

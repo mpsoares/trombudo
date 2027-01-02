@@ -61,6 +61,7 @@ public static class ConfigMerger
             }
 
             o.Enrichments = list;
+            o.EnrichmentsConfigured = true;
         }
 
         o.ExcludePaths = Combine(cfg.ExcludePaths, o.ExcludePaths, StringComparer.Ordinal);
@@ -217,7 +218,7 @@ public static class ConfigMerger
             o.Sources.Add("osv");
         }
 
-        if (o.KevOnly || o.FailOnKev)
+        if (o.NeedsKev)
         {
             AddUnique(o.Enrichments, "kev");
         }

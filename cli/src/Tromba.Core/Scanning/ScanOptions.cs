@@ -60,12 +60,27 @@ public sealed class ScanOptions
     public List<string> Sources { get; set; } = [];
     /// <summary>kev | epss, in request order.</summary>
     public List<string> Enrichments { get; set; } = [];
+    /// <summary>The config file names the enrichments, "none" included.</summary>
+    public bool EnrichmentsConfigured { get; set; }
+    /// <summary>
+    /// KEV filters and gates are meaningless without the catalog. A VEX document needs it to call an unreachable vulnerability
+    /// "not affected", so it is loaded for one unless the user chose the enrichments.
+    /// </summary>
+    public bool NeedsKev => KevOnly || FailOnKev
+        || (Reachability && !EnrichmentsConfigured && !ExplicitFlags.Contains("--enrich")
+            && Emits.Select(e => e.Format).Append(Format).Any(Render.ReportFormats.IsVex));
     public bool HtmlInteractive { get; set; }
     public string Format { get; set; } = "table";
     public string ReportScope { get; set; } = "current";
     public string? Output { get; set; }
     /// <summary>--emit: extra reports rendered from the same scan (CLI only; not part of the report's effective options).</summary>
     public List<ReportEmit> Emits { get; set; } = [];
+    /// <summary>--sbom-clean: a CycloneDX SBOM without vulnerabilities.</summary>
+    public bool SbomClean { get; set; }
+    /// <summary>--vex-author: author of an OpenVEX document (default Tromba).</summary>
+    public string? VexAuthor { get; set; }
+    /// <summary>--vex-sbom-serial: serialNumber of the SBOM that VEX documents refer to, when it was not written by this run.</summary>
+    public string? VexSbomSerial { get; set; }
     /// <summary>--output-dir for split work-item reports (requires SplitBy).</summary>
     public string? OutputDir { get; set; }
     /// <summary>service | package.</summary>

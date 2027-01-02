@@ -106,7 +106,7 @@
             "ecosystem": { "type": "string", "enum": ["all", "nuget", "npm"] },
             "sources": { "type": "array", "items": { "type": "string" } },
             "enrichments": { "type": "array", "items": { "type": "string" } },
-            "format": { "type": "string", "enum": ["table", "json", "markdown", "action-md", "pr-comment", "html", "suppressions-html", "sarif", "csv", "cyclonedx-json"] },
+            "format": { "type": "string", "enum": ["table", "json", "markdown", "action-md", "pr-comment", "html", "suppressions-html", "sarif", "csv", "cyclonedx-json", "spdx-json", "spdx3-json", "cdx-vex", "openvex"] },
             "output": { "type": "string" },
             "outputDir": { "type": "string" },
             "splitBy": { "type": "string", "enum": ["service", "package"] },

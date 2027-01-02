@@ -279,7 +279,7 @@ public sealed class RendererTests
         var a = await Offline(repo, "cyclonedx");
         var b = await Offline(repo, "cyclonedx");
         var serial = JsonDocument.Parse(a.Stdout).RootElement.GetProperty("serialNumber").GetString()!;
-        Assert.Matches("^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", serial); // CycloneDX 1.5 pattern
+        Assert.Matches("^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", serial); // CycloneDX pattern
         Assert.Equal(a.Stdout, b.Stdout);
         Assert.NotEqual(CycloneDxRenderer.ContentSerial("x"), CycloneDxRenderer.ContentSerial("y"));
 
@@ -293,7 +293,7 @@ public sealed class RendererTests
         var r = await Offline(CleanRepo(), "cyclonedx");
         var root = JsonDocument.Parse(r.Stdout).RootElement;
         Assert.Equal("CycloneDX", root.GetProperty("bomFormat").GetString());
-        Assert.Equal("1.5", root.GetProperty("specVersion").GetString());
+        Assert.Equal("1.6", root.GetProperty("specVersion").GetString());
         var purls = root.GetProperty("components").EnumerateArray().Select(c => c.GetProperty("purl").GetString()!).ToList();
         Assert.Equal(purls.Order(StringComparer.Ordinal), purls);
         Assert.Equal(purls.Count, purls.Distinct(StringComparer.Ordinal).Count());
@@ -902,6 +902,7 @@ public sealed class RendererTests
         // Reachability VEX mapping: unreachable -> not_affected/code_not_reachable, reachable -> exploitable,
         // package-reachable -> in_triage, unreachable+KEV -> conservative in_triage.
         var outcome = await Scan(CleanRepo(), Src);
+        outcome.Report.Metadata.EffectiveOptions = new EffectiveOptions { Ecosystem = "all", Format = "cyclonedx-json", FailOn = "none", Enrichments = ["kev"] };
         var findings = outcome.Report.Findings;
         findings[0].Reachability = new ReachabilityInfo { Status = ReachabilityStatuses.Unreachable, Level = ReachabilityLevels.Package, Evidence = ["no IL ref"] };
         findings[1].Reachability = new ReachabilityInfo { Status = ReachabilityStatuses.Unreachable, Level = ReachabilityLevels.Package, Evidence = ["no IL ref"] };

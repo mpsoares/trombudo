@@ -291,6 +291,6 @@ The scan fails on a missing version even when it has no CVE. `fix --check-feeds`
 | Check repo, config, coverage, cache, toolchains & endpoints | `tromba doctor .` (add `--json`) | [configuration](configuration.md#preflight-checks-tromba-doctor) |
 | Managed Trivy checks (secrets, IaC, built images) | `tromba doctor --trivy` then `tromba scan . --no-tui --trivy secrets,iac` | [configuration](configuration.md#managed-trivy-integration) |
 | Confirm resolved versions exist on a private Azure Artifacts feed | `tromba feeds check .` or `--check-feeds` | [Azure DevOps](azure-devops.md#check-approved-versions-before-restore) |
-| CycloneDX 1.5 SBOM + VEX with component hashes | `--format cyclonedx-json --output sbom.cdx.json` | [output formats](output-formats.md) |
+| CycloneDX or SPDX SBOM with component hashes, and a separate VEX | `--reachability --sbom-clean --format cyclonedx-json --output sbom.cdx.json --emit openvex=vex.openvex.json` | [output formats](output-formats.md#sbom-and-vex) |
 
 Real outputs of all of these for the demo workspace are on the [samples page](https://mpsoares.github.io/tromba/docs/samples.html).

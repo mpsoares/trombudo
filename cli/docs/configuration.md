@@ -120,7 +120,7 @@ suppressions:
     expires: "2027-01-12"          # YYYY-MM-DD, active through that day (UTC)
 ```
 
-`kind` controls how the suppression is exported in CycloneDX VEX: `risk-accepted` (default) emits `in_triage` with `response: ["will_not_fix"]`; `mitigated` emits `not_affected` (`protected_by_mitigating_control`, `response: ["workaround_available"]`); `not-affected` emits `not_affected` (`code_not_reachable`); `false-positive` emits `false_positive`.
+`kind` controls how the suppression is exported in VEX ([the full table](output-formats.md#sbom-and-vex)). In CycloneDX: `risk-accepted` (default) emits `in_triage` with `response: ["will_not_fix"]`; `mitigated` emits `not_affected` (`protected_by_mitigating_control`, `response: ["workaround_available"]`); `not-affected` emits `not_affected` (`code_not_reachable`); `false-positive` emits `false_positive`.
 
 With a portal, a rule here is only a request. The finding still fails the build and stays open in the portal until an auditor approves the rule there. See [the portal decides which findings may be ignored](#the-portal-decides-which-findings-may-be-ignored).
 

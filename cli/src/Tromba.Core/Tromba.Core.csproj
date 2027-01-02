@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Render/report.js" LogicalName="Tromba.Render.report.js" />
+    <EmbeddedResource Include="Render/spdx-license-list.txt" LogicalName="Tromba.Render.spdx-license-list.txt" />
     <InternalsVisibleTo Include="Tromba.Tests" />
     <EmbeddedResource Include="Reachability/dotnet-vulnerable-symbols.json" LogicalName="Tromba.Reachability.dotnet-vulnerable-symbols.json" />
   </ItemGroup>

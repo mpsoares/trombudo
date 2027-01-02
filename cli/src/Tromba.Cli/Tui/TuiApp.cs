@@ -49,7 +49,7 @@ public sealed partial class TuiApp
     public static readonly string[] LicenseTierFilters = ["all", LicenseTiers.StrongCopyleft, LicenseTiers.Proprietary, LicenseTiers.WeakCopyleft, LicenseTiers.Unknown, LicenseTiers.Permissive];
     /// <summary>Export-only choice: the HTML report with the offline interactive controls (<c>--html-interactive</c>).</summary>
     public const string InteractiveHtml = "html-interactive";
-    public static readonly string[] ExportFormats = [ReportFormats.ActionMarkdown, ReportFormats.PrComment, ReportFormats.Html, InteractiveHtml, ReportFormats.Json, ReportFormats.Markdown, ReportFormats.Sarif, ReportFormats.Csv, ReportFormats.CycloneDx, ReportFormats.Table, ReportFormats.FeedsCsv];
+    public static readonly string[] ExportFormats = [ReportFormats.ActionMarkdown, ReportFormats.PrComment, ReportFormats.Html, InteractiveHtml, ReportFormats.Json, ReportFormats.Markdown, ReportFormats.Sarif, ReportFormats.Csv, ReportFormats.CycloneDx, ReportFormats.Spdx, ReportFormats.Spdx3, ReportFormats.CycloneDxVex, ReportFormats.OpenVex, ReportFormats.Table, ReportFormats.FeedsCsv];
 
     private readonly Func<ScanOptions, Action<ScanProgress>, CancellationToken, Task<ScanOutcome>> _scanner;
     private readonly ScanDependencies _deps;
@@ -1279,7 +1279,8 @@ public sealed partial class TuiApp
         InteractiveHtml => "tromba-report-interactive",
         ReportFormats.Sarif or ReportFormats.Csv => "tromba-findings",
         ReportFormats.FeedsCsv => "tromba-feeds",
-        ReportFormats.CycloneDx => "tromba-sbom",
+        ReportFormats.CycloneDx or ReportFormats.Spdx or ReportFormats.Spdx3 => "tromba-sbom",
+        ReportFormats.CycloneDxVex or ReportFormats.OpenVex => "tromba-vex",
         _ => "tromba-report",
     } + ExportExtension(format);
 
