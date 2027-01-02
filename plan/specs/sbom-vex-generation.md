@@ -404,5 +404,6 @@ All errors return `ProblemDetails` (or `ValidationProblem` on `400`).
 * Going back to the schema before revokes the vendor keys, because without the scope column they would be full pipeline keys.
 * The `origin` and `vendor` filters of `GET /api/v1/projects` (§3.7.1) are here, because the project list needs them. Packages and findings get theirs with `SBOM-16`.
 * `tromba sbom push` needs the project name from the flag or `TROMBA_PORTAL_PROJECT` and never guesses it. `--generate` sends nothing when the inventory is incomplete.
+* A license that an SBOM of a third-party project names is kept on that project only, not on the package that other projects share.
 * Retries cover `429`, `502`, `503`, `504` and connection errors, as for scans, and not `500`.
 * Acceptance 7 of `SBOM-12` for vendor keys is covered by `VendorIngestAuthTests`.

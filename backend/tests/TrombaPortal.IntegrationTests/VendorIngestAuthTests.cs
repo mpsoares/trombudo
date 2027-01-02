@@ -19,7 +19,7 @@ public sealed class VendorIngestAuthTests(WebApplicationFactory<Program> root) :
 {
     private const string Sbom = """
         {"bomFormat":"CycloneDX","specVersion":"1.5","metadata":{"component":{"bom-ref":"app","type":"application","name":"vendor-app"}},
-         "components":[{"bom-ref":"a","type":"library","name":"left-pad","version":"1.3.0","purl":"pkg:npm/left-pad@1.3.0"}],"dependencies":[{"ref":"app","dependsOn":["a"]}]}
+         "components":[{"bom-ref":"a","type":"library","name":"left-pad","version":"1.3.0","purl":"pkg:npm/left-pad@1.3.0","licenses":[{"license":{"id":"MIT"}}]}],"dependencies":[{"ref":"app","dependsOn":["a"]}]}
         """;
 
     [Fact]
@@ -171,6 +171,34 @@ public sealed class VendorIngestAuthTests(WebApplicationFactory<Program> root) :
 
         Assert.Equal(slugs, string.Join(' ', items.Select(i => i.GetProperty("slug").GetString()).Order()));
         Assert.Equal(HttpStatusCode.BadRequest, (await viewer.GetAsync("/api/v1/projects?origin=other")).StatusCode);
+    }
+
+    [Fact]
+    public async Task What_a_vendor_says_about_a_license_stays_in_its_project()
+    {
+        var (own, scan) = NewProject("own-app");
+        var package = new Package { Id = Guid.NewGuid(), Ecosystem = "npm", Name = "left-pad", Version = "1.3.0", License = "GPL-3.0-only" };
+        await SeedAsync(own, scan, package, new ProjectDependency { ProjectId = own.Id, PackageId = package.Id, LastSeenScanId = scan.Id });
+        var project = await CreateProjectAsync("vendor-app");
+        using var vendor = await VendorAsync(project);
+
+        Assert.Equal(HttpStatusCode.Created, (await PushAsync(vendor, "vendor-app")).StatusCode);
+
+        Assert.Equal("GPL-3.0-only", await WithDbAsync(db => db.Packages.Select(p => p.License).SingleAsync()));
+        Assert.Equal("MIT", await WithDbAsync(db => db.ProjectDependencies.Where(d => d.ProjectId == project).Select(d => d.License).SingleAsync()));
+    }
+
+    [Fact]
+    public async Task A_branch_name_cannot_add_a_command_to_the_snippets()
+    {
+        var project = await CreateProjectAsync("vendor-app");
+        using var admin = Client(AuthRoles.Admin);
+        await ReadAsync(await UpdateAsync(admin, project, new { name = "x", defaultBranch = "main;echo 'x'" }));
+
+        var snippets = await admin.GetFromJsonAsync<JsonElement>($"/api/v1/projects/{project}/onboarding");
+
+        Assert.EndsWith(@"--portal-branch 'main;echo '\''x'\'''", snippets.GetProperty("vendorPush").GetProperty("file").GetString());
+        Assert.Contains(@"--portal-default-branch 'main;echo '\''x'\''' --no-tui", snippets.GetProperty("cliCommand").GetString());
     }
 
     [Fact]
