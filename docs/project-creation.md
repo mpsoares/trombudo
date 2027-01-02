@@ -35,7 +35,7 @@ When the project already exists, an authorized upload returns `projectCreated: f
 
 ## From an SBOM
 
-Teams that produce CycloneDX (1.4–1.6) or SPDX (2.2–2.3) JSON SBOMs can either create the project in the portal first and upload to `POST /api/v1/projects/{id}/sbom-imports` (Admin), or provision a project on first import via `POST /api/v1/sbom-imports` with a global API key and `createProject=true`. `Ingestion:ImplicitProjectCreation` never applies to SBOM imports; an unknown slug without `createProject=true` always returns `404` (`code: "project_not_found"`). Projects created via SBOM import write a `Project.Created` audit row with `Source: "sbom-import"`. See [Import an SBOM](sbom-import.md).
+Teams that produce CycloneDX (1.4–1.6) or SPDX (2.2, 2.3 or 3.0) JSON SBOMs can either create the project in the portal first and upload to `POST /api/v1/projects/{id}/sbom-imports` (Admin), or provision a project on first import via `POST /api/v1/sbom-imports` with a global API key and `createProject=true`. `Ingestion:ImplicitProjectCreation` never applies to SBOM imports; an unknown slug without `createProject=true` always returns `404` (`code: "project_not_found"`). Projects created via SBOM import write a `Project.Created` audit row with `Source: "sbom-import"`. See [Import an SBOM](sbom-import.md).
 
 ## Diagnose an upload failure
 

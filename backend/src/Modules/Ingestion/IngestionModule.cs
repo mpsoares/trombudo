@@ -39,6 +39,7 @@ public static class IngestionModule
         endpoints.MapProjectManagementEndpoints();
         endpoints.MapDashboardAndTriageEndpoints();
         endpoints.MapComplianceReportEndpoints();
+        endpoints.MapVexAndPipelineExportEndpoints();
         endpoints.MapReportWorkspaceEndpoints();
         endpoints.MapRemediationPlanEndpoints();
         endpoints.MapUpgradeEndpoints();

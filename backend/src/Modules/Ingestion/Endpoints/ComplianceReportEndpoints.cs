@@ -64,11 +64,7 @@ public static class ComplianceReportEndpoints
         TrombaDbContext db,
         CancellationToken ct)
     {
-        var project = await db.Projects
-            .AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Id == projectId, ct);
-
-        if (project is null)
+        if (await SbomSource.LoadAsync(db, projectId, true, true, true, ct) is not { } source)
         {
             return TypedResults.Problem(
                 title: "Project not found",
@@ -76,58 +72,24 @@ public static class ComplianceReportEndpoints
                 statusCode: StatusCodes.Status404NotFound);
         }
 
-        var deps = await db.ProjectDependencies
-            .AsNoTracking()
-            .Where(d => d.ProjectId == projectId)
-            .OrderBy(d => d.Package.Ecosystem)
-            .ThenBy(d => d.Package.Name)
-            .ThenBy(d => d.Package.Version)
-            .Select(d => new SbomExportRow(
-                d.Package.Ecosystem,
-                d.Package.Name,
-                d.Package.Version,
-                EffectiveLicense.Resolve(d.License, d.Package.License, d.Package.IdentifiedLicense),
-                d.IsTransitive,
-                null, null, null, null, null, null,
-                d.IsDev,
-                d.IsTestProject,
-                d.IsExcluded,
-                d.Hashes))
-            .ToListAsync(ct);
-
-        async Task<SbomSource> SourceAsync() => (await SbomSource.LoadAsync(db, projectId, true, true, true, ct))!;
-
         var now = DateTimeOffset.UtcNow;
-        var fmt = (format ?? "cyclonedx-json").Trim().ToLowerInvariant();
-        var dateStamp = now.ToString("yyyy-MM-dd");
-
-        return fmt switch
+        var (known, part) = ReportFormats.Normalize(format ?? ReportFormats.CycloneDx) switch
         {
-            "cyclonedx-json" or "cyclonedx" => Results.File(
-                Encoding.UTF8.GetBytes(CycloneDxBuilder.Build(await SourceAsync(), now)),
-                contentType: "application/vnd.cyclonedx+json; charset=utf-8",
-                fileDownloadName: $"{project.Slug}-sbom-cyclonedx-{dateStamp}.json"),
-
-            "spdx-json" or "spdx" => Results.File(
-                Encoding.UTF8.GetBytes(ComplianceReportBuilder.BuildSpdxJson(project, deps, now)),
-                contentType: "application/spdx+json; charset=utf-8",
-                fileDownloadName: $"{project.Slug}-sbom-spdx-{dateStamp}.json"),
-
-            "spdx3-json" or "spdx3" => Results.File(
-                Encoding.UTF8.GetBytes(Spdx3Builder.Build(await SourceAsync(), now)),
-                contentType: "application/spdx+json; charset=utf-8",
-                fileDownloadName: $"{project.Slug}-sbom-spdx3-{dateStamp}.json"),
-
-            "csv" => Results.File(
-                Encoding.UTF8.GetBytes(ComplianceReportBuilder.BuildSbomCsv(deps)),
-                contentType: "text/csv; charset=utf-8",
-                fileDownloadName: $"{project.Slug}-sbom-{dateStamp}.csv"),
-
-            _ => TypedResults.ValidationProblem(new Dictionary<string, string[]>
+            ReportFormats.CycloneDx => (ReportFormats.CycloneDx, "-cyclonedx"),
+            ReportFormats.Spdx => (ReportFormats.Spdx, "-spdx"),
+            ReportFormats.Spdx3 => (ReportFormats.Spdx3, "-spdx3"),
+            ReportFormats.Csv => (ReportFormats.Csv, ""),
+            _ => (null, "")
+        };
+        return known is null
+            ? TypedResults.ValidationProblem(new Dictionary<string, string[]>
             {
                 ["format"] = ["Unsupported format. Expected: cyclonedx-json, spdx-json, spdx3-json, or csv."]
             })
-        };
+            : Results.File(
+                Encoding.UTF8.GetBytes(SbomExport.Write(source, known, now)),
+                contentType: ReportFormats.FileMetadata(known).ContentType,
+                fileDownloadName: $"{source.Project.Slug}-sbom{part}-{now:yyyy-MM-dd}.{(known == ReportFormats.Csv ? "csv" : "json")}");
     }
 
     private static async Task<IResult> ExportThirdPartyNoticesAsync(

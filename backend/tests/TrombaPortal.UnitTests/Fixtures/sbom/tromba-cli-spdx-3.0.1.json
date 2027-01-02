@@ -1,0 +1,432 @@
+{
+  "@context": "https://spdx.org/rdf/3.0.1/spdx-context.jsonld",
+  "@graph": [
+    {
+      "type": "CreationInfo",
+      "@id": "_:creationInfo",
+      "specVersion": "3.0.1",
+      "created": "2027-01-02T11:56:43Z",
+      "createdBy": [
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#creator"
+      ],
+      "createdUsing": [
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#tool"
+      ]
+    },
+    {
+      "type": "SoftwareAgent",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#creator",
+      "creationInfo": "_:creationInfo",
+      "name": "Tromba"
+    },
+    {
+      "type": "Tool",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#tool",
+      "creationInfo": "_:creationInfo",
+      "name": "tromba 0.1.0"
+    },
+    {
+      "type": "software_Package",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#project",
+      "creationInfo": "_:creationInfo",
+      "name": "shop",
+      "software_packageVersion": "unknown",
+      "software_primaryPurpose": "application"
+    },
+    {
+      "type": "software_Package",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-1",
+      "creationInfo": "_:creationInfo",
+      "name": "@scope/c",
+      "software_packageVersion": "3.0.0",
+      "software_primaryPurpose": "library",
+      "software_packageUrl": "pkg:npm/%40scope/c@3.0.0",
+      "externalIdentifier": [
+        {
+          "type": "ExternalIdentifier",
+          "externalIdentifierType": "packageUrl",
+          "identifier": "pkg:npm/%40scope/c@3.0.0"
+        }
+      ]
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-1",
+      "creationInfo": "_:creationInfo",
+      "relationshipType": "dependsOn",
+      "from": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-1",
+      "to": [
+        "https://spdx.org/rdf/3.0.1/terms/Core/NoAssertionElement"
+      ],
+      "completeness": "noAssertion"
+    },
+    {
+      "type": "simplelicensing_LicenseExpression",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#license-1",
+      "creationInfo": "_:creationInfo",
+      "simplelicensing_licenseExpression": "LicenseRef-Acme-License--v2",
+      "simplelicensing_licenseListVersion": "3.29.0",
+      "simplelicensing_customIdToUri": [
+        {
+          "type": "DictionaryEntry",
+          "key": "LicenseRef-Acme-License--v2",
+          "value": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#LicenseRef-Acme-License--v2"
+        }
+      ]
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-2",
+      "creationInfo": "_:creationInfo",
+      "relationshipType": "hasConcludedLicense",
+      "from": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-1",
+      "to": [
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#license-1"
+      ],
+      "completeness": "complete"
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-3",
+      "creationInfo": "_:creationInfo",
+      "relationshipType": "hasDeclaredLicense",
+      "from": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-1",
+      "to": [
+        "https://spdx.org/rdf/3.0.1/terms/ExpandedLicensing/NoAssertionLicense"
+      ],
+      "completeness": "noAssertion"
+    },
+    {
+      "type": "software_Package",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-2",
+      "creationInfo": "_:creationInfo",
+      "name": "a",
+      "software_packageVersion": "1.0.0",
+      "software_primaryPurpose": "library",
+      "software_packageUrl": "pkg:npm/a@1.0.0",
+      "externalIdentifier": [
+        {
+          "type": "ExternalIdentifier",
+          "externalIdentifierType": "packageUrl",
+          "identifier": "pkg:npm/a@1.0.0"
+        }
+      ],
+      "verifiedUsing": [
+        {
+          "type": "Hash",
+          "algorithm": "sha512",
+          "hashValue": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+        }
+      ]
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-4",
+      "creationInfo": "_:creationInfo",
+      "relationshipType": "dependsOn",
+      "from": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-2",
+      "to": [
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-3"
+      ],
+      "completeness": "complete"
+    },
+    {
+      "type": "simplelicensing_LicenseExpression",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#license-2",
+      "creationInfo": "_:creationInfo",
+      "simplelicensing_licenseExpression": "MIT",
+      "simplelicensing_licenseListVersion": "3.29.0"
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-5",
+      "creationInfo": "_:creationInfo",
+      "relationshipType": "hasConcludedLicense",
+      "from": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-2",
+      "to": [
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#license-2"
+      ],
+      "completeness": "complete"
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-6",
+      "creationInfo": "_:creationInfo",
+      "relationshipType": "hasDeclaredLicense",
+      "from": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-2",
+      "to": [
+        "https://spdx.org/rdf/3.0.1/terms/ExpandedLicensing/NoAssertionLicense"
+      ],
+      "completeness": "noAssertion"
+    },
+    {
+      "type": "software_Package",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-3",
+      "creationInfo": "_:creationInfo",
+      "name": "b",
+      "software_packageVersion": "2.0.0",
+      "software_primaryPurpose": "library",
+      "software_packageUrl": "pkg:npm/b@2.0.0",
+      "externalIdentifier": [
+        {
+          "type": "ExternalIdentifier",
+          "externalIdentifierType": "packageUrl",
+          "identifier": "pkg:npm/b@2.0.0"
+        }
+      ]
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-7",
+      "creationInfo": "_:creationInfo",
+      "relationshipType": "dependsOn",
+      "from": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-3",
+      "to": [
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-5"
+      ],
+      "completeness": "complete"
+    },
+    {
+      "type": "simplelicensing_LicenseExpression",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#license-3",
+      "creationInfo": "_:creationInfo",
+      "simplelicensing_licenseExpression": "MIT OR Apache-2.0",
+      "simplelicensing_licenseListVersion": "3.29.0"
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-8",
+      "creationInfo": "_:creationInfo",
+      "relationshipType": "hasConcludedLicense",
+      "from": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-3",
+      "to": [
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#license-3"
+      ],
+      "completeness": "complete"
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-9",
+      "creationInfo": "_:creationInfo",
+      "relationshipType": "hasDeclaredLicense",
+      "from": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-3",
+      "to": [
+        "https://spdx.org/rdf/3.0.1/terms/ExpandedLicensing/NoAssertionLicense"
+      ],
+      "completeness": "noAssertion"
+    },
+    {
+      "type": "software_Package",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-4",
+      "creationInfo": "_:creationInfo",
+      "name": "d",
+      "software_packageVersion": "4.0.0",
+      "software_primaryPurpose": "library",
+      "software_packageUrl": "pkg:npm/d@4.0.0",
+      "externalIdentifier": [
+        {
+          "type": "ExternalIdentifier",
+          "externalIdentifierType": "packageUrl",
+          "identifier": "pkg:npm/d@4.0.0"
+        }
+      ]
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-10",
+      "creationInfo": "_:creationInfo",
+      "relationshipType": "dependsOn",
+      "from": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-4",
+      "to": [
+        "https://spdx.org/rdf/3.0.1/terms/Core/NoAssertionElement"
+      ],
+      "completeness": "noAssertion"
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-11",
+      "creationInfo": "_:creationInfo",
+      "relationshipType": "hasConcludedLicense",
+      "from": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-4",
+      "to": [
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#license-2"
+      ],
+      "completeness": "complete"
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-12",
+      "creationInfo": "_:creationInfo",
+      "relationshipType": "hasDeclaredLicense",
+      "from": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-4",
+      "to": [
+        "https://spdx.org/rdf/3.0.1/terms/ExpandedLicensing/NoAssertionLicense"
+      ],
+      "completeness": "noAssertion"
+    },
+    {
+      "type": "software_Package",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-5",
+      "creationInfo": "_:creationInfo",
+      "name": "e",
+      "software_packageVersion": "5.0.0",
+      "software_primaryPurpose": "library",
+      "software_packageUrl": "pkg:npm/e@5.0.0",
+      "externalIdentifier": [
+        {
+          "type": "ExternalIdentifier",
+          "externalIdentifierType": "packageUrl",
+          "identifier": "pkg:npm/e@5.0.0"
+        }
+      ]
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-13",
+      "creationInfo": "_:creationInfo",
+      "relationshipType": "dependsOn",
+      "from": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-5",
+      "to": [
+        "https://spdx.org/rdf/3.0.1/terms/Core/NoAssertionElement"
+      ],
+      "completeness": "noAssertion"
+    },
+    {
+      "type": "simplelicensing_LicenseExpression",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#license-4",
+      "creationInfo": "_:creationInfo",
+      "simplelicensing_licenseExpression": "ISC",
+      "simplelicensing_licenseListVersion": "3.29.0"
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-14",
+      "creationInfo": "_:creationInfo",
+      "relationshipType": "hasConcludedLicense",
+      "from": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-5",
+      "to": [
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#license-4"
+      ],
+      "completeness": "complete"
+    },
+    {
+      "type": "Relationship",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-15",
+      "creationInfo": "_:creationInfo",
+      "relationshipType": "hasDeclaredLicense",
+      "from": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-5",
+      "to": [
+        "https://spdx.org/rdf/3.0.1/terms/ExpandedLicensing/NoAssertionLicense"
+      ],
+      "completeness": "noAssertion"
+    },
+    {
+      "type": "LifecycleScopedRelationship",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-16",
+      "creationInfo": "_:creationInfo",
+      "relationshipType": "dependsOn",
+      "from": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#project",
+      "to": [
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-1",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-2"
+      ],
+      "completeness": "complete",
+      "scope": "runtime"
+    },
+    {
+      "type": "LifecycleScopedRelationship",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-17",
+      "creationInfo": "_:creationInfo",
+      "relationshipType": "dependsOn",
+      "from": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#project",
+      "to": [
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-4"
+      ],
+      "completeness": "complete",
+      "scope": "development"
+    },
+    {
+      "type": "simplelicensing_SimpleLicensingText",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#LicenseRef-Acme-License--v2",
+      "creationInfo": "_:creationInfo",
+      "name": "Acme License, v2",
+      "simplelicensing_licenseText": "The package gives its license as \"Acme License, v2\", which is not on the SPDX License List. The license text is not included here."
+    },
+    {
+      "type": "software_Sbom",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#sbom",
+      "creationInfo": "_:creationInfo",
+      "name": "shop SBOM",
+      "profileConformance": [
+        "core",
+        "software",
+        "simpleLicensing"
+      ],
+      "software_sbomType": [
+        "source"
+      ],
+      "rootElement": [
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#project"
+      ],
+      "element": [
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#project",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-1",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-1",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#license-1",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-2",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-3",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-2",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-4",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#license-2",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-5",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-6",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-3",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-7",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#license-3",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-8",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-9",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-4",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-10",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-11",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-12",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#package-5",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-13",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#license-4",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-14",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-15",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-16",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#relationship-17",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#LicenseRef-Acme-License--v2"
+      ]
+    },
+    {
+      "type": "simplelicensing_LicenseExpression",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#data-license",
+      "creationInfo": "_:creationInfo",
+      "simplelicensing_licenseExpression": "CC0-1.0",
+      "simplelicensing_licenseListVersion": "3.29.0"
+    },
+    {
+      "type": "SpdxDocument",
+      "spdxId": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#document",
+      "creationInfo": "_:creationInfo",
+      "name": "shop SBOM",
+      "comment": "Lists what the package managers of the project declare. Code that was copied into the project is not included.",
+      "profileConformance": [
+        "core",
+        "software",
+        "simpleLicensing"
+      ],
+      "dataLicense": "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#data-license",
+      "rootElement": [
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#sbom"
+      ],
+      "element": [
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#sbom",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#creator",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#tool",
+        "https://tromba.local/spdx/5172cfce-bbd4-59bd-bc57-1b5bf1e51475#data-license"
+      ]
+    }
+  ]
+}

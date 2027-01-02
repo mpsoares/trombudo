@@ -7,8 +7,9 @@ Use SBOM import when a project already produces a CycloneDX or SPDX JSON SBOM (f
 Format is detected strictly from the uploaded file's content, never from its filename or HTTP part `Content-Type`.
 
 - **CycloneDX JSON:** `bomFormat == "CycloneDX"` with `specVersion` `1.4`, `1.5`, or `1.6`.
-- **SPDX JSON:** `spdxVersion` `SPDX-2.2` or `SPDX-2.3`.
-- XML CycloneDX, SPDX tag-value, SPDX 3.0, older CycloneDX versions, and non-JSON files are refused with `400` (`code: "sbom_unsupported_format"`).
+- **SPDX 2 JSON:** `spdxVersion` `SPDX-2.2` or `SPDX-2.3`.
+- **SPDX 3 JSON-LD:** an `@graph` whose `CreationInfo` has `specVersion` `3.0` or `3.0.x`. It must use the names of the official SPDX context, as the portal, the Tromba CLI and other known tools write them. The use of a direct dependency (`development`, `test` or `runtime`) is kept.
+- XML CycloneDX, SPDX tag-value, SPDX 3.1 or newer, older CycloneDX versions, and non-JSON files are refused with `400` (`code: "sbom_unsupported_format"`).
 - Default limits (`SbomImport` config section): **25 MiB** max file size (`413` `sbom_too_large`), **50,000** components after flattening and before filtering (`400` `sbom_too_many_components`), JSON nesting depth **128** (`400` `sbom_invalid`).
 - The uploaded file is hashed (SHA-256) and parsed in memory; the file itself is never stored on disk or in the database, and no external URLs or references in the SBOM are fetched.
 
@@ -64,7 +65,7 @@ Projects tracked by monorepo components from Tromba CLI scans refuse SBOM import
 
 ## Importing in the Portal UI (`Admin`)
 
-- **Create project with an initial SBOM:** Open **Admin Console → Repositories & Projects** (`/admin/projects`), click **New Project**, fill in the project fields, and optionally attach a CycloneDX (1.4–1.6) or SPDX (2.2–2.3) JSON file under **Initial SBOM**. The portal creates the project first, then imports the SBOM into its default branch and shows the import summary (counts, direct/transitive, skipped reasons, resolved findings, warnings, and vulnerability-match queue status). If the import fails, the project remains created and the dialog offers **Retry import** or **Skip**.
+- **Create project with an initial SBOM:** Open **Admin Console → Repositories & Projects** (`/admin/projects`), click **New Project**, fill in the project fields, and optionally attach a CycloneDX (1.4–1.6) or SPDX (2.2, 2.3 or 3.0) JSON file under **Initial SBOM**. The portal creates the project first, then imports the SBOM into its default branch and shows the import summary (counts, direct/transitive, skipped reasons, resolved findings, warnings, and vulnerability-match queue status). If the import fails, the project remains created and the dialog offers **Retry import** or **Skip**.
 - **Import into an existing project:** On the project's **Scan History & Diffs** tab, Admins see **Import SBOM** (the other roles do not). Pick a protected branch (or enter another branch name; only protected branches update the baseline inventory) and an optional commit SHA. When the project's latest baseline scan came from the Tromba CLI (`CI`), a confirmation warns that CLI-only data (license evidence, curation, reachability for other commits) will be dropped for the new baseline.
 - **Provenance in Scan History:** Imported scans show an **SBOM import** badge alongside their format, spec version, generator, sanitized file name, and the first 12 hex characters of the file SHA-256.
 

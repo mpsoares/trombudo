@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Vex;
 using TrombaPortal.Modules.Ingestion.Services;
 
 namespace TrombaPortal.Modules.Ingestion.Reporting;
@@ -58,6 +59,10 @@ public static class ReportFormats
     /// <summary>SPDX 3.0.1. One project per file.</summary>
     public const string Spdx3 = "spdx3";
     public const string Notice = "notice";
+    /// <summary>CycloneDX 1.6 VEX: statements about vulnerabilities, without components. One project per file.</summary>
+    public const string CycloneDxVex = "cdx-vex";
+    /// <summary>OpenVEX 0.2.0. One project per file.</summary>
+    public const string OpenVex = "openvex";
 
     public static string? Normalize(string? value)
     {
@@ -74,18 +79,22 @@ public static class ReportFormats
             Spdx or "spdx-json" => Spdx,
             Spdx3 or "spdx3-json" => Spdx3,
             Notice or "notice.txt" or "txt" => Notice,
+            CycloneDxVex => CycloneDxVex,
+            OpenVex => OpenVex,
             _ => null
         };
     }
 
-    public static bool NeedsOneProject(string? format) => format is CycloneDx or Spdx3;
+    public static bool NeedsOneProject(string? format) => format is CycloneDx or Spdx3 || IsVex(format);
+
+    public static bool IsVex(string? format) => format is CycloneDxVex or OpenVex;
 
     public static bool IsSupportedFor(string reportType, string format) => reportType switch
     {
         ReportTypes.Executive => format is Html or InteractiveHtml or Pdf or Json or Csv,
         ReportTypes.Technical => format is Html or InteractiveHtml or Pdf or Json or Csv or Sarif,
         ReportTypes.LicenseCompliance => format is Html or InteractiveHtml or Pdf or Json or Csv or Notice,
-        ReportTypes.Sbom => format is CycloneDx or Spdx or Spdx3 or Csv or Json or Html or Pdf,
+        ReportTypes.Sbom => format is CycloneDx or Spdx or Spdx3 or CycloneDxVex or OpenVex or Csv or Json or Html or Pdf,
         _ => false
     };
 
@@ -101,6 +110,8 @@ public static class ReportFormats
         Spdx => ("application/spdx+json; charset=utf-8", "spdx.json"),
         Spdx3 => ("application/spdx+json; charset=utf-8", "spdx3.json"),
         Notice => ("text/plain; charset=utf-8", "NOTICE.txt"),
+        CycloneDxVex => ("application/vnd.cyclonedx+json; charset=utf-8", "vex.cdx.json"),
+        OpenVex => ("application/json; charset=utf-8", "openvex.json"),
         _ => ("application/octet-stream", "bin")
     };
 }
@@ -134,6 +145,10 @@ public sealed record ReportModel(
     /// <summary>Set only for a format that describes one project (<see cref="ReportFormats.NeedsOneProject"/>). Not part of the JSON report.</summary>
     [JsonIgnore]
     public SbomSource? Sbom { get; init; }
+
+    /// <summary>Set only for a VEX format.</summary>
+    [JsonIgnore]
+    public VexDocument? Vex { get; init; }
 
     /// <summary>Package health signals for scoped packages (populated for interactive reports).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

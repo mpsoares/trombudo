@@ -235,6 +235,8 @@ public sealed class CycloneDxExportTests
     [Theory]
     [InlineData(ReportFormats.CycloneDx, true)]
     [InlineData(ReportFormats.Spdx3, true)]
+    [InlineData(ReportFormats.CycloneDxVex, true)]
+    [InlineData(ReportFormats.OpenVex, true)]
     [InlineData(ReportFormats.Spdx, false)]
     [InlineData(ReportFormats.Csv, false)]
     public void OnlySomeFormats_NeedOneProject(string format, bool expected) => Assert.Equal(expected, ReportFormats.NeedsOneProject(format));

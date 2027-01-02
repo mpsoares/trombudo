@@ -11,6 +11,7 @@ The contract is the table below. It is the only list of contract surfaces: `AGEN
 | `POST /api/v1/policy/packages` | `backend/src/Modules/Governance/Endpoints/PackagePermissionEndpoint.cs`, `.../Contracts/PackageApprovalContracts.cs` | `cli/src/Tromba.Core/Portal/PortalPackageCheck.cs` |
 | `POST /api/v1/policy/sync` | `backend/src/Modules/Governance/Endpoints/RepositorySyncEndpoint.cs`, `.../Contracts/RepositorySyncContracts.cs` | `cli/src/Tromba.Core/Portal/PortalSync.cs` |
 | `POST /api/v1/projects/{slug}/reachability` | `backend/src/Modules/Ingestion/Endpoints/ReachabilityUploadEndpoints.cs` | `cli/src/Tromba.Core/Portal/PortalClient.cs` |
+| `GET /api/v1/projects/{slug}/exports/sbom`, `.../exports/vex` | `backend/src/Modules/Ingestion/Endpoints/VexAndPipelineExportEndpoints.cs` | — (pipelines call it with `curl`) |
 | `GET /api/v1/projects/{slug}/pr-reviews/config` | `backend/src/Modules/Scanning/AiReview/ReviewEndpoints.cs`, `Contracts.cs` | `cli/src/Tromba.Core/Portal/PortalReview.cs` |
 | `POST /api/v1/projects/{slug}/pr-reviews` | `backend/src/Modules/Scanning/AiReview/ReviewEndpoints.cs`, `Contracts.cs` | `cli/src/Tromba.Core/Portal/PortalReview.cs` |
 | `GET /api/v1/ai-fix/budget` | `backend/src/Modules/Scanning/AiFix/AiFixEndpoints.cs`, `AiFixContracts.cs` | `cli/src/Tromba.Core/Fix/AiFixClient.cs` |

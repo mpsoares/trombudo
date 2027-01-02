@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using TrombaPortal.Infrastructure.Assessments;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Governance;
+using TrombaPortal.Infrastructure.Packages;
 using TrombaPortal.Modules.Ingestion.Contracts;
 using TrombaPortal.Modules.Ingestion.Reporting;
 
@@ -56,30 +57,6 @@ public static class ComplianceReportBuilder
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
         Converters = { new JsonStringEnumConverter() }
     };
-
-    public static string BuildPurl(string ecosystem, string name, string version)
-    {
-        var purlType = ecosystem.Trim().ToLowerInvariant() switch
-        {
-            "nuget" => "nuget",
-            "npm" => "npm",
-            "pypi" => "pypi",
-            "maven" => "maven",
-            "cargo" => "cargo",
-            "go" or "golang" => "golang",
-            _ => ecosystem.Trim().ToLowerInvariant()
-        };
-
-        // Maven packages are stored as group:artifact. In a purl the group is the namespace.
-        var path = purlType == "maven" ? name.Trim().Replace(':', '/') : name.Trim();
-        var encodedName = string.Join("/", path.Split('/').Select(Uri.EscapeDataString));
-        // Go modules are stored without the "v" of their version (OSV form), but a purl has it. The standard library has none.
-        var purlVersion = version.Trim();
-        if (purlType == "golang" && path != "stdlib" && purlVersion.Length > 0 && char.IsAsciiDigit(purlVersion[0]))
-            purlVersion = "v" + purlVersion;
-        var encodedVer = Uri.EscapeDataString(purlVersion);
-        return $"pkg:{purlType}/{encodedName}@{encodedVer}";
-    }
 
     public static string BuildSpdxJson(Project project, IReadOnlyList<SbomExportRow> deps, DateTimeOffset generatedAt)
     {
@@ -133,7 +110,7 @@ public static class ComplianceReportBuilder
                     {
                         referenceCategory = "PACKAGE-MANAGER",
                         referenceType = "purl",
-                        referenceLocator = BuildPurl(d.Ecosystem, d.Name, d.Version)
+                        referenceLocator = PackageUrl.Build(d.Ecosystem, d.Name, d.Version)
                     }
                 }
             });
@@ -187,7 +164,7 @@ public static class ComplianceReportBuilder
                 Csv(d.Version),
                 Csv(d.IsTransitive ? "Transitive" : "Direct"),
                 Csv(d.License ?? "UNKNOWN"),
-                Csv(BuildPurl(d.Ecosystem, d.Name, d.Version))));
+                Csv(PackageUrl.Build(d.Ecosystem, d.Name, d.Version))));
         }
         return sb.ToString();
     }
@@ -277,7 +254,7 @@ public static class ComplianceReportBuilder
 
             foreach (var d in g.OrderBy(x => x.Ecosystem).ThenBy(x => x.Name).ThenBy(x => x.Version))
             {
-                var row = $"| {d.Ecosystem} | `{d.Name}` | `{d.Version}` | {(d.IsTransitive ? "Transitive" : "Direct")} | `{BuildPurl(d.Ecosystem, d.Name, d.Version)}` |";
+                var row = $"| {d.Ecosystem} | `{d.Name}` | `{d.Version}` | {(d.IsTransitive ? "Transitive" : "Direct")} | `{PackageUrl.Build(d.Ecosystem, d.Name, d.Version)}` |";
                 sb.AppendLine(evidence.HasObligations
                     ? $"{row} {(d.Obligations is { Count: > 0 } o ? string.Join(", ", o) : "—")} |"
                     : row);

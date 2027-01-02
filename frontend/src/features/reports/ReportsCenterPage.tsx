@@ -1260,6 +1260,39 @@ export function ReportsCenterPage() {
               </div>
             </div>
 
+            <div className="space-y-2 border-t pt-3">
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Vulnerability Status (VEX)</p>
+              <div className="flex flex-wrap gap-2">
+                {([['cdx-vex', 'CycloneDX 1.6 VEX JSON', 'vex.cdx'], ['openvex', 'OpenVEX 0.2.0 JSON', 'openvex']] as const).map(([format, label, part]) => (
+                  <Button
+                    key={format}
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={!selectedSbomProject || busyAction !== null}
+                    onClick={() =>
+                      void runExport(
+                        `vex-${format}`,
+                        () =>
+                          downloadAuthenticatedReport(
+                            `/api/v1/reports/vex/${sbomProjectId}?format=${format}`,
+                            `${selectedSbomProject?.slug ?? 'project'}-${dateStamp}.${part}.json`,
+                          ),
+                        `Downloaded ${label}.`,
+                      )
+                    }
+                  >
+                    <Download className="mr-1.5 h-3.5 w-3.5" />
+                    {label}
+                  </Button>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Says for each known vulnerability whether it affects the project. Without an uploaded reachability analysis, a vulnerability that
+                nobody has assessed is listed as under investigation. Approved suppression reasons are included, so check them before you send the file to others.
+              </p>
+            </div>
+
             {companyMissing && (
               <p className="text-xs text-muted-foreground">
                 The CycloneDX and SPDX 3.0.1 files will not name your company, because the company details are missing.{' '}
@@ -1278,7 +1311,7 @@ export function ReportsCenterPage() {
                 Saved Snapshots (Async via ReportGenerator)
               </p>
               <div className="flex flex-wrap gap-2">
-                {(['cyclonedx', 'spdx', 'spdx3', 'pdf', 'html', 'csv'] as const).map((fmt) => (
+                {(['cyclonedx', 'spdx', 'spdx3', 'cdx-vex', 'openvex', 'pdf', 'html', 'csv'] as const).map((fmt) => (
                   <Button
                     key={fmt}
                     type="button"

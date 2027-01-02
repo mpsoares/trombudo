@@ -3,6 +3,7 @@ using System.Text.Json;
 using TrombaPortal.Infrastructure.Assessments;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Governance;
+using TrombaPortal.Infrastructure.Packages;
 
 namespace TrombaPortal.Modules.Ingestion.Services;
 
@@ -128,7 +129,7 @@ public sealed class Spdx3Builder
 
     private (SbomPackage Package, Dictionary<string, object> Element) AddPackage(SbomPackage package, int index)
     {
-        var purl = ComplianceReportBuilder.BuildPurl(package.Ecosystem, package.Name, package.Version);
+        var purl = PackageUrl.Build(package.Ecosystem, package.Name, package.Version);
         var element = Element("software_Package", $"package-{index + 1}");
         element["name"] = package.Name;
         element["software_packageVersion"] = package.Version;

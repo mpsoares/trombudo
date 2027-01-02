@@ -1,4 +1,4 @@
-using TrombaPortal.Modules.Ingestion.Sbom;
+using TrombaPortal.Infrastructure.Packages;
 using TrombaPortal.Modules.Ingestion.Services;
 using Xunit;
 
@@ -86,7 +86,7 @@ public sealed class PackageUrlTests
     [InlineData("go", "example.com/app", "(devel)", "pkg:golang/example.com/app@%28devel%29")]
     public void ExportedPurl_IsReadBackAsTheSamePackage(string ecosystem, string name, string version, string expected)
     {
-        var purl = ComplianceReportBuilder.BuildPurl(ecosystem, name, version);
+        var purl = PackageUrl.Build(ecosystem, name, version);
 
         Assert.Equal(expected, purl);
         Assert.True(PackageUrl.TryParse(purl, out var parsed, out _, out _));

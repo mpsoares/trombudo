@@ -4,6 +4,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Packages;
+using TrombaPortal.Infrastructure.Vex;
 using TrombaPortal.Modules.Ingestion.Services;
 
 namespace TrombaPortal.Modules.Ingestion.Reporting;
@@ -15,7 +17,7 @@ public sealed record RenderedReport(
     string Extension);
 
 /// <summary>
-/// Renders a single normalized <see cref="ReportModel"/> into HTML, PDF, JSON, CSV, SARIF, CycloneDX, SPDX 2.3 and 3.0.1, or NOTICE.txt.
+/// Renders a single normalized <see cref="ReportModel"/> into HTML, PDF, JSON, CSV, SARIF, CycloneDX, SPDX 2.3 and 3.0.1, VEX, or NOTICE.txt.
 /// </summary>
 public static class ReportRenderers
 {
@@ -51,6 +53,8 @@ public static class ReportRenderers
             ReportFormats.CycloneDx => Encoding.UTF8.GetBytes(CycloneDxBuilder.Build(SingleProject(model), model.Metadata.GeneratedAtUtc)),
             ReportFormats.Spdx => Encoding.UTF8.GetBytes(RenderSpdx(model)),
             ReportFormats.Spdx3 => Encoding.UTF8.GetBytes(Spdx3Builder.Build(SingleProject(model), model.Metadata.GeneratedAtUtc)),
+            ReportFormats.CycloneDxVex => Encoding.UTF8.GetBytes(Vex(model).ToCycloneDx()),
+            ReportFormats.OpenVex => Encoding.UTF8.GetBytes(Vex(model).ToOpenVex()),
             _ => throw new InvalidOperationException($"Unsupported report format '{format}'.")
         };
 
@@ -151,7 +155,7 @@ public static class ReportRenderers
                 {
                     sb.AppendLine(CsvRow(
                         c.ProjectSlug, c.Ecosystem, c.Name, c.Version,
-                        ComplianceReportBuilder.BuildPurl(c.Ecosystem, c.Name, c.Version),
+                        PackageUrl.Build(c.Ecosystem, c.Name, c.Version),
                         c.License ?? "NOASSERTION",
                         c.IsTransitive ? "transitive" : "direct",
                         c.DependencyScope,
@@ -437,6 +441,9 @@ public static class ReportRenderers
 
     private static SbomSource SingleProject(ReportModel model) =>
         model.Sbom ?? throw new InvalidOperationException("This SBOM format needs a single project.");
+
+    private static VexDocument Vex(ReportModel model) =>
+        model.Vex ?? throw new InvalidOperationException("A VEX document needs a single project.");
 
     private static string RenderSpdx(ReportModel model)
     {

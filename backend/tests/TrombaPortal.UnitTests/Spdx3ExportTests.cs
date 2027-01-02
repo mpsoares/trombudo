@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Json.Schema;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Modules.Ingestion.Reporting;
+using TrombaPortal.Modules.Ingestion.Sbom;
 using TrombaPortal.Modules.Ingestion.Services;
 using Xunit;
 
@@ -101,6 +102,19 @@ public sealed class Spdx3ExportTests
         var json = Json(Source(Package("listed")));
         Assert.Contains(good, json, StringComparison.Ordinal);
         Assert.False(IsValid(json.Replace(good, bad, StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void TheImport_ReadsTheSamePackagesBack()
+    {
+        var sbom = SbomParser.Parse(System.Text.Encoding.UTF8.GetBytes(Json(Source(EveryKind)))).Sbom!;
+
+        Assert.Equal(("SPDX", "3.0.1", "Tromba Portal"), (sbom.Format, sbom.SpecVersion, sbom.Generator));
+        Assert.Equal(EveryKind.Select(p => (p.Name, p.Version, p.IsTransitive, IsDev: p.IsTransitive ? null : p.IsTestProject ? true : p.IsDev)).Order(),
+            sbom.Packages.Select(p => (p.Name, p.Version, p.IsTransitive, p.IsDev)).Order());
+        Assert.Equal("(MIT OR Apache-2.0) AND GPL-2.0-only WITH Classpath-exception-2.0", sbom.Packages.Single(p => p.Name == "@scope/expression").License);
+        Assert.Null(sbom.Packages.Single(p => p.Name == "unknown").License);
+        Assert.Equal(["SHA-1", "SHA-256", "SHA-384", "SHA-512"], sbom.Packages.Single(p => p.Name == "listed").Hashes!.Select(h => h.Algorithm));
     }
 
     [Fact]

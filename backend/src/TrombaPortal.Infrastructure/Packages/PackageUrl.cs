@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace TrombaPortal.Modules.Ingestion.Sbom;
+namespace TrombaPortal.Infrastructure.Packages;
 
 public enum PackageUrlError
 {
@@ -18,13 +18,38 @@ public sealed record ParsedPackageUrl(
     string Version);
 
 /// <summary>
-/// Minimal, allocation-light Package URL (purl) parser for the six ecosystems supported by SBOM import
+/// Writes Package URLs (purls), and reads them for the six ecosystems supported by SBOM import
 /// (plan/specs/sbom-import.md §3.2.2–3.2.3).
 /// </summary>
 public static partial class PackageUrl
 {
     [GeneratedRegex("[-_.]+", RegexOptions.CultureInvariant)]
     private static partial Regex Pep503SeparatorRegex();
+
+    /// <summary>The purl of a package as the portal stores it. <see cref="TryParse(string?, out ParsedPackageUrl?)"/> reads it back.</summary>
+    public static string Build(string ecosystem, string name, string version)
+    {
+        var purlType = ecosystem.Trim().ToLowerInvariant() switch
+        {
+            "nuget" => "nuget",
+            "npm" => "npm",
+            "pypi" => "pypi",
+            "maven" => "maven",
+            "cargo" => "cargo",
+            "go" or "golang" => "golang",
+            _ => ecosystem.Trim().ToLowerInvariant()
+        };
+
+        // Maven packages are stored as group:artifact. In a purl the group is the namespace.
+        var path = purlType == "maven" ? name.Trim().Replace(':', '/') : name.Trim();
+        var encodedName = string.Join("/", path.Split('/').Select(Uri.EscapeDataString));
+        // Go modules are stored without the "v" of their version (OSV form), but a purl has it. The standard library has none.
+        var purlVersion = version.Trim();
+        if (purlType == "golang" && path != "stdlib" && purlVersion.Length > 0 && char.IsAsciiDigit(purlVersion[0]))
+            purlVersion = "v" + purlVersion;
+        var encodedVer = Uri.EscapeDataString(purlVersion);
+        return $"pkg:{purlType}/{encodedName}@{encodedVer}";
+    }
 
     public static bool TryParse(string? raw, out ParsedPackageUrl? result) =>
         TryParse(raw, out result, out _, out _);
