@@ -2,6 +2,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { api, read, RequestError, type CreateCompanyResponse } from '@/api/client'
 import { Button } from '@/components/button'
+import { PlacementFields } from '@/Regions'
+import type { components } from '@/api/schema'
 import { Dialog } from '@/components/dialog'
 
 /** @param unfinished Name of a company whose creation did not finish. The same request continues it. */
@@ -10,8 +12,9 @@ export function CreateCompanyDialog({ domain, unfinished, onClose }: { domain?: 
   const [name, setName] = useState(unfinished ?? '')
   const [hostname, setHostname] = useState('')
   const [adminEmail, setAdminEmail] = useState('')
+  const [regions, setRegions] = useState<components['schemas']['VerifiedRegions']>()
   const create = useMutation({
-    mutationFn: () => read(api.POST('/api/companies', { body: { name, hostname: hostname || null, adminEmail } })),
+    mutationFn: () => read(api.POST('/api/companies', { body: { name, hostname: hostname || null, adminEmail, regions } })),
     onSettled: () => client.invalidateQueries(),
   })
   if (create.data) return <Created {...create.data} address={hostname || `${name}.${domain}`} email={adminEmail} onClose={onClose} />
@@ -24,6 +27,7 @@ export function CreateCompanyDialog({ domain, unfinished, onClose }: { domain?: 
   return (
     <Dialog title={unfinished ? `Finish creating ${unfinished}` : 'Add a company'} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
+        <PlacementFields value={regions} change={setRegions} />
         <Field
           label="Short name"
           hint="Small letters, digits and hyphens. It names the namespace and the database, and cannot be changed later."

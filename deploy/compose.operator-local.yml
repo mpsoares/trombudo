@@ -4,6 +4,7 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       OPERATOR_ACCESS: LocalPassword
+      OPERATOR_SANDBOX: ${OPERATOR_SANDBOX:-false}
       Local__Port: ${OPERATOR_PORT:-8090}
       Local__PasswordFile: /run/secrets/operator-local-password
       Local__AuditFolder: /audit

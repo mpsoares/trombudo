@@ -420,7 +420,7 @@ All errors return `ProblemDetails` (or `ValidationProblem` on `400`).
 
 **`SBOM-16` (2027-01-02):**
 
-* The War Room page stays in `frontend/src/features/findings/`. A test class `IncidentPivotTests` covers acceptance 16 and 17.
+* The War Room page stays in `frontend/src/features/findings/`. `IncidentPivotTests` and `IncidentTests` cover acceptance 16 and 17, including the OpenVEX schema.
 * Explicitly asked releases give `403` to everyone below AppSec Auditor, and to personal access tokens. Without the request `affectedReleases` is null.
 * `GET /packages/search` needs one of `name`, `purl`, `origin`, `vendor`, or a health or score filter. With `origin` or `vendor` it lists only the projects that match.
 * A search by Package URL covers all six ecosystems and compares versions of PyPI, Maven, Go and Cargo as text. Ranges stay npm and NuGet only.

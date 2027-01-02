@@ -83,11 +83,19 @@ public sealed class AccessTests : IDisposable
     {
         var actor = OperatorAccess.Principal("user", [role]);
         Assert.Equal(health, OperatorAccess.Allowed(actor,"GetCompanies"));
+        Assert.Equal(maintenance, OperatorAccess.Allowed(actor,"GetRegions"));
+        Assert.Equal(owner, OperatorAccess.Allowed(actor,"ExportRegion"));
+        Assert.Equal(owner, OperatorAccess.Allowed(actor,"ImportRegion"));
+        foreach (var action in new[] { "GetSandbox", "RunSandbox", "ExportSandbox" })
+            Assert.Equal(owner, OperatorAccess.Allowed(actor, action));
         foreach (var action in new[] { "BackUpCompany","UpgradeCompany","GetRollouts","PlanRollout","AdvanceRollout","GetBackups","GetOperations" })
             Assert.Equal(maintenance, OperatorAccess.Allowed(actor, action));
         foreach (var action in new[] { "DownloadBackup","DeleteBackup","CreateCompany","SuspendCompany","RemoveCompany","ResumeCompany" })
             Assert.Equal(owner, OperatorAccess.Allowed(actor, action));
         Assert.Equal(role is "Finance" or "Owner", OperatorAccess.Allowed(actor,"GetAiAllocations"));
+        Assert.Equal(role is "Finance" or "Owner", OperatorAccess.Allowed(actor,"GetSubscriptions"));
+        Assert.Equal(owner, OperatorAccess.Allowed(actor,"SyncSubscription"));
+        Assert.Equal(owner, OperatorAccess.Allowed(actor,"ConfirmSubscriptionPlan"));
         Assert.Equal(owner, OperatorAccess.Allowed(actor,"PublishPolicy"));
         Assert.False(OperatorAccess.Allowed(actor,"FutureEndpoint"));
     }

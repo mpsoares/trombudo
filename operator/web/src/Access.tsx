@@ -3,6 +3,9 @@ import { useQuery } from '@tanstack/react-query'
 import { api, read } from '@/api/client'
 import { Button } from '@/components/button'
 import { Allocations } from '@/AiBudget'
+import { SubscriptionOverview } from '@/Subscriptions'
+import { Sandbox } from '@/Sandbox'
+import { RegionPanel } from '@/Regions'
 import { CompaniesPage } from '@/CompaniesPage'
 
 export const Owner = createContext(false)
@@ -16,6 +19,7 @@ export function Access() {
   })
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  const [demo, setDemo] = useState(true)
 
   async function recover(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -71,14 +75,21 @@ export function Access() {
   return (
     <Owner.Provider value={owner}>
       <div className="mx-auto flex max-w-6xl items-center justify-end gap-4 px-8 pt-4 text-sm">
+        {owner && data.sandbox && <Button variant="outline" onClick={() => setDemo(!demo)}>
+          {demo ? 'Leave sandbox · Open real UAT' : 'Open Developer Sandbox'}
+        </Button>}
         {data.localPassword ? 'Docker UAT · Local Owner' : data.emergency ? 'Emergency Owner · 15 minutes' : data.roles.join(' · ')}
         <Button variant="outline" onClick={async () => {
           try { await read(api.POST('/auth/logout')) } finally { window.location.replace('/') }
         }}>Sign out</Button>
       </div>
+      {owner && data.sandbox && demo ? <Sandbox /> : <>
       {(owner || data.roles.includes('Finance')) && <Allocations />}
-      {owner || data.roles.includes('Operations') || data.roles.includes('Support')
-        ? <CompaniesPage staged={owner || data.roles.includes('Operations')} /> : null}
+      {(owner || data.roles.includes('Finance')) && <SubscriptionOverview owner={owner} />}
+      {owner || data.roles.includes('Operations')
+        ? <RegionPanel owner={owner}><CompaniesPage staged /></RegionPanel>
+        : data.roles.includes('Support') ? <CompaniesPage staged={false} /> : null}
+      </>}
     </Owner.Provider>
   )
 }
