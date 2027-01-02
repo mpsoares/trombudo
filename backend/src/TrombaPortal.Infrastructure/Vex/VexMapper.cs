@@ -70,12 +70,14 @@ public static partial class VexMapper
     /// <summary>VEX documents go to customers. Links, mail addresses, file shares and servers in a free text may be internal, so they are left out.</summary>
     public static string ForOutside(string text) => Private().Replace(text, "[removed]").Trim();
 
-    // In this order: link, file share, mail address (also one without a domain ending), IP address, and server with a path.
+    // In this order: link, file share, mail address (also one without a domain ending, but not a package with a version), IP address, server with an internal name, and server with a path.
     [GeneratedRegex("""
         (?<![a-z0-9])[a-z][a-z0-9+.-]*://\S+
         |\\\\[^\s\\]+\\\S*
+        |[^\s@<>()\[\],;:"'/]+@(?:[\p{L}\p{N}-]+\.)+\p{L}{2,}
         |(?<![^\s<>()\[\],;:"'])[^\s@<>()\[\],;:"'/]+@[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)*(?![\w/])
         |(?<![\w.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]+\S*|(?<![\w.])(?:(?:10|127)\.[0-9]{1,3}|192\.168|172\.(?:1[6-9]|2[0-9]|3[01]))(?:\.[0-9]{1,3}){2}(?![\w.]*\w)
+        |(?<![\w./@\\-])(?:[a-z0-9-]+\.)+(?:local|internal|intranet|corp|lan|home\.arpa)(?![\w-]|\.\w)(?:[:/]\S*)?
         |(?<![\w./@\\-])(?:[a-z0-9-]+\.)+[a-z]{2,}(?::[0-9]+)?/\S*
         """, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.IgnorePatternWhitespace)]
     private static partial Regex Private();
