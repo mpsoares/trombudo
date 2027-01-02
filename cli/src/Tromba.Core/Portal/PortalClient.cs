@@ -186,11 +186,13 @@ public sealed record PortalContext(
     bool CreateProject = false,
     string ProjectSlugSource = "default",
     string? TargetDirectory = null,
-    string? RepoRoot = null)
+    string? RepoRoot = null,
+    bool UsesUserPat = false)
 {
-    internal string MissingProjectWarning =>
-        $"portal project \"{ProjectSlug}\" not found (slug from {ProjectSlugSource}); the scan will not be uploaded. " +
-        "Create the project in the portal, pass the right slug with --portal-project, or rerun with --portal-create-project";
+    internal string MissingProjectWarning => UsesUserPat
+        ? $"portal project \"{ProjectSlug}\" not found (slug from {ProjectSlugSource}); using global portal policy"
+        : $"portal project \"{ProjectSlug}\" not found (slug from {ProjectSlugSource}); the scan will not be uploaded. " +
+          "Create the project in the portal, pass the right slug with --portal-project, or rerun with --portal-create-project";
 
     public string BuildProjectUiUrl(Guid projectId) =>
         new Uri(BaseUri, $"projects/{projectId}").ToString();
@@ -200,7 +202,8 @@ public sealed record PortalContext(
         string displayTarget,
         string? sourceRevision,
         Func<string, string?> env,
-        List<string> warnings)
+        List<string> warnings,
+        bool allowUserPat = false)
     {
         var rawUrl = !string.IsNullOrWhiteSpace(opts.PortalUrl)
             ? opts.PortalUrl.Trim()
@@ -222,9 +225,28 @@ public sealed record PortalContext(
             ? opts.ApiKey.Trim()
             : env("TROMBA_API_KEY")?.Trim();
 
+        var usesUserPat = false;
+        if (string.IsNullOrWhiteSpace(apiKey) && allowUserPat)
+        {
+            var userToken = env("TROMBA_USER_TOKEN")?.Trim();
+            if (!string.IsNullOrWhiteSpace(userToken))
+            {
+                if (!Tromba.Fix.AiFixRouting.IsWellFormedUserPat(userToken))
+                {
+                    warnings.Add("TROMBA_USER_TOKEN is not a valid personal access token (expected prefix 'tromba_pat_'); continuing in degraded fallback mode with local policy");
+                    return null;
+                }
+
+                apiKey = userToken;
+                usesUserPat = true;
+            }
+        }
+
         if (string.IsNullOrWhiteSpace(apiKey))
         {
-            warnings.Add("portal URL is configured without an API key (--api-key or TROMBA_API_KEY); continuing in degraded fallback mode with local policy");
+            warnings.Add(allowUserPat
+                ? "portal URL is configured without an API key (--api-key or TROMBA_API_KEY) or personal access token (TROMBA_USER_TOKEN); continuing in degraded fallback mode with local policy"
+                : "portal URL is configured without an API key (--api-key or TROMBA_API_KEY); continuing in degraded fallback mode with local policy");
             return null;
         }
 
@@ -297,10 +319,11 @@ public sealed record PortalContext(
             commitSha,
             repoUrl,
             strict,
-            opts.PortalCreateProject || ScanPipeline.IsTruthy(env("TROMBA_PORTAL_CREATE_PROJECT")),
+            !usesUserPat && (opts.PortalCreateProject || ScanPipeline.IsTruthy(env("TROMBA_PORTAL_CREATE_PROJECT"))),
             slugSource,
             TargetDirectory: Path.GetFullPath(repoDir),
-            RepoRoot: gitRoot ?? Path.GetFullPath(repoDir));
+            RepoRoot: gitRoot ?? Path.GetFullPath(repoDir),
+            UsesUserPat: usesUserPat);
     }
 
     private static (string Value, string Source) FirstProjectValue(params (string? Value, string Source)[] candidates)
@@ -591,7 +614,7 @@ public static partial class PortalClient
         {
             var projectUri = new Uri(context.BaseUri, $"api/v1/policy?project={Uri.EscapeDataString(context.ProjectSlug)}");
             var (status, body, etag) = await GetWithApiKeyAsync(
-                http, projectUri, context.ApiKey, cachedEntry?.ETag, timeout, delay, ct).ConfigureAwait(false);
+                http, projectUri, context.ApiKey, cachedEntry?.ETag, timeout, delay, ct, context.UsesUserPat).ConfigureAwait(false);
 
             if (status == HttpStatusCode.NotFound)
             {
@@ -608,7 +631,7 @@ public static partial class PortalClient
                 // Global policy still applies to local evaluation when upload is skipped.
                 var globalUri = new Uri(context.BaseUri, "api/v1/policy");
                 (status, body, etag) = await GetWithApiKeyAsync(
-                    http, globalUri, context.ApiKey, cachedEntry?.ETag, timeout, delay, ct).ConfigureAwait(false);
+                    http, globalUri, context.ApiKey, cachedEntry?.ETag, timeout, delay, ct, context.UsesUserPat).ConfigureAwait(false);
             }
 
             if (status == HttpStatusCode.NotModified && cachedEntry is not null)
@@ -620,12 +643,16 @@ public static partial class PortalClient
 
             if (status == HttpStatusCode.Unauthorized)
             {
-                return Fallback("portal authentication failed (HTTP 401 Unauthorized): check --api-key / TROMBA_API_KEY (key may be invalid or revoked); continuing in degraded fallback mode with local policy");
+                return Fallback(context.UsesUserPat
+                    ? "portal authentication failed (HTTP 401 Unauthorized): check TROMBA_USER_TOKEN (token may be invalid, expired or revoked); continuing in degraded fallback mode with local policy"
+                    : "portal authentication failed (HTTP 401 Unauthorized): check --api-key / TROMBA_API_KEY (key may be invalid or revoked); continuing in degraded fallback mode with local policy");
             }
 
             if (status == HttpStatusCode.Forbidden)
             {
-                return Fallback($"portal access denied (HTTP 403 Forbidden) for project \"{context.ProjectSlug}\": API key may be scoped to a different project; continuing in degraded fallback mode with local policy");
+                return Fallback(context.UsesUserPat
+                    ? $"portal access denied (HTTP 403 Forbidden) for project \"{context.ProjectSlug}\": verify the user account has completed password setup and has policy read access; continuing in degraded fallback mode with local policy"
+                    : $"portal access denied (HTTP 403 Forbidden) for project \"{context.ProjectSlug}\": API key may be scoped to a different project; continuing in degraded fallback mode with local policy");
             }
 
             if ((int)status < 200 || (int)status >= 300)
@@ -684,7 +711,7 @@ public static partial class PortalClient
             }
 
             var projectUri = new Uri(context.BaseUri, $"api/v1/policy?project={Uri.EscapeDataString(context.ProjectSlug)}");
-            var (status, body, _) = await GetWithApiKeyAsync(http, projectUri, context.ApiKey, null, timeout, null, ct).ConfigureAwait(false);
+            var (status, body, _) = await GetWithApiKeyAsync(http, projectUri, context.ApiKey, null, timeout, null, ct, context.UsesUserPat).ConfigureAwait(false);
 
             if (status == HttpStatusCode.NotFound)
             {
@@ -697,8 +724,12 @@ public static partial class PortalClient
                     LicenseRuleCount: 0,
                     SuppressionCount: 0,
                     Status: "warn",
-                    Summary: $"project \"{context.ProjectSlug}\" not found on the portal (slug from {context.ProjectSlugSource}); scans will not upload until it exists",
-                    NextStep: "Create it in the portal (Admin > Projects), pass --portal-project <existing-slug>, or run one scan with --portal-create-project using a global API key.");
+                    Summary: context.UsesUserPat
+                        ? $"project \"{context.ProjectSlug}\" not found on the portal (slug from {context.ProjectSlugSource}); global policy will be used in read-only PAT mode"
+                        : $"project \"{context.ProjectSlug}\" not found on the portal (slug from {context.ProjectSlugSource}); scans will not upload until it exists",
+                    NextStep: context.UsesUserPat
+                        ? "Pass --portal-project <existing-slug> to match a registered project, or keep using the global policy."
+                        : "Create it in the portal (Admin > Projects), pass --portal-project <existing-slug>, or run one scan with --portal-create-project using a global API key.");
             }
 
             if (status == HttpStatusCode.Unauthorized)
@@ -712,8 +743,12 @@ public static partial class PortalClient
                     LicenseRuleCount: 0,
                     SuppressionCount: 0,
                     Status: "error",
-                    Summary: $"portal reachable at {context.BaseUri}, but API key was rejected (HTTP 401 Unauthorized)",
-                    NextStep: "Verify TROMBA_API_KEY / --api-key is valid and not revoked.");
+                    Summary: context.UsesUserPat
+                        ? $"portal reachable at {context.BaseUri}, but personal access token was rejected (HTTP 401 Unauthorized)"
+                        : $"portal reachable at {context.BaseUri}, but API key was rejected (HTTP 401 Unauthorized)",
+                    NextStep: context.UsesUserPat
+                        ? "Verify TROMBA_USER_TOKEN is valid, unexpired and not revoked."
+                        : "Verify TROMBA_API_KEY / --api-key is valid and not revoked.");
             }
 
             if (status == HttpStatusCode.Forbidden)
@@ -727,8 +762,12 @@ public static partial class PortalClient
                     LicenseRuleCount: 0,
                     SuppressionCount: 0,
                     Status: "error",
-                    Summary: $"portal reachable at {context.BaseUri}, but API key is forbidden for project \"{context.ProjectSlug}\" (HTTP 403)",
-                    NextStep: "Use a global API key or a key scoped to this project slug.");
+                    Summary: context.UsesUserPat
+                        ? $"portal reachable at {context.BaseUri}, but personal access token is forbidden (HTTP 403)"
+                        : $"portal reachable at {context.BaseUri}, but API key is forbidden for project \"{context.ProjectSlug}\" (HTTP 403)",
+                    NextStep: context.UsesUserPat
+                        ? "Complete any pending password change in the portal and confirm your account is active."
+                        : "Use a global API key or a key scoped to this project slug.");
             }
 
             if ((int)status < 200 || (int)status >= 300)
@@ -749,7 +788,9 @@ public static partial class PortalClient
             var policy = JsonSerializer.Deserialize(body, PortalJsonContext.Default.PortalEffectivePolicy);
             var ruleCount = policy?.LicenseRules.Count ?? 0;
             var supCount = policy?.Suppressions.Count ?? 0;
-            var projectNote = $"project \"{context.ProjectSlug}\" registered";
+            var projectNote = context.UsesUserPat
+                ? $"project \"{context.ProjectSlug}\" registered, read-only PAT"
+                : $"project \"{context.ProjectSlug}\" registered";
 
             return new PortalProbeResult(
                 Configured: true,
@@ -1251,6 +1292,14 @@ public static partial class PortalClient
         CancellationToken ct,
         Func<TimeSpan, CancellationToken, Task>? delay = null)
     {
+        if (context.UsesUserPat)
+        {
+            return new PortalScanUploadResult(
+                Response: null,
+                Degraded: true,
+                Warning: "portal scan upload skipped: personal access tokens (TROMBA_USER_TOKEN) are read-only for policy sync and cannot upload scans");
+        }
+
         try
         {
             var uri = new Uri(context.BaseUri, "api/v1/scans");
@@ -1310,7 +1359,7 @@ public static partial class PortalClient
 
     /// <summary>POSTs JSON, compressed when large, and retries transient failures. Note is for the verbose log.</summary>
     private static async Task<(HttpStatusCode Status, string Body, string Note)> PostWithApiKeyAsync(
-        HttpClient http, Uri uri, string apiKey, byte[] json, TimeSpan timeout, Func<TimeSpan, CancellationToken, Task>? delay, CancellationToken ct)
+        HttpClient http, Uri uri, string apiKey, byte[] json, TimeSpan timeout, Func<TimeSpan, CancellationToken, Task>? delay, CancellationToken ct, bool usesUserPat = false)
     {
         var useGzip = json.Length >= GzipThresholdBytes;
         var bytes = useGzip ? CompressGzip(json) : json;
@@ -1324,19 +1373,19 @@ public static partial class PortalClient
             return content;
         }
 
-        var (status, body) = await PostAsync(http, uri, apiKey, Content, timeout, delay, ct).ConfigureAwait(false);
+        var (status, body) = await PostAsync(http, uri, apiKey, Content, timeout, delay, ct, usesUserPat).ConfigureAwait(false);
         return (status, body, note);
     }
 
     /// <summary>POSTs and retries transient failures. Each attempt needs new content, because sending disposes it.</summary>
     internal static async Task<(HttpStatusCode Status, string Body)> PostAsync(
-        HttpClient http, Uri uri, string apiKey, Func<HttpContent> newContent, TimeSpan timeout, Func<TimeSpan, CancellationToken, Task>? delay, CancellationToken ct)
+        HttpClient http, Uri uri, string apiKey, Func<HttpContent> newContent, TimeSpan timeout, Func<TimeSpan, CancellationToken, Task>? delay, CancellationToken ct, bool usesUserPat = false)
     {
         for (var attempt = 0; attempt <= MaxTransientRetries; attempt++)
         {
             using var content = newContent();
             using var req = new HttpRequestMessage(HttpMethod.Post, uri) { Content = content };
-            req.Headers.TryAddWithoutValidation(ApiKeyHeader, apiKey);
+            ApplyPortalAuth(req, apiKey, usesUserPat);
             req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -1387,6 +1436,18 @@ public static partial class PortalClient
         }
     }
 
+    private static void ApplyPortalAuth(HttpRequestMessage req, string credential, bool usesUserPat)
+    {
+        if (usesUserPat)
+        {
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", credential);
+        }
+        else
+        {
+            req.Headers.TryAddWithoutValidation(ApiKeyHeader, credential);
+        }
+    }
+
     private static async Task<(HttpStatusCode Status, string Body, string? ETag)> GetWithApiKeyAsync(
         HttpClient http,
         Uri uri,
@@ -1394,12 +1455,13 @@ public static partial class PortalClient
         string? ifNoneMatch,
         TimeSpan timeout,
         Func<TimeSpan, CancellationToken, Task>? delay,
-        CancellationToken ct)
+        CancellationToken ct,
+        bool usesUserPat = false)
     {
         for (var attempt = 0; attempt <= MaxTransientRetries; attempt++)
         {
             using var req = new HttpRequestMessage(HttpMethod.Get, uri);
-            req.Headers.TryAddWithoutValidation(ApiKeyHeader, apiKey);
+            ApplyPortalAuth(req, apiKey, usesUserPat);
             req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
             // "*" matches any policy, so the portal would confirm a cached one it never sent.
             if (EntityTagHeaderValue.TryParse(ifNoneMatch, out var tag) && tag.Tag != "*")

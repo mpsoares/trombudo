@@ -271,7 +271,7 @@ public static class ScanPipeline
 
         using var gc = new GcOnExit(cache, verbose);
         using var http = CreateHttpClient(deps);
-        var portalContext = opts.NoPortal ? null : PortalContext.Resolve(opts, displayTarget, SourceRevision(displayTarget, deps.GetEnvironmentVariable), deps.GetEnvironmentVariable, warnings);
+        var portalContext = opts.NoPortal ? null : PortalContext.Resolve(opts, displayTarget, SourceRevision(displayTarget, deps.GetEnvironmentVariable), deps.GetEnvironmentVariable, warnings, allowUserPat: true);
         PortalEffectivePolicy? portalPolicy = null;
         PortalPackageSummary? portalPackages = null;
         List<SuppressionRule>? portalSuppressions = null; // Null when the portal does not decide: none is used, or it gave no policy.
@@ -299,8 +299,9 @@ public static class ScanPipeline
                 verbose,
                 ct,
                 deps.Delay).ConfigureAwait(false);
-            skipPortalUpload = sync.ProjectMissing && !portalContext.CreateProject;
-            if (skipPortalUpload && portalContext.Strict)
+            var projectMissingBlocksStrict = sync.ProjectMissing && !portalContext.CreateProject;
+            skipPortalUpload = portalContext.UsesUserPat || projectMissingBlocksStrict;
+            if (projectMissingBlocksStrict && portalContext.Strict)
             {
                 return MissingPortalProject(portalContext, sync.Warning);
             }

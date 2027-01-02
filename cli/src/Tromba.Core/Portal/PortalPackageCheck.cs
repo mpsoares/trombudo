@@ -51,7 +51,7 @@ public static partial class PortalClient
             foreach (var part in packages.Chunk(MaxPackagesPerCheck))
             {
                 var json = JsonSerializer.SerializeToUtf8Bytes(new PortalPackageQuestions(part), PortalJsonContext.Default.PortalPackageQuestions);
-                var (status, body, _) = await PostWithApiKeyAsync(http, uri, context.ApiKey, json, timeout, delay, ct).ConfigureAwait(false);
+                var (status, body, _) = await PostWithApiKeyAsync(http, uri, context.ApiKey, json, timeout, delay, ct, context.UsesUserPat).ConfigureAwait(false);
                 if (status is HttpStatusCode.NotFound or HttpStatusCode.MethodNotAllowed && !IsProjectNotFound(body))
                 {
                     verbose("this portal does not answer package checks; using its license policy");

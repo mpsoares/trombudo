@@ -113,9 +113,12 @@ public sealed class UserPatAuthTests(WebApplicationFactory<Program> factory)
         using var patClient = host.CreateClient();
         patClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", created.Token);
 
-        // Allowed: GET /api/v1/auth/me.
+        // Allowed: GET /api/v1/auth/me and read-only policy routes (IDE-01).
         var meRes = await patClient.GetAsync("/api/v1/auth/me");
         Assert.Equal(HttpStatusCode.OK, meRes.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await patClient.GetAsync("/api/v1/policy")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await PostJsonAsync(patClient, "/api/v1/policy/packages",
+            new { packages = new[] { new { ecosystem = "nuget", name = "Newtonsoft.Json", version = "13.0.3", license = "MIT" } } })).StatusCode);
 
         // Rejected with 403 pat_cannot_manage_tokens on both self and admin token management routes.
         var tokenRoutes = new[]
@@ -135,16 +138,84 @@ public sealed class UserPatAuthTests(WebApplicationFactory<Program> factory)
             Assert.Equal("pat_cannot_manage_tokens", doc.RootElement.GetProperty("code").GetString());
         }
 
-        // Denied on unrelated APIs, settings, scans, policy and password change even for an Admin PAT.
+        // Denied on unrelated APIs, settings, scans, mutating policy sync, suppressions and password change even for an Admin PAT.
         Assert.Equal(HttpStatusCode.Forbidden, (await patClient.GetAsync("/api/v1/admin/users")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await patClient.GetAsync("/api/v1/admin/ai-review/settings")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await patClient.GetAsync("/api/v1/projects")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await patClient.GetAsync("/api/v1/policy")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await patClient.GetAsync("/api/v1/suppressions")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await patClient.GetAsync("/api/v1/auth/email-settings")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await PostJsonAsync(patClient, "/api/v1/auth/change-password",
             new { currentPassword = Password, newPassword = "another-strong-password-2" })).StatusCode);
         // RequirePipeline challenges the ApiKey scheme directly, so a PAT without X-Api-Key gets 401.
         Assert.Equal(HttpStatusCode.Unauthorized, (await PostJsonAsync(patClient, "/api/v1/scans", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await PostJsonAsync(patClient, "/api/v1/policy/sync?project=demo",
+            new { branch = "main", rules = Array.Empty<object>() })).StatusCode);
+    }
+
+    [Fact]
+    public async Task PolicyReadEndpoints_AllowValidUserPatAcrossRoles_AndEnforceLifecycleAndPasswordChange()
+    {
+        await ResetUsersAsync();
+        await using var host = Host(("AUTH_MODE", "Local"));
+        var devId = await SeedUserAsync(host, "dev@tromba.test", UserRole.Dev);
+        await SeedUserAsync(host, "lic@tromba.test", UserRole.LicenseAuditor);
+
+        using var devSession = host.CreateClient();
+        await LoginOkAsync(devSession, "dev@tromba.test");
+        var devPat = await CreatePatAsync(devSession, "Dev IDE");
+
+        using var licSession = host.CreateClient();
+        await LoginOkAsync(licSession, "lic@tromba.test");
+        var licPat = await CreatePatAsync(licSession, "License IDE");
+
+        foreach (var token in new[] { devPat.Token, licPat.Token })
+        {
+            using var patClient = host.CreateClient();
+            patClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+            var policyRes = await patClient.GetAsync("/api/v1/policy");
+            Assert.Equal(HttpStatusCode.OK, policyRes.StatusCode);
+            var etag = policyRes.Headers.ETag;
+            Assert.NotNull(etag);
+
+            // ETag conditional request returns 304 Not Modified.
+            using var condReq = new HttpRequestMessage(HttpMethod.Get, "/api/v1/policy");
+            condReq.Headers.IfNoneMatch.Add(etag);
+            var notModified = await patClient.SendAsync(condReq);
+            Assert.Equal(HttpStatusCode.NotModified, notModified.StatusCode);
+
+            // Unknown project slug still returns 404.
+            Assert.Equal(HttpStatusCode.NotFound, (await patClient.GetAsync("/api/v1/policy?project=no-such-project")).StatusCode);
+
+            var pkgRes = await PostJsonAsync(patClient, "/api/v1/policy/packages",
+                new { packages = new[] { new { ecosystem = "npm", name = "lodash", version = "4.17.21", license = "MIT" } } });
+            Assert.Equal(HttpStatusCode.OK, pkgRes.StatusCode);
+        }
+
+        // User with MustChangePassword = true is rejected at authentication (401) by UserPatAuthenticationHandler.
+        using (var scope = host.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+            await db.Users.Where(u => u.Id == devId).ExecuteUpdateAsync(s => s.SetProperty(u => u.MustChangePassword, true));
+        }
+
+        using (var blockedPatClient = host.CreateClient())
+        {
+            blockedPatClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", devPat.Token);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await blockedPatClient.GetAsync("/api/v1/policy")).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await PostJsonAsync(blockedPatClient, "/api/v1/policy/packages",
+                new { packages = new[] { new { ecosystem = "npm", name = "lodash", version = "4.17.21", license = "MIT" } } })).StatusCode);
+        }
+
+        // Revoked PAT receives 401 on policy read endpoints.
+        Assert.Equal(HttpStatusCode.NoContent, (await DeleteAsync(licSession, $"/api/v1/auth/tokens/{licPat.Id}", SameOrigin)).StatusCode);
+        using (var revokedClient = host.CreateClient())
+        {
+            revokedClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", licPat.Token);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await revokedClient.GetAsync("/api/v1/policy")).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await PostJsonAsync(revokedClient, "/api/v1/policy/packages",
+                new { packages = new[] { new { ecosystem = "npm", name = "lodash", version = "4.17.21", license = "MIT" } } })).StatusCode);
+        }
     }
 
     [Fact]
