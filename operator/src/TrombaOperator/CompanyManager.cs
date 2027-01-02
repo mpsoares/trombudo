@@ -180,8 +180,12 @@ public sealed partial class CompanyManager(ManagementSettings settings, ICluster
     public Task<Operation> BackUpAsync(string name, CancellationToken ct) =>
         ChangeAsync(name, CompanyAction.Backup, (_, _) => { }, SaveBackupAsync, ct);
 
-    public Task<Operation> UpgradeAsync(string name, CancellationToken ct) => ChangeAsync(name, CompanyAction.Upgrade, (company, last) =>
+    public Task<Operation> UpgradeAsync(string name, CancellationToken ct) => UpgradeAsync(name, ct, null);
+
+    internal Task<Operation> UpgradeAsync(string name, CancellationToken ct, RolloutGate? gate) =>
+        ChangeAsync(name, CompanyAction.Upgrade, (company, last) =>
         {
+            gate?.RequireSource(company);
             var repeated = last is { Action: CompanyAction.Upgrade } && Unfinished(last) && company.VersionStatus == VersionStatus.Current;
             if (company.VersionStatus != VersionStatus.Behind && !repeated)
                 throw ManagementException.Conflict(company.VersionStatus switch
@@ -193,10 +197,12 @@ public sealed partial class CompanyManager(ManagementSettings settings, ICluster
         }, async (installed, stop) =>
         {
             // In a repeated attempt the database may be migrated already. The backup from before that is the one that counts.
+            if (gate != null) await gate.CheckAsync(stop);
             if (installed.Version != portal.Version) await SaveBackupAsync(installed, stop);
+            if (gate != null) await gate.CheckAsync(stop);
             installed.Stored.Set("image", "tag", portal.Version);
             await helm.ApplyAsync(installed.Namespace, installed.Release, portal.Chart, installed.Stored.Values, installed.OperationId, wait: true, stop);
-        }, ct);
+        }, ct, rollout: gate?.Plan.Id);
 
     public Task<Operation> RemoveAsync(string name, RemoveCompanyRequest request, CancellationToken ct)
     {
@@ -233,7 +239,7 @@ public sealed partial class CompanyManager(ManagementSettings settings, ICluster
     /// <param name="allow">Refuses, by an exception, what the state of the company does not allow.</param>
     /// <param name="check">Refuses what can only be seen with access to the company.</param>
     private async Task<Operation> ChangeAsync(string name, CompanyAction action, Action<Company, Operation?> allow,
-        Func<Installed, CancellationToken, Task> finish, CancellationToken ct, Func<Installed, CancellationToken, Task>? check = null)
+        Func<Installed, CancellationToken, Task> finish, CancellationToken ct, Func<Installed, CancellationToken, Task>? check = null, Guid? rollout = null)
     {
         await CheckReadyAsync(ct);
         var company = (await reader.ListAsync(ct)).Companies.FirstOrDefault(c => c.Name == name)
@@ -278,7 +284,7 @@ public sealed partial class CompanyManager(ManagementSettings settings, ICluster
 
             SettleMaintenance(company, action, stored, revisions, operations);
             await ClearInterruptedAsync(ns, release, stop);
-        }, (_, stop) => finish(installed!, stop));
+        }, (_, stop) => finish(installed!, stop), rollout);
     }
 
     private static bool Unfinished(Operation? last) => last is { Result: OperationResult.Failed or OperationResult.Interrupted };
@@ -430,12 +436,12 @@ public sealed partial class CompanyManager(ManagementSettings settings, ICluster
 
     /// <summary>Runs the first part now, so that the caller sees its errors, and the long part in the background.</summary>
     private async Task<Operation> StartAsync(string company, string ns, CompanyAction action, string? version, CancellationToken ct,
-        Func<long, CancellationToken, Task> begin, Func<long, CancellationToken, Task> finish)
+        Func<long, CancellationToken, Task> begin, Func<long, CancellationToken, Task> finish, Guid? rollout = null)
     {
         Operation operation;
         try
         {
-            operation = await history.StartAsync(company, action, version, ct);
+            operation = await history.StartAsync(company, action, version, ct, rollout);
         }
         catch (OperationRunningException ex)
         {

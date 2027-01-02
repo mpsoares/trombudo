@@ -121,7 +121,7 @@ public static class OperatorAccess
     {
         "GetAiAllocations" => actor.IsInRole("Finance") || actor.IsInRole("Owner"),
         "GetCompanies" => actor.IsInRole("Support") || actor.IsInRole("Operations") || actor.IsInRole("Owner"),
-        "GetBackups" or "GetOperations" or "BackUpCompany" or "UpgradeCompany" or "GetModulePlans" =>
+        "GetBackups" or "GetOperations" or "BackUpCompany" or "UpgradeCompany" or "GetRollouts" or "PlanRollout" or "AdvanceRollout" or "GetModulePlans" =>
             actor.IsInRole("Operations") || actor.IsInRole("Owner"),
         "CreateCompany" or "RemoveCompany" or "SuspendCompany" or "ResumeCompany" or "DownloadBackup"
             or "DeleteBackup" or "PublishPolicy" => actor.IsInRole("Owner"),

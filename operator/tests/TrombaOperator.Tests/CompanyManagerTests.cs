@@ -601,7 +601,7 @@ public sealed class CompanyManagerTests : IDisposable
 
         public Task PrepareAsync(CancellationToken ct) => Task.CompletedTask;
 
-        public Task<Operation> StartAsync(string company, CompanyAction action, string? version, CancellationToken ct)
+        public Task<Operation> StartAsync(string company, CompanyAction action, string? version, CancellationToken ct, Guid? rollout = null)
         {
             lock (operations)
             {

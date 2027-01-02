@@ -67,6 +67,8 @@ static void RegisterCluster(WebApplicationBuilder builder)
         builder.Services.AddSingleton<IHelm, HelmCli>();
         builder.Services.AddSingleton(new BackupStore(management.BackupFolder, TimeProvider.System));
         builder.Services.AddSingleton<CompanyManager>();
+        builder.Services.AddSingleton<IRolloutStore>(sp => (IRolloutStore)sp.GetRequiredService<IHistory>());
+        builder.Services.AddSingleton<RolloutPlanner>();
         builder.Services.AddHostedService<ManagementStart>();
     }
 }

@@ -137,6 +137,11 @@ the Operator writes access events to `tromba_operator.operator_access_audit`
 The portal has no dependency on either store. See `docs/operator.md`.
 
 The optional installation policy is a versioned, non-secret JSON document.
+Managed Kubernetes upgrades store immutable selections and UTC windows in
+tromba_operator.upgrade_plans. The optional operations.rollout_id links a
+company result to a plan exactly once. Manual upgrades share the per-company
+lock. A rollout has no scheduler or portal dependency.
+
 The Operator publishes through the installed Helm chart or an atomic file
 replacement in Compose. Each portal validates its installation and persists
 its last accepted revision independently. The readiness check reports the

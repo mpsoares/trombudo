@@ -78,7 +78,7 @@ export function Access() {
       </div>
       {(owner || data.roles.includes('Finance')) && <Allocations />}
       {owner || data.roles.includes('Operations') || data.roles.includes('Support')
-        ? <CompaniesPage /> : null}
+        ? <CompaniesPage staged={owner || data.roles.includes('Operations')} /> : null}
     </Owner.Provider>
   )
 }

@@ -29,6 +29,7 @@ public static class CompanyEndpoints
             }
         }).ProducesProblem(409).ProducesProblem(502).ProducesProblem(503);
 
+        RolloutPlanner.Register(manage);
         manage.MapPost("", async (CreateCompanyRequest request, HttpContext context, CancellationToken ct) =>
         {
             var manager = Manager(context);
