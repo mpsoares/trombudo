@@ -197,6 +197,51 @@ default Compose profile remains read-only. On either runtime, a missing or
 malformed update never replaces a validated document. The policy contains no
 secrets.
 
+## Developer Sandbox in local Docker
+
+Run these commands in PowerShell from the main checkout with the local
+Docker UAT stack running. The override recreates only the Operator.
+
+```powershell
+& ./deploy/start-local-operator.ps1 -PrepareOnly
+$env:OPERATOR_SANDBOX = 'true'
+docker compose -f docker-compose.yml -f deploy/compose.operator-local.yml --profile operator up -d --no-deps --build --wait operator
+```
+
+Open [Local Operator](http://127.0.0.1:8090) and sign in with the local
+Owner password. The amber **SANDBOX** banner identifies the demo. **Leave
+sandbox · Open real UAT** returns to the real controls, where changes
+affect the UAT tenant. Use **Open Developer Sandbox** to return.
+To disable the demo set `$env:OPERATOR_SANDBOX = 'false'` and repeat the
+Compose command. The flag defaults to false and only works with Compose,
+Development and LocalPassword. No Stripe account, cloud key or cluster is needed.
+
+### Try subscriptions
+
+1. Select Enterprise and **Start 7-day trial**. Review the proposed modules
+   and confirm the plan change. Starting another trial replaces the demo period.
+2. Advance **+7 days** to enter Grace. Advance **+7 days** again to reach
+   Expired. The applied plan stays Enterprise until you confirm Starter.
+   The reports override survives the downgrade.
+3. Simulate a payment on any plan for 30 days. **Renew current subscription**
+   extends the period by 30 days from its end or the virtual present,
+   whichever is later. **Cancel now** starts grace immediately. Renew to
+   clear a pending downgrade. Only the demo clock advances.
+
+### Try regional isolation
+
+1. Each region has an independent installation named acme. In West Europe,
+   choose North Europe for backups and apply. Try East US instead to see
+   rejection. Hosting and AI must stay local. East US backups stay in East US.
+2. Export a signed JSON file, import it and check **Current**. A second
+   import of the same observation is rejected. Simulate an outage and
+   advance **+1 day**. The snapshot becomes **Stale** and placement stays
+   unchanged. Restore the region and import a newly exported snapshot.
+3. **Reset demo** after testing. All local Owner sessions share one demo
+   per process. Reset or restart discards demo data and signing keys.
+   Previously exported files remain on your computer and cannot be reused
+   with the new keys. Local access audit records remain intact.
+
 ## Regional deployments
 
 Run one private managed Operator per Kubernetes cluster. Each cluster keeps

@@ -1,6 +1,6 @@
 # Operator Developer Sandbox (`OP-12`)
 
-Status: planned
+Status: built
 Scope: `[operator]` `[infra]` `[docs]`
 Depends on: OP-10, OP-11, OP-LOCAL, OP-SANDBOX
 Locks: none
@@ -56,3 +56,13 @@ Update docs/operator.md and plan/ARCHITECTURE.md.
    Reject invalid placements, tampering and replay. Outages do not reroute.
 4. Reset restores demo defaults, invalidates old keys and preserves UAT.
 5. Build the client from OpenAPI and verify the flows without Stripe or Kubernetes.
+
+## 12. As built
+
+The opt-in local Owner session opens the sandbox first and can switch
+to the existing UAT controls. A process-wide demo starts on Professional
+with a reports override. Trials last seven virtual days and payments last
+30. Snapshot freshness lasts one virtual day. Only the demo subscription
+source and peer observations are simulated. No live Stripe import or
+cluster operation is offered in this view. Reset rotates peer keys and
+discards demo state while retaining the normal access audit.
