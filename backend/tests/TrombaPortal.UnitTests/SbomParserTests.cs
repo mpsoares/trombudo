@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using TrombaPortal.Modules.Ingestion.Sbom;
 using Xunit;
 
@@ -154,6 +155,16 @@ public sealed class SbomParserTests
         // The root does not count, so one package is allowed and two are not.
         Assert.Null(SbomParser.Parse(Encoding.UTF8.GetBytes(json), 1).Error);
         Assert.Equal("sbom_too_many_components", SbomParser.Parse(ReadFixture("tromba-cli-spdx-3.0.1.json"), 4).Error!.Code);
+
+        // Calling every package the subject of the file is no way around the limit.
+        var subjects = Enumerable.Range(0, 200).Select(i => $"urn:p{i}").ToList();
+        var many = JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, object>
+        {
+            ["@context"] = "https://spdx.org/rdf/3.0.1/spdx-context.jsonld",
+            ["@graph"] = subjects.Select(id => (object)new { type = "software_Package", spdxId = id, name = "x" })
+                .Append(new { type = "CreationInfo", specVersion = "3.0.1" }).Append(new { type = "software_Sbom", spdxId = "urn:s", rootElement = subjects })
+        });
+        Assert.Equal("sbom_too_many_components", SbomParser.Parse(many, 10).Error!.Code);
 
         var newer = SbomParser.Parse(Encoding.UTF8.GetBytes(json.Replace("3.0.0", "3.1.0", StringComparison.Ordinal)));
         Assert.Contains("found SPDX 3.1.0", newer.Error!.Detail, StringComparison.Ordinal);

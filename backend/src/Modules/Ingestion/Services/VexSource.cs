@@ -27,7 +27,11 @@ internal static class VexSource
         // Every Active Scan compares all findings of the project with the KEV catalog, by all of their IDs. A match is a signal, and is
         // not always on the finding too.
         var exploited = await ExploitedAsync(db, [projectId], ct);
-        var kevCheckedAt = await db.Scans.Where(s => s.ProjectId == projectId && s.Source == ScanSource.ActiveScan).MaxAsync(s => (DateTimeOffset?)s.ScannedAt, ct);
+        // The scan is saved before the signals, so it only counts when its run came to the end.
+        var runs = CompletedActiveScans(db);
+        var kevCheckedAt = await db.Scans.Where(s => s.ProjectId == projectId && s.Source == ScanSource.ActiveScan
+                && runs.Any(r => s.ScannedAt >= r.StartedAt && s.ScannedAt <= r.FinishedAt))
+            .MaxAsync(s => (DateTimeOffset?)s.ScannedAt, ct);
         var findings = await db.Findings.AsNoTracking().Include(f => f.Package)
             .Where(f => f.ProjectId == projectId && f.Type == FindingType.Vulnerability && (includeResolved || f.Status != FindingStatus.Resolved))
             .ToListAsync(ct);
@@ -65,6 +69,8 @@ internal static class VexSource
             .ToLookup(f => (f.ProjectId, f.PackageId));
         var exploited = await ExploitedAsync(db, projectIds, ct);
         var approvals = await ApprovedSuppressions.LoadAsync(db, null, now, ct);
+        // The check that found the vulnerabilities reads the KEV catalog too, when it comes to the end.
+        var kevChecked = await CompletedActiveScans(db).AnyAsync(r => release.CheckedAt >= r.StartedAt && release.CheckedAt <= r.FinishedAt, ct);
 
         var statements = new List<VexStatement>();
         foreach (var project in release.Projects)
@@ -76,10 +82,9 @@ internal static class VexSource
                 var verdictOf = analyzed[(project.ProjectId, finding.PackageId)].FirstOrDefault(f =>
                     project.CommitSha is { Length: > 0 } && string.Equals(f.ReachabilitySourceRevision, project.CommitSha, StringComparison.OrdinalIgnoreCase)
                     && f.Aliases.Prepend(f.ExternalId).Intersect(finding.Ids.Append(finding.AdvisoryId), StringComparer.OrdinalIgnoreCase).Any());
-                // The check that found it reads the KEV catalog too.
                 var (verdict, detail) = VexMapper.Analyze(approvals.FindForVulnerability(project.ProjectId, finding.AdvisoryId, finding.Ids, finding.Package),
                     verdictOf?.Reachability, verdictOf is null ? null : Evidence(verdictOf),
-                    finding.IsKev || exploited[project.ProjectId].Overlaps(finding.Ids.Append(finding.AdvisoryId)), kevChecked: true);
+                    finding.IsKev || exploited[project.ProjectId].Overlaps(finding.Ids.Append(finding.AdvisoryId)), kevChecked);
                 statements.Add(new(product, finding.AdvisoryId, finding.Ids, Purl(finding.Package), finding.Severity, null, finding.FixedVersion, verdict, detail));
             }
         }
@@ -92,6 +97,11 @@ internal static class VexSource
         var gap = string.Join("; ", gaps.OfType<string>());
         return new VexDocument(release.Product.Name, release.Version, company?.Name ?? release.Product.Manufacturer, now, gap.Length == 0 ? null : gap, statements);
     }
+
+    private static IQueryable<CompletedRun> CompletedActiveScans(TrombaDbContext db) => db.Database.SqlQuery<CompletedRun>(
+        $"""SELECT "StartedAt", "FinishedAt" FROM job_runs WHERE "JobName" = 'ActiveScan' AND "Status" = 'Succeeded' AND "FinishedAt" IS NOT NULL""");
+
+    private sealed record CompletedRun(DateTimeOffset StartedAt, DateTimeOffset FinishedAt);
 
     /// <summary>Every ID of the advisories that are known to be exploited, by project.</summary>
     private static async Task<Dictionary<Guid, HashSet<string>>> ExploitedAsync(TrombaDbContext db, Guid[] projectIds, CancellationToken ct)

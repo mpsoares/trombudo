@@ -380,7 +380,7 @@ All errors return `ProblemDetails` (or `ValidationProblem` on `400`).
 
 * `VexMapper`, `VexDocument` and `PackageUrl` are in `backend/src/TrombaPortal.Infrastructure/` (`Vex/`, `Packages/`), because Integrations and Ingestion both need them and do not reference each other. `VexDocument` writes both formats; there are no separate builder classes.
 * The details carry the kind, reason and end date of a suppression, but not who asked or reviewed (§3.2 table says "author"; invariant 2 forbids reviewer data). Links and e-mail addresses in free text are removed.
-* A finding counts as compared with KEV only after an Active Scan of its project that is not older than the finding. Until then an unreachable one stays `in_triage`. An `ExploitationSignal` counts as KEV too.
+* A finding counts as compared with KEV only after a completed Active Scan run that checked its project after the finding appeared. Until then an unreachable one stays `in_triage`. An `ExploitationSignal` counts as KEV too.
 * Documents say when the scan or the release was incomplete, as the CLI does.
 * A release judges a vulnerability with reachability from the project only when the verdict is for the released commit.
 * Acceptance 8: `DependencyPath` survives for files from the CLI. Files from `Spdx3Builder` have no links between indirect packages, because the portal does not store them.

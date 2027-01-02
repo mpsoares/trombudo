@@ -36,12 +36,12 @@ The first row that matches decides. Only approved suppressions that have not exp
 | Vulnerable code is reachable | `exploitable` | `affected`, with the version that fixes it |
 | Anything else, such as no [reachability](reachability.md) analysis | `in_triage` | `under_investigation` |
 
-- **Known exploited vulnerabilities** (CISA KEV) are never called "not affected" because of reachability alone. A person has to say so with a suppression. The same applies to a finding that no Active Scan has compared with KEV yet.
+- **Known exploited vulnerabilities** (CISA KEV) are never called "not affected" because of reachability alone. A person has to say so with a suppression. The same applies to a finding that no completed Active Scan has compared with KEV yet.
 - **A release** is judged by what is known now about the packages it contained. A reachability result counts only when it is for the commit that was released.
 
 ## Before you send it
 
-- **Read the suppression reasons.** The reason and its end date are in the document. Links and e-mail addresses in it are replaced with `[removed]`; other internal details are not. Names of requesters and reviewers, review comments and the project owner's address are never included.
+- **Read the suppression reasons.** The reason and its end date are in the document. Links, e-mail addresses, file shares, IP addresses with a port or from a private network, and server names with a path are replaced with `[removed]`. Other internal details are not, such as the name of a server or a person. Names of requesters and reviewers, review comments and the project owner's address are never included.
 - **Look for gaps.** If the last scan was incomplete, the release was not checked yet, or its package list has gaps, the document says so: `tromba:vex-incomplete` in the CycloneDX `metadata.properties`, and `(incomplete: …)` in the OpenVEX `tooling`. A vulnerability without a statement is then not proven to be absent.
 - **A project without vulnerabilities** gives an empty list. The official OpenVEX schema asks for at least one statement, so a strict validator rejects that file.
 
