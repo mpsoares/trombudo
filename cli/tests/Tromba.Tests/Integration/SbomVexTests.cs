@@ -168,10 +168,7 @@ public sealed class SbomVexTests
     {
         var outcome = await Scan(o => o.ExcludeAdvisories.Add("GHSA-test-0001"));
         outcome.Report.AssessmentStatus = AssessmentStatuses.Partial;
-        outcome.Report.Coverage.ExcludedAdvisories = ["GHSA-test-0001"];
-        outcome.Report.Coverage.Unassessed = 1;
-        outcome.Report.Coverage.Failed = 1;
-        outcome.Report.Coverage.Excluded = 3;
+        outcome.Report.Coverage = new CoverageSummary { Unassessed = 1, Failed = 1, Excluded = 3, ExcludedAdvisories = ["GHSA-test-0001"] };
         const string gaps = "the assessment is partial; 2 dependency file(s) not assessed; 3 dependency file(s) excluded; excluded advisories: GHSA-test-0001";
         Assert.EndsWith($"(incomplete: {gaps})", Text(Valid(OpenVex, OpenVexRenderer.Render(outcome.Report, outcome.Occurrences, null, null)), "tooling"), StringComparison.Ordinal);
         var property = Assert.Single(List(Valid(CycloneDx, CycloneDxVexRenderer.Render(outcome.Report, outcome.Occurrences, null)).GetProperty("metadata"), "properties"));
