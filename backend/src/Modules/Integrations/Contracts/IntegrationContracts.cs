@@ -197,7 +197,8 @@ public enum NotificationKind
     WeeklyExecutiveDigest,
     CraDeadlineNear,
     CraDeadlinePassed,
-    SystemAdvisoryMatched
+    SystemAdvisoryMatched,
+    NewAdvisoryAlert
 }
 
 /// <summary>
@@ -216,7 +217,9 @@ public sealed record NotificationItem(
     Guid? FindingId,
     string? Subject,
     ExecutiveDigestSnapshot? Digest,
-    Guid? CaseId = null);
+    Guid? CaseId = null,
+    ProjectOrigin? ProjectOrigin = null,
+    string? VendorName = null);
 
 public sealed record AdvisoryFeedStatus(bool HasSavedToken, bool HasEnvironmentToken, bool HasSavedNvdKey, bool HasEnvironmentNvdKey);
 public sealed record UpdateAdvisoryFeed(string? GitHubToken = null, bool ClearSavedToken = false);

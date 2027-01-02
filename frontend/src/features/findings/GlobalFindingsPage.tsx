@@ -95,6 +95,7 @@ export function GlobalFindingsPage() {
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [searchInput, setSearchInput] = useDraft(triage.search)
   const [teamInput, setTeamInput] = useDraft(triage.team)
+  const [vendorInput, setVendorInput] = useDraft(triage.vendor)
 
   /** Filters live in the URL. Any change but a page change goes back to page 1. */
   function update(change: Partial<TriageView>, options?: { replace?: boolean }) {
@@ -141,6 +142,8 @@ export function GlobalFindingsPage() {
     groupId: groupId || undefined,
     tier: tier || undefined,
     team: triage.team || undefined,
+    origin: triage.origin || undefined,
+    vendor: triage.vendor || undefined,
     search: triage.search || undefined,
   }
 
@@ -313,7 +316,7 @@ export function GlobalFindingsPage() {
             className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6"
             onSubmit={(e) => {
               e.preventDefault()
-              update({ search: searchInput.trim(), team: teamInput.trim() })
+              update({ search: searchInput.trim(), team: teamInput.trim(), vendor: vendorInput.trim() })
             }}
           >
             <div className="flex gap-2 lg:col-span-2">
@@ -427,6 +430,23 @@ export function GlobalFindingsPage() {
                 value={teamInput}
                 onChange={(e) => setTeamInput(e.target.value)}
                 placeholder="Owner team…"
+              />
+
+              <Select
+                aria-label="Filter by origin"
+                value={triage.origin}
+                onChange={(e) => update({ origin: e.target.value })}
+              >
+                <option value="">Any origin</option>
+                <option value="first-party">First party</option>
+                <option value="third-party">Third party (vendor)</option>
+              </Select>
+
+              <Input
+                aria-label="Filter by vendor"
+                value={vendorInput}
+                onChange={(e) => setVendorInput(e.target.value)}
+                placeholder="Vendor…"
               />
 
               <Input

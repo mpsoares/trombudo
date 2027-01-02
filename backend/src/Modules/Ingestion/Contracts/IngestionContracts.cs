@@ -725,7 +725,9 @@ public sealed record PackageUsageProject(
     string ProjectName,
     string DefaultBranch,
     bool IsTransitive,
-    DateTimeOffset? LastScanAt);
+    DateTimeOffset? LastScanAt,
+    ProjectOrigin Origin = ProjectOrigin.FirstParty,
+    string? VendorName = null);
 
 public sealed record PackageSearchResultItem(
     Guid PackageId,

@@ -2,15 +2,20 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Governance;
+using TrombaPortal.Infrastructure.Packages;
 using TrombaPortal.Infrastructure.Persistence;
+using TrombaPortal.Infrastructure.Vex;
 using TrombaPortal.Modules.Integrations.Contracts;
 
 namespace TrombaPortal.Modules.Integrations.Services;
 
 internal sealed class IncidentService(TrombaDbContext db, AdvisoryService advisories)
 {
-    internal async Task<(IncidentPreview Preview, List<OutboxMessage> Pending)> PrepareAsync(IncidentQuery query, CancellationToken ct)
+    internal async Task<(IncidentPreview Preview, List<OutboxMessage> Pending, List<VexStatement> Vex)> PrepareAsync(
+        IncidentQuery query, ProjectOrigin? origin, string? vendor, bool includeReleases, CancellationToken ct)
     {
+        var inScope = db.Projects.OfOrigin(origin, vendor);
         var warnings = new List<string>();
         var subjects = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var affected = new List<AffectedPackage>();
@@ -37,15 +42,25 @@ internal sealed class IncidentService(TrombaDbContext db, AdvisoryService adviso
         var names = affected.Select(p => p.Name).Distinct().ToList();
         if (query.Package is not null) names.Add(query.Package);
 
-        var findings = await db.Findings.AsNoTracking()
+        var recordedFindings = await db.Findings.AsNoTracking().Include(f => f.Package)
+            .Where(f => inScope.Any(p => p.Id == f.ProjectId))
             .Where(f => !f.Project.IsArchived && f.Type == FindingType.Vulnerability && f.Status != FindingStatus.Resolved)
             .Where(f => query.Package == null ? ids.Contains(f.ExternalId.ToLower()) : f.Package.Name.ToLower() == query.Package)
-            .OrderBy(f => f.Id)
-            .Select(f => new { f.ProjectId, f.PackageId, Finding = new IncidentFinding(f.Id, f.ExternalId, f.Status, f.WorkItemId, f.WorkItemUrl) })
-            .ToListAsync(ct);
+            .OrderBy(f => f.Id).ToListAsync(ct);
+        var withFindings = recordedFindings.Select(f => f.ProjectId).Distinct().ToArray();
+        var approvals = await ApprovedSuppressions.LoadAsync(db, null, DateTimeOffset.UtcNow, ct);
+        var exploited = await VexFacts.ExploitedAsync(db, withFindings, ct);
+        var kevChecked = await VexFacts.KevCheckedAtAsync(db, withFindings, ct);
+        var verdicts = recordedFindings.ToDictionary(f => f.Id, f => VexMapper.Analyze(
+            approvals.FindForVulnerability(f.ProjectId, f.ExternalId, f.Aliases, f.Package), f.Reachability, VexFacts.Evidence(f),
+            f.IsKev || exploited[f.ProjectId].Overlaps(f.Aliases.Prepend(f.ExternalId)),
+            kevChecked.TryGetValue(f.ProjectId, out var checkedAt) && checkedAt >= f.FirstSeenAt));
+        var findings = recordedFindings.Select(f => new { f.ProjectId, f.PackageId, Finding = new IncidentFinding(f.Id, f.ExternalId, f.Status,
+            f.WorkItemId, f.WorkItemUrl, f.Reachability, verdicts[f.Id].Verdict.Status, verdicts[f.Id].Verdict.OpenVexJustification) }).ToList();
         var byPackage = findings.ToLookup(f => (f.ProjectId, f.PackageId), f => f.Finding);
         var recorded = findings.Select(f => f.PackageId).Distinct().ToArray();
         var inventory = await db.ProjectDependencies.AsNoTracking()
+            .Where(d => inScope.Any(p => p.Id == d.ProjectId))
             .Where(d => !d.Project.IsArchived && (names.Contains(d.Package.Name.ToLower()) || recorded.Contains(d.PackageId)))
             .Where(d => query.Ecosystem == null || d.Package.Ecosystem.ToLower() == query.Ecosystem)
             .Select(d => new { d.ProjectId, d.Project.Slug, d.Project.OwnerTeam, d.Project.CriticalityTier,
@@ -55,13 +70,14 @@ internal sealed class IncidentService(TrombaDbContext db, AdvisoryService adviso
         // Ordinal comparison keeps the preview ID identical between preview and respond.
         inventory = inventory.OrderBy(d => d.CriticalityTier).ThenBy(d => d.OwnerTeam, StringComparer.Ordinal)
             .ThenBy(d => d.Slug, StringComparer.Ordinal).ThenBy(d => d.PackageId).ToList();
+        bool InRange(string ecosystem, string name, string version) => affected.Any(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase)
+            && a.Ecosystem.Equals(ecosystem, StringComparison.OrdinalIgnoreCase) && a.Matches(version));
         var groups = inventory.Where(d => query.Package is not null ? query.Matches!(d.Version) :
-                byPackage.Contains((d.ProjectId, d.PackageId)) || affected.Any(a =>
-                    a.Name.Equals(d.Name, StringComparison.OrdinalIgnoreCase) &&
-                    a.Ecosystem.Equals(d.Ecosystem, StringComparison.OrdinalIgnoreCase) && a.Matches(d.Version)))
+                byPackage.Contains((d.ProjectId, d.PackageId)) || InRange(d.Ecosystem, d.Name, d.Version))
             .GroupBy(d => new { d.ProjectId, d.Slug, d.OwnerTeam, d.CriticalityTier }).ToList();
 
         var projectIds = groups.Select(g => g.Key.ProjectId).ToArray();
+        var details = await db.Projects.AsNoTracking().Where(p => projectIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
         var azure = await db.ProjectAzureDevOpsIntegrations.AsNoTracking()
             .Where(c => c.ProjectId == null || projectIds.Contains(c.ProjectId.Value))
             .Select(c => new Route(c.Id, c.ProjectId, c.Enabled, c.UpdatedAt, c.AzureProject)).ToListAsync(ct);
@@ -92,7 +108,9 @@ internal sealed class IncidentService(TrombaDbContext db, AdvisoryService adviso
             var ticketStatus = PlanTicket(needsTicket);
             var alertStatus = active.Length == 0 ? "Suppressed" : "Not configured";
             projects.Add(new(project.ProjectId, project.Slug, project.OwnerTeam, project.CriticalityTier, rows,
-                ticketStatus, existingTicket, alertStatus, existingUrl, destination, blocked));
+                ticketStatus, existingTicket, alertStatus, existingUrl, destination, blocked,
+                details[project.ProjectId].Origin, details[project.ProjectId].VendorName, details[project.ProjectId].VendorContactEmail,
+                details[project.ProjectId].VendorProductVersion));
 
             string PlanTicket(IncidentPackage[] targets)
             {
@@ -149,7 +167,53 @@ internal sealed class IncidentService(TrombaDbContext db, AdvisoryService adviso
 
         var previewId = Hash(new { query.Subject, aliases, projects, Messages = pending.Select(m => m.PayloadJson) });
         return (new IncidentPreview(query.Subject, previewId, aliases, warnings.ToArray(), projects.ToArray(),
-            pending.Count, 0), pending);
+            pending.Count, 0, includeReleases ? await ReleasesAsync() : null), pending, await StatementsAsync());
+
+        async Task<IncidentRelease[]> ReleasesAsync()
+        {
+            // The same rule as for projects: the packages in the range, and what the last check of a release reported.
+            var reported = query.Package is not null ? [] : (await db.ReleaseFindings.AsNoTracking()
+                    .Where(f => f.LastSeenAt >= f.Release.CheckedAt && (ids.Contains(f.AdvisoryId.ToLower()) || f.Ids.Any(i => ids.Contains(i.ToLower()))))
+                    .Select(f => new { f.ReleaseId, f.PackageId }).ToListAsync(ct)).Select(f => (f.ReleaseId, f.PackageId)).ToHashSet();
+            var reportedPackages = reported.Select(r => r.PackageId).Distinct().ToArray();
+            var rows = await (from contained in db.ReleasePackages.AsNoTracking()
+                join package in db.Packages on contained.PackageId equals package.Id
+                join release in db.Releases on contained.ReleaseId equals release.Id
+                join project in inScope on contained.ProjectId equals project.Id
+                where names.Contains(package.Name.ToLower()) || reportedPackages.Contains(package.Id)
+                select new { contained.PackageId, contained.IsDev, Release = new { release.Id, release.Version, release.WithdrawnAt, Product = release.Product.Name },
+                    project.Slug, package.Ecosystem, package.Name, package.Version }).ToListAsync(ct);
+            return [.. rows.Where(r => query.Package is not null
+                    ? (query.Ecosystem is null || query.Ecosystem.Equals(r.Ecosystem, StringComparison.OrdinalIgnoreCase)) && query.Matches!(r.Version)
+                    : reported.Contains((r.Release.Id, r.PackageId)) || InRange(r.Ecosystem, r.Name, r.Version))
+                .OrderBy(r => r.Release.Product, StringComparer.Ordinal).ThenBy(r => r.Release.Version, StringComparer.Ordinal)
+                .ThenBy(r => r.Slug, StringComparer.Ordinal).ThenBy(r => r.Name, StringComparer.Ordinal).ThenBy(r => r.Version, StringComparer.Ordinal)
+                .Select(r => new IncidentRelease(r.Release.Id, r.Release.Product, r.Release.Version, r.Release.WithdrawnAt is not null, r.Slug,
+                    r.Ecosystem, r.Name, r.Version, r.IsDev))];
+        }
+
+        async Task<List<VexStatement>> StatementsAsync()
+        {
+            var baselines = details.Values.Select(p => p.BaselineScanId).OfType<Guid>().ToArray();
+            var scans = await db.Scans.AsNoTracking().Where(s => baselines.Contains(s.Id)).ToDictionaryAsync(s => s.ProjectId, ct);
+            var byId = recordedFindings.ToDictionary(f => f.Id);
+            var statements = new List<VexStatement>();
+            foreach (var project in projects)
+            {
+                var version = VexFacts.Commit(scans.GetValueOrDefault(project.ProjectId)) ?? details[project.ProjectId].DefaultBranch;
+                var product = VexProduct.ForProject(project.ProjectSlug, version, sbomSerialNumber: null);
+                foreach (var package in project.Packages)
+                {
+                    var purl = PackageUrl.Build(package.Ecosystem, package.Name, package.Version);
+                    statements.AddRange(package.Findings.Select(f => byId[f.Id]).Select(f => new VexStatement(product, f.ExternalId, f.Aliases, purl,
+                        f.Severity, f.CvssScore, f.FixedVersion, verdicts[f.Id].Verdict, verdicts[f.Id].Detail)));
+                    if (package.Findings.Length == 0 && query.Package is null)
+                        statements.Add(new(product, query.Subject, aliases, purl, FindingSeverity.Unknown, null, null,
+                            VexMapper.Map(null, null, false), "The package version is in the affected range, but no scan has reported the vulnerability yet"));
+                }
+            }
+            return statements;
+        }
     }
 
     internal static async Task<IncidentNotice> ReadCurrentNoticeAsync(TrombaDbContext db, OutboxMessage message, CancellationToken ct)

@@ -11,7 +11,7 @@ export function VendorBadge({ project }: {
     <Badge variant="outline" className="gap-1 border-violet-200 bg-violet-50 text-violet-800">
       <Truck className="h-3 w-3" />
       {project.vendorName || 'Third party'}
-      {project.vendorProductVersion && ` · ${project.vendorProductVersion}`}
+      {project.vendorProductVersion && ` Â· ${project.vendorProductVersion}`}
     </Badge>
   )
 }

@@ -61,6 +61,8 @@ public sealed class TrombaDbContext(DbContextOptions<TrombaDbContext> options, I
     public DbSet<PackageHealthSettings> PackageHealthSettings => Set<PackageHealthSettings>();
     public DbSet<PackageScore> PackageScores => Set<PackageScore>();
     public DbSet<PackageScoreSettings> PackageScoreSettings => Set<PackageScoreSettings>();
+    public DbSet<AdvisoryAlertSettings> AdvisoryAlertSettings => Set<AdvisoryAlertSettings>();
+    public DbSet<AdvisoryAlertBatch> AdvisoryAlertBatches => Set<AdvisoryAlertBatch>();
     public DbSet<ProjectComponent> ProjectComponents => Set<ProjectComponent>();
     public DbSet<ComponentDependency> ComponentDependencies => Set<ComponentDependency>();
     public DbSet<FindingComponent> FindingComponents => Set<FindingComponent>();

@@ -1,3 +1,4 @@
+using TrombaPortal.Infrastructure.Vex;
 using Microsoft.EntityFrameworkCore;
 using TrombaPortal.Infrastructure.Assessments;
 using TrombaPortal.Infrastructure.Entities;
@@ -110,17 +111,7 @@ public sealed record SbomSource(
     public string ProjectVersion => KnownVersion ?? Commit ?? Project.DefaultBranch;
 
     /// <summary>The scanned commit. Null when it is not known: an SBOM import without a commit has a made-up one.</summary>
-    public string? Commit
-    {
-        get
-        {
-            var commit = BaselineScan?.SourceRevision ?? BaselineScan?.CommitSha;
-            return string.IsNullOrWhiteSpace(commit)
-                || (BaselineScan!.Source == ScanSource.SbomImport && commit.StartsWith("sbom-", StringComparison.Ordinal))
-                ? null
-                : commit;
-        }
-    }
+    public string? Commit => VexFacts.Commit(BaselineScan);
 
     /// <summary>Without a user name, which Azure DevOps puts into its clone addresses. Null for <c>git@host:path</c>.</summary>
     public string? RepositoryAddress =>

@@ -48,6 +48,17 @@ Exploitation alerts give the new count and a link to the list. They omit the
 vulnerability, package, project and product because mail passes through other
 systems while a vulnerability may still be open. Links need `Portal__PublicUrl`.
 
+## Alerts for stored SBOMs
+
+An Admin can switch on e-mails about new vulnerabilities in packages that are already on record, under **Admin Console → Feeds → Continuous SBOM Alerts**. They are off by default. [Which vulnerabilities count](notifications.md#alerts-for-stored-sboms) is set there too.
+
+- Each Active Scan sends at most one e-mail per recipient, and none when there is nothing new.
+- Contacts get the numbers for all projects. The owner of a project (**Owner e-mail** in its settings) gets the numbers for their own projects only, unless this is switched off. An owner who is also a contact gets only the e-mail for contacts.
+- The e-mail gives the number of vulnerabilities by severity, how many are known to be exploited, how many projects are affected and how many of those are from vendors. It names no project, vendor, package or vulnerability.
+- What was solved, suppressed or archived before the e-mail is sent is not counted.
+- Alerts from before you switched this on are not mailed. Saving the settings again starts over in the same way. While the mail server is not set up, alerts wait.
+- A new exploited vulnerability can come in this e-mail and in the [exploitation alert](cra.md#get-told), which is about legal deadlines.
+
 ## Tell reviewers
 
 Every active License Auditor, AppSec Auditor, Auditor and Admin with an account gets an e-mail when something new waits for a decision that [their role](local-auth.md#roles) can take: an AppSec Auditor about vulnerabilities, a License Auditor about licenses, an Auditor or Admin about everything. They need not be contacts, and contacts do not get these e-mails.

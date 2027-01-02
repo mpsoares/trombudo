@@ -1,3 +1,4 @@
+using TrombaPortal.Infrastructure.Packages;
 using TrombaPortal.Infrastructure.Governance;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
@@ -962,10 +963,27 @@ internal static class IngestionReadEndpoints
         string? health = null,
         int? maxScore = null,
         string? sort = null,
+        string? purl = null,
+        string? origin = null,
+        string? vendor = null,
         int? page = null,
         int? pageSize = null,
         CancellationToken ct = default)
     {
+        if (ProjectOriginFilter.Validate(origin) is { } originErrors)
+        {
+            return Results.ValidationProblem(originErrors);
+        }
+
+        ParsedPackageUrl? wanted = null;
+        if (!string.IsNullOrWhiteSpace(purl) && !PackageUrl.TryParse(purl, out wanted, out _, out _, versionOptional: true))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["purl"] = ["Enter a Package URL of npm, NuGet, PyPI, Maven, Go or Cargo, such as pkg:npm/lodash@4.17.21. The version is optional."]
+            });
+        }
+
         var scoringEnabled = await PackageScoreRules.IsEnabledAsync(db, ct);
         if (PackageScoreQuery.Validate(maxScore, sort, scoringEnabled) is { } scoreErrors)
         {
@@ -979,7 +997,8 @@ internal static class IngestionReadEndpoints
 
         var hasHealthFilter = healthAny || healthSignals is not null;
         var hasScoreFilter = maxScore is not null || sort is not null;
-        if (string.IsNullOrWhiteSpace(name) && !hasHealthFilter && !hasScoreFilter)
+        var hasProjectFilter = !string.IsNullOrWhiteSpace(origin) || !string.IsNullOrWhiteSpace(vendor);
+        if (string.IsNullOrWhiteSpace(name) && wanted is null && !hasProjectFilter && !hasHealthFilter && !hasScoreFilter)
         {
             return Results.ValidationProblem(new Dictionary<string, string[]>
             {
@@ -1008,9 +1027,23 @@ internal static class IngestionReadEndpoints
             var pattern = $"%{EscapeLike(name.Trim())}%";
             query = query.Where(p => EF.Functions.ILike(p.Name, pattern, "\\"));
         }
-        else
+        else if (wanted is null)
         {
             includeUnused = false;
+        }
+
+        if (wanted is not null)
+        {
+            var wantedName = wanted.Name.ToLowerInvariant();
+            query = query.Where(p => p.Ecosystem == wanted.Ecosystem && p.Name.ToLower() == wantedName);
+            if (wanted.Version.Length > 0) query = query.Where(p => p.Version == wanted.Version);
+        }
+
+        var projects = db.Projects.OfOrigin(origin, vendor);
+        if (hasProjectFilter)
+        {
+            includeUnused = false;
+            query = query.Where(p => p.ProjectDependencies.Any(d => projects.Any(x => x.Id == d.ProjectId)));
         }
 
         if (!string.IsNullOrWhiteSpace(version))
@@ -1060,7 +1093,7 @@ internal static class IngestionReadEndpoints
 
         var usages = await db.ProjectDependencies
             .AsNoTracking()
-            .Where(d => packageIds.Contains(d.PackageId))
+            .Where(d => packageIds.Contains(d.PackageId) && (!hasProjectFilter || projects.Any(x => x.Id == d.ProjectId)))
             .Select(d => new
             {
                 d.PackageId,
@@ -1070,7 +1103,9 @@ internal static class IngestionReadEndpoints
                     d.Project.Name,
                     d.Project.DefaultBranch,
                     d.IsTransitive,
-                    d.Project.LastScanAt)
+                    d.Project.LastScanAt,
+                    d.Project.Origin,
+                    d.Project.VendorName)
             })
             .ToListAsync(ct);
 

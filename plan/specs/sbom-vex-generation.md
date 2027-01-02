@@ -1,6 +1,6 @@
 # SBOM & VEX Generation, Unified Inventory Scoring, and Continuous Advisory Response (`SBOM-11`..`SBOM-16`)
 
-Status: partial
+Status: built
 Scope: `[cli]` (`SBOM-11`, `SBOM-13`) `[backend]` (`SBOM-12`..`SBOM-16`) `[frontend]` (`SBOM-12`..`SBOM-16`) `[docs]` (`SBOM-11`..`SBOM-16`)
 Depends on: decision `SBOM-VEX` in `plan/DECISIONS.md`; builds on `SBOM-01`..`SBOM-10`, `REP-07`, `REP-08`, `PH-01`, `PH-02`, `CRA-01`..`CRA-07`, `CLI-02` (all built). Task order: `SBOM-11` and `SBOM-12` can run in parallel (sharing the §3.2 VEX mapping contract); `SBOM-13` before `SBOM-16`; `SBOM-14` and `SBOM-15` are independent after `SBOM-13` (or `SBOM-14` can start immediately on `Packages`).
 Locks: `SBOM-11`: `cli-flags`, `report-schema`. `SBOM-12`: `openapi-client`, `route:/reports`. `SBOM-13`: `migrations`, `portal-contract`, `cli-flags`, `openapi-client`, `route:/projects`, `route:/admin`. `SBOM-14`: `migrations`, `openapi-client`, `route:/projects`, `route:/packages`, `route:/admin`. `SBOM-15`: `migrations` (including `BackgroundJobs.sql`), `openapi-client`, `route:/admin`. `SBOM-16`: `openapi-client`, `route:/packages`, `route:/war-room`.
@@ -407,3 +407,23 @@ All errors return `ProblemDetails` (or `ValidationProblem` on `400`).
 * A license that an SBOM of a third-party project names is kept on that project only, not on the package that other projects share.
 * Retries cover `429`, `502`, `503`, `504` and connection errors, as for scans, and not `500`.
 * Acceptance 7 of `SBOM-12` for vendor keys is covered by `VendorIngestAuthTests`.
+
+**`SBOM-15` (2027-01-02):**
+
+* E-mails give counts and a link and name no project, vendor, package or vulnerability (owner decision 2027-01-02). §3.6 asked for project names, which the rule of `plan/specs/email.md` for all portal e-mail forbids.
+* `advisory_alert_batches` has `Id`, `CreatedAt`, `RecipientEmail` (null for the contacts) and `FindingIds`. The text is made from the findings when the e-mail is sent, so solved findings are left out. The outbox row already says whether and when it was sent, so there is no `SentAt`.
+* A stored finding alerts when its severity rises from below the limit. One that becomes KEV-listed does not alert here, because `KnownExploited` tells about it already.
+* `KevOnly` alerts on KEV also when `AlertOnKev` is off.
+* `/notifications` leaves out a `NewAdvisoryAlert` when the same run raised `NewCriticalFinding` for the finding. The outbox has both.
+* An alert is mailed by the first run that can send e-mail, if it is newer than the last e-mail and the last change of the settings. A failed run therefore loses nothing.
+* E-mail can only be switched on while the mail server is set up (`400` otherwise).
+
+**`SBOM-16` (2027-01-02):**
+
+* The War Room page stays in `frontend/src/features/findings/`. `IncidentPivotTests` and `IncidentTests` cover acceptance 16 and 17, including the OpenVEX schema.
+* Explicitly asked releases give `403` to everyone below AppSec Auditor, and to personal access tokens. Without the request `affectedReleases` is null.
+* `GET /packages/search` needs one of `name`, `purl`, `origin`, `vendor`, or a health or score filter. With `origin` or `vendor` it lists only the projects that match.
+* A search by Package URL covers all six ecosystems and compares versions of PyPI, Maven, Go and Cargo as text. Ranges stay npm and NuGet only.
+* An advisory search finds packages of other ecosystems through recorded findings. Provider ranges are still npm and NuGet only.
+* The export is not stored. An OpenVEX export without a statement is refused, because the OpenVEX schema needs one.
+* `VexFacts` (Infrastructure) holds what reports and the War Room both need to judge a finding. `CsvText` and `ProjectOriginFilter` moved to Infrastructure for the same reason.

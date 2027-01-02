@@ -15,6 +15,7 @@ public sealed class ActiveScanCoordinator(
     TrombaDbContext db,
     JobRunner jobs,
     FeedSyncService feeds,
+    AdvisoryAlerts advisoryAlerts,
     IOptions<ScanningOptions> options,
     ILogger<ActiveScanCoordinator> logger, TrombaPortal.Infrastructure.IResourcePolicy? resources = null)
 {
@@ -30,6 +31,8 @@ public sealed class ActiveScanCoordinator(
             minimumSpacing: resources?.Limits?.ActiveScanMinutes is int minutes ? TimeSpan.FromMinutes(minutes) : null)
             ?? new ActiveScanRunResponse(false, 0, 0, 0, 0, 0, DateTimeOffset.UtcNow);
 
+    private static string AdvisoryAlertKey(Finding finding) => $"{DomainEventTypes.NewAdvisoryAlert}:{finding.Id:N}:{finding.Severity}";
+
     private async Task<ActiveScanRunResponse> ExecuteLockedAsync(CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
@@ -44,6 +47,36 @@ public sealed class ActiveScanCoordinator(
         var projectsScanned = 0;
         var knownAdvisories = new Dictionary<Guid, IReadOnlyList<FeedAdvisory>>();
         HashSet<string> knownExploited = [];
+        var alertSettings = await db.AdvisoryAlertSettings.AsNoTracking().FirstOrDefaultAsync(ct) ?? new AdvisoryAlertSettings();
+
+        void AddAdvisoryAlert(Project project, Finding finding, Package package)
+        {
+            db.OutboxMessages.Add(new OutboxMessage
+            {
+                Id = Guid.NewGuid(),
+                EventType = DomainEventTypes.NewAdvisoryAlert,
+                DeduplicationKey = AdvisoryAlertKey(finding),
+                ProjectId = project.Id,
+                PayloadJson = JsonSerializer.Serialize(new
+                {
+                    ProjectId = project.Id,
+                    ProjectSlug = project.Slug,
+                    ProjectOrigin = project.Origin,
+                    project.VendorName,
+                    FindingId = finding.Id,
+                    finding.ExternalId,
+                    finding.Severity,
+                    finding.IsKev,
+                    PackageName = package.Name,
+                    PackageVersion = package.Version,
+                    package.Ecosystem,
+                    finding.FixedVersion
+                }, JsonOptions),
+                CreatedAt = now,
+                NextAttemptAt = now
+            });
+            outboxEventsTotal++;
+        }
 
         Guid? last = null;
         while (true)
@@ -139,6 +172,7 @@ public sealed class ActiveScanCoordinator(
                         if (existingByKey.TryGetValue(key, out var existing))
                         {
                             var previousEpss = existing.EpssScore;
+                            var previousSeverity = existing.Severity;
                             // For a CLI-fed project NVD only fills a gap, and keeps what it filled up to date.
                             if (severity != FindingSeverity.Unknown
                                 && (isImportFed || !adv.IsRatedByNvd || existing.Severity == FindingSeverity.Unknown
@@ -171,6 +205,16 @@ public sealed class ActiveScanCoordinator(
                             }
 
                             updatedFindingsTotal++;
+
+                            // KEV is left out here: ExploitationSignalRecorder tells about a stored finding that becomes exploited.
+                            if (existing.Status == FindingStatus.Open && alertSettings.Includes(project)
+                                && alertSettings.Meets(existing.Severity) && !alertSettings.Meets(previousSeverity))
+                            {
+                                // The severity can go down and up again.
+                                var alertKey = AdvisoryAlertKey(existing);
+                                if (!await db.OutboxMessages.AnyAsync(m => m.DeduplicationKey == alertKey, ct))
+                                    AddAdvisoryAlert(project, existing, dep.Package);
+                            }
 
                             if (newEpss is not null
                                 && newEpss.Value >= opts.EpssSpikeFloor
@@ -252,6 +296,9 @@ public sealed class ActiveScanCoordinator(
                             existingByKey[key] = finding;
                             newFindingsTotal++;
                             projectNewFindings++;
+
+                            if (finding.Status == FindingStatus.Open && alertSettings.Includes(project) && alertSettings.Meets(finding.Severity, finding.IsKev))
+                                AddAdvisoryAlert(project, finding, dep.Package);
 
                             if (finding.Status == FindingStatus.Open && (finding.Severity == FindingSeverity.Critical || finding.IsKev))
                             {
@@ -416,6 +463,8 @@ public sealed class ActiveScanCoordinator(
         }
 
         await SlaRecorder.SaveAsync(db, now, ct);
+
+        await advisoryAlerts.EnqueueAsync(now, ct);
 
         // Last, so that a failure here fails the run but loses nothing of the projects.
         var (releasesChecked, releaseEvents) = await ReleaseCheck.RunAsync(db, feeds, now, ct);

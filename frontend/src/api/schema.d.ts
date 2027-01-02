@@ -2967,6 +2967,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/incidents/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Downloads the impact of an advisory or a package as CSV, JSON or OpenVEX. */
+        post: operations["ExportIncident"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/incidents/respond": {
         parameters: {
             query?: never;
@@ -3025,6 +3042,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["SendTestEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/advisory-alerts/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAdvisoryAlertSettings"];
+        put: operations["UpdateAdvisoryAlertSettings"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3188,6 +3221,19 @@ export interface components {
              */
             aiFixMonthlyTokensUsed: number | string;
         };
+        AdvisoryAlertSettingsResponse: {
+            minAlertSeverity: components["schemas"]["AdvisoryAlertThreshold"];
+            alertOnKev: boolean;
+            emailEnabled: boolean;
+            notifyProjectOwnerEmail: boolean;
+            includeThirdPartyProjects: boolean;
+            emailState: components["schemas"]["EmailState"];
+            updatedBy: null | string;
+            /** Format: date-time */
+            updatedAtUtc: null | string;
+        };
+        /** @enum {unknown} */
+        AdvisoryAlertThreshold: "KevOnly" | "Critical" | "High" | "Medium" | "Low";
         AdvisoryDetails: {
             externalId: string;
             summary: null | string;
@@ -5063,6 +5109,12 @@ export interface components {
         };
         /** Format: binary */
         IFormFile: string;
+        IncidentExportRequest: {
+            query: string;
+            format: string;
+            origin?: null | components["schemas"]["ProjectOrigin"];
+            vendor?: null | string;
+        };
         IncidentFinding: {
             /** Format: uuid */
             id: string;
@@ -5070,6 +5122,9 @@ export interface components {
             status: components["schemas"]["FindingStatus"];
             workItemId: null | string;
             workItemUrl?: null | string;
+            reachability?: null | components["schemas"]["ReachabilityStatus"];
+            vexStatus?: null | string;
+            vexJustification?: null | string;
         };
         IncidentPackage: {
             /** Format: uuid */
@@ -5090,6 +5145,7 @@ export interface components {
             ticketsToQueue: number | string;
             /** Format: int32 */
             alertsToQueue: number | string;
+            affectedReleases?: null | components["schemas"]["IncidentRelease"][];
         };
         IncidentProject: {
             /** Format: uuid */
@@ -5104,6 +5160,10 @@ export interface components {
             incidentTicketUrl?: null | string;
             destination?: null | string;
             blockedReason?: null | string;
+            origin?: components["schemas"]["ProjectOrigin"];
+            vendorName?: null | string;
+            vendorContactEmail?: null | string;
+            vendorProductVersion?: null | string;
         };
         IncidentQueued: {
             /** Format: int32 */
@@ -5111,9 +5171,25 @@ export interface components {
             /** Format: int32 */
             alertsQueued: number | string;
         };
+        IncidentRelease: {
+            /** Format: uuid */
+            releaseId: string;
+            productName: string;
+            releaseVersion: string;
+            isWithdrawn: boolean;
+            projectSlug: string;
+            ecosystem: string;
+            packageName: string;
+            packageVersion: string;
+            isDevOnly: null | boolean;
+        };
         IncidentRequest: {
             query: string;
             previewId?: null | string;
+            origin?: null | components["schemas"]["ProjectOrigin"];
+            vendor?: null | string;
+            /** @default false */
+            includeReleases: boolean;
         };
         IncompleteAssessmentItem: {
             /** Format: uuid */
@@ -5376,9 +5452,11 @@ export interface components {
             digest: null | components["schemas"]["ExecutiveDigestSnapshot"];
             /** Format: uuid */
             caseId?: null | string;
+            projectOrigin?: null | components["schemas"]["ProjectOrigin"];
+            vendorName?: null | string;
         };
         /** @enum {unknown} */
-        NotificationKind: "SlaAtRisk" | "SlaBreached" | "NewCriticalFinding" | "EpssSpike" | "KnownExploited" | "SuppressionRequested" | "SuppressionExpiringSoon" | "WeeklyExecutiveDigest" | "CraDeadlineNear" | "CraDeadlinePassed" | "SystemAdvisoryMatched";
+        NotificationKind: "SlaAtRisk" | "SlaBreached" | "NewCriticalFinding" | "EpssSpike" | "KnownExploited" | "SuppressionRequested" | "SuppressionExpiringSoon" | "WeeklyExecutiveDigest" | "CraDeadlineNear" | "CraDeadlinePassed" | "SystemAdvisoryMatched" | "NewAdvisoryAlert";
         OpenCraCaseRequest: {
             /** Format: uuid */
             productId: string;
@@ -5631,6 +5709,8 @@ export interface components {
             isTransitive: boolean;
             /** Format: date-time */
             lastScanAt: null | string;
+            origin?: components["schemas"]["ProjectOrigin"];
+            vendorName?: null | string;
         };
         PackageVersionBreakdown: {
             ecosystem: string;
@@ -7362,6 +7442,13 @@ export interface components {
             displayName?: null | string;
             role?: null | components["schemas"]["UserRole"];
             isActive?: null | boolean;
+        };
+        UpdateAdvisoryAlertSettingsRequest: {
+            minAlertSeverity: components["schemas"]["AdvisoryAlertThreshold"];
+            alertOnKev: boolean;
+            emailEnabled: boolean;
+            notifyProjectOwnerEmail: boolean;
+            includeThirdPartyProjects: boolean;
         };
         UpdateAdvisoryFeed: {
             gitHubToken?: null | string;
@@ -9472,6 +9559,9 @@ export interface operations {
                 health?: string;
                 maxScore?: number | string;
                 sort?: string;
+                purl?: string;
+                origin?: string;
+                vendor?: string;
                 page?: number | string;
                 pageSize?: number | string;
             };
@@ -13760,6 +13850,8 @@ export interface operations {
                 groupId?: string;
                 team?: string;
                 tier?: components["schemas"]["ProjectCriticalityTier"];
+                origin?: string;
+                vendor?: string;
                 projectId?: string;
                 search?: string;
                 reachability?: string;
@@ -13842,6 +13934,8 @@ export interface operations {
                 groupId?: string;
                 team?: string;
                 tier?: components["schemas"]["ProjectCriticalityTier"];
+                origin?: string;
+                vendor?: string;
                 projectId?: string;
                 search?: string;
                 reachability?: string;
@@ -17670,6 +17764,49 @@ export interface operations {
             };
         };
     };
+    ExportIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IncidentExportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                    "application/json": string;
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     RespondToIncident: {
         parameters: {
             query?: never;
@@ -17859,6 +17996,95 @@ export interface operations {
             };
             /** @description Bad Gateway */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetAdvisoryAlertSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdvisoryAlertSettingsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdateAdvisoryAlertSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAdvisoryAlertSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdvisoryAlertSettingsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
 
-namespace TrombaPortal.Modules.Ingestion.Services;
+namespace TrombaPortal.Infrastructure;
 
-internal static partial class CsvText
+public static partial class CsvText
 {
     /// <summary>
     /// Escapes one cell. Text that a spreadsheet would run as a formula gets an apostrophe: package names, project names and

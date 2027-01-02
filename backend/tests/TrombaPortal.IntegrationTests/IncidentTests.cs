@@ -120,6 +120,57 @@ public sealed partial class AdvisoryFeedsTests
     }
 
     [Fact]
+    public async Task Incident_ExportsPackagesThatNoScanReportedYet_AsUnderInvestigation()
+    {
+        await using var app = Start(WithRange);
+        using var scope = app.Services.CreateScope();
+        await SeedIncidentAsync(scope.ServiceProvider.GetRequiredService<TrombaDbContext>());
+        using var dev = Client(app, AuthRoles.Dev);
+
+        var response = await dev.PostAsJsonAsync("/api/v1/incidents/export", new { query = Cve, format = "openvex" });
+        var text = await response.EnsureSuccessStatusCode().Content.ReadAsStringAsync();
+        var schema = global::Json.Schema.JsonSchema.FromText(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", "vex", "openvex-0.2.0.schema.json")));
+        Assert.True(schema.Evaluate(System.Text.Json.Nodes.JsonNode.Parse(text)).IsValid, text);
+        var statements = JsonDocument.Parse(text).RootElement.GetProperty("statements").EnumerateArray().ToList();
+        Assert.Equal(4, statements.Count);
+        var inventory = Assert.Single(statements, s => s.GetProperty("products")[0].GetProperty("@id").GetString()!.StartsWith("pkg:generic/inventory@", StringComparison.Ordinal));
+        Assert.Equal("under_investigation", inventory.GetProperty("status").GetString());
+
+        response = await dev.PostAsJsonAsync("/api/v1/incidents/export", new { query = Cve, format = "csv" });
+        var rows = (await response.EnsureSuccessStatusCode().Content.ReadAsStringAsync()).TrimEnd().Split('\n');
+        Assert.Contains("Inventory match", Assert.Single(rows, r => r.Contains(",inventory,", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public async Task Incident_RespondsOnlyForTheProjectsOfTheFilter()
+    {
+        await using var app = Start(WithRange);
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<TrombaDbContext>();
+        await SeedIncidentAsync(db);
+        await db.Projects.Where(p => p.Slug == "inventory").ExecuteUpdateAsync(s => s
+            .SetProperty(p => p.Origin, ProjectOrigin.ThirdParty).SetProperty(p => p.VendorName, "Acme"));
+        using var admin = Client(app, AuthRoles.Admin);
+
+        var response = await admin.PostAsJsonAsync(PreviewPath, new IncidentRequest(Cve, Vendor: "acme"));
+        var preview = (await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<IncidentPreview>(IncidentJson))!;
+        Assert.Equal("inventory", Assert.Single(preview.Projects).ProjectSlug);
+        foreach (var other in new[] { new IncidentRequest(Cve, preview.PreviewId), new IncidentRequest(Cve, preview.PreviewId, ProjectOrigin.FirstParty) })
+            Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync(RespondPath, other, IncidentJson)).StatusCode);
+        Assert.False(await db.OutboxMessages.AnyAsync());
+        Assert.Equal(HttpStatusCode.Accepted, (await admin.PostAsJsonAsync(RespondPath, new IncidentRequest(Cve, preview.PreviewId, Vendor: "acme"))).StatusCode);
+        Assert.Equal(1, await db.OutboxMessages.CountAsync());
+    }
+
+    private static HttpResponseMessage WithRange(HttpRequestMessage request) => request.RequestUri!.Host switch
+    {
+        "api.osv.dev" => Json(new { id = Cve, aliases = new[] { Ghsa } }),
+        "api.github.com" => Json(new { ghsa_id = Ghsa, cve_id = Cve, vulnerabilities = new[] {
+            new { package = new { ecosystem = "npm", name = "@team/lib" }, vulnerable_version_range = ">= 1.0, < 1.10.0" } } }),
+        _ => throw new InvalidOperationException("Unexpected destination")
+    };
+
+    [Fact]
     public async Task Incident_GroupsProjectsByCriticalityNotTierName()
     {
         await using var app = Start(_ => throw new InvalidOperationException("Package lookups stay local"));

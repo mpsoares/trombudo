@@ -111,6 +111,13 @@ export const adminTours: Record<AdminSection, Tour> = {
         act: 'Switch scoring or one of its sources off, or run it now.',
       },
       {
+        id: 'admin.advisory-alerts',
+        title: 'Continuous SBOM Alerts',
+        shows: 'Which new vulnerabilities in stored packages raise an alert, and who gets an e-mail about them.',
+        read: 'Alerts appear under Notifications. E-mails need a mail server and give numbers only, no names.',
+        act: 'Choose the lowest severity, leave out vendor projects, or switch on e-mails.',
+      },
+      {
         id: 'admin.advisories',
         title: 'Advisory feeds',
         shows: 'How the portal signs in to GitHub, for advisory details, and to NVD, for severities.',

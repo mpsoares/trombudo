@@ -11,7 +11,7 @@ The API host runs the jobs. Each job has an `Enabled` setting under `BackgroundJ
 | Job | Default schedule and settings | Run now | Purpose |
 | --- | --- | --- | --- |
 | `FeedSync` | `IntervalHours=6`, `RunOnStartup=true` | Yes | Refresh advisory and risk feeds, then request `ActiveScan` if enabled |
-| `ActiveScan` | `IntervalHours=6`, `RunOnStartup=false`, `ProjectBatchSize=20` | Yes | Check stored inventory of active projects, and of [releases](cra.md#vulnerabilities-in-a-release), against current feeds |
+| `ActiveScan` | `IntervalHours=6`, `RunOnStartup=false`, `ProjectBatchSize=20` | Yes | Check stored inventory of active projects, and of [releases](cra.md#vulnerabilities-in-a-release), against current feeds. New vulnerabilities in stored packages raise [alerts](notifications.md#alerts-for-stored-sboms) |
 | `OutboxDispatcher` | `PollSeconds=30`, `BatchSize=20`, `MaxAttempts=5` (always 30 for e-mail) | No | Process due messages |
 | `ReportsDigest` | Disabled, `IntervalHours=168` | Yes | Record an [executive digest](dashboard.md) |
 | `SlaAlerts` | `IntervalMinutes=5` | No | Open findings whose [approved suppression expired](suppression-review.md), then record [SLA events](sla-engine.md) |

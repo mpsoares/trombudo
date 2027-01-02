@@ -52,6 +52,7 @@ public sealed class PackageUrlTests
     [InlineData("pkg:npm/%40angular/core")]
     [InlineData("pkg:npm/@angular/core")]
     [InlineData("pkg:pypi/requests@")]
+    [InlineData("pkg:npm/lodash@%20")]
     [InlineData("pkg:nuget/Newtonsoft.Json?foo=bar")]
     public void TryParse_MissingVersion_ReturnsMissingVersion(string raw)
     {

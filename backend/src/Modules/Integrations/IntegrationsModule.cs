@@ -76,8 +76,10 @@ public static class IntegrationsModule
         services.AddScoped<EmailReminders>();
         services.AddScoped<CraDeadlineAlerts>();
         services.AddScoped<ExploitationAlerts>();
+        services.AddScoped<AdvisoryAlerts>();
         services.AddScoped<IEmailReminderSource, CraReminderSource>();
         services.AddScoped<IEmailReminderSource, ExploitationAlertSource>();
+        services.AddScoped<IEmailReminderSource, AdvisoryAlertSource>();
         services.AddScoped<ExecutiveDigestService>();
         services.AddScoped<JobRunner>();
 
@@ -92,6 +94,7 @@ public static class IntegrationsModule
         endpoints.MapIncidents();
         endpoints.MapNotifications();
         endpoints.MapEmail();
+        endpoints.MapAdvisoryAlerts();
         return endpoints;
     }
 }

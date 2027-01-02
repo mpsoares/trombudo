@@ -54,11 +54,13 @@ public static partial class PackageUrl
     public static bool TryParse(string? raw, out ParsedPackageUrl? result) =>
         TryParse(raw, out result, out _, out _);
 
+    /// <param name="versionOptional">For a search: without a version the result has an empty one.</param>
     public static bool TryParse(
         string? raw,
         out ParsedPackageUrl? result,
         out PackageUrlError error,
-        out string? unsupportedType)
+        out string? unsupportedType,
+        bool versionOptional = false)
     {
         result = null;
         unsupportedType = null;
@@ -189,7 +191,8 @@ public static partial class PackageUrl
             return false;
         }
 
-        if (string.IsNullOrWhiteSpace(decodedVersion))
+        if (string.IsNullOrWhiteSpace(decodedVersion)) decodedVersion = "";
+        if (decodedVersion.Length == 0 && !versionOptional)
         {
             error = PackageUrlError.MissingVersion;
             return false;
@@ -264,7 +267,7 @@ public static partial class PackageUrl
                 return false;
         }
 
-        if (string.IsNullOrWhiteSpace(normalizedName) || string.IsNullOrWhiteSpace(normalizedVersion))
+        if (string.IsNullOrWhiteSpace(normalizedName) || (decodedVersion.Length > 0 && string.IsNullOrWhiteSpace(normalizedVersion)))
         {
             error = PackageUrlError.InvalidPurl;
             return false;
