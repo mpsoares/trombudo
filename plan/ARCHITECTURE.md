@@ -142,6 +142,24 @@ tromba_operator.upgrade_plans. The optional operations.rollout_id links a
 company result to a plan exactly once. Manual upgrades share the per-company
 lock. A rollout has no scheduler or portal dependency.
 
+OP-10 stores Stripe snapshots, processed event IDs and pre-change
+entitlements in `subscriptions.json` on the private Operator audit volume.
+The single writer replaces the file atomically. Keep this volume across
+restarts. Records are scoped by Stripe mode and namespace UID (local
+installation in Compose). Only explicit Owner requests contact Stripe.
+Confirmation rechecks the subscription and uses the existing policy
+publisher. The portal receives only policy changes.
+
+OP-11 optionally validates managed Kubernetes placement against a local
+hosting location and independent backup and AI allowlists. Initial and
+subsequent placements use the existing installation policy. Each private
+Operator signs its own regional observations with ECDSA/SHA-256. The
+receiver verifies the pinned public key and atomically replaces one
+`region-<id>.json` per peer on its private audit volume. The single replica
+serializes imports, rechecks signatures on read and computes staleness
+without a scheduler. Identity is region plus namespace UID. These files
+never drive routing or local tenant actions.
+
 The Operator publishes through the installed Helm chart or an atomic file
 replacement in Compose. Each portal validates its installation and persists
 its last accepted revision independently. The readiness check reports the

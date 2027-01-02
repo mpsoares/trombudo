@@ -59,6 +59,19 @@ access:
   totpSecretName: ""
   auditClaim: ""
 
+regional:
+  enabled: false
+  # Existing Secret with signing.pem and <peer>.public.pem for each peer.
+  keySecret: ""
+  settings:
+    region: ""
+    hosting: ""
+    backup: []
+    aiProcessing: []
+    initialPlan: ""
+    maxAgeMinutes: 60
+    peers: []
+
 resources:
   requests: { cpu: 10m, memory: 128Mi }
   # Helm runs in the same container.

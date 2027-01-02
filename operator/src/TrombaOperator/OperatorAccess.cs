@@ -119,8 +119,11 @@ public static class OperatorAccess
 
     public static bool Allowed(ClaimsPrincipal actor, string action) => action switch
     {
-        "GetAiAllocations" => actor.IsInRole("Finance") || actor.IsInRole("Owner"),
+        "GetAiAllocations" or "GetSubscriptions" => actor.IsInRole("Finance") || actor.IsInRole("Owner"),
+        "SyncSubscription" or "ConfirmSubscriptionPlan" => actor.IsInRole("Owner"),
         "GetCompanies" => actor.IsInRole("Support") || actor.IsInRole("Operations") || actor.IsInRole("Owner"),
+        "GetRegions" => actor.IsInRole("Operations") || actor.IsInRole("Owner"),
+        "ExportRegion" or "ImportRegion" => actor.IsInRole("Owner"),
         "GetBackups" or "GetOperations" or "BackUpCompany" or "UpgradeCompany" or "GetRollouts" or "PlanRollout" or "AdvanceRollout" or "GetModulePlans" =>
             actor.IsInRole("Operations") || actor.IsInRole("Owner"),
         "CreateCompany" or "RemoveCompany" or "SuspendCompany" or "ResumeCompany" or "DownloadBackup"

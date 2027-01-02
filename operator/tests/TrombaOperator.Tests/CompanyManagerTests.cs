@@ -22,7 +22,9 @@ public sealed class CompanyManagerTests : IDisposable
     private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory("backups-");
     private readonly Clock clock = new();
 
-    public CompanyManagerTests()
+    public CompanyManagerTests() : this(null) { }
+
+    private CompanyManagerTests(RegionalSettings? regional)
     {
         server = new(cluster);
         var settings = ManagementSettings.From(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
@@ -32,8 +34,24 @@ public sealed class CompanyManagerTests : IDisposable
         }).Build())!;
         backups = new(settings.BackupFolder, clock);
         manager = new(settings, cluster, new(cluster, TimeProvider.System, NullLogger<CompanyReader>.Instance, "1.4.0"), server, history, server, backups,
-            new Lifetime(), NullLogger<CompanyManager>.Instance, new("1.4.0", "chart.tgz"));
+            new Lifetime(), NullLogger<CompanyManager>.Instance, new("1.4.0", "chart.tgz"), regional: regional);
         manager.PrepareAsync(default).Wait();
+    }
+
+    [Fact]
+    public async Task RegionalCreationRequiresEligiblePlacementBeforeAnyWrite()
+    {
+        using var regional = new CompanyManagerTests(new("west", "West", ["East"], ["North"], "Professional", 60, []));
+        var placement = new VerifiedRegions("West", "East", "North");
+        foreach (var invalid in new VerifiedRegions?[] { null, placement with { Hosting = "East" },
+            placement with { Backup = "North" }, placement with { AiProcessing = null } })
+            await Assert.ThrowsAsync<ManagementException>(() => regional.manager.CreateAsync(Acme with { Regions = invalid }, default));
+        Assert.Empty(regional.cluster.Steps);
+        var result = await regional.manager.CreateAsync(Acme with { Regions = placement }, default);
+        Assert.Equal(OperationResult.Succeeded, (await regional.history.EndedAsync(result.Operation.Id)).Result);
+        var policy = regional.server.Values!["installationPolicy"]!;
+        Assert.Equal("Professional", policy["plan"]!.GetValue<string>());
+        Assert.Equal("North", policy["regions"]!["aiProcessing"]!.GetValue<string>());
     }
 
     [Fact]
@@ -113,6 +131,22 @@ public sealed class CompanyManagerTests : IDisposable
         Assert.Equal(503, (await RefusedAsync(() => manager.CreateAsync(new("other", null, "a@b.example"), default))).Status);
         Assert.Equal(503, (await RefusedAsync(() => manager.SuspendAsync("acme", default))).Status);
         Assert.Empty(cluster.Steps);
+    }
+
+    [Fact]
+    public async Task RegionalPublicationRejectsWrongBackupWithoutChangingExistingCompany()
+    {
+        using var regional = new CompanyManagerTests(new("west", "West", ["East"], ["North"], "Professional", 60, []));
+        regional.Install("1.3.0");
+        var backend = (await regional.cluster.ReadAsync(Ns, default)).Deployments[0];
+        backend.Spec.Template.Metadata ??= new V1ObjectMeta();
+        backend.Spec.Template.Metadata.Annotations = new Dictionary<string, string> { ["tromba.dev/policy-schema"] = "1" };
+        var policy = new TenantPolicy(1, "acme", 1, "Acme", Regions: new("West", "West", "North"));
+        var error = await Assert.ThrowsAsync<ManagementException>(() => regional.manager.PublishPolicyAsync("acme", policy, default));
+        Assert.Contains("eligible backup", error.Message);
+        Assert.Empty(regional.cluster.Steps);
+        var operation = await regional.manager.PublishPolicyAsync("acme", policy with { Regions = new("West", "East", "North") }, default);
+        Assert.Null((await regional.history.EndedAsync(operation.Id)).Error);
     }
 
     [Fact]
