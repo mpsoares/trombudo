@@ -68,6 +68,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `plan/specs/ai-assisted-fix.md` — Local developer AI-assisted auto-fix, user PATs, separate per-developer AI Fix budget pool, and CLI/TUI parity (`AUTH-04`, `AI-14`, `AI-15`).
 * `plan/specs/ai-fix-verification.md` — AI Fix verification and rollback (`AI-16`).
 * `plan/specs/ai-fix-findings-and-budget.md` — AI Fix findings and budget consistency (`AI-17`).
+* `plan/specs/ide-security-integration.md` — IDE security integration via NativeAOT `tromba lsp`, read-only PAT policy access, VS Code extension and JetBrains Rider plugin (`IDE-01`..`IDE-04`).
 * `plan/specs/personal-token-lifecycle.md` — Personal token handling and revocation (`AUTH-05`).
 * `plan/specs/github-integration.md` — One provider per company, GitHub Issues and AI PR comments (`GH-01`).
 * `plan/specs/dashboard-declutter.md` — Declutter Executive Dashboard Row 5 into exception-only incomplete banner, unified Scan Gaps tab, and compact scope summary (`DASH-09`).
@@ -83,6 +84,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `plan/specs/operator-releases.md` — Controlled upgrades (`OP-09`).
 * `plan/specs/operator-subscriptions.md` — Trials and subscriptions (`OP-10`).
 * `plan/specs/operator-regions.md` — Regional deployments (`OP-11`).
+* `plan/specs/operator-sandbox.md` — Developer Sandbox (`OP-12`).
 * `plan/specs/_TEMPLATE.md` — Template for new specs.
 
 ## Active & Next Tasks
@@ -101,8 +103,9 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **OP-07** | `[x]` | `[operator]` `[backend]` `[frontend]` `[infra]` `[docs]` | feat/op-07-localization | Codex | [P1 · Locale and residency](specs/operator-localization.md) | Apply regional defaults and show actual hosting locations. |
 | **OP-08** | `[x]` | `[operator]` `[backend]` `[infra]` `[docs]` | feat/op-08-limits | Codex | [P1 · Resource quotas and retention](specs/operator-limits.md) | Apply resource ceilings without removing existing data. |
 | **OP-09** | `[x]` | `[operator]` `[infra]` `[docs]` | feat/op-09-releases | Codex | [P1 · Controlled upgrades](specs/operator-releases.md) | Roll out versions in stages with maintenance windows. |
-| **OP-10** | `[ ]` | `[operator]` `[docs]` | — | — | [P2 · Trials and subscriptions](specs/operator-subscriptions.md) | Track plan validity, trials and billing state. |
-| **OP-11** | `[ ]` | `[operator]` `[infra]` `[docs]` | — | — | [P2 · Regional deployments](specs/operator-regions.md) | Manage isolated regions without automatic data movement. |
+| **OP-10** | `[x]` | `[operator]` `[docs]` | feat/op-10-subscriptions | Codex | [P2 · Trials and subscriptions](specs/operator-subscriptions.md) | Track plan validity, trials and billing state. |
+| **OP-11** | `[x]` | `[operator]` `[infra]` `[docs]` | feat/op-11-regions | Codex | [P2 · Regional deployments](specs/operator-regions.md) | Manage isolated regions without automatic data movement. |
+| **OP-12** | `[x]` | `[operator]` `[infra]` `[docs]` | feat/op-12-sandbox | Codex | [Developer Sandbox](specs/operator-sandbox.md) | Exercise subscriptions and regional placement in Docker UAT without external providers. |
 | **AI-13** | `[~]` | `[backend]` `[frontend]` `[docs]` | feat/ai-13-benchmark-diagnostics | Codex | [ai-pr-security-review.md](specs/ai-pr-security-review.md) §3.12 | Explain benchmark results, normalize CWE IDs and offer temporary Admin previews. |
 | **GH-01** | `[~]` | `[backend]` `[frontend]` `[docs]` | `feat/gh-01-github-integration` | `claude` | [github-integration.md](specs/github-integration.md) | Company-wide provider selection supports GitHub Issues and AI PR comments with safe routing and preserved Azure DevOps links. |
 | **GH-02** | `[ ]` | `[cli]` `[docs]` | — | — | [github-integration.md](specs/github-integration.md) §5 | `tromba ai-review` submits GitHub Actions and explicit CI reviews with the correct repository, PR and head SHA while preserving Azure behavior. Release after GH-01. |
@@ -116,6 +119,10 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **SBOM-14** | `[x]` | `[backend]` `[frontend]` `[docs]` | feat/sbom-14-package-scoring | Claude | [SBOM & VEX Generation](specs/sbom-vex-generation.md) | Portal-owned 4-pillar scoring (security, activity, popularity, quality) via `PackageScoreSync` across all 6 ecosystems for both first-party and imported SBOMs. |
 | **SBOM-15** | `[x]` | `[backend]` `[frontend]` `[docs]` | feat/sbom-15-advisory-alerts | Claude | [SBOM & VEX Generation](specs/sbom-vex-generation.md) | Configurable `ActiveScan` alert severity threshold and batched e-mail notifications when new advisories affect stored SBOMs without re-scanning. |
 | **SBOM-16** | `[~]` | `[backend]` `[frontend]` `[docs]` | feat/sbom-16-cve-pivot | Claude | [SBOM & VEX Generation](specs/sbom-vex-generation.md) | Unified first-party/vendor filtering, `purl` search, War Room reachability/VEX + CRA release visibility, and one-click CSV/JSON/OpenVEX incident export. |
+| **IDE-01** | `[ ]` | `[backend]` `[cli]` `[docs]` | — | — | [IDE Security Integration](specs/ide-security-integration.md) | `UserPat` accesses read-only `GET /api/v1/policy` and `POST /api/v1/policy/packages` (all other restricted routes stay denied), and CLI policy reads accept `TROMBA_USER_TOKEN`. |
+| **IDE-02** | `[ ]` | `[cli]` `[docs]` | — | — | [IDE Security Integration](specs/ide-security-integration.md) | NativeAOT `tromba lsp` serves column-accurate dependency/license diagnostics, hover cards, deterministic upgrade quick fixes, on-demand AI diff checks/fixes, and in-IDE report generation on Windows/Linux. |
+| **IDE-03** | `[ ]` | `[ide]` `[docs]` | — | — | [IDE Security Integration](specs/ide-security-integration.md) | VS Code extension (`ide/vscode/`) wraps `tromba lsp` with `SecretStorage` PAT auth, verified binary bootstrap, Findings/Status sidebar, native AI diff approval, and report preview/export. |
+| **IDE-04** | `[ ]` | `[ide]` `[docs]` | — | — | [IDE Security Integration](specs/ide-security-integration.md) | JetBrains Rider plugin (`ide/rider/`) wraps `tromba lsp` via Rider's LSP API with `PasswordSafe` PAT auth, Tool Window, native `DiffManager` AI approval, and report preview/export. |
 
 ## Completed Milestones (Summary)
 
