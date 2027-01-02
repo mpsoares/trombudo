@@ -4,6 +4,7 @@ import { api, read } from '@/api/client'
 import { Button } from '@/components/button'
 import { Allocations } from '@/AiBudget'
 import { SubscriptionOverview } from '@/Subscriptions'
+import { RegionPanel } from '@/Regions'
 import { CompaniesPage } from '@/CompaniesPage'
 
 export const Owner = createContext(false)
@@ -79,8 +80,9 @@ export function Access() {
       </div>
       {(owner || data.roles.includes('Finance')) && <Allocations />}
       {(owner || data.roles.includes('Finance')) && <SubscriptionOverview owner={owner} />}
-      {owner || data.roles.includes('Operations') || data.roles.includes('Support')
-        ? <CompaniesPage staged={owner || data.roles.includes('Operations')} /> : null}
+      {owner || data.roles.includes('Operations')
+        ? <RegionPanel owner={owner}><CompaniesPage staged /></RegionPanel>
+        : data.roles.includes('Support') ? <CompaniesPage staged={false} /> : null}
     </Owner.Provider>
   )
 }

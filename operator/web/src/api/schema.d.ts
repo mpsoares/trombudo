@@ -275,6 +275,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/regions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetRegions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/regions/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ExportRegion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/regions/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ImportRegion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/companies": {
         parameters: {
             query?: never;
@@ -506,6 +554,7 @@ export interface components {
             name: string;
             hostname: null | string;
             adminEmail: string;
+            regions?: null | components["schemas"]["VerifiedRegions"];
         };
         CreateCompanyResponse: {
             operation: components["schemas"]["Operation"];
@@ -572,6 +621,13 @@ export interface components {
         };
         /** @enum {unknown} */
         OperationResult: "Running" | "Succeeded" | "Failed" | "Interrupted";
+        PeerRegion: {
+            region: string;
+            status: string;
+            /** Format: date-time */
+            observedAt: null | string;
+            installations: components["schemas"]["RegionalInstallation"][];
+        };
         PlanConfirmation: {
             /** Format: int64 */
             version: number | string;
@@ -610,6 +666,31 @@ export interface components {
             language: string;
             timeZone: string;
             currency: string;
+        };
+        RegionalInstallation: {
+            uid: string;
+            slug: string;
+            health: string;
+        };
+        RegionalSettings: {
+            region: string;
+            hosting: string;
+            backup: string[];
+            aiProcessing: string[];
+            initialPlan: string;
+            /** Format: int32 */
+            maxAgeMinutes: number | string;
+            peers: string[];
+        };
+        RegionalView: {
+            settings: null | components["schemas"]["RegionalSettings"];
+            observations: components["schemas"]["PeerRegion"][];
+        };
+        RegionSnapshot: {
+            region: string;
+            /** Format: date-time */
+            observedAt: string;
+            installations: components["schemas"]["RegionalInstallation"][];
         };
         ReleasePin: {
             version: string;
@@ -682,6 +763,10 @@ export interface components {
             roles: string[];
             emergency: boolean;
             localPassword: boolean;
+        };
+        SignedRegion: {
+            snapshot: components["schemas"]["RegionSnapshot"];
+            signature: string;
         };
         SubscriptionList: {
             configured: boolean;
@@ -999,6 +1084,122 @@ export interface operations {
             };
             /** @description Bad Gateway */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetRegions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegionalView"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ExportRegion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignedRegion"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ImportRegion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignedRegion"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

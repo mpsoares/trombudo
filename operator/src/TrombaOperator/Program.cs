@@ -88,6 +88,13 @@ if (access != null)
     }).RedactLoggedHeaders(["Authorization"]).RemoveAllLoggers();
     builder.Services.AddSingleton<Subscriptions>();
 }
+if (builder.Configuration["REGIONAL_SETTINGS"] is { } regionalJson)
+{
+    if (compose || access == null || ManagementSettings.From(builder.Configuration) == null)
+        throw new InvalidOperationException("Regional settings require managed Kubernetes access and company management.");
+    builder.Services.AddSingleton(RegionalSettings.Parse(regionalJson));
+    builder.Services.AddSingleton<RegionExchange>();
+}
 var app = builder.Build();
 
 app.Use((context, next) =>
@@ -147,6 +154,7 @@ else app.MapOpenApi();
 OperatorAccess.Map(app, access != null, localPassword);
 app.MapPolicy();
 app.MapSubscriptions();
+app.MapRegions();
 app.MapGet("/healthz", () => Results.Ok()).WithMetadata(new OperatorAccess.PublicRoute()).ExcludeFromDescription();
 if (compose)
     app.MapGet("/api/companies", async (ComposePortal portal, HttpContext ctx, CancellationToken ct) =>

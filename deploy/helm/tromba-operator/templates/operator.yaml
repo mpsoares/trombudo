@@ -13,6 +13,13 @@
 {{- fail "set access.managed=true to use managed access settings" }}
 {{- end }}
 {{- $db := .Values.database }}
+{{- $regional := .Values.regional }}
+{{- if $regional.enabled }}
+{{- $s := $regional.settings }}
+{{- if or (not $a.managed) (not $db.host) (not $regional.keySecret) (not $s.region) (not $s.hosting) (not $s.backup) (not $s.aiProcessing) (not $s.initialPlan) .Values.companies.values.installationPolicy }}
+{{- fail "regional management requires managed access, a database, signing secret, placement settings and an initial plan without a shared installationPolicy" }}
+{{- end }}
+{{- end }}
 {{- if and $db.host (not (and $db.user $db.secretName)) }}
 {{- fail "database.host needs database.user and database.secretName" }}
 {{- end }}
@@ -81,6 +88,10 @@ spec:
             capabilities:
               drop: [ALL]
           env:
+            {{- if $regional.enabled }}
+            - name: REGIONAL_SETTINGS
+              value: {{ $regional.settings | toJson | quote }}
+            {{- end }}
             {{- if $a.managed }}
             - { name: AI_FLEET_EUR, value: {{ $a.fleetEur | quote }} }
             - { name: OPERATOR_ACCESS, value: Managed }
@@ -151,6 +162,9 @@ spec:
             failureThreshold: 6
           resources: {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
+            {{- if $regional.enabled }}
+            - { name: regional-keys, mountPath: /regional-keys, readOnly: true }
+            {{- end }}
             {{- if $a.managed }}
             - { name: emergency-password, mountPath: /emergency-password, readOnly: true }
             - { name: emergency-totp, mountPath: /emergency-totp, readOnly: true }
@@ -184,6 +198,10 @@ spec:
             - { name: no-token, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true }
         {{- end }}
       volumes:
+        {{- if $regional.enabled }}
+        - name: regional-keys
+          secret: { secretName: {{ $regional.keySecret | quote }}, defaultMode: 0440 }
+        {{- end }}
         {{- if $a.managed }}
         - name: emergency-password
           secret: { secretName: {{ $a.passwordSecretName | quote }}, defaultMode: 0440 }

@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 namespace TrombaOperator;
 
 /// <param name="Hostname">Missing means the name of the company under the shared domain.</param>
-public sealed record CreateCompanyRequest(string Name, string? Hostname, string AdminEmail);
+public sealed record CreateCompanyRequest(string Name, string? Hostname, string AdminEmail, VerifiedRegions? Regions = null);
 
 /// <param name="AdminPassword">First password of the first Admin. Missing when an earlier attempt created it already.</param>
 public sealed record CreateCompanyResponse(Operation Operation, string? AdminPassword);
@@ -27,7 +27,7 @@ public sealed class ManagementException(int status, string message, Exception? i
 /// <summary>Creates, changes and removes companies. Specification: plan/specs/tenant-admin.md, sections 4 and 7.</summary>
 public sealed partial class CompanyManager(ManagementSettings settings, ICluster cluster, CompanyReader reader, ICompanyDatabases databases,
     IHistory history, IHelm helm, BackupStore backups, IHostApplicationLifetime lifetime, ILogger<CompanyManager> logger, PortalRelease portal,
-    FleetBudget? fleet = null)
+    FleetBudget? fleet = null, RegionalSettings? regional = null)
 {
     public const string CreatedByLabel = "app.kubernetes.io/managed-by";
     public const string CreatedBy = "tromba-operator";
@@ -74,6 +74,11 @@ public sealed partial class CompanyManager(ManagementSettings settings, ICluster
     public async Task<CreateCompanyResponse> CreateAsync(CreateCompanyRequest request, CancellationToken ct)
     {
         var (name, hostname) = (request.Name, request.Hostname ?? (settings.Domain is null ? "" : $"{request.Name}.{settings.Domain}"));
+        regional?.Require(request.Regions);
+        if (regional == null && request.Regions != null)
+            throw ManagementException.Conflict("Regional placement is disabled.");
+        if (regional != null && settings.CompanyValues["installationPolicy"] != null)
+            throw ManagementException.Conflict("Remove the shared installation policy before regional creation.");
         await CheckReadyAsync(ct);
 
         var ns = CompanyReader.Prefix + name;
@@ -129,7 +134,11 @@ public sealed partial class CompanyManager(ManagementSettings settings, ICluster
         }, async (id, stop) =>
         {
             await databases.EnsureAsync(database, password, stop);
-            await helm.ApplyAsync(ns, Release, portal.Chart, ValuesOf(hostname, request.AdminEmail, database), id, wait: true, stop);
+            var values = ValuesOf(hostname, request.AdminEmail, database);
+            if (regional != null)
+                values["installationPolicy"] = JsonSerializer.SerializeToNode(
+                    new TenantPolicy(1, name, 1, name, regional.InitialPlan, Regions: request.Regions), JsonSerializerOptions.Web);
+            await helm.ApplyAsync(ns, Release, portal.Chart, values, id, wait: true, stop);
         });
         return new(operation, shown);
     }
@@ -138,6 +147,7 @@ public sealed partial class CompanyManager(ManagementSettings settings, ICluster
         string? expectedUid = null) =>
         ChangeAsync(name, CompanyAction.Policy, (company, _) =>
         {
+            regional?.Require(next.Regions);
             if (!next.ValidFor(name) || company.Policy == null || company.State == CompanyState.Suspended)
                 throw ManagementException.Conflict("The installation does not support this policy.");
             next.CheckNext(company.Policy.Desired);
