@@ -38,7 +38,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddSingleton(TimeProvider.System);
 if (compose)
 {
-    if (builder.Configuration["POLICY_FOLDER"] is { Length: > 0 } directory && builder.Configuration["OPERATOR_ACCESS"] == "Managed")
+    if (builder.Configuration["POLICY_FOLDER"] is { Length: > 0 } directory && builder.Configuration["OPERATOR_ACCESS"] is "Managed" or "LocalPassword")
         builder.Services.AddSingleton(sp => new LocalPolicy(directory, sp.GetRequiredService<FleetBudget>()));
     builder.Services.AddHttpClient<ComposePortal>(client => client.Timeout = TimeSpan.FromSeconds(3))
         .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
@@ -71,8 +71,9 @@ static void RegisterCluster(WebApplicationBuilder builder)
     }
 }
 
-var access = AccessSettings.Read(builder.Configuration);
-if (access != null) OperatorAccess.Register(builder.Services, access);
+var localPassword = builder.Configuration["OPERATOR_ACCESS"] == "LocalPassword";
+var access = localPassword ? LocalPassword.Register(builder) : AccessSettings.Read(builder.Configuration);
+if (access != null && !localPassword) OperatorAccess.Register(builder.Services, access);
 var app = builder.Build();
 
 app.Use((context, next) =>
@@ -86,7 +87,20 @@ app.Use((context, next) =>
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 app.UseRouting();
-if (access != null)
+if (localPassword)
+{
+    app.UseAuthentication();
+    app.Use(async (context, next) =>
+    {
+        if (context.Request.Path != "/healthz" && $"http://{context.Request.Host}" != access!.Origin)
+        {
+            context.Response.StatusCode = 400;
+            return;
+        }
+        await next();
+    });
+}
+else if (access != null)
 {
     // The private TLS proxy forwards only this origin. Never trust client forwarding headers.
     var external = new Uri(access.Origin);
@@ -116,7 +130,7 @@ app.UseStaticFiles();
 
 if (access != null) app.Use(OperatorAccess.Guard);
 else app.MapOpenApi();
-OperatorAccess.Map(app, access != null);
+OperatorAccess.Map(app, access != null, localPassword);
 app.MapPolicy();
 app.MapGet("/healthz", () => Results.Ok()).WithMetadata(new OperatorAccess.PublicRoute()).ExcludeFromDescription();
 if (compose)

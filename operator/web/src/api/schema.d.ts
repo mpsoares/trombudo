@@ -39,6 +39,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/local": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["Input"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/login": {
         parameters: {
             query?: never;
@@ -418,6 +455,9 @@ export interface components {
                 [key: string]: string[];
             };
         };
+        Input: {
+            password: string;
+        };
         ManagementStatus: {
             domain: null | string;
             problem: null | string;
@@ -515,6 +555,7 @@ export interface components {
             signedIn: boolean;
             roles: string[];
             emergency: boolean;
+            localPassword: boolean;
         };
         TenantPolicy: {
             /** Format: int32 */

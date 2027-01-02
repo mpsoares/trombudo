@@ -1,0 +1,30 @@
+# Local Development only. Use with docker-compose.yml and the operator profile.
+services:
+  operator:
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      OPERATOR_ACCESS: LocalPassword
+      Local__Port: ${OPERATOR_PORT:-8090}
+      Local__PasswordFile: /run/secrets/operator-local-password
+      Local__AuditFolder: /audit
+      POLICY_FOLDER: /policy
+      QuotaReaders__local__Key: ${OPERATOR_QUOTA_READ_KEY:?Run the local setup script}
+      AI_FLEET_EUR: ${AI_FLEET_EUR:-0}
+    secrets: [operator-local-password]
+    volumes:
+      - "${OPERATOR_LOCAL_DIR:?Run the local setup script}/policy:/policy"
+      - "${OPERATOR_LOCAL_DIR}/audit:/audit"
+  backend:
+    environment:
+      Policy__Installation: local
+      Policy__LocalDevelopment: "true"
+      Policy__Cache: /policy-cache/last.json
+      QuotaReadKey: ${OPERATOR_QUOTA_READ_KEY:?Run the local setup script}
+    volumes:
+      - "${OPERATOR_LOCAL_DIR}/policy:/policy:ro"
+      - local_policy_cache:/policy-cache
+volumes:
+  local_policy_cache:
+secrets:
+  operator-local-password:
+    file: "${OPERATOR_LOCAL_DIR}/password.txt"
