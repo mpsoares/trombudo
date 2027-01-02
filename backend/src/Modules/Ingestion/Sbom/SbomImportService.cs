@@ -23,7 +23,8 @@ public sealed record SbomImportCommand(
     bool CreateProject,
     Guid? ScopedProjectId,
     Guid? ApiKeyId,
-    string Actor);
+    string Actor,
+    string? ProductVersion = null);
 
 public sealed class SbomImportResult
 {
@@ -105,7 +106,8 @@ public sealed class SbomImportService(
             DocumentTimestamp: sbom.DocumentTimestamp,
             Components: sbom.TotalComponents,
             Imported: sbom.ImportedCount,
-            Skipped: sbom.Skipped);
+            Skipped: sbom.Skipped,
+            ProductVersion: command.ProductVersion);
 
         var ingestResult = await ingestionService.IngestAsync(
             request: request,

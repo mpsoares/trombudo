@@ -11,6 +11,14 @@ public sealed class ProjectGroup
     public ICollection<Project> Projects { get; set; } = [];
 }
 
+/// <summary>Who makes the software of a project.</summary>
+public enum ProjectOrigin
+{
+    FirstParty,
+    /// <summary>A vendor makes it and supplies the SBOM.</summary>
+    ThirdParty
+}
+
 public sealed class Project
 {
     public Guid Id { get; set; }
@@ -28,6 +36,11 @@ public sealed class Project
     public Guid? GroupId { get; set; }
     public string? OwnerTeam { get; set; }
     public string? OwnerEmail { get; set; }
+    public ProjectOrigin Origin { get; set; }
+    public string? VendorName { get; set; }
+    /// <summary>Never part of an exported SBOM or VEX document.</summary>
+    public string? VendorContactEmail { get; set; }
+    public string? VendorProductVersion { get; set; }
     public ProjectCriticalityTier CriticalityTier { get; set; } = ProjectCriticalityTier.Tier2;
     public string TagsJson { get; set; } = "[]";
     public bool SlaIncludesNonProduction { get; set; }

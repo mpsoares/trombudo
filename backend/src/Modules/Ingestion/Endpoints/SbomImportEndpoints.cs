@@ -5,7 +5,10 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
+using Microsoft.EntityFrameworkCore;
+using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Observability;
+using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Ingestion.Contracts;
 using TrombaPortal.Modules.Ingestion.Sbom;
@@ -36,6 +39,7 @@ internal static class SbomImportEndpoints
         public string? ProjectName { get; init; }
         public string? DefaultBranch { get; init; }
         public string? RepositoryUrl { get; init; }
+        public string? ProductVersion { get; init; }
     }
 
     public static IEndpointRouteBuilder MapSbomImportEndpoints(this IEndpointRouteBuilder endpoints)
@@ -56,7 +60,7 @@ internal static class SbomImportEndpoints
             .ProducesProblem(StatusCodes.Status422UnprocessableEntity);
 
         endpoints.MapPost("/api/v1/sbom-imports", HandlePipelineImportAsync)
-            .RequireAuthorization(AuthPolicies.RequirePipeline)
+            .RequireAuthorization(AuthPolicies.RequireSbomIngest)
             .DisableAntiforgery()
             .WithName("ImportPipelineSbom")
             .WithTags("Ingestion")
@@ -131,6 +135,7 @@ internal static class SbomImportEndpoints
     private static async Task<IResult> HandlePipelineImportAsync(
         HttpRequest httpRequest,
         ClaimsPrincipal user,
+        TrombaDbContext db,
         SbomImportService service,
         IOptions<SbomImportOptions> options,
         CancellationToken ct)
@@ -204,6 +209,12 @@ internal static class SbomImportEndpoints
             AddError(errors, "repositoryUrl", "repositoryUrl must be 500 characters or fewer.");
         }
 
+        var productVersion = ReadOptionalField(form!, "productVersion");
+        if (productVersion is not null && (productVersion.Length > 128 || productVersion.Any(char.IsControl)))
+        {
+            AddError(errors, "productVersion", "productVersion must be 128 characters or fewer, without control characters.");
+        }
+
         if (errors.Count > 0)
         {
             TrombaTelemetry.RecordIngestFailure("validation", "sbom");
@@ -215,6 +226,20 @@ internal static class SbomImportEndpoints
         if (!string.IsNullOrWhiteSpace(scopedClaim) && Guid.TryParse(scopedClaim, out var parsedProjectId))
         {
             scopedProjectId = parsedProjectId;
+        }
+
+        if (user.IsInRole(AuthRoles.VendorIngest))
+        {
+            // The same answer whether another project exists or not, so that a vendor cannot look for names.
+            if (createProject || !await db.Projects.AnyAsync(p =>
+                    p.Id == scopedProjectId && p.Origin == ProjectOrigin.ThirdParty && p.Slug == projectSlug!.ToLower(), ct))
+            {
+                return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Forbidden",
+                    detail: "This API key may only send SBOMs to its own vendor project.");
+            }
+
+            // A vendor supplies the packages. What the project is called and where it is belongs to its owner.
+            (projectName, defaultBranch, repositoryUrl) = (null, null, null);
         }
 
         var apiKeyId = Guid.Parse(user.FindFirstValue(AuthClaimTypes.ApiKeyId)!);
@@ -234,7 +259,8 @@ internal static class SbomImportEndpoints
             CreateProject: createProject,
             ScopedProjectId: scopedProjectId,
             ApiKeyId: apiKeyId,
-            Actor: actor), ct);
+            Actor: actor,
+            ProductVersion: productVersion), ct);
 
         return ToHttpResult(result);
     }

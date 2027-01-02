@@ -75,9 +75,9 @@ Projects tracked by monorepo components from Tromba CLI scans refuse SBOM import
 
 `POST /api/v1/projects/{id}/sbom-imports` (`multipart/form-data`) accepts `file` (required) plus optional `branch` (defaults to the project's `DefaultBranch`), `commitSha` (defaults to `sbom-<first 12 hex of SHA-256>`), and `scannedAt` (ISO 8601). Archived projects return `409`.
 
-### Pipeline endpoint (`RequirePipeline`, `X-Api-Key`)
+### Pipeline endpoint (`RequireSbomIngest`, `X-Api-Key`)
 
-`POST /api/v1/sbom-imports` (`multipart/form-data`) requires `file`, `projectSlug`, `branch`, and `commitSha`, and accepts optional `scannedAt`, `createProject` (`false` by default; `Ingestion:ImplicitProjectCreation` does not apply), `projectName`, `defaultBranch`, and `repositoryUrl`.
+`POST /api/v1/sbom-imports` (`multipart/form-data`) requires `file`, `projectSlug`, `branch`, and `commitSha`, and accepts optional `scannedAt`, `createProject` (`false` by default; `Ingestion:ImplicitProjectCreation` does not apply), `projectName`, `defaultBranch`, `repositoryUrl`, and `productVersion`. `productVersion` (up to 128 characters) is stored on a [third-party project](projects.md#software-from-a-vendor) when the import replaces its inventory.
 
 Project-scoped key uploading to an existing project:
 
@@ -102,3 +102,23 @@ curl -fsS -X POST "$TROMBA_PORTAL_URL/api/v1/sbom-imports" \
   -F "commitSha=$GITHUB_SHA" \
   -F "createProject=true"
 ```
+
+## SBOMs from a vendor
+
+A vendor can send the SBOM of the product you buy from them straight from their own pipeline.
+
+1. Create a project with the origin **Third party** and enter the vendor's name ([projects](projects.md#software-from-a-vendor)).
+2. Open **Settings & Onboarding**, enter a key name and choose **Mint Vendor Push Key**. This key can send SBOMs for this one project and do nothing else. It cannot read your policy, findings or SBOMs, and it cannot create projects.
+3. Give the vendor the key over a safe channel, with one of the two commands shown under **CI & CLI Onboarding**:
+
+```sh
+# The vendor has an SBOM from their own tool (any ecosystem)
+tromba sbom push sbom.json --portal-url https://portal.example.com --portal-project vendor-app --portal-branch main --product-version 4.2
+
+# Or the CLI makes one from the NuGet and npm packages in the folder
+tromba sbom push --generate . --portal-url https://portal.example.com --portal-project vendor-app --portal-branch main --product-version 4.2
+```
+
+The CLI reads the key from `TROMBA_API_KEY`. It asks the portal nothing and sends only the SBOM, the branch, the commit and the version. `--generate` sends no findings, and it sends nothing when the SBOM would be incomplete, for example because a lock file is missing. The command exits `0` when the portal accepted the SBOM and `2` otherwise.
+
+With a vendor key the portal ignores `projectName`, `defaultBranch` and `repositoryUrl`. It answers `403` for `createProject=true`, for any other project (whether it exists or not), and when the project is no longer third-party. A vendor without the CLI can use `curl` as above.

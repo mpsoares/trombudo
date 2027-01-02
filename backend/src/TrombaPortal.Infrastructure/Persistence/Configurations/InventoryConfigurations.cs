@@ -24,7 +24,7 @@ public sealed class ProjectConfiguration : IEntityTypeConfiguration<Project>
 {
     public void Configure(EntityTypeBuilder<Project> builder)
     {
-        builder.ToTable("projects");
+        builder.ToTable("projects", t => t.HasCheckConstraint("ck_projects_origin", "\"Origin\" IN ('FirstParty', 'ThirdParty')"));
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.Slug).HasMaxLength(150).IsRequired();
@@ -34,6 +34,11 @@ public sealed class ProjectConfiguration : IEntityTypeConfiguration<Project>
         builder.Property(x => x.RepositoryUrl).HasMaxLength(500);
         builder.Property(x => x.OwnerTeam).HasMaxLength(150);
         builder.Property(x => x.OwnerEmail).HasMaxLength(200);
+        builder.Property(x => x.Origin).HasConversion<string>().HasMaxLength(16).IsRequired().HasDefaultValue(ProjectOrigin.FirstParty);
+        builder.Property(x => x.VendorName).HasMaxLength(200);
+        builder.Property(x => x.VendorContactEmail).HasMaxLength(256);
+        builder.Property(x => x.VendorProductVersion).HasMaxLength(128);
+        builder.HasIndex(x => x.Origin);
         builder.Property(x => x.CriticalityTier)
             .HasConversion<string>()
             .HasMaxLength(32)

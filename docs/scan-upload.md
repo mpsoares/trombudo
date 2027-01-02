@@ -16,6 +16,10 @@ Use `--portal-branch` only when the detected branch needs correcting. With stric
 
 To rotate a key in place, select **Rotate** on any active or expired key in **Admin Console → Access & Identity** or **Project → Settings & Onboarding**, choose the new lifetime, and immediately update CI with the new secret (the previous secret stops working immediately; revoked keys cannot be rotated). If you need zero-downtime overlap while updating CI, create a separate replacement key first, verify an upload, and revoke the old key afterwards. Admins can also manage keys via `GET` or `POST /api/v1/api-keys`, `POST /api/v1/api-keys/{id}/rotate`, and `POST /api/v1/api-keys/{id}/revoke`.
 
+### Keys for a vendor
+
+A key has a scope. `Full` is the default and is for your own pipelines. `VendorIngest` is for a vendor: it can only [send SBOMs](sbom-import.md#sboms-from-a-vendor) for one third-party project, and every other request gets `403`. Create one with **Mint Vendor Push Key** in the project's **Settings & Onboarding**, or with `"scope": "VendorIngest"` and a `projectId` in `POST /api/v1/api-keys`. Never give a vendor a `Full` key: it can read your license rules and suppressions.
+
 ## Policy sync
 
 Pipeline calls use `X-Api-Key`. Every signed-in user can also read policy. `GET /api/v1/policy?project=shop-api` returns `200` with `licenseRules` and `suppressions`. A project rule overrides the global rule for the same SPDX ID. Both scopes contribute approved, unexpired [suppressions](suppression-review.md).

@@ -37,6 +37,7 @@ import { useProject } from '@/features/projects/useProject'
 import { ProjectScansTab } from '@/features/projects/ProjectScansTab'
 import { ProjectAiReviews } from './ProjectAiReviews'
 import { ProjectSettingsTab } from '@/features/projects/ProjectSettingsTab'
+import { VendorBadge } from '@/features/projects/VendorBadge'
 import { useAuth } from '@/lib/auth-context'
 import {
   formatDateTime,
@@ -170,6 +171,12 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
                   <FolderKanban className="h-3.5 w-3.5" />
                   <span className="font-medium text-foreground">{project.groupName}</span>
                 </span>
+              </>
+            )}
+            {project.origin === 'ThirdParty' && (
+              <>
+                <span>•</span>
+                <VendorBadge project={project} />
               </>
             )}
             {project.ownerTeam && (

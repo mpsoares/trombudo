@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ProjectBadgesCard } from '@/features/projects/ProjectBadgesCard'
 import { ProjectFormModal } from '@/features/projects/ProjectFormModal'
 import { ProjectGroupsModal } from '@/features/projects/ProjectGroupsModal'
+import { VendorBadge } from '@/features/projects/VendorBadge'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { useAuth } from '@/lib/auth-context'
 import { tierBadgeClass, tierLabel } from '@/lib/format'
@@ -118,6 +119,7 @@ export function AdminProjectsSection() {
                         <Badge variant="outline" className={tierBadgeClass(p.criticalityTier)}>
                           {tierLabel(p.criticalityTier)}
                         </Badge>
+                        <VendorBadge project={p} />
                       </div>
                       <p className="font-mono text-[11px] text-muted-foreground">{p.slug}</p>
                     </TableCell>

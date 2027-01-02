@@ -72,6 +72,11 @@ public static class CliApp
             return await SyncCommand.RunAsync(args.Skip(1).ToList(), stdout, stderr, deps, ct).ConfigureAwait(false);
         }
 
+        if (args.Count > 0 && args[0] == "sbom")
+        {
+            return await SbomCommand.RunAsync(args.Skip(1).ToList(), stdout, stderr, deps, ct).ConfigureAwait(false);
+        }
+
         if (args.Count > 0 && args[0] == "doctor")
         {
             return await DoctorCommand.RunAsync(args.Skip(1).ToList(), stdout, stderr, stdoutIsTerminal, deps ?? new ScanDependencies(), ct).ConfigureAwait(false);

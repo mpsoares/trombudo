@@ -81,12 +81,17 @@ public sealed class ApiKeyConfiguration : IEntityTypeConfiguration<ApiKey>
 {
     public void Configure(EntityTypeBuilder<ApiKey> builder)
     {
-        builder.ToTable("api_keys");
+        builder.ToTable("api_keys", t =>
+        {
+            t.HasCheckConstraint("ck_api_keys_scope", "\"Scope\" IN ('Full', 'VendorIngest')");
+            t.HasCheckConstraint("ck_api_keys_vendor_scoped", "\"Scope\" <> 'VendorIngest' OR \"ProjectId\" IS NOT NULL");
+        });
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.Name).HasMaxLength(150).IsRequired();
         builder.Property(x => x.KeyPrefix).HasMaxLength(20).IsRequired();
         builder.Property(x => x.KeyHash).HasMaxLength(64).IsRequired();
+        builder.Property(x => x.Scope).HasConversion<string>().HasMaxLength(24).IsRequired().HasDefaultValue(ApiKeyScope.Full);
         builder.Property(x => x.CreatedBy).HasMaxLength(200).IsRequired();
         builder.Property(x => x.CreatedAt).IsRequired();
 

@@ -12,6 +12,7 @@ import { apiClient, extractErrorMessage } from '@/lib/api-client'
 
 type ProjectDetailResponse = components['schemas']['ProjectDetailResponse']
 type ProjectCriticalityTier = components['schemas']['ProjectCriticalityTier']
+type ProjectOrigin = components['schemas']['ProjectOrigin']
 
 interface ProjectFormModalProps {
   open: boolean
@@ -32,6 +33,10 @@ export function ProjectFormModal({ open, editing, onClose, onSaved }: ProjectFor
   const [ownerEmail, setOwnerEmail] = useState('')
   const [tier, setTier] = useState<ProjectCriticalityTier>('Tier2')
   const [tagsInput, setTagsInput] = useState('')
+  const [origin, setOrigin] = useState<ProjectOrigin>('FirstParty')
+  const [vendorName, setVendorName] = useState('')
+  const [vendorContactEmail, setVendorContactEmail] = useState('')
+  const [vendorProductVersion, setVendorProductVersion] = useState('')
   const [initialSbomFile, setInitialSbomFile] = useState<File | null>(null)
   const [createdProject, setCreatedProject] = useState<ProjectDetailResponse | null>(null)
   const [importResult, setImportResult] = useState<SbomImportResponse | null>(null)
@@ -55,6 +60,10 @@ export function ProjectFormModal({ open, editing, onClose, onSaved }: ProjectFor
       setOwnerEmail(editing.ownerEmail ?? '')
       setTier(editing.criticalityTier)
       setTagsInput(editing.tags.join(', '))
+      setOrigin(editing.origin ?? 'FirstParty')
+      setVendorName(editing.vendorName ?? '')
+      setVendorContactEmail(editing.vendorContactEmail ?? '')
+      setVendorProductVersion(editing.vendorProductVersion ?? '')
     } else {
       setSlug('')
       setName('')
@@ -65,6 +74,10 @@ export function ProjectFormModal({ open, editing, onClose, onSaved }: ProjectFor
       setOwnerEmail('')
       setTier('Tier2')
       setTagsInput('')
+      setOrigin('FirstParty')
+      setVendorName('')
+      setVendorContactEmail('')
+      setVendorProductVersion('')
     }
   }, [editing, open])
 
@@ -99,6 +112,10 @@ export function ProjectFormModal({ open, editing, onClose, onSaved }: ProjectFor
             ownerEmail: ownerEmail.trim() || null,
             criticalityTier: tier,
             tags,
+            origin,
+            vendorName: origin === 'ThirdParty' ? vendorName.trim() || null : null,
+            vendorContactEmail: origin === 'ThirdParty' ? vendorContactEmail.trim() || null : null,
+            vendorProductVersion: origin === 'ThirdParty' ? vendorProductVersion.trim() || null : null,
           },
         })
         if (error || !data) {
@@ -118,6 +135,10 @@ export function ProjectFormModal({ open, editing, onClose, onSaved }: ProjectFor
           ownerEmail: ownerEmail.trim() || null,
           criticalityTier: tier,
           tags,
+          origin,
+          vendorName: origin === 'ThirdParty' ? vendorName.trim() || null : null,
+          vendorContactEmail: origin === 'ThirdParty' ? vendorContactEmail.trim() || null : null,
+          vendorProductVersion: origin === 'ThirdParty' ? vendorProductVersion.trim() || null : null,
         },
       })
       if (error || !data) {
@@ -309,6 +330,53 @@ export function ProjectFormModal({ open, editing, onClose, onSaved }: ProjectFor
               <option value="Experimental">Experimental</option>
             </Select>
           </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <label htmlFor="proj-origin" className="text-sm font-medium">
+              Origin
+            </label>
+            <Select id="proj-origin" value={origin} onChange={(e) => setOrigin(e.target.value as ProjectOrigin)}>
+              <option value="FirstParty">First party · we make it</option>
+              <option value="ThirdParty">Third party · a vendor makes it</option>
+            </Select>
+          </div>
+          {origin === 'ThirdParty' && (
+            <>
+              <div className="space-y-1.5">
+                <label htmlFor="proj-vendor" className="text-sm font-medium">
+                  Vendor Name
+                </label>
+                <Input id="proj-vendor" maxLength={200} value={vendorName} onChange={(e) => setVendorName(e.target.value)} placeholder="Acme Corp" />
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="proj-vendor-email" className="text-sm font-medium">
+                  Vendor Contact Email
+                </label>
+                <Input
+                  id="proj-vendor-email"
+                  type="email"
+                  maxLength={256}
+                  value={vendorContactEmail}
+                  onChange={(e) => setVendorContactEmail(e.target.value)}
+                  placeholder="security@vendor.com"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="proj-vendor-version" className="text-sm font-medium">
+                  Product Version
+                </label>
+                <Input
+                  id="proj-vendor-version"
+                  maxLength={128}
+                  value={vendorProductVersion}
+                  onChange={(e) => setVendorProductVersion(e.target.value)}
+                  placeholder="Updated when the vendor sends an SBOM"
+                />
+              </div>
+            </>
+          )}
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
