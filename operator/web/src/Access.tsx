@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api, read } from '@/api/client'
 import { Button } from '@/components/button'
 import { Allocations } from '@/AiBudget'
+import { SubscriptionOverview } from '@/Subscriptions'
 import { CompaniesPage } from '@/CompaniesPage'
 
 export const Owner = createContext(false)
@@ -77,6 +78,7 @@ export function Access() {
         }}>Sign out</Button>
       </div>
       {(owner || data.roles.includes('Finance')) && <Allocations />}
+      {(owner || data.roles.includes('Finance')) && <SubscriptionOverview owner={owner} />}
       {owner || data.roles.includes('Operations') || data.roles.includes('Support')
         ? <CompaniesPage staged={owner || data.roles.includes('Operations')} /> : null}
     </Owner.Provider>

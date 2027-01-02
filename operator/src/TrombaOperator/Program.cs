@@ -76,6 +76,18 @@ static void RegisterCluster(WebApplicationBuilder builder)
 var localPassword = builder.Configuration["OPERATOR_ACCESS"] == "LocalPassword";
 var access = localPassword ? LocalPassword.Register(builder) : AccessSettings.Read(builder.Configuration);
 if (access != null && !localPassword) OperatorAccess.Register(builder.Services, access);
+if (access != null)
+{
+    builder.Services.AddHttpClient<StripeReader>(client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(10);
+        client.MaxResponseContentBufferSize = 1024 * 1024;
+    }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false, UseCookies = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5)
+    }).RedactLoggedHeaders(["Authorization"]).RemoveAllLoggers();
+    builder.Services.AddSingleton<Subscriptions>();
+}
 var app = builder.Build();
 
 app.Use((context, next) =>
@@ -134,6 +146,7 @@ if (access != null) app.Use(OperatorAccess.Guard);
 else app.MapOpenApi();
 OperatorAccess.Map(app, access != null, localPassword);
 app.MapPolicy();
+app.MapSubscriptions();
 app.MapGet("/healthz", () => Results.Ok()).WithMetadata(new OperatorAccess.PublicRoute()).ExcludeFromDescription();
 if (compose)
     app.MapGet("/api/companies", async (ComposePortal portal, HttpContext ctx, CancellationToken ct) =>

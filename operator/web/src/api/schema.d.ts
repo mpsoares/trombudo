@@ -227,6 +227,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetSubscriptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/subscriptions/{name}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SyncSubscription"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/subscriptions/{name}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["ConfirmSubscriptionPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/companies": {
         parameters: {
             query?: never;
@@ -524,12 +572,31 @@ export interface components {
         };
         /** @enum {unknown} */
         OperationResult: "Running" | "Succeeded" | "Failed" | "Interrupted";
+        PlanConfirmation: {
+            /** Format: int64 */
+            version: number | string;
+            /** Format: int64 */
+            policyRevision: number | string;
+            plan: string;
+        };
         PolicyStatus: {
             desired: null | components["schemas"]["TenantPolicy"];
             /** Format: int64 */
             appliedRevision: null | number | string;
             usage?: null | components["schemas"]["ResourceUsage"];
             storageRequest?: null | string;
+        };
+        PreviousEntitlements: {
+            /** Format: int64 */
+            revision: number | string;
+            plan: string;
+            modules: string[];
+            overrides: null | {
+                [key: string]: boolean;
+            };
+            requestedPlan: string;
+            /** Format: date-time */
+            confirmedAt: string;
         };
         ProblemDetails: {
             type?: null | string;
@@ -615,6 +682,36 @@ export interface components {
             roles: string[];
             emergency: boolean;
             localPassword: boolean;
+        };
+        SubscriptionList: {
+            configured: boolean;
+            live: boolean;
+            records: components["schemas"]["SubscriptionSummary"][];
+        };
+        SubscriptionSummary: {
+            name: string;
+            /** Format: int64 */
+            version: number | string;
+            plan: string;
+            state: string;
+            billingStatus: string;
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            until: string;
+            /** Format: date-time */
+            graceEnd: string;
+            /** Format: date-time */
+            checkedAt: string;
+            subscriptionId: null | string;
+            proposal: null | string;
+            previous: null | components["schemas"]["PreviousEntitlements"];
+        };
+        SubscriptionSync: {
+            subscriptionId: string;
+            /** Format: int64 */
+            version: number | string;
+            eventId?: null | string;
         };
         TenantPolicy: {
             /** Format: int32 */
@@ -753,6 +850,155 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetSubscriptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionList"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SyncSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubscriptionSync"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ConfirmSubscriptionPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanConfirmation"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
