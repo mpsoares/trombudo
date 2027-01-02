@@ -42,6 +42,7 @@ Who the company is: name, contact e-mail and website. The name and at least one 
 
 - **FeedSync status:** Shows schedule status, cadence, last run time, duration, and last error for `FeedSync` (OSV / GitHub Security Advisories, CISA KEV, FIRST EPSS), with a **Run FeedSync now** trigger and link to run history.
 - **Advisory feed credentials:** Shows whether GitHub advisory lookups use a saved token, `GITHUB_TOKEN`, or anonymous access. Save or clear a write-only GitHub token and run a live connection test. The same for the optional NVD API key (`NVD_API_KEY` on the server). See [advisory-feeds.md](advisory-feeds.md).
+- **Package Scoring (`PackageScoreSync`):** Switch scoring or one of its public sources off, see the last run, or run it now. See [package-scoring.md](package-scoring.md).
 - **Watchlist rules (`WatchlistSync`):** Add, edit, enable/disable, or delete product keyword rules (up to 50 enabled), inspect per-source sync times and errors (`NVD`, `EUVD`, `CISA KEV`, `ENISA KEV`), configure automatic global Azure DevOps work item creation, and trigger `WatchlistSync` manually. See [watchlist.md](watchlist.md).
 
 ### 5. Operations
@@ -49,8 +50,8 @@ Who the company is: name, contact e-mail and website. The name and at least one 
 See [background jobs and Azure DevOps](background-jobs.md) for schedule defaults, delivery rules and recovery steps.
 
 - **Summary counters:** Enabled background jobs, pending outbox messages, and dead-letter count.
-- **Background jobs:** Lists registered host jobs (`FeedSync`, `ActiveScan`, `ReportsDigest`, `OutboxDispatcher`, `SlaAlerts`, `CraDeadlines`, `UserEmails`, `ReportGenerator`, `ReportCleanup`, `PackageHealthSync`, `LicenseEvaluation`, `WatchlistSync`) with schedule cadence, last status, last run time, duration, and last error.
-  - **Run now** queues an immediate manual run (`POST /api/v1/admin/jobs/{jobName}/run`) for `FeedSync`, `ActiveScan`, `ReportsDigest`, `CraDeadlines`, `UserEmails`, `ReportGenerator`, `ReportCleanup`, `PackageHealthSync`, `LicenseEvaluation`, and `WatchlistSync`.
+- **Background jobs:** Lists registered host jobs (`FeedSync`, `ActiveScan`, `ReportsDigest`, `OutboxDispatcher`, `SlaAlerts`, `CraDeadlines`, `UserEmails`, `ReportGenerator`, `ReportCleanup`, `PackageHealthSync`, `PackageScoreSync`, `LicenseEvaluation`, `WatchlistSync`) with schedule cadence, last status, last run time, duration, and last error.
+  - **Run now** queues an immediate manual run (`POST /api/v1/admin/jobs/{jobName}/run`) for `FeedSync`, `ActiveScan`, `ReportsDigest`, `CraDeadlines`, `UserEmails`, `ReportGenerator`, `ReportCleanup`, `PackageHealthSync`, `PackageScoreSync`, `LicenseEvaluation`, and `WatchlistSync`.
   - Jobs that do not support manual triggering (`OutboxDispatcher`, `SlaAlerts`) show a disabled button with an explanation.
 - **Job run history:** Filter recent executions by job name and limit, showing trigger (`Scheduled`, `Manual`, `PostFeedSync`), status, duration, items processed, and error summary.
 - **Outbox dead letters:** Paginated view of delivery messages that exhausted retries, showing event type, destination, attempt count, sanitized last error, and idempotency key. **Retry** (`POST /api/v1/admin/outbox/{id}/retry`) resets the attempt count and requeues the message for the next dispatcher cycle.

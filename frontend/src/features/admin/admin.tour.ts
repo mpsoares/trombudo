@@ -104,6 +104,13 @@ export const adminTours: Record<AdminSection, Tour> = {
         act: 'Switch it on or off, set after how many days without a release a package counts as abandoned, or run it now.',
       },
       {
+        id: 'admin.package-scoring',
+        title: 'Package Scoring',
+        shows: 'The job that scores packages for security, activity, popularity and quality, and the public services it asks.',
+        read: 'For information only: it creates no findings and has no effect on deadlines. The services receive the names and versions of packages.',
+        act: 'Switch scoring or one of its sources off, or run it now.',
+      },
+      {
         id: 'admin.advisories',
         title: 'Advisory feeds',
         shows: 'How the portal signs in to GitHub, for advisory details, and to NVD, for severities.',

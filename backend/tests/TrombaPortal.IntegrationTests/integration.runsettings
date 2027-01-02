@@ -11,6 +11,7 @@
       <BackgroundJobs__ReportCleanup__Enabled>false</BackgroundJobs__ReportCleanup__Enabled>
       <BackgroundJobs__AiReviewCleanup__Enabled>false</BackgroundJobs__AiReviewCleanup__Enabled>
       <BackgroundJobs__PackageHealthSync__Enabled>false</BackgroundJobs__PackageHealthSync__Enabled>
+      <BackgroundJobs__PackageScoreSync__Enabled>false</BackgroundJobs__PackageScoreSync__Enabled>
       <BackgroundJobs__LicenseEvaluation__Enabled>false</BackgroundJobs__LicenseEvaluation__Enabled>
       <BackgroundJobs__CraDeadlines__Enabled>false</BackgroundJobs__CraDeadlines__Enabled>
       <BackgroundJobs__WatchlistSync__Enabled>false</BackgroundJobs__WatchlistSync__Enabled>

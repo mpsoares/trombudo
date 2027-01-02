@@ -110,9 +110,9 @@ export const projectDetailTour: Tour = {
     {
       id: 'project.dependency-table',
       title: 'Packages',
-      shows: 'All packages of the project, with license, scope and open vulnerabilities.',
-      read: 'Direct means that the project asks for it. Transitive means that another package brings it in. Integrity shows the checksum that proves which file was used.',
-      act: 'Search for a package to check its version and license.',
+      shows: 'All packages of the project, with license, scope, open vulnerabilities and scores.',
+      read: 'Direct means that the project asks for it. Transitive means that another package brings it in. Integrity shows the checksum that proves which file was used. Scores go from 0 to 100, and a dash means that nothing is known.',
+      act: 'Search for a package to check its version and license. Open its scores to see the reasons.',
     },
     {
       id: 'project.scan-diff',

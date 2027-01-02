@@ -148,6 +148,7 @@ public static class AboutEndpoints
                 new("aiPrReview", "AI PR Security Review", aiReviewEnabled, null),
                 new("aiAssistedFix", "Developer AI-Assisted Fix", aiFixEnabled, aiFixEnabled ? "Pool active" : "Paused / unconfigured"),
                 new("packageHealth", "Package Health Sync", JobEnabled("PackageHealthSync"), null),
+                new("packageScoring", "Package Scoring", JobEnabled("PackageScoreSync"), null),
                 new("watchlist", "Product Watchlist Sync", JobEnabled("WatchlistSync"), null),
                 new("slaEngine", "SLA Engine & Alerts", JobEnabled("SlaAlerts"), null),
                 new("craCompliance", "EU CRA Compliance", true, "Built-in"),

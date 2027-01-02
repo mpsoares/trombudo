@@ -16,6 +16,13 @@ import {
   usePackageHealthSettings,
   type HealthFilterValue,
 } from '@/features/packages/PackageHealthBadges'
+import {
+  PackageScores,
+  ProjectScores,
+  ScoreSortSelect,
+  usePackageScoreSettings,
+  type ScoreSort,
+} from '@/features/packages/PackageScores'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { formatDateTime, severityBadgeClass, toNumber } from '@/lib/format'
 
@@ -40,6 +47,7 @@ export function ProjectDependenciesTab({
   const [excludedOnly, setExcludedOnly] = useState(false)
   const [selectedComponentIds, setSelectedComponentIds] = useState<string[]>([])
   const [healthFilter, setHealthFilter] = useState<HealthFilterValue>('')
+  const [sort, setSort] = useState<ScoreSort>('')
   const [page, setPage] = useState(1)
 
   const componentIdParam =
@@ -48,6 +56,9 @@ export function ProjectDependenciesTab({
   const healthSettingsQuery = usePackageHealthSettings()
   const healthEnabled = healthSettingsQuery.data?.enabled === true
   const activeHealthFilter = healthEnabled ? healthFilter : ''
+
+  const scoringEnabled = usePackageScoreSettings().data?.enabled === true
+  const activeSort = scoringEnabled ? sort : ''
 
   const healthSummaryQuery = useQuery({
     queryKey: ['projects', projectId, 'package-health'],
@@ -78,6 +89,7 @@ export function ProjectDependenciesTab({
         excludedOnly,
         componentId: componentIdParam,
         health: activeHealthFilter,
+        sort: activeSort,
         page,
         pageSize: PAGE_SIZE,
       },
@@ -96,6 +108,7 @@ export function ProjectDependenciesTab({
             excluded: excludedOnly ? true : undefined,
             componentId: componentIdParam,
             health: activeHealthFilter || undefined,
+            sort: activeSort || undefined,
             page,
             pageSize: PAGE_SIZE,
           },
@@ -132,6 +145,8 @@ export function ProjectDependenciesTab({
           </div>
           <Badge variant="secondary">{totalCount} packages</Badge>
         </div>
+
+        {!componentId && <ProjectScores projectId={projectId} showWorst />}
 
         {healthSummary && !componentId && (
           <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/20 px-3 py-2 text-xs">
@@ -253,6 +268,16 @@ export function ProjectDependenciesTab({
             />
           )}
 
+          {scoringEnabled && (
+            <ScoreSortSelect
+              value={sort}
+              onChange={(value) => {
+                setSort(value)
+                setPage(1)
+              }}
+            />
+          )}
+
           <div className="flex gap-2">
             <label className="flex h-9 flex-1 cursor-pointer items-center gap-1.5 rounded-md border border-input bg-background px-2.5 text-xs">
               <input
@@ -308,6 +333,7 @@ export function ProjectDependenciesTab({
                   <TableHead>SPDX License</TableHead>
                   <TableHead>Integrity</TableHead>
                   {healthEnabled && <TableHead>Health</TableHead>}
+                  {scoringEnabled && <TableHead>Scores</TableHead>}
                   <TableHead>Vulnerabilities</TableHead>
                 </TableRow>
               </TableHeader>
@@ -367,6 +393,11 @@ export function ProjectDependenciesTab({
                       {healthEnabled && (
                         <TableCell>
                           <PackageHealthBadges health={dep.health} />
+                        </TableCell>
+                      )}
+                      {scoringEnabled && (
+                        <TableCell>
+                          <PackageScores score={dep.score} />
                         </TableCell>
                       )}
                       <TableCell>

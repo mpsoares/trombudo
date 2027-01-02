@@ -7,6 +7,7 @@ using Npgsql;
 using TrombaPortal.Infrastructure.Assessments;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Governance;
+using TrombaPortal.Infrastructure.PackageScoring;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Modules.Ingestion.Contracts;
 using TrombaPortal.Modules.Ingestion.Sbom;
@@ -33,12 +34,18 @@ public sealed record SbomScanMetadata(
 public sealed class ScanIngestionService(
     TrombaDbContext db,
     IOptions<IngestionOptions> options,
-    ILogger<ScanIngestionService> logger)
+    ILogger<ScanIngestionService> logger,
+    IPackageScoreNotifier? packageScores = null)
 {
     public static readonly JsonSerializerOptions SummaryJsonOptions = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter() }
     };
+
+    /// <summary>Another upload of the same packages needs no new run.</summary>
+    private async Task<bool> HasUnscoredPackagesAsync(Guid projectId, CancellationToken ct) =>
+        await PackageScoreRules.IsEnabledAsync(db, ct) && await db.ProjectDependencies.AnyAsync(d =>
+            d.ProjectId == projectId && d.Package.Score == null && PackageScoreRules.Ecosystems.Contains(d.Package.Ecosystem), ct);
 
     public async Task<ScanIngestionResult> IngestAsync(
         CreateScanRequest request,
@@ -1170,6 +1177,9 @@ public sealed class ScanIngestionService(
         if (shouldUpdateBaseline) await ApprovedSuppressions.ReopenEndedAsync(db, project.Id, now, ct);
         await db.RecordUploadAsync(ct);
         await tx.CommitAsync(ct);
+
+        if (shouldUpdateBaseline && packageScores is not null && await HasUnscoredPackagesAsync(project.Id, ct))
+            packageScores.Requested(sbomMetadata is null ? "ScanUploaded" : "SbomImport");
 
         if (isNewProject)
         {

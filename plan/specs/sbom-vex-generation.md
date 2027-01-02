@@ -386,3 +386,13 @@ All errors return `ProblemDetails` (or `ValidationProblem` on `400`).
 * Acceptance 8: `DependencyPath` survives for files from the CLI. Files from `Spdx3Builder` have no links between indirect packages, because the portal does not store them.
 * The reachability hint in `/reports` is always shown, because the page does not know whether a verdict was uploaded.
 * Acceptance 7, `VendorIngest` keys: that scope comes with `SBOM-13`, which has to add the test.
+
+**`SBOM-14` (2027-01-02):**
+
+* The names of private packages do go to deps.dev and the registries: only a `404` tells that a package is private. §3.5 "zero private data egress" holds for project data only. `docs/package-scoring.md` says so, and the sources can be turned off.
+* The security part of every scored package is recalculated in each run, also when its public data is not due. A new vulnerability therefore shows in the score after at most one interval. Public data waits for `RefreshHours`.
+* `PackageScoreSync` has a queue of its own, so that it does not hold up the Active Scan after an import.
+* One advisory that two projects name by different IDs counts once. Suppressions do not count, because they are about one project.
+* NuGet only gives the total of all downloads. Without a known first release there is no monthly number.
+* A package that deps.dev does not know but package health does is not `NotFound`. It gets the scores that its data allows.
+* `ScorecardSecurity` in `FactorsJson` keeps the Scorecard part, so that the recalculation needs no lookup.

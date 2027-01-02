@@ -20,4 +20,5 @@ public static class AdvisoryLockKeys
     public const long WatchlistSync = 728391055L;
     public const long UserEmails = 728391056L;
     public const long AiReviewCleanup = 728391057L;
+    public const long PackageScoreSync = 728391058L;
 }

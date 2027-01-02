@@ -6,14 +6,11 @@
 
 | Lock | Owner | Task / Branch |
 | :--- | :--- | :--- |
-| `migrations` (`TrombaDbContextModelSnapshot.cs`) | Claude | SBOM-14 / feat/sbom-14-package-scoring |
-| `openapi-client` (`frontend/src/api/schema.d.ts`) | Claude | SBOM-14 / feat/sbom-14-package-scoring |
+| `migrations` (`TrombaDbContextModelSnapshot.cs`) | — | — |
+| `openapi-client` (`frontend/src/api/schema.d.ts`) | — | — |
 | `cli-flags` (`cli/`: `ArgParser`, `CliApp`, options, env vars) | — | — |
 | `portal-contract` (`cli/` `PortalClient` + backend scan/policy/reachability DTOs) | — | — |
 | `report-schema` (`cli/`: JSON/SARIF schema and models) | — | — |
-| `route:/projects` | Claude | SBOM-14 / feat/sbom-14-package-scoring |
-| `route:/packages` | Claude | SBOM-14 / feat/sbom-14-package-scoring |
-| `route:/admin` | Claude | SBOM-14 / feat/sbom-14-package-scoring |
 
 Ad hoc `route:<path>` locks (for example `route:/admin`) are added as rows here when claimed and removed when released (`plan/WORKFLOW.md`, section 2).
 
@@ -116,7 +113,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **SBOM-11** | `[x]` | `[cli]` `[docs]` | feat/sbom-11-cli-sbom-vex | Claude | [SBOM & VEX Generation](specs/sbom-vex-generation.md) | CLI emits schema-valid CycloneDX 1.6 (with `--sbom-clean`), SPDX 2.3, SPDX 3.0.1, and standalone CycloneDX 1.6 VEX + OpenVEX v0.2.0 with reachability justifications. |
 | **SBOM-12** | `[x]` | `[backend]` `[frontend]` `[docs]` | feat/sbom-12-portal-vex | Claude | [SBOM & VEX Generation](specs/sbom-vex-generation.md) | Portal exports standalone CycloneDX 1.6 VEX & OpenVEX (UI, `/reports`, CRA releases, pipeline export API) and imports SPDX 3.0.1 JSON-LD. |
 | **SBOM-13** | `[~]` | `[backend]` `[frontend]` `[cli]` `[docs]` | feat/sbom-13-vendor-inventory | Claude | [SBOM & VEX Generation](specs/sbom-vex-generation.md) | First-party/third-party project origin, push-only `VendorIngest` API key scope (no policy read), and CLI `tromba sbom push` (file or `--generate`). |
-| **SBOM-14** | `[~]` | `[backend]` `[frontend]` `[docs]` | feat/sbom-14-package-scoring | Claude | [SBOM & VEX Generation](specs/sbom-vex-generation.md) | Portal-owned 4-pillar scoring (security, activity, popularity, quality) via `PackageScoreSync` across all 6 ecosystems for both first-party and imported SBOMs. |
+| **SBOM-14** | `[x]` | `[backend]` `[frontend]` `[docs]` | feat/sbom-14-package-scoring | Claude | [SBOM & VEX Generation](specs/sbom-vex-generation.md) | Portal-owned 4-pillar scoring (security, activity, popularity, quality) via `PackageScoreSync` across all 6 ecosystems for both first-party and imported SBOMs. |
 | **SBOM-15** | `[~]` | `[backend]` `[frontend]` `[docs]` | feat/sbom-15-advisory-alerts | Claude | [SBOM & VEX Generation](specs/sbom-vex-generation.md) | Configurable `ActiveScan` alert severity threshold and batched e-mail notifications when new advisories affect stored SBOMs without re-scanning. |
 | **SBOM-16** | `[~]` | `[backend]` `[frontend]` `[docs]` | feat/sbom-16-cve-pivot | Claude | [SBOM & VEX Generation](specs/sbom-vex-generation.md) | Unified first-party/vendor filtering, `purl` search, War Room reachability/VEX + CRA release visibility, and one-click CSV/JSON/OpenVEX incident export. |
 

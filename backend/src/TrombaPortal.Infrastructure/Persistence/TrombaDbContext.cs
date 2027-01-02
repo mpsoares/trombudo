@@ -59,6 +59,8 @@ public sealed class TrombaDbContext(DbContextOptions<TrombaDbContext> options, I
     public DbSet<ReportSettings> ReportSettings => Set<ReportSettings>();
     public DbSet<PackageHealth> PackageHealth => Set<PackageHealth>();
     public DbSet<PackageHealthSettings> PackageHealthSettings => Set<PackageHealthSettings>();
+    public DbSet<PackageScore> PackageScores => Set<PackageScore>();
+    public DbSet<PackageScoreSettings> PackageScoreSettings => Set<PackageScoreSettings>();
     public DbSet<ProjectComponent> ProjectComponents => Set<ProjectComponent>();
     public DbSet<ComponentDependency> ComponentDependencies => Set<ComponentDependency>();
     public DbSet<FindingComponent> FindingComponents => Set<FindingComponent>();

@@ -35,7 +35,7 @@ public abstract class PortalTestBase(WebApplicationFactory<Program> root) : ICla
             builder.UseSetting("DataProtection:KeyDirectory", _files.FullName);
             builder.UseSetting("Reports:StorageDirectory", Path.Combine(_files.FullName, "reports"));
             foreach (var job in new[] { "FeedSync", "ActiveScan", "OutboxDispatcher", "SlaAlerts", "CraDeadlines", "UserEmails", "ReportGenerator",
-                         "ReportCleanup", "PackageHealthSync", "LicenseEvaluation", "WatchlistSync" })
+                         "ReportCleanup", "PackageHealthSync", "PackageScoreSync", "LicenseEvaluation", "WatchlistSync" })
                 builder.UseSetting($"BackgroundJobs:{job}:Enabled", "false");
             builder.ConfigureServices(ConfigureServices);
         });

@@ -71,7 +71,8 @@ Exported via OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is configured (no Prometheu
 | `tromba.ingest.duration` | Histogram | `ms` | `outcome` (`succeeded`, `failed`, `validation_error`) |
 | `tromba.ingest.warnings` | Counter | `{warning}` | `source` (`scan`, `reachability`) |
 | `tromba.ingest.failures` | Counter | `{failure}` | `reason` (`validation`, `project_not_found`, `schema`, `unexpected`) |
-| `tromba.jobs.runs` | Counter | `{run}` | `job_name`, `status` (`Succeeded`, `Failed`, `Skipped`), `trigger` (`Scheduled`, `Manual`, `PostFeedSync`, `SbomImport`, `PolicyChange`, `ReleaseCreated`) |
+| `tromba.jobs.runs` | Counter | `{run}` | `job_name`, `status` (`Succeeded`, `Failed`, `Skipped`), `trigger` (`Scheduled`, `Manual`, `PostFeedSync`, `SbomImport`, `ScanUploaded`, `PolicyChange`, `ReleaseCreated`) |
+| `tromba.package_scoring.fetches` | Counter | `{fetch}` | `source` (`deps_dev`, `npm_downloads`, `nuget_search`), `outcome` (`ok`, `not_found`, `error`, `rate_limited`) |
 | `tromba.outbox.pending_oldest_age` | ObservableGauge | `s` | *(none)* |
 | `tromba.outbox.dead_letter` | ObservableGauge | `{message}` | `destination` (`AzureDevOps`, `AzureDevOpsPrComment`, `GitHubIssue`, `GitHubPrComment`, `Email`, `Portal`, `Unsupported`) |
 | `tromba.outbox.github_deliveries` | Counter | `{delivery}` | `operation`, `outcome` |
