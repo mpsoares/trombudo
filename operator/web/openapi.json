@@ -29,6 +29,28 @@
         }
       }
     },
+    "/auth/local": {
+      "post": {
+        "tags": [
+          "LocalPassword"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/auth/login": {
       "get": {
         "tags": [
@@ -1407,6 +1429,17 @@
           }
         }
       },
+      "Input": {
+        "required": [
+          "password"
+        ],
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string"
+          }
+        }
+      },
       "ManagementStatus": {
         "required": [
           "domain",
@@ -1823,7 +1856,8 @@
           "managed",
           "signedIn",
           "roles",
-          "emergency"
+          "emergency",
+          "localPassword"
         ],
         "type": "object",
         "properties": {
@@ -1840,6 +1874,9 @@
             }
           },
           "emergency": {
+            "type": "boolean"
+          },
+          "localPassword": {
             "type": "boolean"
           }
         }
@@ -1977,6 +2014,9 @@
   "tags": [
     {
       "name": "TrombaOperator"
+    },
+    {
+      "name": "LocalPassword"
     },
     {
       "name": "CompanyEndpoints"

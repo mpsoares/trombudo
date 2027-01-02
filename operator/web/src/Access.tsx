@@ -24,18 +24,31 @@ export function Access() {
     form.reset()
     setBusy(true)
     try {
-      await read(api.POST('/auth/emergency', {
-        body: { password: String(values.get('password')), code: String(values.get('code')) },
-      }))
+      const password = String(values.get('password'))
+      if (data?.localPassword) await read(api.POST('/auth/local', { body: { password } }))
+      else await read(api.POST('/auth/emergency', { body: { password, code: String(values.get('code')) } }))
       window.location.replace('/')
     } catch {
-      setMessage('Sign-in failed. Check both factors or wait before retrying.')
+      setMessage(data?.localPassword ? 'Check your local password or wait a minute and try again.' : 'Sign-in failed. Check both factors or wait before retrying.')
       setBusy(false)
     }
   }
 
   if (error || !data) return <p className="p-8">{error ? 'Unable to verify your session.' : 'Checking access…'}</p>
   if (!data.managed) return <Owner.Provider value={true}><CompaniesPage /></Owner.Provider>
+  if (data.localPassword && !data.signedIn) return (
+    <main className="mx-auto mt-20 max-w-sm space-y-6 rounded-lg border p-6">
+      <img src="/brand/tromba-logo.svg" alt="Tromba" className="h-8" />
+      <h1 className="text-xl font-semibold">Local Operator</h1>
+      <p className="text-sm text-muted-foreground">Docker UAT · Owner</p>
+      <form className="grid gap-3 text-sm" onSubmit={recover}>
+        <input type="hidden" name="username" value="local-owner" autoComplete="username" />
+        <label>Password<input required autoFocus className="mt-1 w-full rounded border p-2" name="password" type="password" autoComplete="current-password" /></label>
+        <Button disabled={busy}>Sign in</Button>
+        {message && <p role="alert">{message}</p>}
+      </form>
+    </main>
+  )
   if (!data.signedIn) return (
     <main className="mx-auto mt-20 max-w-sm space-y-6 rounded-lg border p-6">
       <img src="/brand/tromba-logo.svg" alt="Tromba" className="h-8" />
@@ -58,7 +71,7 @@ export function Access() {
   return (
     <Owner.Provider value={owner}>
       <div className="mx-auto flex max-w-6xl items-center justify-end gap-4 px-8 pt-4 text-sm">
-        {data.emergency ? 'Emergency Owner · 15 minutes' : data.roles.join(' · ')}
+        {data.localPassword ? 'Docker UAT · Local Owner' : data.emergency ? 'Emergency Owner · 15 minutes' : data.roles.join(' · ')}
         <Button variant="outline" onClick={async () => {
           try { await read(api.POST('/auth/logout')) } finally { window.location.replace('/') }
         }}>Sign out</Button>

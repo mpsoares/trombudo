@@ -164,17 +164,18 @@ public static class OperatorAccess
     }
 
     public sealed record PublicRoute;
-    public sealed record Session(bool Managed, bool SignedIn, string[] Roles, bool Emergency);
+    public sealed record Session(bool Managed, bool SignedIn, string[] Roles, bool Emergency, bool LocalPassword);
 
-    public static void Map(WebApplication app, bool managed)
+    public static void Map(WebApplication app, bool managed, bool localPassword)
     {
         app.MapGet("/auth/session", (HttpContext ctx) => new Session(managed,
             ctx.User.Identity?.IsAuthenticated == true, Roles.Where(ctx.User.IsInRole).ToArray(),
-            ctx.User.HasClaim(c => c.Type == "emergencyVersion"))).WithMetadata(new PublicRoute());
-        app.MapGet("/auth/login", () => managed ? Results.Challenge(new AuthenticationProperties { RedirectUri = "/" }, ["oidc"]) : Results.NotFound())
+            ctx.User.HasClaim(c => c.Type == "emergencyVersion"), localPassword)).WithMetadata(new PublicRoute());
+        app.MapPost("/auth/local", LocalPassword.LoginAsync).Produces(204).WithMetadata(new PublicRoute());
+        app.MapGet("/auth/login", () => managed && !localPassword ? Results.Challenge(new AuthenticationProperties { RedirectUri = "/" }, ["oidc"]) : Results.NotFound())
             .WithMetadata(new PublicRoute());
         app.MapPost("/auth/emergency", (HttpContext ctx, EmergencyAccess.Credentials input) =>
-            managed ? EmergencyAccess.LoginAsync(ctx, input, ctx.RequestServices.GetRequiredService<EmergencyAccess>())
+            managed && !localPassword ? EmergencyAccess.LoginAsync(ctx, input, ctx.RequestServices.GetRequiredService<EmergencyAccess>())
                     : Task.FromResult(Results.NotFound())).Produces(204).WithMetadata(new PublicRoute());
         app.MapPost("/auth/logout", async (HttpContext ctx) =>
         {

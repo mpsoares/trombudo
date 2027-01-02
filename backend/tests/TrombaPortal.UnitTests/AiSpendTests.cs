@@ -1,5 +1,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using TrombaPortal.Api;
 using Xunit;
@@ -27,6 +29,32 @@ public sealed class AiSpendTests : IDisposable
             ["Policy:Installation"] = "local", ["Policy:Source"] = Source, ["Policy:Cache"] = Source + ".cache"
         }).Build();
         return new AiSpend(new InstallationPolicy(config, NullLogger<InstallationPolicy>.Instance), clock, NullLogger<AiSpend>.Instance);
+    }
+
+    [Fact]
+    public void LocalDevelopmentKeepsPortalLimitsUntilTheFirstOperatorBudget()
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Policy:Installation"] = "local", ["Policy:Source"] = Source, ["Policy:Cache"] = Source + ".cache",
+            ["Policy:LocalDevelopment"] = "true", ["DOTNET_RUNNING_IN_CONTAINER"] = "true"
+        }).Build();
+        Assert.Throws<InvalidOperationException>(() => new InstallationPolicy(config, NullLogger<InstallationPolicy>.Instance));
+        using var host = new Microsoft.Extensions.Hosting.HostBuilder()
+            .UseEnvironment("Development").Build();
+        var env = host.Services.GetRequiredService<Microsoft.Extensions.Hosting.IHostEnvironment>();
+        var policy = new InstallationPolicy(config, NullLogger<InstallationPolicy>.Instance, env);
+        var spend = new AiSpend(policy, clock, NullLogger<AiSpend>.Instance);
+        bool Allowed() => spend.Reserve("review", "unpriced", "s", "p", 10, out _);
+        Assert.False(Allowed());
+        Publish(1, null!);
+        Assert.True(Allowed());
+        Publish(2, budget);
+        Assert.False(Allowed());
+        Publish(3, null!);
+        Assert.False(Allowed());
+        config["Policy:Installation"] = "cloud";
+        Assert.Throws<InvalidOperationException>(() => new InstallationPolicy(config, NullLogger<InstallationPolicy>.Instance, env));
     }
 
     [Fact]

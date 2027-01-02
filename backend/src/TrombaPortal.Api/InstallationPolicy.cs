@@ -24,6 +24,7 @@ public sealed class InstallationPolicy : IModuleAccess, IRegionalSettings, IReso
     private PolicyDocument? current;
     internal string CachePath => cache;
     public bool Managed => target != null;
+    internal bool LocalDevelopment { get; }
     public string? Installation => target;
     public ResourceLimits? Limits => Refresh()?.Limits;
     private long rejected;
@@ -38,13 +39,17 @@ public sealed class InstallationPolicy : IModuleAccess, IRegionalSettings, IReso
     public string[] DisabledModules() => Managed ? ModuleAccess.Optional.Except(Refresh()?.Modules ?? []).ToArray() : [];
     public long? ExpectedRevision { get; }
 
-    public InstallationPolicy(IConfiguration config, ILogger<InstallationPolicy> logger)
+    public InstallationPolicy(IConfiguration config, ILogger<InstallationPolicy> logger, IHostEnvironment? environment = null)
     {
         this.logger = logger;
         target = config["Policy:Installation"];
         source = config["Policy:Source"] ?? "/policy/policy.json";
         cache = config["Policy:Cache"] ?? "/var/lib/tromba/last-policy.json";
         ExpectedRevision = config.GetValue<long?>("Policy:ExpectedRevision");
+        LocalDevelopment = config.GetValue<bool>("Policy:LocalDevelopment");
+        if (LocalDevelopment && (target != "local" || environment?.IsDevelopment() != true ||
+            ExpectedRevision != null || !config.GetValue<bool>("DOTNET_RUNNING_IN_CONTAINER")))
+            throw new InvalidOperationException("Local development policy requires the local Docker Development installation.");
         if (!config.GetSection("Policy").Exists()) return;
         if (string.IsNullOrWhiteSpace(target)) throw new InvalidOperationException("Policy installation is required.");
         current = Read(cache);
@@ -78,6 +83,7 @@ public sealed class InstallationPolicy : IModuleAccess, IRegionalSettings, IReso
         lock (gate)
         {
             var next = Read(source);
+            if (LocalDevelopment && current?.Budget != null && next?.Budget == null) return current;
             if (next == null || next.Revision <= (current?.Revision ?? 0) ||
                 ExpectedRevision is long expected && next.Revision != expected) return current;
             try

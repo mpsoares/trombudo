@@ -60,6 +60,9 @@ public sealed class AiSpend(InstallationPolicy policy, TimeProvider clock, ILogg
         lock (gate)
         {
             var current = policy.Refresh();
+            if (policy.LocalDevelopment && current is { Budget: null } && workload is "review" or "fix" &&
+                current.Modules?.Contains("ai-" + workload) == true)
+                return true; // Keep existing portal limits until the first local BYOK allocation.
             var month = clock.GetUtcNow().ToString("yyyy-MM", System.Globalization.CultureInfo.InvariantCulture);
             if (current?.Budget is not { Paused: false } budget || budget.Month != month || maxOutput < 1 ||
                 workload is not ("review" or "fix") || current.Modules?.Contains("ai-" + workload) != true ||
