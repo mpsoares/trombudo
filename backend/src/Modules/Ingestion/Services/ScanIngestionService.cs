@@ -385,7 +385,8 @@ public sealed class ScanIngestionService(
         var packageLicenses = new Dictionary<PackageKey, string?>();
         foreach (var (pkgKey, pkgInfo) in dedupedPackages)
         {
-            packageLicenses[pkgKey] = pkgInfo.License;
+            // Other projects share the package. What a vendor says about its license stays with the vendor's project.
+            packageLicenses[pkgKey] = project.Origin == ProjectOrigin.ThirdParty ? null : pkgInfo.License;
         }
         foreach (var finding in dedupedFindings.Values)
         {

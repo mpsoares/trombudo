@@ -411,15 +411,16 @@ public static class ApiKeyEndpoints
 
         var portalUrl = PortalAddress.From(configuration) ?? $"{httpContext.Request.Scheme}://{httpContext.Request.Host}";
 
-        var cli = $"tromba scan . --portal-url {portalUrl} --api-key $TROMBA_API_KEY --portal-project {project.Slug} --portal-default-branch {project.DefaultBranch} --no-tui";
+        var (slug, branch) = (Quote(project.Slug), Quote(project.DefaultBranch));
+        var cli = $"tromba scan . --portal-url {portalUrl} --api-key $TROMBA_API_KEY --portal-project {slug} --portal-default-branch {branch} --no-tui";
 
         var adoYaml = $"""
             - script: |
                 tromba scan . \
                   --portal-url $(TROMBA_PORTAL_URL) \
                   --api-key $(TROMBA_API_KEY) \
-                  --portal-project {project.Slug} \
-                  --portal-default-branch {project.DefaultBranch} \
+                  --portal-project {slug} \
+                  --portal-default-branch {branch} \
                   --no-tui
               displayName: 'Tromba Dependency & License Scan'
             """;
@@ -431,13 +432,13 @@ public static class ApiKeyEndpoints
                 TROMBA_API_KEY: ${{ secrets.TROMBA_API_KEY }}
               run: |
                 tromba scan . \
-                  --portal-project {{{project.Slug}}} \
-                  --portal-default-branch {{{project.DefaultBranch}}} \
+                  --portal-project {{{slug}}} \
+                  --portal-default-branch {{{branch}}} \
                   --no-tui
             """;
 
         // The key is not in the command: the CLI reads TROMBA_API_KEY.
-        var push = $"--portal-url {portalUrl} --portal-project {project.Slug} --portal-branch {project.DefaultBranch}";
+        var push = $"--portal-url {portalUrl} --portal-project {slug} --portal-branch {branch}";
         var vendorPush = project.Origin != ProjectOrigin.ThirdParty ? null : new VendorPushSnippets(
             $"tromba sbom push sbom.json {push}", $"tromba sbom push --generate . {push}");
 
@@ -451,4 +452,8 @@ public static class ApiKeyEndpoints
             ghaYaml,
             vendorPush));
     }
+
+    /// <summary>People paste the commands into a shell, and a branch name may contain characters that a shell runs.</summary>
+    private static string Quote(string value) =>
+        value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or '/') ? value : $"'{value.Replace("'", "'\\''").ReplaceLineEndings(" ")}'";
 }
