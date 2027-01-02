@@ -84,6 +84,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `plan/specs/operator-releases.md` — Controlled upgrades (`OP-09`).
 * `plan/specs/operator-subscriptions.md` — Trials and subscriptions (`OP-10`).
 * `plan/specs/operator-regions.md` — Regional deployments (`OP-11`).
+* `plan/specs/operator-sandbox.md` — Developer Sandbox (`OP-12`).
 * `plan/specs/_TEMPLATE.md` — Template for new specs.
 
 ## Active & Next Tasks
@@ -104,6 +105,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | **OP-09** | `[x]` | `[operator]` `[infra]` `[docs]` | feat/op-09-releases | Codex | [P1 · Controlled upgrades](specs/operator-releases.md) | Roll out versions in stages with maintenance windows. |
 | **OP-10** | `[x]` | `[operator]` `[docs]` | feat/op-10-subscriptions | Codex | [P2 · Trials and subscriptions](specs/operator-subscriptions.md) | Track plan validity, trials and billing state. |
 | **OP-11** | `[x]` | `[operator]` `[infra]` `[docs]` | feat/op-11-regions | Codex | [P2 · Regional deployments](specs/operator-regions.md) | Manage isolated regions without automatic data movement. |
+| **OP-12** | `[x]` | `[operator]` `[infra]` `[docs]` | feat/op-12-sandbox | Codex | [Developer Sandbox](specs/operator-sandbox.md) | Exercise subscriptions and regional placement in Docker UAT without external providers. |
 | **AI-13** | `[~]` | `[backend]` `[frontend]` `[docs]` | feat/ai-13-benchmark-diagnostics | Codex | [ai-pr-security-review.md](specs/ai-pr-security-review.md) §3.12 | Explain benchmark results, normalize CWE IDs and offer temporary Admin previews. |
 | **GH-01** | `[~]` | `[backend]` `[frontend]` `[docs]` | `feat/gh-01-github-integration` | `claude` | [github-integration.md](specs/github-integration.md) | Company-wide provider selection supports GitHub Issues and AI PR comments with safe routing and preserved Azure DevOps links. |
 | **GH-02** | `[ ]` | `[cli]` `[docs]` | — | — | [github-integration.md](specs/github-integration.md) §5 | `tromba ai-review` submits GitHub Actions and explicit CI reviews with the correct repository, PR and head SHA while preserving Azure behavior. Release after GH-01. |

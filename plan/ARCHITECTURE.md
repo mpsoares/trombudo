@@ -160,6 +160,14 @@ serializes imports, rechecks signatures on read and computes staleness
 without a scheduler. Identity is region plus namespace UID. These files
 never drive routing or local tenant actions.
 
+OP-12 adds a local Owner sandbox under `/api/sandbox`. Only the explicit
+Compose Development profile with LocalPassword can enable it. A singleton
+serializes demo commands and checks a version token. A private temporary
+directory, virtual clock, simulated subscription source and ephemeral peer
+keys isolate these operations from the portal, real policy and provider.
+The sandbox uses the normal access audit, subscription service, policy
+publisher, regional checks and signed snapshot verifier. No background job.
+
 The Operator publishes through the installed Helm chart or an atomic file
 replacement in Compose. Each portal validates its installation and persists
 its last accepted revision independently. The readiness check reports the
