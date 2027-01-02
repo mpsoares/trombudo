@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using NuGet.Versioning;
+using TrombaPortal.Infrastructure.Packages;
 
 namespace TrombaPortal.Modules.Integrations.Services;
 
@@ -16,6 +17,15 @@ public sealed record IncidentQuery(string Subject, string? Package, string? Ecos
                 return new(text.ToUpperInvariant(), null, null, null);
             if (text.StartsWith("GHSA-", StringComparison.OrdinalIgnoreCase))
                 return new("GHSA-" + text[5..].ToLowerInvariant(), null, null, null);
+        }
+
+        if (PackageUrl.TryParse(text, out var purl, out _, out _, versionOptional: true))
+        {
+            var exact = purl!.Version;
+            // NuGet and npm count 1.0 and 1.0.0 as equal. The versions of the other ecosystems are compared as text.
+            var matches = exact.Length == 0 ? _ => true
+                : (purl.Ecosystem is "nuget" or "npm" ? ParseRange(exact) : null) ?? (v => string.Equals(v, exact, StringComparison.OrdinalIgnoreCase));
+            return new(PackageUrl.Build(purl.Ecosystem, purl.Name, exact).TrimEnd('@'), purl.Name.ToLowerInvariant(), purl.Ecosystem, matches);
         }
 
         var at = text.LastIndexOf('@');

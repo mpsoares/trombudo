@@ -16,7 +16,7 @@ Project selectors in API keys, Azure DevOps, AI review triage, license managemen
 
 A project has an **origin**: first party (you make it) or third party (a vendor makes it). For a third-party project you can enter the vendor's name, a contact address and the product version. The version changes by itself when the vendor sends an SBOM with a new one. Making a project first-party removes this data, and is refused (`409`) while the project has active vendor keys.
 
-The project list can be filtered by origin and by vendor (`GET /api/v1/projects?origin=third-party&vendor=acme`). Every signed-in user sees the vendor data in the portal. The contact address is never part of an exported SBOM or VEX file.
+The project list can be filtered by origin and by vendor (`GET /api/v1/projects?origin=third-party&vendor=acme`). Findings, the package search and the [War Room](war-room.md) have the same filters. Every signed-in user sees the vendor data in the portal. The contact address is never part of an exported SBOM or VEX file.
 
 In the API, `origin`, `vendorName`, `vendorContactEmail` and `vendorProductVersion` are fields of `POST` and `PUT /api/v1/projects`. A `PUT` without `origin` keeps all four. To let the vendor send the SBOM, see [SBOMs from a vendor](sbom-import.md#sboms-from-a-vendor).
 

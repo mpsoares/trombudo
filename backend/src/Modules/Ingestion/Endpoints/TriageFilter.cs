@@ -17,6 +17,8 @@ internal sealed class TriageFilter
     [FromQuery(Name = "groupId")] public Guid? GroupId { get; init; }
     [FromQuery(Name = "team")] public string? Team { get; init; }
     [FromQuery(Name = "tier")] public ProjectCriticalityTier? Tier { get; init; }
+    [FromQuery(Name = "origin")] public string? Origin { get; init; }
+    [FromQuery(Name = "vendor")] public string? Vendor { get; init; }
     [FromQuery(Name = "projectId")] public Guid? ProjectId { get; init; }
     [FromQuery(Name = "search")] public string? Search { get; init; }
     [FromQuery(Name = "reachability")] public string? Reachability { get; init; }

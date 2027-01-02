@@ -17,13 +17,15 @@ export interface TriageView {
   minEpss: string
   groupId: string
   team: string
+  origin: string
+  vendor: string
   search: string
   page: number
 }
 
 export type PresetId = 'all-open' | 'kev' | 'overdue' | 'no-ticket' | 'fixable' | 'high-epss'
 
-/** What a preset sets. Group, tier, team and search narrow the scope and stay when a preset is chosen. */
+/** What a preset sets. Group, tier, team, origin, vendor and search narrow the scope and stay when a preset is chosen. */
 const CLEAN = {
   status: 'Open', severity: '', type: '', reachability: '', scope: '', ticket: 'all',
   isKev: false, overdueSlaOnly: false, fixableOnly: false, minEpss: '',
@@ -38,7 +40,7 @@ const PRESETS: Record<PresetId, Partial<TriageView>> = {
   'high-epss': { minEpss: '0.5' },
 }
 
-const DEFAULT: TriageView = { ...CLEAN, tier: '', groupId: '', team: '', search: '', page: 1 }
+const DEFAULT: TriageView = { ...CLEAN, tier: '', groupId: '', team: '', origin: '', vendor: '', search: '', page: 1 }
 
 /** A preset starts from a clean slate: a leftover reachability filter would hide the KEV findings it is meant to show. */
 export function presetFilters(id: PresetId): Partial<TriageView> {
@@ -63,10 +65,11 @@ const ALLOWED = {
   type: ['Vulnerability', 'License'],
   tier: ['Tier1', 'Tier2', 'Tier3', 'Experimental'],
   ticket: ['without', 'with'],
+  origin: ['first-party', 'third-party'],
 } satisfies { [K in keyof TriageView]?: readonly Exclude<TriageView[K], '' | 'all'>[] }
 
 const FLAGS = ['isKev', 'overdueSlaOnly', 'fixableOnly'] as const
-const TEXTS = ['reachability', 'scope', 'minEpss', 'team', 'search'] as const
+const TEXTS = ['reachability', 'scope', 'minEpss', 'team', 'vendor', 'search'] as const
 
 export function parseTriageView(urlSearch: string): TriageView {
   const params = new URLSearchParams(urlSearch)

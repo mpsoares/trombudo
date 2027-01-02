@@ -10,10 +10,37 @@ Open **Zero-Day War Room** (`/war-room`), enter a CVE, a GHSA or a package with 
 | Package and range | `lodash@<4.17.21` | Current inventory only. Prefix `npm:` or `nuget:` to limit the ecosystem |
 | Any version | `nuget:Newtonsoft.Json@*` | Every version in inventory |
 | Exact version | `pkg@1.2.3` | That version only |
+| Package URL | `pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1` | Current inventory only, for npm, NuGet, PyPI, Maven, Go and Cargo. Without a version, every version |
 
 Ranges accept comparator sets (`>=1.2.0 <1.10.0`, `>=1.0, <2.0`), alternatives (`<1.0 || >=2.0`) and NuGet interval notation (`[1.0,2.0)`).
 
 During preview, the portal sends only validated CVE or GHSA identifiers to OSV and GitHub. Package searches never contact a provider. Archived projects are excluded. A warning appears when provider data is partial or unavailable. If no usable provider ranges are available, the results rely on recorded findings only.
+
+### Narrow it down
+
+- **Origin** and **Vendor** limit the search to your own projects or to [third-party software](projects.md), also by part of the vendor name. A vendor project shows its vendor, product version and contact address.
+- **Include CRA releases** also lists [releases](cra.md) that contain an affected package, including withdrawn ones. Only AppSec Auditors, Auditors and Admins can use it, others get `403`. It is information only: nothing is created for a release.
+
+### Is a project really affected?
+
+Each finding shows what a [VEX document](reporting.md) would say about it:
+
+| Label | Meaning |
+| --- | --- |
+| Affected | The vulnerable code is reachable |
+| Not affected | Somebody approved a suppression that says so, or reachability analysis found no path and the vulnerability is not known to be exploited |
+| Under investigation | Not analyzed, not certain, or the risk was accepted |
+
+A finding is not called "not affected" only because it is unreachable while it has not been compared with the CISA KEV catalog by an Active Scan.
+
+### Export the impact
+
+**CSV**, **JSON** and **OpenVEX** download what the search found, with the same origin and vendor filter. Every signed-in user can export, and the audit log records `Report.Exported`.
+
+- Warnings about partial advisory data are in every format.
+- CSV has one row per finding, and one for a package without a finding. Releases are not in the export.
+- OpenVEX has one statement per project, package and vulnerability. For an advisory search, a package in the affected range that no scan reported yet is `under_investigation`. OpenVEX needs at least one statement, so a search without a vulnerability gives `400`.
+- OpenVEX names every matched project. Check whom you send it to. For one product, use the VEX export of the project or release.
 
 ## Responding
 
@@ -49,5 +76,6 @@ Select **Refresh impact** to check progress after the outbox dispatcher runs. An
 
 | Request | Role | Result |
 | --- | --- | --- |
-| `POST /api/v1/incidents/preview` with `{"query": "..."}` | Every signed-in user | 200 with impact and a `previewId`. 400 for unsupported input |
-| `POST /api/v1/incidents/respond` with `{"query": "...", "previewId": "..."}` | Admin | 202 with the queued counts. 400 for invalid input, 403 for insufficient access, 409 for a changed preview or no new actions |
+| `POST /api/v1/incidents/preview` with `{"query": "..."}` and optional `origin` (`FirstParty`, `ThirdParty`), `vendor`, `includeReleases` | Every signed-in user. `includeReleases` needs AppSec Auditor, Auditor or Admin | 200 with impact and a `previewId`. 400 for unsupported input, 403 for releases without the role |
+| `POST /api/v1/incidents/export` with `{"query": "...", "format": "csv"}` (or `json`, `openvex`) and optional `origin`, `vendor` | Every signed-in user | 200 with the file. 400 for unsupported input or an empty OpenVEX document |
+| `POST /api/v1/incidents/respond` with `{"query": "...", "previewId": "..."}`, and the `origin` and `vendor` of the preview | Admin | 202 with the queued counts. 400 for invalid input, 403 for insufficient access, 409 for a changed preview or no new actions |

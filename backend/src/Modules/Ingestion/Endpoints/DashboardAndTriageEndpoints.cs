@@ -580,9 +580,20 @@ public static class DashboardAndTriageEndpoints
             return (null, null, new Dictionary<string, string[]> { ["nonProduction"] = [nonProdError!] });
         }
 
+        if (ProjectOriginFilter.Validate(filter.Origin) is { } originErrors)
+        {
+            return (null, null, originErrors);
+        }
+
         var query = db.Findings
             .AsNoTracking()
             .Where(f => !f.Project.IsArchived);
+
+        if (!string.IsNullOrWhiteSpace(filter.Origin) || !string.IsNullOrWhiteSpace(filter.Vendor))
+        {
+            var projects = db.Projects.OfOrigin(filter.Origin, filter.Vendor);
+            query = query.Where(f => projects.Any(p => p.Id == f.ProjectId));
+        }
 
         if (filter.Status.HasValue)
         {

@@ -19,6 +19,7 @@ import {
   usePackageScoreSettings,
   type ScoreSort,
 } from '@/features/packages/PackageScores'
+import { VendorBadge } from '@/features/projects/VendorBadge'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { formatDateTime, toNumber } from '@/lib/format'
 import { Link } from '@/lib/router'
@@ -32,6 +33,8 @@ export function PackageSearchPage() {
   const [healthInput, setHealthInput] = useState<HealthFilterValue>('')
   const [sortInput, setSortInput] = useState<ScoreSort>('')
   const [includeUnused, setIncludeUnused] = useState(false)
+  const [originInput, setOriginInput] = useState('')
+  const [vendorInput, setVendorInput] = useState('')
 
   const healthSettingsQuery = usePackageHealthSettings()
   const healthEnabled = healthSettingsQuery.data?.enabled === true
@@ -47,24 +50,33 @@ export function PackageSearchPage() {
     health: HealthFilterValue
     sort: ScoreSort
     includeUnused: boolean
+    origin: string
+    vendor: string
   } | null>(null)
   const [page, setPage] = useState(1)
 
-  const canSubmit = nameInput.trim().length > 0 || activeHealthInput.length > 0 || activeSortInput.length > 0
+  const hasProjectFilter = Boolean(originInput || vendorInput.trim())
+  // The search looks for packages. A vulnerability belongs in the War Room.
+  const advisory = /^(CVE-\d{4}-\d{4,}|GHSA(-[a-z0-9]{4}){3})$/i.test(nameInput.trim()) ? nameInput.trim() : null
+  const canSubmit = nameInput.trim().length > 0 || hasProjectFilter || activeHealthInput.length > 0 || activeSortInput.length > 0
   const effectiveSubmittedHealth: HealthFilterValue = healthEnabled && submitted ? submitted.health : ''
   const effectiveSubmittedSort: ScoreSort = scoringEnabled && submitted ? submitted.sort : ''
 
   const searchQuery = useQuery({
     queryKey: ['packages', 'search', submitted, effectiveSubmittedHealth, effectiveSubmittedSort, page, PAGE_SIZE],
     enabled: Boolean(
-      submitted && (submitted.name.trim().length > 0 || effectiveSubmittedHealth.length > 0 || effectiveSubmittedSort.length > 0),
+      submitted && (submitted.name.trim().length > 0 || submitted.origin || submitted.vendor || effectiveSubmittedHealth.length > 0 || effectiveSubmittedSort.length > 0),
     ),
     queryFn: async () => {
       const hasName = submitted!.name.trim().length > 0
+      const isPurl = /^pkg:/i.test(submitted!.name)
       const { data, error } = await apiClient.GET('/api/v1/packages/search', {
         params: {
           query: {
-            name: hasName ? submitted!.name : undefined,
+            name: hasName && !isPurl ? submitted!.name : undefined,
+            purl: isPurl ? submitted!.name : undefined,
+            origin: submitted!.origin || undefined,
+            vendor: submitted!.vendor || undefined,
             version: submitted!.version || undefined,
             ecosystem: submitted!.ecosystem || undefined,
             health: effectiveSubmittedHealth || undefined,
@@ -106,7 +118,7 @@ export function PackageSearchPage() {
             onSubmit={(e) => {
               e.preventDefault()
               const trimmed = nameInput.trim()
-              if (!trimmed && !activeHealthInput && !activeSortInput) return
+              if (!trimmed && !hasProjectFilter && !activeHealthInput && !activeSortInput) return
               setSubmitted({
                 name: trimmed,
                 version: versionInput.trim(),
@@ -114,6 +126,8 @@ export function PackageSearchPage() {
                 health: activeHealthInput,
                 sort: activeSortInput,
                 includeUnused,
+                origin: originInput,
+                vendor: vendorInput.trim(),
               })
               setPage(1)
             }}
@@ -121,13 +135,14 @@ export function PackageSearchPage() {
             <div className={healthEnabled ? 'relative sm:col-span-2 lg:col-span-3' : 'relative sm:col-span-2 lg:col-span-4'}>
               <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
-                required={!activeHealthInput && !activeSortInput}
+                aria-label="Package name or Package URL"
+                required={!hasProjectFilter && !activeHealthInput && !activeSortInput}
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
                 placeholder={
                   healthEnabled || scoringEnabled
-                    ? 'Package name (optional with a filter or order)'
-                    : 'Package name (e.g., lodash, Newtonsoft.Json)'
+                    ? 'Package name or purl (optional with a filter or order)'
+                    : 'Package name or purl (e.g., lodash, pkg:npm/lodash@4.17.21)'
                 }
                 className="pl-8"
               />
@@ -176,12 +191,29 @@ export function PackageSearchPage() {
               <input
                 type="checkbox"
                 checked={includeUnused}
-                disabled={!nameInput.trim() && Boolean(activeHealthInput || activeSortInput)}
+                disabled={hasProjectFilter || (!nameInput.trim() && Boolean(activeHealthInput || activeSortInput))}
                 onChange={(e) => setIncludeUnused(e.target.checked)}
                 className="h-4 w-4 rounded border-input"
               />
               <span className="truncate font-medium">Include unused</span>
             </label>
+
+            <div className="lg:col-span-2">
+              <Select aria-label="Filter by origin" value={originInput} onChange={(e) => setOriginInput(e.target.value)}>
+                <option value="">Any origin</option>
+                <option value="first-party">First party</option>
+                <option value="third-party">Third party (vendor)</option>
+              </Select>
+            </div>
+
+            <div className="lg:col-span-2">
+              <Input
+                aria-label="Filter by vendor"
+                value={vendorInput}
+                onChange={(e) => setVendorInput(e.target.value)}
+                placeholder="Vendor (optional)"
+              />
+            </div>
 
             <div className={healthEnabled ? 'lg:col-span-1' : 'lg:col-span-2'}>
               <Button type="submit" className="w-full" disabled={!canSubmit}>
@@ -189,6 +221,14 @@ export function PackageSearchPage() {
               </Button>
             </div>
           </form>
+          {advisory && (
+            <p className="mt-3 text-xs text-muted-foreground">
+              This is a vulnerability and not a package.{' '}
+              <Link to={`/war-room?q=${encodeURIComponent(advisory)}`} className="font-medium text-primary hover:underline">
+                Pivot in War Room →
+              </Link>
+            </p>
+          )}
         </CardContent>
       </Card>
 
@@ -288,6 +328,7 @@ export function PackageSearchPage() {
                               <p className="font-mono text-xs text-muted-foreground">
                                 {proj.projectSlug}
                               </p>
+                              <VendorBadge project={proj} />
                             </div>
                           </TableCell>
                           <TableCell className="font-mono text-xs">

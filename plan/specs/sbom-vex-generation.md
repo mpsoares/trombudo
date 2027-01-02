@@ -1,6 +1,6 @@
 # SBOM & VEX Generation, Unified Inventory Scoring, and Continuous Advisory Response (`SBOM-11`..`SBOM-16`)
 
-Status: partial
+Status: built
 Scope: `[cli]` (`SBOM-11`, `SBOM-13`) `[backend]` (`SBOM-12`..`SBOM-16`) `[frontend]` (`SBOM-12`..`SBOM-16`) `[docs]` (`SBOM-11`..`SBOM-16`)
 Depends on: decision `SBOM-VEX` in `plan/DECISIONS.md`; builds on `SBOM-01`..`SBOM-10`, `REP-07`, `REP-08`, `PH-01`, `PH-02`, `CRA-01`..`CRA-07`, `CLI-02` (all built). Task order: `SBOM-11` and `SBOM-12` can run in parallel (sharing the §3.2 VEX mapping contract); `SBOM-13` before `SBOM-16`; `SBOM-14` and `SBOM-15` are independent after `SBOM-13` (or `SBOM-14` can start immediately on `Packages`).
 Locks: `SBOM-11`: `cli-flags`, `report-schema`. `SBOM-12`: `openapi-client`, `route:/reports`. `SBOM-13`: `migrations`, `portal-contract`, `cli-flags`, `openapi-client`, `route:/projects`, `route:/admin`. `SBOM-14`: `migrations`, `openapi-client`, `route:/projects`, `route:/packages`, `route:/admin`. `SBOM-15`: `migrations` (including `BackgroundJobs.sql`), `openapi-client`, `route:/admin`. `SBOM-16`: `openapi-client`, `route:/packages`, `route:/war-room`.
@@ -417,3 +417,13 @@ All errors return `ProblemDetails` (or `ValidationProblem` on `400`).
 * `/notifications` leaves out a `NewAdvisoryAlert` when the same run raised `NewCriticalFinding` for the finding. The outbox has both.
 * An alert is mailed by the first run that can send e-mail, if it is newer than the last e-mail and the last change of the settings. A failed run therefore loses nothing.
 * E-mail can only be switched on while the mail server is set up (`400` otherwise).
+
+**`SBOM-16` (2027-01-02):**
+
+* The War Room page stays in `frontend/src/features/findings/`. A test class `IncidentPivotTests` covers acceptance 16 and 17.
+* Explicitly asked releases give `403` to everyone below AppSec Auditor, and to personal access tokens. Without the request `affectedReleases` is null.
+* `GET /packages/search` needs one of `name`, `purl`, `origin`, `vendor`, or a health or score filter. With `origin` or `vendor` it lists only the projects that match.
+* A search by Package URL covers all six ecosystems and compares versions of PyPI, Maven, Go and Cargo as text. Ranges stay npm and NuGet only.
+* An advisory search finds packages of other ecosystems through recorded findings. Provider ranges are still npm and NuGet only.
+* The export is not stored. An OpenVEX export without a statement is refused, because the OpenVEX schema needs one.
+* `VexFacts` (Infrastructure) holds what reports and the War Room both need to judge a finding. `CsvText` and `ProjectOriginFilter` moved to Infrastructure for the same reason.
