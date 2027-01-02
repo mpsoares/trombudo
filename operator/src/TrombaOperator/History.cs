@@ -23,7 +23,7 @@ public interface IHistory
     Task PrepareAsync(CancellationToken ct);
 
     /// <exception cref="OperationRunningException">Only one operation of a company runs at a time.</exception>
-    Task<Operation> StartAsync(string company, CompanyAction action, string? version, CancellationToken ct);
+    Task<Operation> StartAsync(string company, CompanyAction action, string? version, CancellationToken ct, Guid? rollout = null);
 
     Task EndAsync(long id, string? error, CancellationToken ct);
 
@@ -34,7 +34,7 @@ public interface IHistory
     Task<IReadOnlyList<Operation>> OfAsync(string company, CancellationToken ct);
 }
 
-public sealed class PostgresHistory(ManagementSettings settings) : IHistory, IAsyncDisposable
+public sealed partial class PostgresHistory(ManagementSettings settings) : IHistory, IRolloutStore, IAsyncDisposable
 {
     private const string Database = "tromba_operator";
     private const string Columns = "id, company, action, version, started_at, ended_at, result, error";
@@ -69,6 +69,12 @@ public sealed class PostgresHistory(ManagementSettings settings) : IHistory, IAs
                 ended_at timestamptz,
                 result text NOT NULL DEFAULT 'Running',
                 error text);
+            CREATE TABLE IF NOT EXISTS upgrade_plans (
+                id uuid PRIMARY KEY,
+                created_at timestamptz NOT NULL DEFAULT now(),
+                document jsonb NOT NULL);
+            ALTER TABLE operations ADD COLUMN IF NOT EXISTS rollout_id uuid REFERENCES upgrade_plans(id);
+            CREATE UNIQUE INDEX IF NOT EXISTS rollout_once ON operations (rollout_id, company) WHERE rollout_id IS NOT NULL;
             CREATE UNIQUE INDEX IF NOT EXISTS operations_running ON operations (company) WHERE ended_at IS NULL;
             CREATE INDEX IF NOT EXISTS operations_company ON operations (company, id DESC);
             UPDATE operations SET ended_at = now(), result = 'Interrupted' WHERE ended_at IS NULL;
@@ -76,12 +82,12 @@ public sealed class PostgresHistory(ManagementSettings settings) : IHistory, IAs
         await schema.ExecuteNonQueryAsync(ct);
     }
 
-    public async Task<Operation> StartAsync(string company, CompanyAction action, string? version, CancellationToken ct)
+    public async Task<Operation> StartAsync(string company, CompanyAction action, string? version, CancellationToken ct, Guid? rollout = null)
     {
         try
         {
-            return (await QueryAsync($"INSERT INTO operations (company, action, version) VALUES ($1, $2, $3) RETURNING {Columns}",
-                ct, company, action.ToString(), version ?? (object)DBNull.Value)).Single();
+            return (await QueryAsync($"INSERT INTO operations (company, action, version, rollout_id) VALUES ($1, $2, $3, $4) RETURNING {Columns}",
+                ct, company, action.ToString(), version ?? (object)DBNull.Value, rollout ?? (object)DBNull.Value)).Single();
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
         {

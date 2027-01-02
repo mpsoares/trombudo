@@ -3,6 +3,7 @@ import { useState, useContext } from 'react'
 import { FleetPause } from '@/FleetPause'
 import { PolicyEditor } from '@/PolicyEditor'
 import { Owner } from '@/Access'
+import { Rollouts } from '@/Rollouts'
 import { FleetDashboard, Observation } from '@/FleetDashboard'
 import { matches, type FleetFilter } from './fleet'
 import { api, read, type CompaniesResponse, type Company } from '@/api/client'
@@ -36,7 +37,7 @@ const versions: Record<Company['versionStatus'], string | null> = {
   Unknown: 'cannot be compared',
 }
 
-export function CompaniesPage() {
+export function CompaniesPage({ staged = false }: { staged?: boolean }) {
   const { data, error, isPending, isFetching, dataUpdatedAt, refetch } = useQuery({
     queryKey: ['companies'],
     queryFn: () => read(api.GET('/api/companies')),
@@ -81,6 +82,7 @@ export function CompaniesPage() {
       )}
       {isPending && <p className="text-sm text-muted-foreground">Loading companies…</p>}
       {owner && data && !error && <FleetPause companies={data.companies} />}
+      {staged && data && management && !management.problem && !error && <Rollouts companies={data.companies} />}
       {data && <Companies {...data} onFinish={setCreating} />}
       {!!data?.removedWithBackups?.length && (
         <section className="space-y-3">

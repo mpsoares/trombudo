@@ -206,6 +206,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/companies/rollouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetRollouts"];
+        put?: never;
+        post: operations["PlanRollout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/companies/rollouts/{id}/next/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdvanceRollout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/companies/{name}/suspend": {
         parameters: {
             query?: never;
@@ -472,6 +504,10 @@ export interface components {
             timeZone: string;
             currency: string;
         };
+        ReleasePin: {
+            version: string;
+            chartSha256: string;
+        };
         RemoveCompanyRequest: {
             name: string;
             skipBackup: boolean;
@@ -510,6 +546,29 @@ export interface components {
             /** Format: int64 */
             rejectedSinceStart: number | string;
         };
+        RolloutList: {
+            release: null | components["schemas"]["ReleasePin"];
+            plans: components["schemas"]["RolloutStatus"][];
+        };
+        RolloutRequest: {
+            release: components["schemas"]["ReleasePin"];
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end: string;
+            targets: components["schemas"]["Selection"][];
+        };
+        RolloutStatus: {
+            plan: components["schemas"]["UpgradePlan"];
+            attempts: components["schemas"]["Operation"][];
+            next: null | string;
+            state: string;
+        };
+        Selection: {
+            company: string;
+            fromVersion: string;
+            channel: string;
+        };
         Session: {
             managed: boolean;
             signedIn: boolean;
@@ -533,6 +592,20 @@ export interface components {
             regions?: null | components["schemas"]["VerifiedRegions"];
             limits?: null | components["schemas"]["ResourceLimits"];
             modules?: null | string[];
+        };
+        UpgradePlan: {
+            /** Format: uuid */
+            id: string;
+            release: components["schemas"]["ReleasePin"];
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end: string;
+            targets: components["schemas"]["UpgradeTarget"][];
+        };
+        UpgradeTarget: {
+            selection: components["schemas"]["Selection"];
+            namespaceUid: string;
         };
         VerifiedRegions: {
             hosting?: null | string;
@@ -715,6 +788,181 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetRollouts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RolloutList"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    PlanRollout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RolloutRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UpgradePlan"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    AdvanceRollout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
                 };
             };
             /** @description Conflict */
