@@ -143,13 +143,36 @@ public sealed class SbomVexTests
         Assert.Contains("KEV catalog was not checked", Text(statement, "status_notes"), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 2)]
+    public async Task The_KEV_catalog_is_not_taken_from_a_cache_inside_the_repository(bool inside, int downloads)
+    {
+        var target = CleanRepo();
+        var options = new ScanOptions { Target = target, Enrichments = ["kev"], CacheDir = inside ? Path.Combine(target, "cache") : TestSupport.NewTempDir() };
+        var cache = new Tromba.Cache.DiskCache(options.CacheDir, TimeSpan.FromHours(1));
+        var handler = new MockHttpHandler(_ => MockHttpHandler.Json("""{"vulnerabilities":[{"cveID":"CVE-2000-0001"}]}"""));
+        var scan = await Scan();
+        scan.Report.Findings[0].Advisory.Aliases.Add("CVE-2000-0002");
+        for (var run = 0; run < 2; run++)
+        {
+            var enricher = Assert.Single(ScanPipeline.BuildEnrichers(options, new ScanDependencies(), new HttpClient(handler), _ => { }, cache));
+            Assert.Empty(await enricher.EnrichAsync(scan.Report.Findings, TestContext.Current.CancellationToken));
+        }
+
+        Assert.Equal(downloads, handler.Requests.Count);
+    }
+
     [Fact]
     public async Task A_document_says_what_it_leaves_out()
     {
         var outcome = await Scan(o => o.ExcludeAdvisories.Add("GHSA-test-0001"));
         outcome.Report.AssessmentStatus = AssessmentStatuses.Partial;
         outcome.Report.Coverage.ExcludedAdvisories = ["GHSA-test-0001"];
-        const string gaps = "the assessment is partial; excluded advisories: GHSA-test-0001";
+        outcome.Report.Coverage.Unassessed = 1;
+        outcome.Report.Coverage.Failed = 1;
+        outcome.Report.Coverage.Excluded = 3;
+        const string gaps = "the assessment is partial; 2 dependency file(s) not assessed; 3 dependency file(s) excluded; excluded advisories: GHSA-test-0001";
         Assert.EndsWith($"(incomplete: {gaps})", Text(Valid(OpenVex, OpenVexRenderer.Render(outcome.Report, outcome.Occurrences, null, null)), "tooling"), StringComparison.Ordinal);
         var property = Assert.Single(List(Valid(CycloneDx, CycloneDxVexRenderer.Render(outcome.Report, outcome.Occurrences, null)).GetProperty("metadata"), "properties"));
         Assert.Equal(gaps, Text(property, "value"));

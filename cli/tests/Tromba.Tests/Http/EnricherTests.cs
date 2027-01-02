@@ -60,6 +60,7 @@ public sealed class EnricherTests
     [Theory]
     [InlineData(HttpStatusCode.NotFound, "", "HTTP 404")]
     [InlineData(HttpStatusCode.OK, "<html>", "malformed CISA KEV JSON")]
+    [InlineData(HttpStatusCode.OK, "{\"vulnerabilities\":[]}", "catalog is empty")]
     [InlineData(HttpStatusCode.OK, "{\"count\":0}", "missing \"vulnerabilities\"")]
     public async Task Kev_failures_are_operational_errors_and_leave_findings_untouched(HttpStatusCode status, string body, string expected)
     {

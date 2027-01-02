@@ -46,6 +46,9 @@ internal static class VexMapper
     {
         List<string> gaps = [];
         if (r.AssessmentStatus != AssessmentStatuses.Complete) gaps.Add($"the assessment is {r.AssessmentStatus}");
+        var c = r.Coverage;
+        if (c.Unassessed + c.Failed + c.Unsupported is > 0 and var missing) gaps.Add($"{missing} dependency file(s) not assessed");
+        if (c.Excluded > 0) gaps.Add($"{c.Excluded} dependency file(s) excluded");
         if (r.Coverage.ExcludedAdvisories is { Count: > 0 } advisories) gaps.Add("excluded advisories: " + string.Join(", ", advisories));
         if (r.Coverage.ExcludedPackages is { Count: > 0 } packages) gaps.Add($"{packages.Count} excluded package(s)");
         return gaps.Count == 0 ? null : TerminalText.Sanitize(string.Join("; ", gaps));

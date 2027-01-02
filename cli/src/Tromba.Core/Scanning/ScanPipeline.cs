@@ -824,10 +824,12 @@ public static class ScanPipeline
             return cache is null ? e : new CachedEnricher(e, cache, verbose);
         }
 
+        // A cache the scanned repository can write to could hold a catalog without the entry that matters. Same rule as the policy cache.
+        var kevCache = opts.CacheDirFromConfig || (opts.CacheDir is { } dir && DiskCache.InsideTarget(dir, opts.Target)) ? null : cache;
         return opts.Enrichments.Select(e => e switch
         {
             // KEV caches the whole catalog; EPSS caches per CVE set.
-            EnrichmentKinds.Kev => (IEnricher)new KevEnricher(http, verbose, deps.KevFeedUrl, cache),
+            EnrichmentKinds.Kev => (IEnricher)new KevEnricher(http, verbose, deps.KevFeedUrl, kevCache),
             EnrichmentKinds.Epss => Epss(),
             _ => throw new NotSupportedException($"enrichment \"{e}\" is not supported"),
         }).ToList();
