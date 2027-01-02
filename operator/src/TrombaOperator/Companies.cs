@@ -78,7 +78,7 @@ public sealed class CompanyReader(ICluster cluster, TimeProvider clock, ILogger<
     }
 
     /// <summary>One company that cannot be read must not hide the others.</summary>
-    private async Task<Company> ReadAsync(V1Namespace ns, CancellationToken ct)
+    internal async Task<Company> ReadAsync(V1Namespace ns, CancellationToken ct)
     {
         var company = new Company(ns.Metadata.Name[Prefix.Length..], ns.Metadata.Name,
             ns.Metadata.CreationTimestamp, CompanyState.Removing, null, null, VersionStatus.Unknown, false, []);

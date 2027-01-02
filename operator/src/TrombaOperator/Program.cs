@@ -76,6 +76,13 @@ static void RegisterCluster(WebApplicationBuilder builder)
 var localPassword = builder.Configuration["OPERATOR_ACCESS"] == "LocalPassword";
 var access = localPassword ? LocalPassword.Register(builder) : AccessSettings.Read(builder.Configuration);
 if (access != null && !localPassword) OperatorAccess.Register(builder.Services, access);
+if (builder.Configuration["REGIONAL_SETTINGS"] is { } regionalJson)
+{
+    if (compose || access == null || ManagementSettings.From(builder.Configuration) == null)
+        throw new InvalidOperationException("Regional settings require managed Kubernetes access and company management.");
+    builder.Services.AddSingleton(RegionalSettings.Parse(regionalJson));
+    builder.Services.AddSingleton<RegionExchange>();
+}
 var app = builder.Build();
 
 app.Use((context, next) =>
@@ -134,6 +141,7 @@ if (access != null) app.Use(OperatorAccess.Guard);
 else app.MapOpenApi();
 OperatorAccess.Map(app, access != null, localPassword);
 app.MapPolicy();
+app.MapRegions();
 app.MapGet("/healthz", () => Results.Ok()).WithMetadata(new OperatorAccess.PublicRoute()).ExcludeFromDescription();
 if (compose)
     app.MapGet("/api/companies", async (ComposePortal portal, HttpContext ctx, CancellationToken ct) =>

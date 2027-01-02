@@ -2,6 +2,7 @@ import { useContext, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { BudgetFields } from '@/AiBudget'
 import { ResourceFields } from '@/ResourceFields'
+import { PlacementFields } from '@/Regions'
 import { Owner } from '@/Access'
 import { api, read, type Company } from '@/api/client'
 import { Button } from '@/components/button'
@@ -82,9 +83,11 @@ export function PolicyEditor({ company }: { company: Company }) {
             <label>Display currency <select value={defaults.currency} onChange={e => setLocale({ ...defaults, currency: e.target.value })}>
               {['EUR', 'GBP', 'USD'].map(code => <option key={code}>{code}</option>)}
             </select></label>
+            <PlacementFields value={regions} change={setRegions}>
             <p className="w-full">Enter only regions you have verified with each provider. Leave unknown locations blank. These labels do not move data or change billing.</p>
             {keys.map(key => <label key={key}>{locations[key]} <input className="block rounded border p-1" maxLength={64}
               placeholder="Unknown" value={regions?.[key] ?? ''} onChange={e => setRegions({ ...regions, [key]: e.target.value || null })} /></label>)}
+            </PlacementFields>
           </fieldset>
           <ResourceFields value={limits} usage={company.policy?.usage} change={setLimits} storage={company.policy?.storageRequest} />
           <BudgetFields value={budget} change={setBudget} />
