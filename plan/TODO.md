@@ -70,6 +70,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 * `plan/specs/personal-token-lifecycle.md` — Personal token handling and revocation (`AUTH-05`).
 * `plan/specs/github-integration.md` — One provider per company, GitHub Issues and AI PR comments (`GH-01`).
 * `plan/specs/dashboard-declutter.md` — Declutter Executive Dashboard Row 5 into exception-only incomplete banner, unified Scan Gaps tab, and compact scope summary (`DASH-09`).
+* `plan/specs/operator-local-password.md` — Local Docker password (`OP-LOCAL`).
 * `plan/specs/operator-compose.md` — Run the Operator in Docker for dev and UAT (`OP-01`).
 * `plan/specs/operator-policy.md` — Publish per-tenant settings (`OP-02`).
 * `plan/specs/operator-modules.md` — Plans and module controls (`OP-03`).
@@ -89,6 +90,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **ADV-01** | `[ ]` | `[cli]` `[docs]` | — | — | [Intelligent Upgrade Advisor](specs/intelligent-upgrade-advisor.md) | Compare NuGet and npm candidates and verify them in isolation without editing the checkout. |
 | **OPT-01** | `[ ]` | `[backend]` `[frontend]` `[docs]` | — | — | [Security Debt & Remediation Optimizer](specs/security-debt-remediation-optimizer.md) | Rank distinct exposures, explain remaining debt and prefill campaigns for authorized users. |
+| **OP-LOCAL** | `[~]` | `[operator]` `[backend]` `[infra]` `[docs]` | feat/op-local-password | Codex | [Local password](specs/operator-local-password.md) | Edit the local Docker installation through a password-only Owner account. |
 | **OP-01** | `[x]` | `[operator]` `[infra]` `[docs]` | feat/op-01-compose | Codex | [P0 · Run the Operator in Docker for dev and UAT](specs/operator-compose.md) | Show one local portal and its live readiness without cluster access. |
 | **OP-02** | `[x]` | `[operator]` `[backend]` `[infra]` `[docs]` | feat/op-02-policy | Codex | [P0 · Publish per-tenant settings](specs/operator-policy.md) | Apply versioned settings independently of Operator availability. |
 | **OP-03** | `[x]` | `[operator]` `[backend]` `[frontend]` `[infra]` `[docs]` | feat/op-03-modules | Codex | [P0 · Plans and module controls](specs/operator-modules.md) | Enforce plan defaults and company overrides across UI, API and jobs. |
