@@ -31,6 +31,7 @@ The CLI has its own documentation in `cli/docs/` (imported from upstream; see `p
 | [sla-engine.md](sla-engine.md) | SLA policies, clocks, checkpoints, `SlaAlerts` job |
 | [advisory-feeds.md](advisory-feeds.md) | Finding details drawer, advisory lookups |
 | [package-health.md](package-health.md) | Portal-owned NuGet/npm package health signals, sync job, and settings |
+| [notifications.md](notifications.md) | The notification list and the alerts for new vulnerabilities in stored SBOMs |
 | [package-scoring.md](package-scoring.md) | Security, activity, popularity and quality scores of packages and projects, their public sources, and settings |
 | [reachability.md](reachability.md) | Reachability verdicts from the CLI |
 | [assessment-metadata.md](assessment-metadata.md) | Assessment completeness and dependency scope |

@@ -8,14 +8,14 @@ using TrombaPortal.Modules.Integrations.Contracts;
 
 namespace TrombaPortal.Modules.Integrations.Services;
 
-/// <summary>E-mails to every contact, about deadlines and exploited vulnerabilities. Rules: <c>plan/specs/email.md</c>.</summary>
+/// <summary>E-mails to every contact, about deadlines and vulnerabilities, and to project owners. Rules: <c>plan/specs/email.md</c>.</summary>
 public sealed class EmailReminders(TrombaDbContext db, EmailSettings settings, EmailSender sender,
     IEnumerable<IEmailReminderSource> sources, IConfiguration configuration, IRegionalSettings? regional = null)
 {
     /// <summary>With waits of at most an hour, these cover a day without a mail server.</summary>
     public const int MaxAttempts = 30;
 
-    private sealed record Payload(string Kind, string SourceId, Guid ContactId);
+    private sealed record Payload(string Kind, string SourceId, Guid? ContactId);
 
     /// <summary>
     /// Adds one e-mail for each contact to the caller's transaction, unless it was queued before. Nothing is queued while e-mail
@@ -38,14 +38,27 @@ public sealed class EmailReminders(TrombaDbContext db, EmailSettings settings, E
         }));
     }
 
+    /// <summary>Adds one e-mail to the caller's transaction. Its source names the recipient, so the address is not in the outbox.</summary>
+    public void QueueForSource(string kind, string sourceId)
+    {
+        var now = DateTimeOffset.UtcNow;
+        db.OutboxMessages.Add(new OutboxMessage
+        {
+            Id = Guid.NewGuid(), EventType = DomainEventTypes.EmailReminder, DeduplicationKey = $"{DomainEventTypes.EmailReminder}:{kind}:{sourceId}",
+            PayloadJson = JsonSerializer.Serialize(new Payload(kind, sourceId, null)), CreatedAt = now, NextAttemptAt = now
+        });
+    }
+
     /// <summary>Returns false when the contact was removed or the reminder is no longer needed.</summary>
     internal async Task<bool> SendAsync(OutboxMessage message, CancellationToken ct)
     {
         var payload = JsonSerializer.Deserialize<Payload>(message.PayloadJson)!;
         var contact = await db.EmailContacts.AsNoTracking().FirstOrDefaultAsync(c => c.Id == payload.ContactId, ct);
-        if (contact is null) return false;
+        if (contact is null && payload.ContactId is not null) return false;
         var source = sources.SingleOrDefault(s => s.Kind == payload.Kind) ?? throw new NotSupportedException();
         if (await source.FindAsync(payload.SourceId, ct) is not { } reminder) return false;
+        var (name, recipient) = contact is null ? ("", reminder.Recipient) : (contact.Name, contact.Address);
+        if (recipient is null) return false;
 
         var pt = regional?.Locale?.Language == "pt-PT";
         var address = PortalAddress.From(configuration);
@@ -54,7 +67,7 @@ public sealed class EmailReminders(TrombaDbContext db, EmailSettings settings, E
             : address is { } portal
             ? $"Open the {reminder.Target}: {portal}{reminder.Path}"
             : $"Open the portal to see the {reminder.Target}.";
-        await sender.SendAsync(message.Id, contact.Name, contact.Address, $"Tromba Portal: {reminder.Subject}", $"""
+        await sender.SendAsync(message.Id, name, recipient, $"Tromba Portal: {reminder.Subject}", $"""
             {reminder.Text}
 
             {link}

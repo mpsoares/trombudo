@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { CalendarClock, Eye, Flame, Scale, ShieldAlert, Siren, Timer, TrendingUp, type LucideIcon } from 'lucide-react'
+import { BellRing, CalendarClock, Eye, Flame, Scale, ShieldAlert, Siren, Timer, TrendingUp, type LucideIcon } from 'lucide-react'
 import type { components } from '@/api/schema'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { useAuth } from '@/lib/auth-context'
 import { formatDateTime, formatGrade, toNumber } from '@/lib/format'
 import { Link } from '@/lib/router'
+import { VendorBadge } from '@/features/projects/VendorBadge'
 import { isUnread, useNotifications, useReadUntil } from './useNotifications'
 
 type Notification = components['schemas']['NotificationItem']
@@ -25,6 +26,11 @@ const KINDS: Record<Notification['kind'], { icon: LucideIcon; one: (subject: str
     icon: Siren,
     one: (s) => `New critical or known exploited finding: ${s}`,
     many: (n) => `${n} new critical or known exploited findings`,
+  },
+  NewAdvisoryAlert: {
+    icon: BellRing,
+    one: (s) => `New vulnerability in a stored package: ${s}`,
+    many: (n) => `${n} new vulnerabilities in stored packages`,
   },
   EpssSpike: {
     icon: TrendingUp,
@@ -105,7 +111,7 @@ export function NotificationsPage() {
         <CardDescription>
           SLA dates, new risks, suppression reviews and digests from the last 30 days, at most 100. Some also go out
           by e-mail: new suppression requests to those who decide on them, and new exploited vulnerabilities and the legal
-          deadlines of cases to the e-mail contacts.
+          deadlines of cases to the e-mail contacts. An Admin can add new vulnerabilities in stored packages.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -142,6 +148,7 @@ export function NotificationsPage() {
                           : (item.projectName ?? 'All projects')}{' '}
                       · {formatDateTime(item.occurredAt)}
                     </p>
+                    <VendorBadge project={{ origin: item.projectOrigin, vendorName: item.vendorName }} />
                   </div>
                   {isUnread(item.occurredAt, readOnArrival) && <Badge variant="secondary">New</Badge>}
                 </li>

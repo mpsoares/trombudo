@@ -3031,6 +3031,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/advisory-alerts/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAdvisoryAlertSettings"];
+        put: operations["UpdateAdvisoryAlertSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/jobs": {
         parameters: {
             query?: never;
@@ -3188,6 +3204,19 @@ export interface components {
              */
             aiFixMonthlyTokensUsed: number | string;
         };
+        AdvisoryAlertSettingsResponse: {
+            minAlertSeverity: components["schemas"]["AdvisoryAlertThreshold"];
+            alertOnKev: boolean;
+            emailEnabled: boolean;
+            notifyProjectOwnerEmail: boolean;
+            includeThirdPartyProjects: boolean;
+            emailState: components["schemas"]["EmailState"];
+            updatedBy: null | string;
+            /** Format: date-time */
+            updatedAtUtc: null | string;
+        };
+        /** @enum {unknown} */
+        AdvisoryAlertThreshold: "KevOnly" | "Critical" | "High" | "Medium" | "Low";
         AdvisoryDetails: {
             externalId: string;
             summary: null | string;
@@ -5376,9 +5405,11 @@ export interface components {
             digest: null | components["schemas"]["ExecutiveDigestSnapshot"];
             /** Format: uuid */
             caseId?: null | string;
+            projectOrigin?: null | components["schemas"]["ProjectOrigin"];
+            vendorName?: null | string;
         };
         /** @enum {unknown} */
-        NotificationKind: "SlaAtRisk" | "SlaBreached" | "NewCriticalFinding" | "EpssSpike" | "KnownExploited" | "SuppressionRequested" | "SuppressionExpiringSoon" | "WeeklyExecutiveDigest" | "CraDeadlineNear" | "CraDeadlinePassed" | "SystemAdvisoryMatched";
+        NotificationKind: "SlaAtRisk" | "SlaBreached" | "NewCriticalFinding" | "EpssSpike" | "KnownExploited" | "SuppressionRequested" | "SuppressionExpiringSoon" | "WeeklyExecutiveDigest" | "CraDeadlineNear" | "CraDeadlinePassed" | "SystemAdvisoryMatched" | "NewAdvisoryAlert";
         OpenCraCaseRequest: {
             /** Format: uuid */
             productId: string;
@@ -7362,6 +7393,13 @@ export interface components {
             displayName?: null | string;
             role?: null | components["schemas"]["UserRole"];
             isActive?: null | boolean;
+        };
+        UpdateAdvisoryAlertSettingsRequest: {
+            minAlertSeverity: components["schemas"]["AdvisoryAlertThreshold"];
+            alertOnKev: boolean;
+            emailEnabled: boolean;
+            notifyProjectOwnerEmail: boolean;
+            includeThirdPartyProjects: boolean;
         };
         UpdateAdvisoryFeed: {
             gitHubToken?: null | string;
@@ -17859,6 +17897,95 @@ export interface operations {
             };
             /** @description Bad Gateway */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetAdvisoryAlertSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdvisoryAlertSettingsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdateAdvisoryAlertSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAdvisoryAlertSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdvisoryAlertSettingsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

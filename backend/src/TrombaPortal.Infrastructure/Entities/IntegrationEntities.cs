@@ -5,6 +5,8 @@ public static class DomainEventTypes
     public const string IncidentTicket = "IncidentTicket";
     public const string IncidentAlert = "IncidentAlert";
     public const string NewCriticalFinding = "NewCriticalFinding";
+    /// <summary>A vulnerability in a stored inventory that meets the limit in <see cref="AdvisoryAlertSettings"/>. Portal only.</summary>
+    public const string NewAdvisoryAlert = "NewAdvisoryAlert";
     public const string EpssSpike = "EpssSpike";
     public const string KnownExploited = "KnownExploited";
     public const string EmailReminder = "EmailReminder";

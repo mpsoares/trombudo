@@ -407,3 +407,13 @@ All errors return `ProblemDetails` (or `ValidationProblem` on `400`).
 * A license that an SBOM of a third-party project names is kept on that project only, not on the package that other projects share.
 * Retries cover `429`, `502`, `503`, `504` and connection errors, as for scans, and not `500`.
 * Acceptance 7 of `SBOM-12` for vendor keys is covered by `VendorIngestAuthTests`.
+
+**`SBOM-15` (2027-01-02):**
+
+* E-mails give counts and a link and name no project, vendor, package or vulnerability (owner decision 2027-01-02). §3.6 asked for project names, which the rule of `plan/specs/email.md` for all portal e-mail forbids.
+* `advisory_alert_batches` has `Id`, `CreatedAt`, `RecipientEmail` (null for the contacts) and `FindingIds`. The text is made from the findings when the e-mail is sent, so solved findings are left out. The outbox row already says whether and when it was sent, so there is no `SentAt`.
+* A stored finding alerts when its severity rises from below the limit. One that becomes KEV-listed does not alert here, because `KnownExploited` tells about it already.
+* `KevOnly` alerts on KEV also when `AlertOnKev` is off.
+* `/notifications` leaves out a `NewAdvisoryAlert` when the same run raised `NewCriticalFinding` for the finding. The outbox has both.
+* An alert is mailed by the first run that can send e-mail, if it is newer than the last e-mail and the last change of the settings. A failed run therefore loses nothing.
+* E-mail can only be switched on while the mail server is set up (`400` otherwise).

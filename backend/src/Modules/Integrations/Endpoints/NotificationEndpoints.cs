@@ -26,7 +26,7 @@ internal static class NotificationEndpoints
             .Produces<NotificationItem[]>();
 
     private sealed record Entry(string EventType, Guid? ProjectId, string? ProjectName, DateTime Day,
-        DateTimeOffset OccurredAt, int Count, Guid? FindingId, string? Subject);
+        DateTimeOffset OccurredAt, int Count, Guid? FindingId, string? Subject, string? Origin, string? VendorName);
 
     private sealed record WatchlistEntry(string RuleKey, string Keyword, DateTime Day, DateTimeOffset OccurredAt, int Count);
 
@@ -45,14 +45,15 @@ internal static class NotificationEndpoints
                    max(e."CreatedAt") AS "OccurredAt",
                    count(DISTINCT coalesce(f."Id", s."Id", x."Id"))::int AS "Count",
                    min(f."Id"::text)::uuid AS "FindingId",
-                   min(coalesce(f."ExternalId", s."TargetValue", x."AdvisoryId")) AS "Subject"
+                   min(coalesce(f."ExternalId", s."TargetValue", x."AdvisoryId")) AS "Subject",
+                   p."Origin", p."VendorName"
             FROM (
                 SELECT o.*, date_trunc('day', o."CreatedAt" AT TIME ZONE 'UTC') AS "Day"
                 FROM outbox_messages o WHERE o."CreatedAt" >= {since}
             ) e
             LEFT JOIN projects p ON p."Id" = e."ProjectId"
             LEFT JOIN findings f ON f."Id" = (e."PayloadJson"->>'findingId')::uuid
-                AND e."EventType" IN ('SlaAtRisk', 'SlaBreached', 'NewCriticalFinding', 'EpssSpike', 'KnownExploited')
+                AND e."EventType" IN ('SlaAtRisk', 'SlaBreached', 'NewCriticalFinding', 'EpssSpike', 'KnownExploited', 'NewAdvisoryAlert')
             LEFT JOIN suppressions s ON s."Id" = (e."PayloadJson"->>'suppressionId')::uuid AND s."ExpiresAt" > {now}
                 AND (e."EventType" = 'SuppressionRequested' AND s."Status" = 'Pending' AND s."TargetType" = ANY({decidable})
                      OR e."EventType" = 'SuppressionExpiringSoon' AND s."Status" = 'Approved'
@@ -67,7 +68,11 @@ internal static class NotificationEndpoints
                         WHEN e."EventType" = 'SuppressionExpiringSoon'
                             THEN left(e."DeduplicationKey", -10) || to_char(e."Day" - interval '1 day', 'YYYY-MM-DD')
                         END)
-            GROUP BY e."EventType", e."ProjectId", p."Name", e."Day"
+                -- The same check already told about this finding, as critical or exploited.
+                AND NOT (e."EventType" = 'NewAdvisoryAlert' AND EXISTS (
+                    SELECT 1 FROM outbox_messages y WHERE y."CreatedAt" = e."CreatedAt"
+                        AND y."DeduplicationKey" = 'NewCriticalFinding:' || replace(e."PayloadJson"->>'findingId', '-', '')))
+            GROUP BY e."EventType", e."ProjectId", p."Name", p."Origin", p."VendorName", e."Day"
             ORDER BY "OccurredAt" DESC LIMIT {Limit}
             """).ToListAsync(ct);
 
@@ -110,7 +115,8 @@ internal static class NotificationEndpoints
             .Select(e => new NotificationItem(
                 $"{e.EventType}:{e.ProjectId?.ToString() ?? "global"}:{e.Day:yyyyMMdd}", Enum.Parse<NotificationKind>(e.EventType),
                 e.OccurredAt, e.ProjectId, e.ProjectName, e.Count,
-                e.Count == 1 ? e.FindingId : null, e.Count == 1 ? e.Subject : null, Digest: null))
+                e.Count == 1 ? e.FindingId : null, e.Count == 1 ? e.Subject : null, Digest: null,
+                ProjectOrigin: e.Origin is null ? null : Enum.Parse<ProjectOrigin>(e.Origin), VendorName: e.VendorName))
             .Concat(digests.Select(d => new NotificationItem(
                 d.Id.ToString(), NotificationKind.WeeklyExecutiveDigest, d.CreatedAt, null, null, 1, null, null,
                 JsonSerializer.Deserialize<ExecutiveDigestSnapshot>(d.PayloadJson, JsonSerializerOptions.Web))))

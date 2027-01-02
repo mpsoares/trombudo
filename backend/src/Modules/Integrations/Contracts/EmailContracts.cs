@@ -4,14 +4,15 @@ using TrombaPortal.Infrastructure.Entities;
 namespace TrombaPortal.Modules.Integrations.Contracts;
 
 /// <summary>
-/// What an e-mail to the contacts says. Mail travels through other systems, so it holds fixed texts of the portal, numbers and times
+/// What an e-mail to the contacts or to a project owner says. Mail travels through other systems, so it holds fixed texts of the portal, numbers and times
 /// only: never a vulnerability, a package, a project, a product, or something that a person typed.
 /// </summary>
 /// <param name="Subject">Without the name of the portal, which is added.</param>
 /// <param name="Text">Without the link and the note on missing details, which are added.</param>
 /// <param name="Target">What the link opens, such as "case".</param>
 /// <param name="Path">The page in the portal, starting with a slash.</param>
-public sealed record EmailReminder(string Subject, string Text, string Target, string Path)
+/// <param name="Recipient">The address, for a reminder that does not go to the contacts.</param>
+public sealed record EmailReminder(string Subject, string Text, string Target, string Path, string? Recipient = null)
 {
     /// <param name="step">A fixed text such as "Early warning".</param>
     /// <param name="reference">A neutral number of the case.</param>

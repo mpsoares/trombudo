@@ -29,7 +29,8 @@ BEGIN
                         OR pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%AiPrReviewCompleted%AzureDevOpsPrComment%'
                         OR pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%AiReviewFindingTicket%'
                         OR pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%GitHubIssue%'
-                        OR pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%GitHubPrComment%')) THEN
+                        OR pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%GitHubPrComment%'
+                        OR pg_get_expr(d.adbin, d.adrelid) NOT LIKE '%NewAdvisoryAlert%')) THEN
         ALTER TABLE outbox_messages DROP COLUMN "Destination";
     END IF;
 END $$;
@@ -43,7 +44,7 @@ ALTER TABLE outbox_messages
              WHEN "EventType" = 'AiPrReviewCompleted' THEN 'AzureDevOpsPrComment'
              WHEN "EventType" IN ('IncidentTicket', 'NewCriticalFinding', 'EpssSpike', 'KnownExploited', 'AiReviewFindingTicket') THEN 'AzureDevOps'
              WHEN "EventType" IN ('SlaAtRisk', 'SlaBreached', 'SuppressionRequested', 'SuppressionExpiringSoon',
-                                   'WeeklyExecutiveDigest', 'SystemAdvisoryMatched', 'CraDeadline') THEN 'Portal'
+                                   'WeeklyExecutiveDigest', 'SystemAdvisoryMatched', 'CraDeadline', 'NewAdvisoryAlert') THEN 'Portal'
              WHEN "EventType" IN ('EmailReminder', 'AccountEmail', 'UserEmail') THEN 'Email'
              ELSE 'Unsupported' END
     ) STORED,

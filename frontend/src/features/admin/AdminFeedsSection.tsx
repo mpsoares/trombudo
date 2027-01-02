@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
+import { AdvisoryAlertsCard } from '@/features/admin/AdvisoryAlertsCard'
 import { formatDurationMs, formatJobInterval, jobStatusBadgeClass } from '@/features/admin/job-utils'
 import { PackageScoringCard } from '@/features/admin/PackageScoringCard'
 import { AdvisoryFeedsCard } from '@/features/integrations/AdvisoryFeedsCard'
@@ -354,6 +355,7 @@ export function AdminFeedsSection() {
       </Card>
 
       <PackageScoringCard job={jobsQuery.data?.jobs.find((j) => j.jobName === 'PackageScoreSync')} />
+      <AdvisoryAlertsCard />
       <AdvisoryFeedsCard />
       <WatchlistRulesCard />
     </div>
