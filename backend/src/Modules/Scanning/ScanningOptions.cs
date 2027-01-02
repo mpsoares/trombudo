@@ -21,11 +21,19 @@ public sealed class ScanningOptions
     public string NuGetRegistrationBaseUrl { get; set; } = "https://api.nuget.org/v3/registration5-gz-semver2/";
     public string NpmRegistryBaseUrl { get; set; } = "https://registry.npmjs.org/";
 
+    public string DepsDevBaseUrl { get; set; } = "https://api.deps.dev/v3/";
+    public string NpmDownloadsBaseUrl { get; set; } = "https://api.npmjs.org/downloads/point/last-month/";
+    public string NuGetSearchBaseUrl { get; set; } = "https://azuresearch-usnc.nuget.org/query";
+
     public int PackageHealthRefreshHours { get; set; } = 24;
     public int PackageHealthErrorRetryHours { get; set; } = 6;
     public int PackageHealthMaxNamesPerRun { get; set; } = 2000;
     public int PackageHealthMaxConcurrency { get; set; } = 4;
     public long PackageHealthNpmMaxBytes { get; set; } = 67_108_864L;
+    public int PackageScoreRefreshHours { get; set; } = 48;
+    public int PackageScoreErrorRetryHours { get; set; } = 6;
+    public int PackageScoreMaxPackagesPerRun { get; set; } = 1000;
+    public int PackageScoreMaxConcurrency { get; set; } = 4;
     public int LicenseEvaluationProjectBatchSize { get; set; } = 50;
 }
 

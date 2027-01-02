@@ -32,6 +32,7 @@ import { useProjectComponents } from '@/features/projects/ComponentPrimitives'
 import { ProjectComponentsSummary, ProjectComponentsTab } from '@/features/projects/ProjectComponentsTab'
 import { ProjectDependenciesTab } from '@/features/projects/ProjectDependenciesTab'
 import { ProjectFormModal } from '@/features/projects/ProjectFormModal'
+import { ProjectScores } from '@/features/packages/PackageScores'
 import { useProject } from '@/features/projects/useProject'
 import { ProjectScansTab } from '@/features/projects/ProjectScansTab'
 import { ProjectAiReviews } from './ProjectAiReviews'
@@ -221,6 +222,7 @@ export function ProjectDetailPage({ projectId }: { projectId: string }) {
               ))}
             </div>
           )}
+          <ProjectScores projectId={projectId} />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

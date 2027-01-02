@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using TrombaPortal.Infrastructure.Assessments;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Health;
+using TrombaPortal.Infrastructure.PackageScoring;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Ingestion.Contracts;
@@ -43,6 +44,15 @@ internal static class IngestionReadEndpoints
             .ProducesValidationProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        endpoints.MapGet("/api/v1/projects/{id:guid}/score-summary", async (Guid id, TrombaDbContext db, CancellationToken ct) =>
+                await db.Projects.AnyAsync(p => p.Id == id, ct) ? Results.Ok(await ProjectScoreRollup.LoadAsync(db, id, ct)) : ProjectNotFound(id))
+            .RequireAuthorization(AuthPolicies.RequireDev)
+            .WithName("GetProjectScoreSummary")
+            .WithTags("Projects")
+            .Produces<ProjectScoreSummary>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         endpoints.MapGet("/api/v1/projects/{id:guid}/package-health", GetProjectPackageHealthAsync)
@@ -417,6 +427,8 @@ internal static class IngestionReadEndpoints
         bool? excluded = null,
         string? health = null,
         Guid? componentId = null,
+        int? maxScore = null,
+        string? sort = null,
         int? page = null,
         int? pageSize = null,
         CancellationToken ct = default)
@@ -425,6 +437,12 @@ internal static class IngestionReadEndpoints
         if (!exists)
         {
             return ProjectNotFound(id);
+        }
+
+        var scoringEnabled = await PackageScoreRules.IsEnabledAsync(db, ct);
+        if (PackageScoreQuery.Validate(maxScore, sort, scoringEnabled) is { } scoreErrors)
+        {
+            return Results.ValidationProblem(scoreErrors);
         }
 
         if (!DependencyScopeFilter.TryParse(scope, out var scopeFilter, out var scopeError))
@@ -510,10 +528,16 @@ internal static class IngestionReadEndpoints
                 EF.Functions.ILike(d.Package.Version, pattern, "\\"));
         }
 
+        if (maxScore is not null)
+        {
+            query = query.Where(d => d.Package.Score!.OverallScore <= maxScore);
+        }
+
         var totalCount = await query.CountAsync(ct);
 
-        var deps = await query
-            .OrderBy(d => d.IsTransitive)
+        var byScore = PackageScoreQuery.Key(sort);
+        var ordered = byScore is null ? query.OrderBy(d => d.IsTransitive) : query.OrderBy(PackageScoreQuery.Through<ProjectDependency>(d => d.Package, byScore));
+        var deps = await ordered
             .ThenBy(d => d.Package.Ecosystem)
             .ThenBy(d => d.Package.Name)
             .ThenBy(d => d.Package.Version)
@@ -537,7 +561,8 @@ internal static class IngestionReadEndpoints
                 d.IsExcluded,
                 d.ExcludedBy,
                 d.Hashes,
-                Health = d.Package.Health
+                Health = d.Package.Health,
+                Score = d.Package.Score
             })
             .ToListAsync(ct);
 
@@ -599,7 +624,8 @@ internal static class IngestionReadEndpoints
                 Health: ToPackageHealthInfo(d.Ecosystem, d.Health, healthEnabled, now, abandonedAfterDays),
                 EffectiveLicense: effectiveLicense,
                 EffectiveLicenseSource: effectiveLicenseSource,
-                ComponentCount: compCountByPkg.GetValueOrDefault(d.PackageId, 0));
+                ComponentCount: compCountByPkg.GetValueOrDefault(d.PackageId, 0),
+                Score: scoringEnabled ? PackageScoreQuery.ToInfo(d.Score) : null);
         }).ToList();
 
         return Results.Ok(new PagedResponse<ProjectDependencyItem>(items, totalCount, currentPage, currentPageSize));
@@ -918,17 +944,26 @@ internal static class IngestionReadEndpoints
         string? ecosystem = null,
         bool includeUnused = false,
         string? health = null,
+        int? maxScore = null,
+        string? sort = null,
         int? page = null,
         int? pageSize = null,
         CancellationToken ct = default)
     {
+        var scoringEnabled = await PackageScoreRules.IsEnabledAsync(db, ct);
+        if (PackageScoreQuery.Validate(maxScore, sort, scoringEnabled) is { } scoreErrors)
+        {
+            return Results.ValidationProblem(scoreErrors);
+        }
+
         if (!PackageHealthRules.TryParseFilter(health, out var healthSignals, out var healthAny, out var healthError))
         {
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["health"] = [healthError!] });
         }
 
         var hasHealthFilter = healthAny || healthSignals is not null;
-        if (string.IsNullOrWhiteSpace(name) && !hasHealthFilter)
+        var hasScoreFilter = maxScore is not null || sort is not null;
+        if (string.IsNullOrWhiteSpace(name) && !hasHealthFilter && !hasScoreFilter)
         {
             return Results.ValidationProblem(new Dictionary<string, string[]>
             {
@@ -949,6 +984,7 @@ internal static class IngestionReadEndpoints
         var query = db.Packages
             .AsNoTracking()
             .Include(p => p.Health)
+            .Include(p => p.Score)
             .AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(name))
@@ -956,7 +992,7 @@ internal static class IngestionReadEndpoints
             var pattern = $"%{EscapeLike(name.Trim())}%";
             query = query.Where(p => EF.Functions.ILike(p.Name, pattern, "\\"));
         }
-        else if (hasHealthFilter)
+        else
         {
             includeUnused = false;
         }
@@ -978,6 +1014,11 @@ internal static class IngestionReadEndpoints
             query = ApplyPackageHealthFilter(query, healthAny, healthSignals, now.AddDays(-abandonedAfterDays));
         }
 
+        if (maxScore is not null)
+        {
+            query = query.Where(p => p.Score!.OverallScore <= maxScore);
+        }
+
         if (!includeUnused)
         {
             query = query.Where(p => p.ProjectDependencies.Any());
@@ -985,8 +1026,9 @@ internal static class IngestionReadEndpoints
 
         var totalCount = await query.CountAsync(ct);
 
-        var packages = await query
-            .OrderBy(p => p.Name)
+        var byScore = PackageScoreQuery.Key(sort);
+        var ordered = byScore is null ? query.OrderBy(p => p.Name) : query.OrderBy(byScore).ThenBy(p => p.Name);
+        var packages = await ordered
             .ThenBy(p => p.Version)
             .ThenBy(p => p.Ecosystem)
             .Skip((currentPage - 1) * currentPageSize)
@@ -1031,7 +1073,8 @@ internal static class IngestionReadEndpoints
             Name: p.Name,
             Version: p.Version,
             Projects: usagesByPackage.GetValueOrDefault(p.Id, []),
-            Health: ToPackageHealthInfo(p.Ecosystem, p.Health, healthEnabled, now, abandonedAfterDays))).ToList();
+            Health: ToPackageHealthInfo(p.Ecosystem, p.Health, healthEnabled, now, abandonedAfterDays),
+            Score: scoringEnabled ? PackageScoreQuery.ToInfo(p.Score) : null)).ToList();
 
         return Results.Ok(new PagedResponse<PackageSearchResultItem>(items, totalCount, currentPage, currentPageSize));
     }

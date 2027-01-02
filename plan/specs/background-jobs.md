@@ -30,6 +30,7 @@ Define a lightweight, reliable background execution model in .NET 10 using nativ
 | `ReportCleanup` | `24h` | `Enabled`, `IntervalHours` | yes | Added by `REP-01`: deletes expired artifact files, then marks rows `Expired`. |
 | `AiReviewCleanup` | `24h` | `Enabled`, `IntervalHours` | yes | Clears expired and disallowed snippets, explanations and suggested fixes (`AI-01`). |
 | `PackageHealthSync` | `6h` | `Enabled`, `IntervalHours`, `RunOnStartup`, `RefreshHours`, `ErrorRetryHours`, `MaxNamesPerRun`, `MaxConcurrency`, `NpmMaxBytes` | yes | Added by `PH-01`: refreshes public nuget.org/npm metadata and offline typosquat checks into `package_health` (`plan/specs/package-health.md`). |
+| `PackageScoreSync` | `12h` (also queued after an upload or import that brings unscored packages, triggers `ScanUploaded` and `SbomImport`, in a queue of its own) | `Enabled`, `IntervalHours`, `RunOnStartup`, `RefreshHours`, `ErrorRetryHours`, `MaxPackagesPerRun`, `MaxConcurrency` | yes | Added by `SBOM-14`: scores packages in use from deps.dev, download counts and findings into `package_scores` (`plan/specs/sbom-vex-generation.md` §3.5). |
 | `LicenseEvaluation` | `6h` (also queued after baseline-moving SBOM imports and license policy/suppression changes) | `Enabled`, `IntervalHours`, `RunOnStartup`, `ProjectBatchSize` | yes | Added by `SBOM-03`: evaluates effective license policies and suppressions for import-fed (`SbomImport`) projects (`plan/specs/sbom-import.md`). |
 | `WatchlistSync` | `6h` (also queued when a rule is added or starts over, trigger `WatchlistRuleChanged`) | `Enabled`, `IntervalHours`, `RunOnStartup` | yes | Added by `P4-10`: syncs product watchlist rules against NVD API 2.0, ENISA EUVD, CISA KEV and ENISA KEV (`plan/specs/watchlist.md`). |
 
@@ -55,7 +56,8 @@ Every `pg_try_advisory_lock` key the portal uses. A new job or serialized operat
 | `728391055` | `WatchlistSync` (`P4-10`, `plan/specs/watchlist.md`) | `AdvisoryLockKeys.WatchlistSync` (`WatchlistSyncService.AdvisoryLockKey`) |
 | `728391056` | `UserEmails` (`NTF-03`, `plan/specs/email-users.md`) | `AdvisoryLockKeys.UserEmails` (`PortalJobs.cs`) |
 | `728391057` | `AiReviewCleanup` (`AI-01`) | `AdvisoryLockKeys.AiReviewCleanup` (`PortalJobs.cs`) |
-| `728391058` | next free | — |
+| `728391058` | `PackageScoreSync` (`SBOM-14`) | `AdvisoryLockKeys.PackageScoreSync` |
+| `728391059` | next free | — |
 
 ## 4. Configuration (`appsettings.json`)
 
@@ -75,6 +77,7 @@ Defaults as shipped in `backend/src/TrombaPortal.Api/appsettings.json`:
     "ReportCleanup": { "Enabled": true, "IntervalHours": 24 },
     "AiReviewCleanup": { "Enabled": true, "IntervalHours": 24 },
     "PackageHealthSync": { "Enabled": true, "IntervalHours": 6, "RunOnStartup": false, "RefreshHours": 24, "ErrorRetryHours": 6, "MaxNamesPerRun": 2000, "MaxConcurrency": 4, "NpmMaxBytes": 67108864 },
+    "PackageScoreSync": { "Enabled": true, "IntervalHours": 12, "RunOnStartup": false, "RefreshHours": 48, "ErrorRetryHours": 6, "MaxPackagesPerRun": 1000, "MaxConcurrency": 4 },
     "LicenseEvaluation": { "Enabled": true, "IntervalHours": 6, "RunOnStartup": false, "ProjectBatchSize": 50 },
     "WatchlistSync": { "Enabled": true, "IntervalHours": 6, "RunOnStartup": false }
   }

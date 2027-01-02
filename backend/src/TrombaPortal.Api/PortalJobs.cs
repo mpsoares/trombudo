@@ -4,6 +4,7 @@ using System.Threading.Channels;
 using Microsoft.EntityFrameworkCore;
 using TrombaPortal.Infrastructure.Entities;
 using TrombaPortal.Infrastructure.Governance;
+using TrombaPortal.Infrastructure.PackageScoring;
 using TrombaPortal.Infrastructure.Persistence;
 using TrombaPortal.Infrastructure.Security;
 using TrombaPortal.Modules.Ingestion.Reporting;
@@ -13,6 +14,7 @@ using TrombaPortal.Modules.Scanning.Services;
 using TrombaPortal.Modules.Scanning.Reviews;
 using TrombaPortal.Modules.Scanning.Services.LicenseEvaluation;
 using TrombaPortal.Modules.Scanning.Services.PackageHealth;
+using TrombaPortal.Modules.Scanning.Services.PackageScoring;
 using TrombaPortal.Modules.Scanning.Services.Watchlist;
 
 namespace TrombaPortal.Api;
@@ -20,16 +22,23 @@ namespace TrombaPortal.Api;
 internal sealed record PortalJob(string Name, bool Enabled, TimeSpan Interval, bool RunOnStartup)
 {
     public bool CanRunManually => Name is "FeedSync" or "ActiveScan" or "ReportsDigest" or "ReportGenerator" or "ReportCleanup"
-        or "PackageHealthSync" or "LicenseEvaluation" or "CraDeadlines" or "UserEmails" or "WatchlistSync" or "AiReviewCleanup";
+        or "PackageHealthSync" or "PackageScoreSync" or "LicenseEvaluation" or "CraDeadlines" or "UserEmails" or "WatchlistSync" or "AiReviewCleanup";
 }
 
 internal sealed record QueuedPortalJob(PortalJob Job, string Trigger);
 
-internal sealed class PortalJobs(IConfiguration configuration, InstallationPolicy? policy = null) : IReportGenerationNotifier, IActiveScanNotifier, ILicenseEvaluationNotifier, IWatchlistSyncNotifier
+internal sealed class PortalJobs(IConfiguration configuration, InstallationPolicy? policy = null) : IReportGenerationNotifier, IActiveScanNotifier, ILicenseEvaluationNotifier, IWatchlistSyncNotifier, IPackageScoreNotifier
 {
     internal bool Permitted(PortalJob job) => (policy?.Allows(ModuleAccess.ForJob(job.Name)) ?? true)
         && (job.Name != "ReportsDigest" || policy?.Allows("integrations") != false);
     internal readonly Channel<QueuedPortalJob> Manual = Channel.CreateBounded<QueuedPortalJob>(32);
+    /// <summary>
+    /// Scoring waits minutes for other servers. In its own queue, it does not hold up the vulnerability check after an import. One place
+    /// is enough: a run scores everything that is new when it starts.
+    /// </summary>
+    internal readonly Channel<QueuedPortalJob> Scoring = Channel.CreateBounded<QueuedPortalJob>(1);
+
+    private ChannelWriter<QueuedPortalJob> QueueOf(PortalJob job) => (job.Name == "PackageScoreSync" ? Scoring : Manual).Writer;
 
     internal PortalJob[] Schedules { get; } =
     [
@@ -49,6 +58,7 @@ internal sealed class PortalJobs(IConfiguration configuration, InstallationPolic
         Hours(configuration, "ReportCleanup", 24, true, false),
         Hours(configuration, "AiReviewCleanup", 24, true, false),
         Hours(configuration, "PackageHealthSync", 6, true, false),
+        Hours(configuration, "PackageScoreSync", 12, true, false),
         Hours(configuration, "LicenseEvaluation", 6, true, false),
         Hours(configuration, "WatchlistSync", 6, true, false)
     ];
@@ -72,6 +82,12 @@ internal sealed class PortalJobs(IConfiguration configuration, InstallationPolic
     {
         var job = Schedules.Single(j => j.Name == "LicenseEvaluation");
         return job.Enabled && Manual.Writer.TryWrite(new QueuedPortalJob(job, trigger));
+    }
+
+    bool IPackageScoreNotifier.Requested(string trigger)
+    {
+        var job = Schedules.Single(j => j.Name == "PackageScoreSync");
+        return job.Enabled && QueueOf(job).TryWrite(new QueuedPortalJob(job, trigger));
     }
 
     bool IWatchlistSyncNotifier.Requested(string trigger)
@@ -154,7 +170,7 @@ internal sealed class PortalJobs(IConfiguration configuration, InstallationPolic
             if (job is not { CanRunManually: true })
                 return Results.Problem(statusCode: 404, title: "Unknown manual job");
             if (!jobs.Permitted(job)) return Results.Problem(statusCode: 403, title: "Module unavailable for this installation");
-            if (!jobs.Manual.Writer.TryWrite(new QueuedPortalJob(job, "Manual")))
+            if (!jobs.QueueOf(job).TryWrite(new QueuedPortalJob(job, "Manual")))
                 return Results.Problem(statusCode: 429, title: "Manual job queue is full");
 
             var actor = user.Identity?.Name ?? user.FindFirstValue(ClaimTypes.NameIdentifier) ?? "unknown";
@@ -193,11 +209,11 @@ internal sealed class PortalWorker(PortalJobs jobs, IServiceScopeFactory scopes,
 {
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
         Task.WhenAll(jobs.Schedules.Where(job => job.Enabled).Select(job => LoopAsync(job, stoppingToken))
-            .Append(ManualAsync(stoppingToken)));
+            .Append(QueuedAsync(jobs.Manual, stoppingToken)).Append(QueuedAsync(jobs.Scoring, stoppingToken)));
 
-    private async Task ManualAsync(CancellationToken ct)
+    private async Task QueuedAsync(Channel<QueuedPortalJob> queue, CancellationToken ct)
     {
-        await foreach (var queued in jobs.Manual.Reader.ReadAllAsync(ct))
+        await foreach (var queued in queue.Reader.ReadAllAsync(ct))
             await RunAsync(queued.Job, queued.Trigger, ct);
     }
 
@@ -218,7 +234,7 @@ internal sealed class PortalWorker(PortalJobs jobs, IServiceScopeFactory scopes,
             await using var scope = scopes.CreateAsyncScope();
             var sp = scope.ServiceProvider;
             var runner = sp.GetRequiredService<JobRunner>();
-            TimeSpan? cadence = trigger is "Manual" or "SbomImport" or "PolicyChange" or "ReleaseCreated" or "WatchlistRuleChanged" ? null : job.Interval;
+            TimeSpan? cadence = trigger is "Manual" or "SbomImport" or "ScanUploaded" or "PolicyChange" or "ReleaseCreated" or "WatchlistRuleChanged" ? null : job.Interval;
             switch (job.Name)
             {
                 case "FeedSync":
@@ -281,6 +297,9 @@ internal sealed class PortalWorker(PortalJobs jobs, IServiceScopeFactory scopes,
                     break;
                 case "PackageHealthSync":
                     await sp.GetRequiredService<PackageHealthSyncService>().RunOnceAsync(ct, cadence, trigger);
+                    break;
+                case "PackageScoreSync":
+                    await sp.GetRequiredService<PackageScoreSyncService>().RunOnceAsync(ct, cadence, trigger);
                     break;
                 case "LicenseEvaluation":
                     await sp.GetRequiredService<LicenseEvaluationCoordinator>().RunOnceAsync(ct, cadence, trigger);

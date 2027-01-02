@@ -1975,6 +1975,117 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.PackageScore", b =>
+                {
+                    b.Property<Guid>("PackageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<short?>("ActivityScore")
+                        .HasColumnType("smallint");
+
+                    b.Property<DateTimeOffset>("CheckedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FactorsJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<int?>("ForksCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTimeOffset?>("LatestPublishedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("MonthlyDownloads")
+                        .HasColumnType("bigint");
+
+                    b.Property<short?>("OverallScore")
+                        .HasColumnType("smallint");
+
+                    b.Property<short?>("PopularityScore")
+                        .HasColumnType("smallint");
+
+                    b.Property<short?>("QualityScore")
+                        .HasColumnType("smallint");
+
+                    b.Property<decimal?>("ScorecardScore")
+                        .HasPrecision(4, 2)
+                        .HasColumnType("numeric(4,2)");
+
+                    b.Property<short?>("SecurityScore")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("SourceRepoUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("SourcesJson")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
+                    b.Property<int?>("StarsCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.HasKey("PackageId");
+
+                    b.HasIndex("CheckedAt");
+
+                    b.HasIndex("OverallScore");
+
+                    b.HasIndex("SecurityScore");
+
+                    b.ToTable("package_scores", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_package_scores_status", "\"Status\" IN ('Ok', 'Partial', 'NotFound', 'Error')");
+                        });
+                });
+
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.PackageScoreSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("DepsDevEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("Enabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("RegistryDownloadsEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("package_score_settings", (string)null);
+                });
+
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.PasswordLink", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -3981,6 +4092,17 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Navigation("Package");
                 });
 
+            modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.PackageScore", b =>
+                {
+                    b.HasOne("TrombaPortal.Infrastructure.Entities.Package", "Package")
+                        .WithOne("Score")
+                        .HasForeignKey("TrombaPortal.Infrastructure.Entities.PackageScore", "PackageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Package");
+                });
+
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.PasswordLink", b =>
                 {
                     b.HasOne("TrombaPortal.Infrastructure.Entities.User", "User")
@@ -4288,6 +4410,8 @@ namespace TrombaPortal.Infrastructure.Persistence.Migrations
                     b.Navigation("Health");
 
                     b.Navigation("ProjectDependencies");
+
+                    b.Navigation("Score");
                 });
 
             modelBuilder.Entity("TrombaPortal.Infrastructure.Entities.Product", b =>

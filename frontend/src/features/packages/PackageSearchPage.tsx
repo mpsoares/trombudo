@@ -13,6 +13,12 @@ import {
   usePackageHealthSettings,
   type HealthFilterValue,
 } from '@/features/packages/PackageHealthBadges'
+import {
+  PackageScores,
+  ScoreSortSelect,
+  usePackageScoreSettings,
+  type ScoreSort,
+} from '@/features/packages/PackageScores'
 import { apiClient, extractErrorMessage } from '@/lib/api-client'
 import { formatDateTime, toNumber } from '@/lib/format'
 import { Link } from '@/lib/router'
@@ -24,28 +30,34 @@ export function PackageSearchPage() {
   const [versionInput, setVersionInput] = useState('')
   const [ecosystemInput, setEcosystemInput] = useState('')
   const [healthInput, setHealthInput] = useState<HealthFilterValue>('')
+  const [sortInput, setSortInput] = useState<ScoreSort>('')
   const [includeUnused, setIncludeUnused] = useState(false)
 
   const healthSettingsQuery = usePackageHealthSettings()
   const healthEnabled = healthSettingsQuery.data?.enabled === true
   const activeHealthInput: HealthFilterValue = healthEnabled ? healthInput : ''
 
+  const scoringEnabled = usePackageScoreSettings().data?.enabled === true
+  const activeSortInput: ScoreSort = scoringEnabled ? sortInput : ''
+
   const [submitted, setSubmitted] = useState<{
     name: string
     version: string
     ecosystem: string
     health: HealthFilterValue
+    sort: ScoreSort
     includeUnused: boolean
   } | null>(null)
   const [page, setPage] = useState(1)
 
-  const canSubmit = nameInput.trim().length > 0 || activeHealthInput.length > 0
+  const canSubmit = nameInput.trim().length > 0 || activeHealthInput.length > 0 || activeSortInput.length > 0
   const effectiveSubmittedHealth: HealthFilterValue = healthEnabled && submitted ? submitted.health : ''
+  const effectiveSubmittedSort: ScoreSort = scoringEnabled && submitted ? submitted.sort : ''
 
   const searchQuery = useQuery({
-    queryKey: ['packages', 'search', submitted, effectiveSubmittedHealth, page, PAGE_SIZE],
+    queryKey: ['packages', 'search', submitted, effectiveSubmittedHealth, effectiveSubmittedSort, page, PAGE_SIZE],
     enabled: Boolean(
-      submitted && (submitted.name.trim().length > 0 || effectiveSubmittedHealth.length > 0),
+      submitted && (submitted.name.trim().length > 0 || effectiveSubmittedHealth.length > 0 || effectiveSubmittedSort.length > 0),
     ),
     queryFn: async () => {
       const hasName = submitted!.name.trim().length > 0
@@ -56,6 +68,7 @@ export function PackageSearchPage() {
             version: submitted!.version || undefined,
             ecosystem: submitted!.ecosystem || undefined,
             health: effectiveSubmittedHealth || undefined,
+            sort: effectiveSubmittedSort || undefined,
             includeUnused: hasName ? submitted!.includeUnused : false,
             page,
             pageSize: PAGE_SIZE,
@@ -93,12 +106,13 @@ export function PackageSearchPage() {
             onSubmit={(e) => {
               e.preventDefault()
               const trimmed = nameInput.trim()
-              if (!trimmed && !activeHealthInput) return
+              if (!trimmed && !activeHealthInput && !activeSortInput) return
               setSubmitted({
                 name: trimmed,
                 version: versionInput.trim(),
                 ecosystem: ecosystemInput.trim(),
                 health: activeHealthInput,
+                sort: activeSortInput,
                 includeUnused,
               })
               setPage(1)
@@ -107,12 +121,12 @@ export function PackageSearchPage() {
             <div className={healthEnabled ? 'relative sm:col-span-2 lg:col-span-3' : 'relative sm:col-span-2 lg:col-span-4'}>
               <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
-                required={!activeHealthInput}
+                required={!activeHealthInput && !activeSortInput}
                 value={nameInput}
                 onChange={(e) => setNameInput(e.target.value)}
                 placeholder={
-                  healthEnabled
-                    ? 'Package name (optional with Health filter)'
+                  healthEnabled || scoringEnabled
+                    ? 'Package name (optional with a filter or order)'
                     : 'Package name (e.g., lodash, Newtonsoft.Json)'
                 }
                 className="pl-8"
@@ -152,11 +166,17 @@ export function PackageSearchPage() {
               </div>
             )}
 
+            {scoringEnabled && (
+              <div className="lg:col-span-2">
+                <ScoreSortSelect value={sortInput} onChange={setSortInput} />
+              </div>
+            )}
+
             <label className="flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input bg-background px-3 text-xs lg:col-span-2">
               <input
                 type="checkbox"
                 checked={includeUnused}
-                disabled={!nameInput.trim() && Boolean(activeHealthInput)}
+                disabled={!nameInput.trim() && Boolean(activeHealthInput || activeSortInput)}
                 onChange={(e) => setIncludeUnused(e.target.checked)}
                 className="h-4 w-4 rounded border-input"
               />
@@ -204,7 +224,7 @@ export function PackageSearchPage() {
                 {submitted.version ? `@${submitted.version}` : ''}
               </>
             ) : (
-              <> for the selected health filter</>
+              <> for the selected filters</>
             )}
             .
           </CardContent>
@@ -229,6 +249,7 @@ export function PackageSearchPage() {
                     {pkg.name}@{pkg.version}
                   </CardTitle>
                   {healthEnabled && <PackageHealthBadges health={pkg.health} />}
+                  {scoringEnabled && <PackageScores score={pkg.score} />}
                 </div>
                 <Badge variant={pkg.projects.length > 0 ? 'default' : 'outline'}>
                   {pkg.projects.length} project{pkg.projects.length === 1 ? '' : 's'}

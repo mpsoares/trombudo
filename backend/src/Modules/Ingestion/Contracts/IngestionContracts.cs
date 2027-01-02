@@ -1,5 +1,6 @@
 using TrombaPortal.Infrastructure.Governance;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.PackageScoring;
 
 namespace TrombaPortal.Modules.Ingestion.Contracts;
 
@@ -488,6 +489,43 @@ public sealed record ProjectPackageHealthSummary(
     int NotOnPublicRegistry,
     DateTimeOffset? OldestCheckedAt);
 
+/// <summary>Four scores from 0 to 100. Null means that nothing public is known. Information only.</summary>
+/// <param name="ScorecardScore">OpenSSF Scorecard of the source repository, 0 to 10.</param>
+/// <param name="Factors">The reasons for each score.</param>
+public sealed record PackageScoreInfo(
+    PackageScoreStatus Status,
+    int? Overall,
+    int? Security,
+    int? Activity,
+    int? Popularity,
+    int? Quality,
+    decimal? ScorecardScore,
+    long? MonthlyDownloads,
+    int? StarsCount,
+    int? ForksCount,
+    DateTimeOffset? LatestPublishedAt,
+    string? SourceRepoUrl,
+    IReadOnlyList<string> Sources,
+    PackageScoreFactors Factors,
+    DateTimeOffset CheckedAt);
+
+public sealed record ScoredPackage(Guid PackageId, string Ecosystem, string Name, string Version, int Overall);
+
+/// <param name="Enabled">False when an admin turned scoring off. Nothing else is set then.</param>
+/// <param name="Security">The average of the packages, but never more than the security grade of the project.</param>
+/// <param name="WorstPackages">The lowest overall scores of the direct production packages.</param>
+public sealed record ProjectScoreSummary(
+    bool Enabled,
+    int? Overall,
+    int? Security,
+    int? Activity,
+    int? Popularity,
+    int? Quality,
+    int ScoredPackages,
+    int TotalPackages,
+    DateTimeOffset? OldestCheckedAt,
+    IReadOnlyList<ScoredPackage> WorstPackages);
+
 public sealed record ProjectDependencyItem(
     Guid PackageId,
     string Ecosystem,
@@ -505,7 +543,8 @@ public sealed record ProjectDependencyItem(
     PackageHealthInfo? Health = null,
     string? EffectiveLicense = null,
     string? EffectiveLicenseSource = null,
-    int ComponentCount = 0);
+    int ComponentCount = 0,
+    PackageScoreInfo? Score = null);
 
 /// <summary>A lockfile integrity digest: <see cref="Algorithm"/> is SHA-512, SHA-384, SHA-256 or SHA-1, <see cref="Content"/> lowercase hex.</summary>
 public sealed record PackageHash(string Algorithm, string Content);
@@ -677,4 +716,5 @@ public sealed record PackageSearchResultItem(
     string Name,
     string Version,
     IReadOnlyList<PackageUsageProject> Projects,
-    PackageHealthInfo? Health = null);
+    PackageHealthInfo? Health = null,
+    PackageScoreInfo? Score = null);

@@ -9,6 +9,7 @@ using TrombaPortal.Modules.Scanning.Reviews;
 using TrombaPortal.Modules.Scanning.Services;
 using TrombaPortal.Modules.Scanning.Services.LicenseEvaluation;
 using TrombaPortal.Modules.Scanning.Services.PackageHealth;
+using TrombaPortal.Modules.Scanning.Services.PackageScoring;
 using TrombaPortal.Modules.Scanning.Services.Watchlist;
 
 namespace TrombaPortal.Modules.Scanning;
@@ -63,6 +64,17 @@ public static class ScanningModule
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
         });
 
+        services.AddHttpClient(PackageFactsClient.HttpClientName, client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(20);
+            client.MaxResponseContentBufferSize = PackageFactsClient.MaxResponseBytes;
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("TrombaPortal/1.0");
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate
+        });
+
         services.AddScoped<IVulnerabilityFeedClient, HttpVulnerabilityFeedClient>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<NvdRatings>();
@@ -77,6 +89,10 @@ public static class ScanningModule
             o.PackageHealthMaxNamesPerRun = configuration?.GetValue<int?>("BackgroundJobs:PackageHealthSync:MaxNamesPerRun") ?? 2000;
             o.PackageHealthMaxConcurrency = configuration?.GetValue<int?>("BackgroundJobs:PackageHealthSync:MaxConcurrency") ?? 4;
             o.PackageHealthNpmMaxBytes = configuration?.GetValue<long?>("BackgroundJobs:PackageHealthSync:NpmMaxBytes") ?? 67_108_864L;
+            o.PackageScoreRefreshHours = configuration?.GetValue<int?>("BackgroundJobs:PackageScoreSync:RefreshHours") ?? 48;
+            o.PackageScoreErrorRetryHours = configuration?.GetValue<int?>("BackgroundJobs:PackageScoreSync:ErrorRetryHours") ?? 6;
+            o.PackageScoreMaxPackagesPerRun = configuration?.GetValue<int?>("BackgroundJobs:PackageScoreSync:MaxPackagesPerRun") ?? 1000;
+            o.PackageScoreMaxConcurrency = configuration?.GetValue<int?>("BackgroundJobs:PackageScoreSync:MaxConcurrency") ?? 4;
             o.LicenseEvaluationProjectBatchSize = configuration?.GetValue<int?>("BackgroundJobs:LicenseEvaluation:ProjectBatchSize") ?? 50;
         });
         var reviews = configuration?.GetSection("AiReview").Get<AiReviewOptions>() ?? new();
@@ -100,6 +116,7 @@ public static class ScanningModule
         services.AddScoped<FeedSyncService>();
         services.AddScoped<ActiveScanCoordinator>();
         services.AddScoped<PackageHealthSyncService>();
+        services.AddScoped<PackageScoreSyncService>();
         services.AddScoped<LicenseEvaluationCoordinator>();
         services.AddScoped<WatchlistSyncService>();
 
@@ -110,6 +127,7 @@ public static class ScanningModule
     {
         endpoints.MapActiveScanningEndpoints();
         endpoints.MapPackageHealthEndpoints();
+        endpoints.MapPackageScoringEndpoints();
         endpoints.MapExploitationSignals();
         endpoints.MapNvdEndpoints();
         endpoints.MapWatchlistEndpoints();

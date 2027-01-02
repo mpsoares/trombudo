@@ -70,6 +70,11 @@ public static class TrombaTelemetry
         unit: "{fetch}",
         description: "Public package registry lookups for PackageHealthSync.");
 
+    private static readonly Counter<long> PackageScoringFetches = Meter.CreateCounter<long>(
+        "tromba.package_scoring.fetches",
+        unit: "{fetch}",
+        description: "Lookups of public package data for PackageScoreSync.");
+
     // Lock-free snapshots for observable outbox gauges (refreshed asynchronously, never blocking DB in scrape callbacks)
     private static double _oldestPendingAgeSeconds;
     private static readonly ConcurrentDictionary<string, long> DeadLettersByDestination = new(StringComparer.Ordinal);
@@ -161,13 +166,13 @@ public static class TrombaTelemetry
         var boundedJob = jobName switch
         {
             "FeedSync" or "ActiveScan" or "ReportsDigest" or "OutboxDispatcher" or "SlaAlerts"
-                or "ReportGenerator" or "ReportCleanup" or "PackageHealthSync" or "LicenseEvaluation"
+                or "ReportGenerator" or "ReportCleanup" or "PackageHealthSync" or "PackageScoreSync" or "LicenseEvaluation"
                 or "CraDeadlines" or "WatchlistSync" or "UserEmails" or "AiReviewCleanup" => jobName,
             _ => "Other"
         };
         var boundedStatus = status is "Succeeded" or "Failed" or "Skipped" ? status : "Failed";
         var boundedTrigger = trigger is "Scheduled" or "Manual" or "PostFeedSync" or "SbomImport"
-            or "PolicyChange" or "ReleaseCreated" or "WatchlistRuleChanged" ? trigger : "Manual";
+            or "PolicyChange" or "ReleaseCreated" or "WatchlistRuleChanged" or "ScanUploaded" ? trigger : "Manual";
         JobRuns.Add(
             1,
             new KeyValuePair<string, object?>("job_name", boundedJob),
@@ -216,6 +221,11 @@ public static class TrombaTelemetry
             new KeyValuePair<string, object?>("status_code", statusCode.ToString()),
             new KeyValuePair<string, object?>("scheme", boundedScheme));
     }
+
+    /// <param name="source"><c>deps_dev</c>, <c>npm_downloads</c> or <c>nuget_search</c>.</param>
+    /// <param name="outcome"><c>ok</c>, <c>not_found</c>, <c>error</c> or <c>rate_limited</c>.</param>
+    public static void RecordPackageScoringFetch(string source, string outcome) =>
+        PackageScoringFetches.Add(1, new KeyValuePair<string, object?>("source", source), new KeyValuePair<string, object?>("outcome", outcome));
 
     public static void RecordPackageHealthFetch(string registry, string outcome)
     {

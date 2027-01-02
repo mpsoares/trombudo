@@ -73,6 +73,7 @@ builder.Services.AddSingleton<PortalJobs>();
 builder.Services.AddSingleton<IReportGenerationNotifier>(sp => sp.GetRequiredService<PortalJobs>());
 builder.Services.AddSingleton<IActiveScanNotifier>(sp => sp.GetRequiredService<PortalJobs>());
 builder.Services.AddSingleton<ILicenseEvaluationNotifier>(sp => sp.GetRequiredService<PortalJobs>());
+builder.Services.AddSingleton<TrombaPortal.Infrastructure.PackageScoring.IPackageScoreNotifier>(sp => sp.GetRequiredService<PortalJobs>());
 builder.Services.AddSingleton<IWatchlistSyncNotifier>(sp => sp.GetRequiredService<PortalJobs>());
 builder.Services.AddHostedService<PortalWorker>();
 

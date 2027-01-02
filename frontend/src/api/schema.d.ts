@@ -422,6 +422,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{id}/score-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetProjectScoreSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{id}/package-health": {
         parameters: {
             query?: never;
@@ -2320,6 +2336,22 @@ export interface paths {
         };
         get: operations["GetPackageHealthSettings"];
         put: operations["UpdatePackageHealthSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/package-scoring/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetPackageScoreSettings"];
+        put: operations["UpdatePackageScoreSettings"];
         post?: never;
         delete?: never;
         options?: never;
@@ -5522,6 +5554,52 @@ export interface components {
             version: string;
             license: string;
         };
+        PackageScoreFactors: {
+            security: string[];
+            activity: string[];
+            popularity: string[];
+            quality: string[];
+            /** Format: int32 */
+            scorecardSecurity: null | number | string;
+        };
+        PackageScoreInfo: {
+            status: components["schemas"]["PackageScoreStatus"];
+            /** Format: int32 */
+            overall: null | number | string;
+            /** Format: int32 */
+            security: null | number | string;
+            /** Format: int32 */
+            activity: null | number | string;
+            /** Format: int32 */
+            popularity: null | number | string;
+            /** Format: int32 */
+            quality: null | number | string;
+            /** Format: double */
+            scorecardScore: null | number | string;
+            /** Format: int64 */
+            monthlyDownloads: null | number | string;
+            /** Format: int32 */
+            starsCount: null | number | string;
+            /** Format: int32 */
+            forksCount: null | number | string;
+            /** Format: date-time */
+            latestPublishedAt: null | string;
+            sourceRepoUrl: null | string;
+            sources: string[];
+            factors: components["schemas"]["PackageScoreFactors"];
+            /** Format: date-time */
+            checkedAt: string;
+        };
+        PackageScoreSettingsResponse: {
+            enabled: boolean;
+            depsDevEnabled: boolean;
+            registryDownloadsEnabled: boolean;
+            updatedBy: null | string;
+            /** Format: date-time */
+            updatedAtUtc: null | string;
+        };
+        /** @enum {unknown} */
+        PackageScoreStatus: "Ok" | "Partial" | "NotFound" | "Error";
         PackageSearchResultItem: {
             /** Format: uuid */
             packageId: string;
@@ -5530,6 +5608,7 @@ export interface components {
             version: string;
             projects: components["schemas"]["PackageUsageProject"][];
             health?: null | components["schemas"]["PackageHealthInfo"];
+            score?: null | components["schemas"]["PackageScoreInfo"];
         };
         PackageUsageProject: {
             /** Format: uuid */
@@ -5822,6 +5901,7 @@ export interface components {
              * @default 0
              */
             componentCount: number | string;
+            score?: null | components["schemas"]["PackageScoreInfo"];
         };
         ProjectDetailResponse: {
             /** Format: uuid */
@@ -5938,6 +6018,26 @@ export interface components {
             commitSha?: null | string;
             /** Format: date-time */
             scannedAt?: null | string;
+        };
+        ProjectScoreSummary: {
+            enabled: boolean;
+            /** Format: int32 */
+            overall: null | number | string;
+            /** Format: int32 */
+            security: null | number | string;
+            /** Format: int32 */
+            activity: null | number | string;
+            /** Format: int32 */
+            popularity: null | number | string;
+            /** Format: int32 */
+            quality: null | number | string;
+            /** Format: int32 */
+            scoredPackages: number | string;
+            /** Format: int32 */
+            totalPackages: number | string;
+            /** Format: date-time */
+            oldestCheckedAt: null | string;
+            worstPackages: components["schemas"]["ScoredPackage"][];
         };
         ProjectWithoutDestination: {
             /** Format: uuid */
@@ -6857,6 +6957,15 @@ export interface components {
             dependencies: components["schemas"]["DependencyScopeCounts"];
             openFindings: components["schemas"]["DependencyScopeCounts"];
         };
+        ScoredPackage: {
+            /** Format: uuid */
+            packageId: string;
+            ecosystem: string;
+            name: string;
+            version: string;
+            /** Format: int32 */
+            overall: number | string;
+        };
         SendExecutiveDigestResponse: {
             /** Format: uuid */
             outboxMessageId: string;
@@ -7385,6 +7494,11 @@ export interface components {
             enabled: boolean;
             /** Format: int32 */
             abandonedAfterDays: number | string;
+        };
+        UpdatePackageScoreSettingsRequest: {
+            enabled: boolean;
+            depsDevEnabled: boolean;
+            registryDownloadsEnabled: boolean;
         };
         UpdateProjectAiReviewSettings: {
             /** @default false */
@@ -8983,6 +9097,8 @@ export interface operations {
                 excluded?: boolean;
                 health?: string;
                 componentId?: string;
+                maxScore?: number | string;
+                sort?: string;
                 page?: number | string;
                 pageSize?: number | string;
             };
@@ -9023,6 +9139,46 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetProjectScoreSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectScoreSummary"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9267,6 +9423,8 @@ export interface operations {
                 ecosystem?: string;
                 includeUnused?: boolean;
                 health?: string;
+                maxScore?: number | string;
+                sort?: string;
                 page?: number | string;
                 pageSize?: number | string;
             };
@@ -15458,6 +15616,86 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetPackageScoreSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageScoreSettingsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdatePackageScoreSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePackageScoreSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageScoreSettingsResponse"];
                 };
             };
             /** @description Unauthorized */
