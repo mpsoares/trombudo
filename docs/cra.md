@@ -136,6 +136,7 @@ All endpoints are for AppSec Auditors, Auditors and Admins. Only an Admin can ch
 | `/api/v1/products/{id}/releases` | `GET`, and `POST` as `multipart/form-data`: the details as JSON in the part `release`, and each SBOM file in a part named after the ID of its project |
 | `POST /api/v1/releases/{id}/withdraw` | Withdraw a release. Needs a `reason` |
 | `GET /api/v1/releases/{id}/findings` | The vulnerabilities of a release. `isCurrent` is `false` for one that the last check did not find, `isDevOnly` is `true` for one in a dev or test package |
+| `GET /api/v1/releases/{id}/vex` | What is known now about the vulnerabilities in the release, as a [VEX document](vex.md) |
 | `GET /api/v1/releases/{id}/sbom/{projectId}` | The kept SBOM, always the same bytes, with its SHA-256 as `ETag` |
 
 A change of a product or a case sends the `version` that was read. Times need a time zone, such as `2026-12-01T10:00:00Z`.

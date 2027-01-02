@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using TrombaPortal.Infrastructure.Assessments;
 using TrombaPortal.Infrastructure.Entities;
+using TrombaPortal.Infrastructure.Packages;
 
 namespace TrombaPortal.Modules.Ingestion.Services;
 
@@ -81,7 +82,7 @@ public static class CycloneDxBuilder
         }, Json);
     }
 
-    private static string Purl(SbomPackage p) => ComplianceReportBuilder.BuildPurl(p.Ecosystem, p.Name, p.Version);
+    private static string Purl(SbomPackage p) => PackageUrl.Build(p.Ecosystem, p.Name, p.Version);
 
     private static object? Manufacturer(CompanyProfile? company) =>
         company is null ? null

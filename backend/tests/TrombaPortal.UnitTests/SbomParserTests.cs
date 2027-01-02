@@ -113,6 +113,52 @@ public sealed class SbomParserTests
         Assert.Null(cargo.License); // NONE / NOASSERTION -> null
     }
 
+    /// <summary>The file is from <c>tromba scan --emit spdx3-json</c>, for a small npm project.</summary>
+    [Fact]
+    public void Parse_Spdx3FromTheCli_KeepsDirectnessPathsScopesHashesAndLicenses()
+    {
+        var sbom = SbomParser.Parse(ReadFixture("tromba-cli-spdx-3.0.1.json")).Sbom!;
+
+        Assert.Equal(("SPDX", "3.0.1"), (sbom.Format, sbom.SpecVersion));
+        Assert.StartsWith("tromba ", sbom.Generator, StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(sbom.Skipped);
+        Assert.Equal(
+            [("@scope/c", false, false), ("a", false, false), ("b", true, null), ("d", false, true), ("e", true, null)],
+            sbom.Packages.OrderBy(p => p.Name, StringComparer.Ordinal).Select(p => (p.Name, p.IsTransitive, p.IsDev)));
+        Assert.Equal(["shop", "a@1.0.0", "b@2.0.0", "e@5.0.0"], sbom.Packages.Single(p => p.Name == "e").DependencyPath!.Select(h => h.StartsWith("shop", StringComparison.Ordinal) ? "shop" : h));
+        Assert.Equal("(MIT OR Apache-2.0)", $"({sbom.Packages.Single(p => p.Name == "b").License!.Trim('(', ')')})");
+        Assert.Equal("SHA-512", Assert.Single(sbom.Packages.Single(p => p.Name == "a").Hashes!).Algorithm);
+    }
+
+    /// <summary>Other tools write IDs without lists, list the license as an address, and use CONTAINS.</summary>
+    [Fact]
+    public void Parse_Spdx3_AcceptsOtherWaysToSayTheSame()
+    {
+        var json = """
+        {
+          "@context": "https://spdx.org/rdf/3.0.1/spdx-context.jsonld",
+          "@graph": [
+            { "type": "CreationInfo", "@id": "_:c", "specVersion": "3.0.0", "created": "2026-01-01T00:00:00Z" },
+            { "type": "software_Sbom", "spdxId": "urn:s", "rootElement": "urn:root" },
+            { "type": "software_Package", "spdxId": "urn:root", "name": "app" },
+            { "type": "software_Package", "spdxId": "urn:x", "name": "x",
+              "externalIdentifier": [ { "type": "ExternalIdentifier", "externalIdentifierType": "packageUrl", "identifier": "pkg:npm/x@1.0.0" } ] },
+            { "type": "Relationship", "spdxId": "urn:r1", "relationshipType": "contains", "from": "urn:root", "to": "urn:x" },
+            { "type": "Relationship", "spdxId": "urn:r2", "relationshipType": "hasDeclaredLicense", "from": "urn:x", "to": [ "https://spdx.org/licenses/MIT" ] }
+          ]
+        }
+        """;
+        var package = Assert.Single(SbomParser.Parse(Encoding.UTF8.GetBytes(json)).Sbom!.Packages);
+        Assert.Equal(("x", false, null, "MIT"), (package.Name, package.IsTransitive, package.IsDev, package.License));
+
+        // The root does not count, so one package is allowed and two are not.
+        Assert.Null(SbomParser.Parse(Encoding.UTF8.GetBytes(json), 1).Error);
+        Assert.Equal("sbom_too_many_components", SbomParser.Parse(ReadFixture("tromba-cli-spdx-3.0.1.json"), 4).Error!.Code);
+
+        var newer = SbomParser.Parse(Encoding.UTF8.GetBytes(json.Replace("3.0.0", "3.1.0", StringComparison.Ordinal)));
+        Assert.Contains("found SPDX 3.1.0", newer.Error!.Detail, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Parse_NoDependencyGraph_MarksAllPackagesDirectWithWarning()
     {

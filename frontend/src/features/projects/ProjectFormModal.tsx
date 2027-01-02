@@ -204,7 +204,7 @@ export function ProjectFormModal({ open, editing, onClose, onSaved }: ProjectFor
               </div>
               <div className="space-y-1.5">
                 <label htmlFor="retry-sbom-file" className="text-sm font-medium">
-                  SBOM File (CycloneDX 1.4–1.6 or SPDX 2.2–2.3 JSON)
+                  SBOM File (CycloneDX 1.4–1.6 or SPDX 2.2, 2.3 or 3.0 JSON)
                 </label>
                 <Input
                   id="retry-sbom-file"
@@ -395,7 +395,7 @@ export function ProjectFormModal({ open, editing, onClose, onSaved }: ProjectFor
               onChange={(e) => setInitialSbomFile(e.target.files?.[0] ?? null)}
             />
             <p className="text-xs text-muted-foreground">
-              CycloneDX 1.4–1.6 or SPDX 2.2–2.3 JSON. Imported into the project&apos;s default branch right after creation.
+              CycloneDX 1.4–1.6 or SPDX 2.2, 2.3 or 3.0 JSON. Imported into the project&apos;s default branch right after creation.
             </p>
           </div>
         )}

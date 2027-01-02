@@ -17,7 +17,7 @@ All new exports and snapshots are generated from a single normalized `ReportMode
 | **Executive Summary** | `executive` | `interactive-html`, `pdf`, `html`, `json`, `csv` | Posture by org/group/tier/team, burn-down trend, SLA/MTTR, blast-radius hotspots, quick wins, plus Weekly Executive Digest settings. |
 | **Technical & Vulnerabilities** | `technical` | `interactive-html`, `pdf`, `html`, `json`, `csv`, `sarif` | CLI-parity findings: severity, CVSS/summary, reachability (`reachable` / `unreachable` / `unknown`), EPSS/KEV, `fixedVersion`, `Introduced By` chains, `isDev` / `isTestProject` / `isExcluded`, and VEX status. |
 | **License & Compliance** | `license-compliance` | `interactive-html`, `pdf`, `html`, `notice` (`NOTICE.txt`), `csv`, `json` | License inventory with `licenseSource`, `obligations`, curation status, policy violations, risk-acceptance / VEX register, upstream attribution notices, and the **Decision register** for License Auditors, Auditors and Admins (HTML/CSV/JSON). |
-| **SBOM & Interop** | `sbom` | `cyclonedx`, `spdx`, `spdx3`, `csv`, `json`, `html`, `pdf` | CycloneDX 1.6 JSON, SPDX 2.3 JSON, SPDX 3.0.1 JSON, CSV, or printable HTML/PDF snapshots with lockfile hashes and dependency scope. |
+| **SBOM & Interop** | `sbom` | `cyclonedx`, `spdx`, `spdx3`, `cdx-vex`, `openvex`, `csv`, `json`, `html`, `pdf` | CycloneDX 1.6 JSON, SPDX 2.3 JSON, SPDX 3.0.1 JSON, [VEX documents](vex.md), CSV, or printable HTML/PDF snapshots with lockfile hashes and dependency scope. |
 | **History & Snapshots** | — | Download / Preview | Lists queued, completed, failed, and expired `ReportArtifacts` with `sourceRevision`, `assessmentId`, author, size, and expiration. |
 
 Project selectors load every page of active projects. If a project or group lookup fails, retry it from the affected tab. If a selected project or group disappears after a refresh, choose a new scope before generating the report. The technical report's **Unknown** severity filter selects findings without a known severity.
@@ -54,7 +54,7 @@ The same package-grouped remediation projection is also available directly insid
 | `spdx` | 2.3 | You are not sure. Most tools read it, and [SBOM import](sbom-import.md) does too |
 | `spdx3` | 3.0.1 (JSON-LD) | Somebody asks for SPDX 3, for example because of the German guideline BSI TR-03183-2 |
 
-The portal cannot import SPDX 3 files.
+[SBOM import](sbom-import.md) reads both. The [VEX formats](vex.md) also describe one project, and always cover all of its packages: the development, test and excluded filters do not apply to them.
 
 ### What CycloneDX and SPDX 3 files say
 
@@ -103,7 +103,7 @@ PDF artifacts are rendered server-side in pure .NET directly from `ReportModel` 
 
 ## Synchronous vs. asynchronous generation
 
-- **Synchronous (`POST /api/v1/reports/export` and legacy `GET /api/v1/reports/*`):** Small single-project exports (`csv`, `json`, `html`, `sarif`, `cyclonedx`, `spdx`, `spdx3`, `notice`) stream directly in the HTTP response.
+- **Synchronous (`POST /api/v1/reports/export` and legacy `GET /api/v1/reports/*`):** Small single-project exports (`csv`, `json`, `html`, `sarif`, `cyclonedx`, `spdx`, `spdx3`, `cdx-vex`, `openvex`, `notice`) stream directly in the HTTP response.
 - **Asynchronous (`POST /api/v1/reports/artifacts`):** PDF reports, multi-project reports, Executive/Compliance snapshots, and explicitly saved snapshots return `202 Accepted` with a `Pending` artifact row and are processed in the background by **`ReportGenerator`**.
 - **E-mail notice:** When e-mail is set up, the signed-in user who requested an asynchronous report receives a plain-text [e-mail](email.md#tell-requesters) with a link to `/reports` if the report fails or takes more than two minutes to finish. Reports that finish sooner are not e-mailed, and the e-mail never attaches the file or includes the report title or error text. Users can switch this off under **E-mails** at the top of the portal.
 

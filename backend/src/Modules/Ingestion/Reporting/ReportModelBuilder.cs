@@ -601,6 +601,9 @@ public static class ReportModelBuilder
             Sbom = ReportFormats.NeedsOneProject(format) && scope.ProjectId is { } projectId
                 ? await SbomSource.LoadAsync(db, projectId, scope.IncludeDev, scope.IncludeTest, scope.IncludeExcluded, ct)
                 : null,
+            Vex = ReportFormats.IsVex(format) && scope.ProjectId is { } vexProjectId
+                ? await VexSource.ForProjectAsync(db, vexProjectId, null, includeResolved: false, now, ct)
+                : null,
             PackageHealth = reportPackageHealth
         };
     }

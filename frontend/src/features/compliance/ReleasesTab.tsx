@@ -37,6 +37,10 @@ export function ReleasesTab() {
     mutationFn: ({ release, projectId }: { release: Release; projectId: string }) =>
       downloadAuthenticatedReport(`/api/v1/releases/${release.id}/sbom/${projectId}`, `${release.version}-sbom.json`),
   })
+  const downloadVex = useMutation({
+    mutationFn: ({ release, format }: { release: Release; format: string }) =>
+      downloadAuthenticatedReport(`/api/v1/releases/${release.id}/vex?format=${format}`, `${release.version}-vex.json`),
+  })
   const hasProjects = product !== undefined && product.projects.length > 0
 
   return (
@@ -77,7 +81,7 @@ export function ReleasesTab() {
                 {created.warnings.map((warning) => <p key={warning} className="text-xs [overflow-wrap:anywhere]">{warning}</p>)}
               </div>
             )}
-            <ErrorText error={download.error} />
+            <ErrorText error={download.error ?? downloadVex.error} />
             {releases.isPending ? <Loading /> : releases.isError ? <ErrorText error={releases.error} /> : releases.data.length === 0 ? (
               <p className="py-10 text-center text-sm text-muted-foreground">
                 No release of {product.name} yet.{' '}
@@ -122,6 +126,13 @@ export function ReleasesTab() {
                         )}
                       </TableCell>
                       <TableCell className="space-y-2 text-sm [overflow-wrap:anywhere]">
+                        <Select aria-label={`Download the VEX of ${release.version}`} title="What is known now about the vulnerabilities in this release"
+                          className="h-8 w-auto text-xs" value="" disabled={downloadVex.isPending}
+                          onChange={(e) => downloadVex.mutate({ release, format: e.target.value })}>
+                          <option value="" disabled>Download VEX</option>
+                          <option value="cdx-vex">CycloneDX VEX</option>
+                          <option value="openvex">OpenVEX</option>
+                        </Select>
                         {release.projects.map((project) => (
                           <div key={project.projectId}>
                             <div className="flex flex-wrap items-center gap-2">

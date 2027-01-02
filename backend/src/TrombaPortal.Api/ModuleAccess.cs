@@ -26,7 +26,7 @@ public static class ModuleAccess
                 "watchlist-rules" or "system-advisories" => "watchlist",
                 "ai-review" or "ai-reviews" or "pr-reviews" => "ai-review",
                 "ai-fix" or "ai-fix-budget" => "ai-fix",
-                "reports" => "reports",
+                "reports" or "exports" => "reports",
                 "integrations" when !template.Contains("/integrations/advisory-feeds") => "integrations",
                 "work-item" or "work-items" => "integrations",
                 _ => null

@@ -216,7 +216,7 @@ export function SbomImportModal({
       open={open}
       onClose={onClose}
       title={result ? `SBOM Import Complete · ${project.name}` : `Import SBOM · ${project.name}`}
-      description="Upload a CycloneDX 1.4–1.6 or SPDX 2.2–2.3 JSON SBOM as this project's inventory."
+      description="Upload a CycloneDX 1.4–1.6 or SPDX 2.2, 2.3 or 3.0 JSON SBOM as this project's inventory."
       className="max-w-xl"
     >
       {result ? (
@@ -254,7 +254,7 @@ export function SbomImportModal({
               disabled={importMutation.isPending}
             />
             <p className="text-xs text-muted-foreground">
-              CycloneDX 1.4–1.6 or SPDX 2.2–2.3 JSON (max 25 MiB). The file is parsed in memory and never stored.
+              CycloneDX 1.4–1.6 or SPDX 2.2, 2.3 or 3.0 JSON (max 25 MiB). The file is parsed in memory and never stored.
             </p>
           </div>
 

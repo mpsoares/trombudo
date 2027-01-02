@@ -457,11 +457,11 @@ public static class ReportWorkspaceEndpoints
         if (reportType is null)
             errors["reportType"] = ["Unsupported reportType. Expected: executive, technical, license-compliance, or sbom."];
         if (format is null)
-            errors["format"] = ["Unsupported format. Expected: html, interactive-html, pdf, json, csv, sarif, cyclonedx, spdx, spdx3, or notice."];
+            errors["format"] = ["Unsupported format. Expected: html, interactive-html, pdf, json, csv, sarif, cyclonedx, spdx, spdx3, cdx-vex, openvex, or notice."];
         else if (reportType is not null && !ReportFormats.IsSupportedFor(reportType, format))
             errors["format"] = [$"Format '{format}' is not supported for report type '{reportType}'."];
         else if (ReportFormats.NeedsOneProject(format) && projectId is null)
-            errors["format"] = [$"A '{format}' file describes one project. Choose a project, or use 'spdx' for several."];
+            errors["format"] = [$"A '{format}' file describes one project. Choose a project{(ReportFormats.IsVex(format) ? "" : ", or use 'spdx' for several")}."];
 
         return errors.Count > 0 ? (null, null, Results.ValidationProblem(errors)) : (reportType, format, null);
     }

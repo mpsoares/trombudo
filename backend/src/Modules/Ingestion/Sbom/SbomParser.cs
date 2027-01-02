@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using TrombaPortal.Infrastructure.Packages;
 using TrombaPortal.Modules.Ingestion.Contracts;
 using TrombaPortal.Modules.Ingestion.Services;
 
@@ -29,7 +30,7 @@ public sealed record SbomParseResult(ParsedSbom? Sbom, SbomParseError? Error)
 }
 
 /// <summary>
-/// Content-detecting, bounded parser for CycloneDX (1.4–1.6) and SPDX (2.2–2.3) JSON SBOMs
+/// Content-detecting, bounded parser for CycloneDX (1.4–1.6) and SPDX (2.2, 2.3 and 3.0) JSON SBOMs
 /// (plan/specs/sbom-import.md §3.1–3.3). Never performs network I/O or XML parsing.
 /// </summary>
 public static class SbomParser
@@ -65,12 +66,12 @@ public static class SbomParser
 
         if (firstByte == (byte)'<')
         {
-            return SbomParseResult.Fail("sbom_unsupported_format", "Unsupported SBOM format: XML is not supported; upload CycloneDX 1.4–1.6 or SPDX 2.2–2.3 JSON.", 400);
+            return SbomParseResult.Fail("sbom_unsupported_format", "Unsupported SBOM format: XML is not supported; upload CycloneDX 1.4–1.6 or SPDX 2.2, 2.3 or 3.0 JSON.", 400);
         }
 
         if (firstByte != (byte)'{')
         {
-            return SbomParseResult.Fail("sbom_unsupported_format", "Unsupported SBOM format: not a JSON object (expected CycloneDX 1.4–1.6 or SPDX 2.2–2.3 JSON).", 400);
+            return SbomParseResult.Fail("sbom_unsupported_format", "Unsupported SBOM format: not a JSON object (expected CycloneDX 1.4–1.6 or SPDX 2.2, 2.3 or 3.0 JSON).", 400);
         }
 
         JsonDocument doc;
@@ -122,16 +123,37 @@ public static class SbomParser
                 {
                     return SbomParseResult.Fail(
                         "sbom_unsupported_format",
-                        $"Unsupported SBOM format: found {trimmedSpdx}; supported versions are SPDX-2.2 and SPDX-2.3 JSON.",
+                        $"Unsupported SBOM format: found {trimmedSpdx}; supported versions are SPDX-2.2, SPDX-2.3, and 3.0 JSON.",
                         400);
                 }
 
                 return ParseSpdx(root, trimmedSpdx, sha256, maxComponents);
             }
 
+            if (Spdx3Reader.SpecVersion(root) is { } spdx3Version)
+            {
+                if (spdx3Version != "3.0" && !spdx3Version.StartsWith("3.0.", StringComparison.Ordinal))
+                {
+                    return SbomParseResult.Fail(
+                        "sbom_unsupported_format",
+                        $"Unsupported SBOM format: found SPDX {Truncate(spdx3Version, 50)}; supported versions are SPDX-2.2, SPDX-2.3, and 3.0 JSON.",
+                        400);
+                }
+
+                if (Spdx3Reader.Read(root, maxComponents) is not { } spdx3)
+                {
+                    return SbomParseResult.Fail(
+                        "sbom_too_many_components",
+                        $"SBOM contains more than the maximum allowed {maxComponents} components, or too many links between them.",
+                        400);
+                }
+
+                return ParseSpdx(spdx3.Document, spdx3.SpecVersion, sha256, maxComponents, spdx3.IsDev);
+            }
+
             return SbomParseResult.Fail(
                 "sbom_unsupported_format",
-                "Unsupported SBOM format: unrecognized JSON document (missing bomFormat='CycloneDX' or spdxVersion).",
+                "Unsupported SBOM format: unrecognized JSON document (missing bomFormat='CycloneDX', spdxVersion, or an SPDX 3 @graph).",
                 400);
         }
     }
@@ -305,7 +327,8 @@ public static class SbomParser
         return FinalizeParsedSbom("CycloneDX", specVersion, sha256, generator, documentTimestamp, flattened.Count, rawPackages, skips, warnings);
     }
 
-    private static SbomParseResult ParseSpdx(JsonElement root, string specVersion, string sha256, int maxComponents)
+    private static SbomParseResult ParseSpdx(JsonElement root, string specVersion, string sha256, int maxComponents,
+        IReadOnlyDictionary<string, bool>? isDev = null)
     {
         var warnings = new List<string>();
         string? generator = null;
@@ -368,6 +391,8 @@ public static class SbomParser
                 var f = from.Trim();
                 var ty = type.Trim().ToUpperInvariant();
                 var t = to.Trim();
+                // Says that something is not known, and not that there is a package of this name.
+                if (f is "NOASSERTION" or "NONE" || t is "NOASSERTION" or "NONE") continue;
                 relationships.Add((f, ty, t));
 
                 if (ty == "DESCRIBES" && string.Equals(f, docSpdxId, StringComparison.Ordinal))
@@ -507,7 +532,7 @@ public static class SbomParser
                 IsTransitive: !isDirect,
                 License: license,
                 LicenseSource: license is not null ? "sbom" : null,
-                IsDev: null,
+                IsDev: spdxId is not null && isDev?.TryGetValue(spdxId, out var dev) == true ? dev : null,
                 IsTestProject: false,
                 Excluded: false,
                 Hashes: hashes.Count > 0 ? hashes : null,
