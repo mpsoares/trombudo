@@ -2,6 +2,39 @@
 
 ## Local Docker Compose
 
+### Editable UAT with a local password
+
+Run these commands from the main checkout with PowerShell 7 on Windows.
+
+```powershell
+./deploy/start-local-operator.ps1
+./deploy/start-local-operator.ps1 -ShowPassword
+```
+
+Open [Local Operator](http://127.0.0.1:8090) using **127.0.0.1** and the
+published port. Enter the password, open **Local portal → Tenant settings**,
+change the desired settings and select **Publish settings**. Check the
+applied revision after refreshing. One local portal is expected. Cluster
+upgrades, backups and company creation are unavailable in Docker.
+
+The script generates a random password and an independent usage-reader
+key under `%LOCALAPPDATA%\Tromba\OperatorUat`. Keep that directory private.
+Only the password file is mounted as a Compose secret. The policy and
+audit directories are separate. The script seeds all available modules
+on first use and preserves existing settings and data volumes on later runs.
+Local AI limits remain in effect until the first BYOK allocation. To allocate
+credit, configure AI_FLEET_EUR before starting. The default is zero.
+
+This opt-in Development profile uses HTTP on IPv4 loopback, a four-hour
+session and a password without MFA. Do not expose it on a shared network.
+The deployment refuses the password mode on Kubernetes and in Production.
+Five wrong passwords throttle local sign-in for a minute. Restart the
+Operator after rotating the local secret. The ordinary Compose command
+below starts the read-only profile. Use the script for subsequent editable
+UAT starts.
+
+### Read-only dashboard
+
 For single-owner development and UAT, from the checkout that runs the portal, start the optional dashboard alongside the usual services.
 
 ```sh

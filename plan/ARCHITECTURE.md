@@ -141,6 +141,10 @@ The Operator publishes through the installed Helm chart or an atomic file
 replacement in Compose. Each portal validates its installation and persists
 its last accepted revision independently. The readiness check reports the
 applied revision. There is no shared assembly or portal call to the Operator.
+The optional Docker Development override uses a local password and a
+loopback-only publication. Local policy and audit files are stored under
+the current Windows user's LocalAppData. A separate cache volume keeps
+this profile independent of the managed installation.
 Optional formatting defaults and independently verified region labels travel
 in this policy. Only formatting defaults reach the portal auth configuration.
 The browser stores personal formatting overrides per user and origin in

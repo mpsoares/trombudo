@@ -1,6 +1,6 @@
 # Docker UAT password (`OP-LOCAL`)
 
-Status: planned
+Status: built
 Scope: `[operator]` `[backend]` `[infra]` `[docs]`
 Depends on: OP-01, OP-05, OP-08
 Locks: none
@@ -23,6 +23,11 @@ enable Kubernetes, tenant lifecycle or backup functions. Preserve volumes.
 Extend GET /auth/session with localPassword. Add POST /auth/local for the
 password login. Use existing policy publication and audit storage. Provision
 the password outside the repository. No new database or job.
+
+The local overlay sets Policy:LocalDevelopment only for the local Docker
+Development portal. Keep portal AI limits until the first BYOK allocation.
+Reject removal of an existing budget from the cached local policy. Cloud
+and managed policies retain the existing budget requirement.
 
 ## 9. Docs to update
 

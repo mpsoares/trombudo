@@ -90,7 +90,7 @@ A spec's `Status:` header is the spec's status; the row below is the task's (`pl
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **ADV-01** | `[ ]` | `[cli]` `[docs]` | — | — | [Intelligent Upgrade Advisor](specs/intelligent-upgrade-advisor.md) | Compare NuGet and npm candidates and verify them in isolation without editing the checkout. |
 | **OPT-01** | `[ ]` | `[backend]` `[frontend]` `[docs]` | — | — | [Security Debt & Remediation Optimizer](specs/security-debt-remediation-optimizer.md) | Rank distinct exposures, explain remaining debt and prefill campaigns for authorized users. |
-| **OP-LOCAL** | `[~]` | `[operator]` `[backend]` `[infra]` `[docs]` | feat/op-local-password | Codex | [Local password](specs/operator-local-password.md) | Edit the local Docker installation through a password-only Owner account. |
+| **OP-LOCAL** | `[x]` | `[operator]` `[backend]` `[infra]` `[docs]` | feat/op-local-password | Codex | [Local password](specs/operator-local-password.md) | Edit the local Docker installation through a password-only Owner account. |
 | **OP-01** | `[x]` | `[operator]` `[infra]` `[docs]` | feat/op-01-compose | Codex | [P0 · Run the Operator in Docker for dev and UAT](specs/operator-compose.md) | Show one local portal and its live readiness without cluster access. |
 | **OP-02** | `[x]` | `[operator]` `[backend]` `[infra]` `[docs]` | feat/op-02-policy | Codex | [P0 · Publish per-tenant settings](specs/operator-policy.md) | Apply versioned settings independently of Operator availability. |
 | **OP-03** | `[x]` | `[operator]` `[backend]` `[frontend]` `[infra]` `[docs]` | feat/op-03-modules | Codex | [P0 · Plans and module controls](specs/operator-modules.md) | Enforce plan defaults and company overrides across UI, API and jobs. |
