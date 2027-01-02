@@ -6,11 +6,13 @@
 
 | Lock | Owner | Task / Branch |
 | :--- | :--- | :--- |
-| `migrations` (`TrombaDbContextModelSnapshot.cs`) | — | — |
-| `openapi-client` (`frontend/src/api/schema.d.ts`) | — | — |
-| `cli-flags` (`cli/`: `ArgParser`, `CliApp`, options, env vars) | — | — |
-| `portal-contract` (`cli/` `PortalClient` + backend scan/policy/reachability DTOs) | — | — |
+| `migrations` (`TrombaDbContextModelSnapshot.cs`) | Claude | SBOM-13 / feat/sbom-13-vendor-inventory |
+| `openapi-client` (`frontend/src/api/schema.d.ts`) | Claude | SBOM-13 / feat/sbom-13-vendor-inventory |
+| `cli-flags` (`cli/`: `ArgParser`, `CliApp`, options, env vars) | Claude | SBOM-13 / feat/sbom-13-vendor-inventory |
+| `portal-contract` (`cli/` `PortalClient` + backend scan/policy/reachability DTOs) | Claude | SBOM-13 / feat/sbom-13-vendor-inventory |
 | `report-schema` (`cli/`: JSON/SARIF schema and models) | — | — |
+| `route:/projects` | Claude | SBOM-13 / feat/sbom-13-vendor-inventory |
+| `route:/admin` | Claude | SBOM-13 / feat/sbom-13-vendor-inventory |
 
 Ad hoc `route:<path>` locks (for example `route:/admin`) are added as rows here when claimed and removed when released (`plan/WORKFLOW.md`, section 2).
 
