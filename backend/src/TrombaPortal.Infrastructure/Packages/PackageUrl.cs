@@ -191,7 +191,7 @@ public static partial class PackageUrl
             return false;
         }
 
-        decodedVersion ??= "";
+        if (string.IsNullOrWhiteSpace(decodedVersion)) decodedVersion = "";
         if (decodedVersion.Length == 0 && !versionOptional)
         {
             error = PackageUrlError.MissingVersion;
@@ -267,7 +267,7 @@ public static partial class PackageUrl
                 return false;
         }
 
-        if (string.IsNullOrWhiteSpace(normalizedName))
+        if (string.IsNullOrWhiteSpace(normalizedName) || (decodedVersion.Length > 0 && string.IsNullOrWhiteSpace(normalizedVersion)))
         {
             error = PackageUrlError.InvalidPurl;
             return false;

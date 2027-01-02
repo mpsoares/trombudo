@@ -38,7 +38,7 @@ A finding is not called "not affected" only because it is unreachable while it h
 **CSV**, **JSON** and **OpenVEX** download what the search found, with the same origin and vendor filter. Every signed-in user can export, and the audit log records `Report.Exported`.
 
 - Warnings about partial advisory data are in every format.
-- CSV has one row per finding, and one for a package without a finding. Releases are not in the export.
+- CSV has one row per finding, and one for a package without a finding. If nothing matches but there are warnings, one row has the warnings. Releases are not in the export.
 - OpenVEX has one statement per project, package and vulnerability. For an advisory search, a package in the affected range that no scan reported yet is `under_investigation`. OpenVEX needs at least one statement, so a search without a vulnerability gives `400`.
 - OpenVEX names every matched project. Check whom you send it to. For one product, use the VEX export of the project or release.
 

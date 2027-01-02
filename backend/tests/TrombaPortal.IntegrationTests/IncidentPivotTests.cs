@@ -117,12 +117,17 @@ public sealed class IncidentPivotTests(WebApplicationFactory<Program> root) : Po
         var rows = csv.TrimEnd().Split('\n');
         Assert.Equal(2, rows.Length);
         Assert.Contains("vendor-app,ThirdParty,Acme Corp,security@acme.example,7.1,", rows[1]);
+        // No project matches, but the file still says that the advisory data is partial.
+        var empty = (await ReadAsync(new { query = "CVE-2000-0001", format = "csv" })).TrimEnd().Split('\n');
+        Assert.Equal(2, empty.Length);
+        Assert.StartsWith("CVE-2000-0001,", empty[1]);
+        Assert.Contains("No usable provider package ranges", empty[1]);
         var json = await PostAsync(dev, Export, new { query = Cve, format = "json" });
         Assert.Equal(2, json.GetProperty("projects").GetArrayLength());
 
         Assert.Equal(HttpStatusCode.BadRequest, (await dev.PostAsJsonAsync(Export, new { query = Cve, format = "pdf" })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await dev.PostAsJsonAsync(Export, new { query = "CVE-2000-0001", format = "openvex" })).StatusCode);
-        Assert.Equal(3, await WithDbAsync(db => db.AuditLogs.CountAsync(a => a.Action == "Report.Exported" && a.EntityType == "Incident")));
+        Assert.Equal(4, await WithDbAsync(db => db.AuditLogs.CountAsync(a => a.Action == "Report.Exported" && a.EntityType == "Incident")));
 
         async Task<string> ReadAsync(object body) => await (await dev.PostAsJsonAsync(Export, body)).EnsureSuccessStatusCode().Content.ReadAsStringAsync();
     }
