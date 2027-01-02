@@ -1,6 +1,6 @@
 # Trials and subscriptions (`OP-10`)
 
-Status: planned
+Status: built
 Scope: `[operator]` `[docs]`
 Depends on: OP-CLOUD, OP-03, OP-05
 Locks: none
@@ -56,3 +56,13 @@ Update docs/operator.md and document any new storage or jobs in plan/ARCHITECTUR
 
 1. Replay an event and verify one change. Test renewal at expiry.
 2. A downgrade preserves data and records the previous entitlements.
+
+## As built
+
+Owner links a single-item subscription with a mapped Stripe price and
+imports events by ID or refreshes directly. The snapshot is evaluated on
+read. Confirmation rechecks Stripe, records previous entitlements and
+dispatches the policy change. Applied revision remains the source of truth
+for publication. Existing manual plan edits are independent. Finance can
+read the summary without subscription IDs or change history. Compose
+accepts test keys only. No polling job, webhook or payment writes.
