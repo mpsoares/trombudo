@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api, read } from '@/api/client'
 import { Button } from '@/components/button'
 import { Allocations } from '@/AiBudget'
+import { SubscriptionOverview } from '@/Subscriptions'
 import { RegionPanel } from '@/Regions'
 import { CompaniesPage } from '@/CompaniesPage'
 
@@ -78,6 +79,7 @@ export function Access() {
         }}>Sign out</Button>
       </div>
       {(owner || data.roles.includes('Finance')) && <Allocations />}
+      {(owner || data.roles.includes('Finance')) && <SubscriptionOverview owner={owner} />}
       {owner || data.roles.includes('Operations')
         ? <RegionPanel owner={owner}><CompaniesPage staged /></RegionPanel>
         : data.roles.includes('Support') ? <CompaniesPage staged={false} /> : null}

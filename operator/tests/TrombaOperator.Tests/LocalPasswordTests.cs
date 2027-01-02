@@ -47,12 +47,18 @@ public sealed class LocalPasswordTests(WebApplicationFactory<Program> root) : IC
         var body = new TenantPolicy(1, "local", 1, "Local", "Professional", Limits: new(Projects: 5));
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(login, new { password })).StatusCode);
         client.DefaultRequestHeaders.Add("Origin", Origin);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/subscriptions")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.PutAsJsonAsync(policy, body)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync(login, new { password = "wrong" })).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync(login, new { password })).StatusCode);
         var session = await client.GetFromJsonAsync<OperatorAccess.Session>("/auth/session");
         Assert.True(session!.SignedIn && session.LocalPassword);
         Assert.Equal("Owner", Assert.Single(session.Roles));
+        var billing = await client.GetFromJsonAsync<SubscriptionList>("/api/subscriptions");
+        Assert.Empty(billing!.Records);
+        Assert.False(billing.Configured);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/subscriptions/local/sync",
+            new SubscriptionSync("sub_test", 0))).StatusCode);
         Assert.Equal(HttpStatusCode.Accepted, (await client.PutAsJsonAsync(policy, body)).StatusCode);
         Assert.Equal(5, new LocalPolicy(folder.FullName).Read()!.Limits!.Projects);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/auth/login")).StatusCode);

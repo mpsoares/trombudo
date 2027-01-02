@@ -91,6 +91,9 @@ public sealed class AccessTests : IDisposable
         foreach (var action in new[] { "DownloadBackup","DeleteBackup","CreateCompany","SuspendCompany","RemoveCompany","ResumeCompany" })
             Assert.Equal(owner, OperatorAccess.Allowed(actor, action));
         Assert.Equal(role is "Finance" or "Owner", OperatorAccess.Allowed(actor,"GetAiAllocations"));
+        Assert.Equal(role is "Finance" or "Owner", OperatorAccess.Allowed(actor,"GetSubscriptions"));
+        Assert.Equal(owner, OperatorAccess.Allowed(actor,"SyncSubscription"));
+        Assert.Equal(owner, OperatorAccess.Allowed(actor,"ConfirmSubscriptionPlan"));
         Assert.Equal(owner, OperatorAccess.Allowed(actor,"PublishPolicy"));
         Assert.False(OperatorAccess.Allowed(actor,"FutureEndpoint"));
     }

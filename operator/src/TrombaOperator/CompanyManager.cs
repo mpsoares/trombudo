@@ -143,7 +143,8 @@ public sealed partial class CompanyManager(ManagementSettings settings, ICluster
         return new(operation, shown);
     }
 
-    public Task<Operation> PublishPolicyAsync(string name, TenantPolicy next, CancellationToken ct) =>
+    public Task<Operation> PublishPolicyAsync(string name, TenantPolicy next, CancellationToken ct,
+        string? expectedUid = null) =>
         ChangeAsync(name, CompanyAction.Policy, (company, _) =>
         {
             regional?.Require(next.Regions);
@@ -162,11 +163,14 @@ public sealed partial class CompanyManager(ManagementSettings settings, ICluster
             if (next.Limits != null && !installed.Stored.SupportsQuotaPolicy)
                 throw ManagementException.Conflict("Upgrade the portal chart before publishing quotas.");
             next.CheckNext(installed.Stored.Values["installationPolicy"]?.Deserialize<TenantPolicy>(JsonSerializerOptions.Web));
-            if (next.Budget is { Paused: false })
+            if (expectedUid != null || next.Budget is { Paused: false })
             {
                 var ns = (await cluster.NamespacesAsync(stop)).SingleOrDefault(n => n.Metadata.Name == installed.Namespace);
-                if (string.IsNullOrEmpty(ns?.Metadata.Uid)) throw ManagementException.Conflict("Cannot identify the installation.");
-                (fleet ?? throw ManagementException.Conflict("Fleet accounting unavailable.")).Reserve(next, ns.Metadata.Uid);
+                if (string.IsNullOrEmpty(ns?.Metadata.Uid) || ns.Metadata.DeletionTimestamp != null ||
+                    expectedUid != null && ns.Metadata.Uid != expectedUid)
+                    throw ManagementException.Conflict("Cannot identify the installation.");
+                if (next.Budget is { Paused: false })
+                    (fleet ?? throw ManagementException.Conflict("Fleet accounting unavailable.")).Reserve(next, ns.Metadata.Uid);
             }
         });
 

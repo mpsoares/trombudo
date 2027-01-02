@@ -335,6 +335,65 @@ Missing credentials, an unavailable portal or a different installation
 in the response result in unavailable usage. Counts include no project
 or user names, findings or costs. Admission works without the Operator.
 
+## Trials and subscriptions
+
+Owner and Finance can see plan, billing status, validity and last lookup in
+**Subscriptions**. Dates are UTC. Finance has read access only. The Operator
+never charges a card, changes Stripe or exposes a webhook.
+
+Mount a restricted Stripe key as a read-only secret with read permissions for
+Events and Subscriptions only. Set `Stripe__KeyFile`, `Stripe__Mode` and a
+distinct price ID per supported plan. Kubernetes supports Test and Live with
+matching restricted keys. Docker Compose accepts only Test and `rk_test_`.
+Leave these settings absent to keep using manual policies without Stripe.
+
+For local Docker, save this override outside the checkout as
+`$HOME/stripe-operator.yml`. Replace the example with your test price ID
+and set `STRIPE_TEST_KEY_FILE` to an absolute path to the key file.
+
+```yaml
+services:
+  operator:
+    secrets: [stripe-test]
+    environment:
+      Stripe__Mode: Test
+      Stripe__KeyFile: /run/secrets/stripe-test
+      Stripe__Prices__Professional: price_replace_me
+secrets:
+  stripe-test:
+    file: "${STRIPE_TEST_KEY_FILE:?Set the path to the restricted test key}"
+```
+
+```powershell
+& ./deploy/start-local-operator.ps1 -PrepareOnly
+docker compose -f docker-compose.yml -f deploy/compose.operator-local.yml -f "$HOME/stripe-operator.yml" --profile operator up -d --build --wait operator
+```
+
+Add `Stripe__Prices__Starter` or `Stripe__Prices__Enterprise` for those
+products. Use a subscription with one item. An unknown price, wrong mode
+or failed lookup leaves the last snapshot intact.
+
+1. As Owner open **Tenant settings**, enter the tenant's `sub_…` and select
+   **Link subscription**. Check the tenant carefully before linking. A new
+   ID can replace an expired subscription.
+2. Select **Refresh from Stripe** or enter a matching `customer.subscription.*`
+   event ID and select **Import event**. The Operator fetches the
+   [event by ID](https://docs.stripe.com/api/events/retrieve) and reads the
+   current subscription. Replaying a processed ID has no effect. Refresh
+   directly for events older than Stripe's 30-day retrieval window.
+3. Check the module preview and confirm explicitly. Only the published policy
+   is used. Save pending edits first. If Stripe changed, review the new
+   snapshot. Verify the applied revision after publication. The last
+   confirmation records intent even if publication failed.
+
+There is no background sync. Trial ends at the trial deadline and Active
+at the subscription item's period end, shortened by an earlier scheduled
+cancellation. Ended subscriptions use their end time. For past due, unpaid,
+paused or incomplete subscriptions the period start is the cutoff. Grace
+lasts seven days from cutoff. Expired proposes Starter and keeps the current
+policy until Owner confirms. Tenant data, quotas and overrides survive the
+change. Existing manual plan edits remain independent of Stripe.
+
 ## Cloud plans and overrides
 
 Under **Tenant settings**, choose a plan and review the **After publication**

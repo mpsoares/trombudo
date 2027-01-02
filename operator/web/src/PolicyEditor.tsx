@@ -2,6 +2,7 @@ import { useContext, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { BudgetFields } from '@/AiBudget'
 import { ResourceFields } from '@/ResourceFields'
+import { SubscriptionEditor } from '@/Subscriptions'
 import { PlacementFields } from '@/Regions'
 import { Owner } from '@/Access'
 import { api, read, type Company } from '@/api/client'
@@ -44,6 +45,7 @@ export function PolicyEditor({ company }: { company: Company }) {
       <summary className="cursor-pointer">Tenant settings · Desired {desired?.revision ?? '—'} · Applied {company.policy?.appliedRevision ?? '—'}</summary>
       <p>Published regions · {keys.map(key => `${locations[key]}: ${desired?.regions?.[key] ? 'Verified · ' + desired.regions[key] : 'Unknown'}`).join(' / ')}</p>
       {!owner && <ResourceFields value={desired?.limits} usage={company.policy?.usage} storage={company.policy?.storageRequest} />}
+      {owner && <SubscriptionEditor company={company} catalogue={catalogue.data} />}
       {owner ? (
         <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
           event.preventDefault()
