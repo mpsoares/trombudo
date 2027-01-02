@@ -24,13 +24,35 @@ public sealed class AiFixCliTests
         {
             Clock = () => TestSupport.FixedNow,
             GetEnvironmentVariable = k => map.GetValueOrDefault(k),
-            HttpHandler = http ?? new MockHttpHandler((Func<MockHttpHandler.Request, HttpResponseMessage>)(_ => throw new InvalidOperationException("unexpected network call"))),
+            HttpHandler = http is not null
+                ? new PolicyStubDelegatingHandler(http)
+                : new MockHttpHandler((Func<MockHttpHandler.Request, HttpResponseMessage>)(_ => throw new InvalidOperationException("unexpected network call"))),
             Delay = (_, _) => Task.CompletedTask,
             RestoreRunnerFactory = (_, _) => new TestSupport.FakeRestoreRunner(_ => throw new InvalidOperationException("unexpected dotnet restore")),
             ToolRunnerFactory = tools ?? (() => throw new InvalidOperationException("unexpected tool execution")),
             ManagedScannerFactory = (_, _) => throw new InvalidOperationException("unexpected managed scanner"),
             ConfirmAiFix = confirm,
         };
+    }
+
+    // AI Fix unit tests mock only /api/v1/ai-fix/* routes; after IDE-01 ScanPipeline also fetches read-only policy with TROMBA_USER_TOKEN.
+    private sealed class PolicyStubDelegatingHandler(HttpMessageHandler inner) : DelegatingHandler(inner)
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri?.AbsolutePath ?? "";
+            if (path.Equals("/api/v1/policy", StringComparison.Ordinal))
+            {
+                return Task.FromResult(MockHttpHandler.Json("""{"licenseRules":[],"suppressions":[]}"""));
+            }
+
+            if (path.Equals("/api/v1/policy/packages", StringComparison.Ordinal))
+            {
+                return Task.FromResult(MockHttpHandler.Status(HttpStatusCode.NotFound));
+            }
+
+            return base.SendAsync(request, cancellationToken);
+        }
     }
 
     internal static async Task<TestSupport.CliResult> RunFixAsync(ScanDependencies deps, params string[] args)

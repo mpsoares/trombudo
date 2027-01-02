@@ -150,9 +150,9 @@ Accounts cannot be deleted in this release. Disable them instead.
 
 ## Personal access tokens
 
-Signed-in local users can create personal access tokens (`tromba_pat_...`) under **Tokens** (`/account/tokens`) for local CLI identity and AI Fix requests (`AUTH-04`).
+Signed-in local users can create personal access tokens (`tromba_pat_...`) under **Tokens** (`/account/tokens`) for local CLI / IDE identity, read-only policy sync, and AI Fix requests (`AUTH-04`, `IDE-01`).
 
-- **Fixed permission:** A PAT can call `GET /api/v1/auth/me` and the CLI AI Fix endpoints only. Every other endpoint denies PATs with `403`, even when the owning user is an Admin.
+- **Fixed permission:** A PAT can call `GET /api/v1/auth/me`, the read-only policy endpoints (`GET /api/v1/policy`, `POST /api/v1/policy/packages`), and the CLI AI Fix endpoints only. Every other endpoint denies PATs with `403` (or `401` on `X-Api-Key`-only pipeline routes such as `POST /api/v1/scans` and `POST /api/v1/policy/sync`), even when the owning user is an Admin.
 - **Session-only management:** Only a signed-in local cookie session whose password change is complete can list, create, or revoke PATs (with the standard cookie `Origin` check on writes). Calling any PAT management route with a PAT returns `403` with `code: "pat_cannot_manage_tokens"`.
 - **Issuance and limits:** Each token is `tromba_pat_` plus 32 random bytes (Base64url). Only its SHA-256 hash and display prefix are stored in `user_personal_tokens`. The raw secret is returned once with `Cache-Control: no-store` and never logged or audited. Expiry is mandatory (1 to 365 days, default 90). A user can hold at most 10 active (unexpired, unrevoked) tokens at once.
 - **Live checks and revocation:** Every request checks expiry, revocation, current role, active account status, and completed password change (`401` on failure; never falls back to another auth scheme). Disabling an account or resetting its password (by an Admin or via a reset link) revokes all active tokens in the same transaction; re-enabling the account never restores them.

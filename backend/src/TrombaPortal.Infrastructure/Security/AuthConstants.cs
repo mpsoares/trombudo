@@ -55,7 +55,7 @@ public static class AuthPolicies
     /// <summary>CLI AI Fix routes: requires a live <c>UserPat</c> owned by a Dev, AppSecAuditor, Auditor or Admin user.</summary>
     public const string RequireAiFix = "RequireAiFix";
 
-    /// <summary>Policy sync: pipeline API keys or signed-in users (excluding PATs; users must not still be on a temporary password).</summary>
+    /// <summary>Read-only policy sync: pipeline API keys, signed-in users, or user PATs (users must not still be on a temporary password).</summary>
     public const string RequirePolicyRead = "RequirePolicyRead";
     public const string RequireDev = "RequireDev";
     public const string RequireLicenseAuditor = "RequireLicenseAuditor";

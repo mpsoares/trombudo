@@ -888,8 +888,9 @@ internal static class DoctorCommand
         var rawKey = !string.IsNullOrWhiteSpace(opts.ApiKey)
             ? opts.ApiKey.Trim()
             : deps.GetEnvironmentVariable("TROMBA_API_KEY")?.Trim();
+        var rawUserToken = deps.GetEnvironmentVariable("TROMBA_USER_TOKEN")?.Trim();
 
-        if (string.IsNullOrWhiteSpace(rawUrl) && string.IsNullOrWhiteSpace(rawKey))
+        if (string.IsNullOrWhiteSpace(rawUrl) && string.IsNullOrWhiteSpace(rawKey) && string.IsNullOrWhiteSpace(rawUserToken))
         {
             return (null, false);
         }
@@ -900,12 +901,14 @@ internal static class DoctorCommand
                 "portal",
                 "integrations",
                 "warn",
-                "TROMBA_API_KEY is set without TROMBA_PORTAL_URL / --portal-url",
+                string.IsNullOrWhiteSpace(rawKey)
+                    ? "TROMBA_USER_TOKEN is set without TROMBA_PORTAL_URL / --portal-url"
+                    : "TROMBA_API_KEY is set without TROMBA_PORTAL_URL / --portal-url",
                 NextStep: "Set TROMBA_PORTAL_URL (or pass --portal-url <url>) to enable Tromba Portal sync."), false);
         }
 
         var portalWarnings = new List<string>();
-        var context = PortalContext.Resolve(opts, displayTarget, null, deps.GetEnvironmentVariable, portalWarnings);
+        var context = PortalContext.Resolve(opts, displayTarget, null, deps.GetEnvironmentVariable, portalWarnings, allowUserPat: true);
         if (context is null)
         {
             return (new DoctorCheck(
@@ -913,7 +916,7 @@ internal static class DoctorCommand
                 "integrations",
                 "warn",
                 portalWarnings.FirstOrDefault() ?? "portal configuration is incomplete",
-                NextStep: "Set both TROMBA_PORTAL_URL (http/https) and TROMBA_API_KEY (or pass --portal-url and --api-key)."), false);
+                NextStep: "Set TROMBA_PORTAL_URL (http/https) with TROMBA_API_KEY (or TROMBA_USER_TOKEN for read-only policy sync)."), false);
         }
 
         using var http = deps.HttpHandler is { } h

@@ -1,8 +1,8 @@
 # IDE Security Integration (`IDE-01`, `IDE-02`, `IDE-03`, `IDE-04`)
 
-Status: planned
+Status: partial
 Scope: `[backend]` `[cli]` `[ide]` `[docs]`
-Depends on: `AUTH-04`, `AI-14`, `AI-15`, `AI-16`, `AI-17`, `CLI-05`, `PKG-GATE`, `PORTAL-WINS`
+Depends on: `AUTH-04`, `AI-14`, `AI-15`, `AI-16`, `AI-17`, `CLI-05`, `PKG-GATE`, `PORTAL-WINS`, `IDE-REPOS`
 Locks: `portal-contract`, `cli-flags` (claimed per task when built; no `migrations` or `openapi-client` lock required)
 Contract impact: yes: `IDE-01` permits `UserPat` (`Authorization: Bearer tromba_pat_*`) on existing read-only policy routes `GET /api/v1/policy` and `POST /api/v1/policy/packages` in `contracts/README.md` (add note `contracts/YYYY-MM-DD-ide-policy-pat.md`). No new Portal endpoints or breaking DTO changes.
 
@@ -23,10 +23,10 @@ Bring Tromba's dependency vulnerability, license governance, deterministic upgra
 | :--- | :--- | :--- | :--- |
 | **IDE-01** | `[backend]` `[cli]` `[docs]` | `AuthExtensions.cs`, `AuthConstants.cs`, Governance/Auth tests, `cli/src/Tromba.Core/Portal/` PAT support for policy reads, `contracts/` note, docs | `portal-contract` |
 | **IDE-02** | `[cli]` `[docs]` | `cli/src/Tromba.Core/Render/ManifestLocator.cs` (column spans), new `cli/src/Tromba.Core/Lsp/` & `cli/src/Tromba.Cli/LspCommand.cs`, `ArgParser.cs`, `CliApp.cs`, CLI unit/LSP tests, docs | `cli-flags` |
-| **IDE-03** | `[ide]` `[docs]` | New `ide/vscode/` TypeScript extension (`vscode-languageclient`, TreeViews, SecretStorage, native diff preview, report webview/export), CI build/test workflow, docs | none |
-| **IDE-04** | `[ide]` `[docs]` | New `ide/rider/` Kotlin IntelliJ Platform plugin (native Rider LSP API, PasswordSafe, Tool Window, native diff preview, report export), CI build/test workflow, docs | none |
+| **IDE-03** | external (`mpsoares/tromba-vscode`) | Separate public repo `mpsoares/tromba-vscode` (own `AGENTS.md`, `plan/`, `specs/`, `TODO.md`): TypeScript extension (`vscode-languageclient`, TreeViews, SecretStorage, native diff preview, report webview/export), CI & Marketplace publishing | none |
+| **IDE-04** | external (`mpsoares/tromba-rider`) | Separate public repo `mpsoares/tromba-rider` (own `AGENTS.md`, `plan/`, `specs/`, `TODO.md`): Kotlin IntelliJ Platform plugin (native Rider LSP API, PasswordSafe, Tool Window, native diff preview, report export), CI & JetBrains Marketplace | none |
 
-* **Allowed:** Paths listed per task above. `ide/` stays completely decoupled from `backend/` and `frontend/`, talking only to `tromba lsp` over stdio.
+* **Allowed:** Paths listed per task above. `IDE-01` and `IDE-02` stay in `trombudo`; `IDE-03` (`mpsoares/tromba-vscode`, built first) and `IDE-04` (`mpsoares/tromba-rider`) live in dedicated public repositories communicating with `tromba lsp` strictly over stdio.
 * **Forbidden:** Referencing `cli/` from `backend/` or `frontend/` (or vice versa); relaxing `NotUserPatRequirement` on mutating, admin, triage, scan upload (`POST /api/v1/scans`), or `POST /api/v1/policy/sync` endpoints; persisting source code, diffs, or AI patches in the Portal; modifying CI gate defaults or SLA/CRA records.
 * **Non-goals (explicitly out of scope for v1):** Real-time as-you-type SAST / custom code analyzers; automatic background execution of `dotnet restore`, `npm install`, or build scripts; uploading scans from the IDE to Portal project baselines; Visual Studio (Windows) or Neovim packaging (supported implicitly by `tromba lsp`, packaged later).
 
@@ -89,7 +89,7 @@ Bring Tromba's dependency vulnerability, license governance, deterministic upgra
 1. **Thin-shell parity:** Both plugins delegate all scanning, policy merging, hover formatting, fix planning, AI orchestration, and report rendering to `tromba lsp`. No advisory, SPDX, or manifest parsing in TypeScript or Kotlin.
 2. **Binary acquisition & verification:**
    * Resolve `tromba` in order: explicit plugin setting (`tromba.cliPath`) → `tromba` on `PATH` → managed download in plugin global storage.
-   * Managed downloads fetch the pinned `cli-v<version>` archive from `mpsoares/trombudo` GitHub Releases and MUST verify its SHA-256 against `SHA256SUMS` before execution.
+   * Managed downloads fetch the pinned release archive from `mpsoares/tromba` GitHub Releases by default (with a configurable `tromba.cliReleaseRepo` override for pre-upstream `mpsoares/trombudo` testing, per `IDE-REPOS`) and MUST verify its SHA-256 against `SHA256SUMS` before execution.
    * v1 targets Windows (`win-x64`, `win-arm64`) and Linux (`linux-x64`, `linux-arm64`) using existing `cli-release.yml` assets; unsupported platforms display a clear message with manual `cliPath` instructions.
 3. **Credential hygiene:**
    * Portal PAT (`tromba_pat_*`) and optional direct AI API key are stored exclusively in OS-backed IDE secure storage (**VS Code `SecretStorage`**, **Rider `PasswordSafe`**).
@@ -113,7 +113,7 @@ None. No new tables, columns, or migrations are required. Existing `user_persona
 
 No new Portal HTTP endpoints. Two existing endpoints widen their read-only authorization in `IDE-01`:
 
-* `GET /api/v1/policy?project=<slug>` (`AuthPolicies.RequirePolicyRead`): now accepts valid `UserPat` (`Authorization: Bearer tromba_pat_*`) in addition to `ApiKey`, `Session`, `Bearer` (JWT), and `DevAuth`. Preserves `ETag` / `304 Not Modified`, `401` on invalid/expired/revoked PAT, `403` if password change is pending, `404` on unknown project slug.
+* `GET /api/v1/policy?project=<slug>` (`AuthPolicies.RequirePolicyRead`): now accepts valid `UserPat` (`Authorization: Bearer tromba_pat_*`) in addition to `ApiKey`, `Session`, `Bearer` (JWT), and `DevAuth`. Preserves `ETag` / `304 Not Modified`, `401` on invalid/expired/revoked PAT or pending password change, `404` on unknown project slug.
 * `POST /api/v1/policy/packages?project=<slug>` (`AuthPolicies.RequirePolicyRead`): same `UserPat` admission, read-only, preserves existing `200`, `400`, `401`, `403`, `404` behavior.
 
 Custom LSP protocol extensions (local stdio only, between IDE plugin and `tromba lsp`):
@@ -185,4 +185,5 @@ Per `plan/WORKFLOW.md` section 3:
 
 ## 12. As Built
 
-*(Pending implementation.)*
+* **`IDE-01` (built):** `AuthPolicies.RequirePolicyRead` (`GET /api/v1/policy` and `POST /api/v1/policy/packages`) now accepts valid `UserPat` (`Authorization: Bearer tromba_pat_*`) while keeping `NotUserPatRequirement` on all other user policies and `AuthSchemes.ApiKey`-only enforcement on `RequirePipeline` routes. Note: `UserPatAuthenticationHandler` rejects `MustChangePassword = true` with `401 Unauthorized` at the authentication layer (stricter than `403`). On the CLI side, `PortalContext.Resolve(..., allowUserPat: true)` accepts `TROMBA_USER_TOKEN` when `TROMBA_API_KEY` / `--api-key` is absent (`ScanPipeline`, `DoctorCommand`), sends `Authorization: Bearer <pat>` to policy reads, forces `CreateProject = false`, and skips/refuses scan upload (`POST /api/v1/scans`).
+* **`IDE-02`, `IDE-03`, `IDE-04` (pending):** `tromba lsp` (`cli/`), `mpsoares/tromba-vscode`, and `mpsoares/tromba-rider` are not yet built.

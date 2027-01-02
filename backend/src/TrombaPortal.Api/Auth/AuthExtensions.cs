@@ -141,7 +141,7 @@ public static class AuthExtensions
             .AddPolicy(AuthPolicies.RequirePolicyRead, policy =>
                 policy.RequireAuthenticatedUser()
                     .RequireRole(AuthRoles.Pipeline, AuthRoles.Dev, AuthRoles.LicenseAuditor, AuthRoles.AppSecAuditor, AuthRoles.Auditor, AuthRoles.Admin)
-                    .AddRequirements(new NotUserPatRequirement(), new PasswordChangeCompletedRequirement()))
+                    .AddRequirements(new PasswordChangeCompletedRequirement()))
             .AddPolicy(AuthPolicies.RequirePipeline, policy =>
                 policy.AddAuthenticationSchemes(AuthSchemes.ApiKey)
                     .RequireAuthenticatedUser()
