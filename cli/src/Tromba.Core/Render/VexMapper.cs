@@ -37,9 +37,25 @@ internal static class VexMapper
         };
     }
 
-    public static VexAnalysis Analyze(Finding f, SuppressedFinding? sup)
+    /// <summary>False when the KEV catalog was not asked for or could not be loaded, so nothing is known about exploitation.</summary>
+    public static bool KevChecked(AssessmentReport r) =>
+        r.Metadata.EffectiveOptions?.Enrichments?.Contains("kev") == true && !r.OperationalErrors.Any(e => e.Code == "KEV_ENRICH_ERROR");
+
+    /// <summary>What a reader has to know before taking a missing statement as "not affected". Null when nothing is missing.</summary>
+    public static string? Gaps(AssessmentReport r)
     {
-        var isKev = f.ThreatIntel?.KnownExploited == true;
+        List<string> gaps = [];
+        if (r.AssessmentStatus != AssessmentStatuses.Complete) gaps.Add($"the assessment is {r.AssessmentStatus}");
+        if (r.Coverage.ExcludedAdvisories is { Count: > 0 } advisories) gaps.Add("excluded advisories: " + string.Join(", ", advisories));
+        if (r.Coverage.ExcludedPackages is { Count: > 0 } packages) gaps.Add($"{packages.Count} excluded package(s)");
+        return gaps.Count == 0 ? null : TerminalText.Sanitize(string.Join("; ", gaps));
+    }
+
+    public static VexAnalysis Analyze(Finding f, SuppressedFinding? sup, bool kevChecked)
+    {
+        // Not knowing whether it is exploited counts as exploited here: it only makes the statement more careful.
+        var listed = f.ThreatIntel?.KnownExploited == true;
+        var isKev = listed || !kevChecked;
         var kind = sup is null ? null : (sup.Kind ?? "risk-accepted").Trim().ToLowerInvariant();
         var verdict = Map(kind, f.Reachability?.Status, isKev);
         if (sup is not null)
@@ -53,6 +69,7 @@ internal static class VexMapper
         var suffix = evidence is not null ? $": {evidence}" : "";
         return new(verdict, f.Reachability?.Status switch
         {
+            ReachabilityStatuses.Unreachable when !kevChecked && !listed => "Static reachability found no path, but the CISA KEV catalog was not checked, so manual review is required" + suffix,
             ReachabilityStatuses.Unreachable when isKev => "Known exploited (CISA KEV); static reachability found no path, manual review required" + suffix,
             ReachabilityStatuses.Unreachable => evidence ?? reason ?? "No static path found from first-party code",
             ReachabilityStatuses.Reachable => "Vulnerable symbol statically reachable" + suffix,

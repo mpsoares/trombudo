@@ -902,6 +902,7 @@ public sealed class RendererTests
         // Reachability VEX mapping: unreachable -> not_affected/code_not_reachable, reachable -> exploitable,
         // package-reachable -> in_triage, unreachable+KEV -> conservative in_triage.
         var outcome = await Scan(CleanRepo(), Src);
+        outcome.Report.Metadata.EffectiveOptions = new EffectiveOptions { Ecosystem = "all", Format = "cyclonedx-json", FailOn = "none", Enrichments = ["kev"] };
         var findings = outcome.Report.Findings;
         findings[0].Reachability = new ReachabilityInfo { Status = ReachabilityStatuses.Unreachable, Level = ReachabilityLevels.Package, Evidence = ["no IL ref"] };
         findings[1].Reachability = new ReachabilityInfo { Status = ReachabilityStatuses.Unreachable, Level = ReachabilityLevels.Package, Evidence = ["no IL ref"] };

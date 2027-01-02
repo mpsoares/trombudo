@@ -846,6 +846,7 @@ public static class CycloneDxRenderer
     {
         var items = new List<(Finding Finding, SuppressedFinding? Suppressed, string Purl, VexAnalysis Analysis)>();
 
+        var kevChecked = VexMapper.KevChecked(r);
         void Add(Finding f, SuppressedFinding? sup)
         {
             var purl = graph.Ref(f.Package.Ecosystem, f.Package.Name, f.Package.ResolvedVersion);
@@ -854,7 +855,7 @@ public static class CycloneDxRenderer
                 return;
             }
 
-            items.Add((f, sup, purl, VexMapper.Analyze(f, sup)));
+            items.Add((f, sup, purl, VexMapper.Analyze(f, sup, kevChecked)));
         }
 
         foreach (var f in r.Findings) Add(f, null);

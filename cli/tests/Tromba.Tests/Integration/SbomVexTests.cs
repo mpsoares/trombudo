@@ -73,6 +73,9 @@ public sealed class SbomVexTests
     private static string? Text(JsonElement e, string name) => e.TryGetProperty(name, out var v) ? v.GetString() : null;
     private static List<JsonElement> List(JsonElement e, string name) => [.. e.GetProperty(name).EnumerateArray()];
 
+    private static void KevWasChecked(AssessmentReport report) =>
+        report.Metadata.EffectiveOptions = new EffectiveOptions { Ecosystem = "all", Format = "openvex", FailOn = "none", Enrichments = ["kev"] };
+
     public static TheoryData<string> Vectors()
     {
         using var doc = JsonDocument.Parse(Fixture("vex-mapping.json"));
@@ -86,6 +89,7 @@ public sealed class SbomVexTests
         var v = JsonElement.Parse(vector);
         var outcome = await Scan();
         var report = outcome.Report;
+        KevWasChecked(report);
         var finding = report.Findings[0];
         finding.Reachability = Text(v, "reachability") is { } status ? new ReachabilityInfo { Status = status } : null;
         finding.ThreatIntel = new ThreatIntel { KnownExploited = v.GetProperty("kev").GetBoolean() };
@@ -118,6 +122,47 @@ public sealed class SbomVexTests
             Assert.Equal(detail, Text(statement, "impact_statement") ?? Text(statement, "status_notes"));
         }
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Without_the_KEV_catalog_nothing_is_called_not_affected(bool failed)
+    {
+        var outcome = await Scan();
+        var report = outcome.Report;
+        if (failed)
+        {
+            KevWasChecked(report);
+            report.OperationalErrors.Add(new OperationalError { Code = "KEV_ENRICH_ERROR", Scope = "kev", Message = "offline" });
+        }
+
+        report.Findings[0].Reachability = new ReachabilityInfo { Status = "unreachable" };
+        report.Findings = [report.Findings[0]];
+        var statement = Assert.Single(List(Valid(OpenVex, OpenVexRenderer.Render(report, outcome.Occurrences, null, null)), "statements"));
+        Assert.Equal("under_investigation", Text(statement, "status"));
+        Assert.Contains("KEV catalog was not checked", Text(statement, "status_notes"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_document_says_what_it_leaves_out()
+    {
+        var outcome = await Scan(o => o.ExcludeAdvisories.Add("GHSA-test-0001"));
+        outcome.Report.AssessmentStatus = AssessmentStatuses.Partial;
+        outcome.Report.Coverage.ExcludedAdvisories = ["GHSA-test-0001"];
+        const string gaps = "the assessment is partial; excluded advisories: GHSA-test-0001";
+        Assert.EndsWith($"(incomplete: {gaps})", Text(Valid(OpenVex, OpenVexRenderer.Render(outcome.Report, outcome.Occurrences, null, null)), "tooling"), StringComparison.Ordinal);
+        var property = Assert.Single(List(Valid(CycloneDx, CycloneDxVexRenderer.Render(outcome.Report, outcome.Occurrences, null)).GetProperty("metadata"), "properties"));
+        Assert.Equal(gaps, Text(property, "value"));
+    }
+
+    [Theory]
+    [InlineData(true, "--format", "openvex", "--reachability")]
+    [InlineData(true, "--emit", "cdx-vex=x.json", "--reachability")]
+    [InlineData(false, "--format", "openvex", "--reachability", "--enrich", "none")]
+    [InlineData(false, "--format", "openvex")]
+    [InlineData(false, "--format", "cyclonedx-json", "--reachability")]
+    public void A_vex_with_reachability_loads_KEV_unless_the_user_chose_the_enrichments(bool kev, params string[] args) =>
+        Assert.Equal(kev, Tromba.Cli.ArgParser.Parse(["scan", ".", .. args]).Options.Enrichments.Contains("kev"));
 
     [Fact]
     public async Task CycloneDx_16_is_valid_with_and_without_vulnerabilities()

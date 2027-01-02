@@ -24,6 +24,16 @@ internal static class CycloneDxVexRenderer
             w.WriteNumber("version", 1);
             w.WriteStartObject("metadata");
             w.WriteString("timestamp", r.Metadata.ScanTimestamp);
+            if (VexMapper.Gaps(r) is { } gaps)
+            {
+                w.WriteStartArray("properties");
+                w.WriteStartObject();
+                w.WriteString("name", "tromba:vex-incomplete");
+                w.WriteString("value", gaps);
+                w.WriteEndObject();
+                w.WriteEndArray();
+            }
+
             CycloneDxRenderer.WriteToolAndSubject(w, r, graph.RootName);
             w.WriteEndObject();
             w.WriteStartArray("vulnerabilities");
@@ -54,7 +64,8 @@ internal static class OpenVexRenderer
             w.WriteString("author", author ?? "Tromba");
             w.WriteString("timestamp", r.Metadata.ScanTimestamp);
             w.WriteNumber("version", 1);
-            w.WriteString("tooling", $"{ToolInfo.Name} {r.Metadata.ToolVersion}");
+            // OpenVEX has no other field for a remark about the whole document.
+            w.WriteString("tooling", $"{ToolInfo.Name} {r.Metadata.ToolVersion}" + (VexMapper.Gaps(r) is { } gaps ? $" (incomplete: {gaps})" : ""));
             w.WriteStartArray("statements");
             foreach (var v in vulnerabilities) WriteStatement(w, v, product, r.Metadata.ScanTimestamp);
             w.WriteEndArray();

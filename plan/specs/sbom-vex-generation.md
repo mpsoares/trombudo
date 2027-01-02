@@ -369,6 +369,8 @@ All errors return `ProblemDetails` (or `ValidationProblem` on `400`).
 * A clean build gives `statements: []` in OpenVEX as §3.1 asks. The official OpenVEX schema has `minItems: 1`, so a strict validator rejects that one document. Documented in `cli/docs/output-formats.md`.
 * The mapping of §3.2 also applies to the `analysis` embedded in the CycloneDX SBOM. A finding without a reachability verdict now has `in_triage` there; before it had no `analysis`.
 * `affected` needs an `action_statement` in OpenVEX. When no fixed version is known it says so.
+* KEV data is optional in the CLI. "KEV not checked" counts like KEV: an unreachable vulnerability stays `in_triage`. A VEX format with `--reachability` loads KEV by default.
+* A VEX document names its gaps (incomplete assessment, excluded advisories or packages) in `tromba:vex-incomplete` or in OpenVEX `tooling`.
 * VEX documents always cover every active and suppressed finding. Display filters do not apply.
 * `--sbom-clean` also leaves out finding counts, filters and health signals, so a new advisory does not change the SBOM.
 * SPDX 2.3 has no completeness field. An incomplete SBOM says so in the document comment and in a `DEPENDS_ON NOASSERTION` relationship.

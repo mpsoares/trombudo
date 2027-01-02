@@ -97,6 +97,8 @@ The files are written before the policy verdict sets the exit code, so publish t
 - The CycloneDX `serialNumber` is derived from the content, so scanning the same build twice gives the same serial number.
 - **VEX documents cover every vulnerability**, including those hidden by `--severity` or by a filter in the TUI.
 - **Link to the SBOM:** when the same run writes a CycloneDX SBOM, the VEX statements point to its components with a BOM-Link (`urn:cdx:<serial>/1#<purl>`). For an SBOM from an earlier run, pass its serial number with `--vex-sbom-serial urn:uuid:...`. Otherwise the statements name the package by purl.
+- **Known exploited:** with `--reachability`, a VEX format also loads the CISA KEV catalog, unless you choose the enrichments with `--enrich` or in the config. If the catalog is not loaded, unreachable vulnerabilities stay under investigation. Add `--enrich kev` when the CycloneDX SBOM keeps its embedded vulnerabilities.
+- **Gaps:** after an incomplete assessment, or with excluded advisories or packages, the document says what is missing: in the property `tromba:vex-incomplete` (CycloneDX) or in `tooling` (OpenVEX). A vulnerability without a statement is then not proof of anything.
 - **Author:** `--vex-author "Example GmbH"` sets the OpenVEX author. The default is `Tromba`.
 - **Completeness:** the SBOM claims to be complete only after a complete assessment without excluded paths or `--ecosystem`.
 - **Licenses:** listed SPDX ids and expressions are written as such. Any other text becomes a `LicenseRef-` in SPDX and a license name in CycloneDX.
@@ -110,7 +112,7 @@ The status comes from approved suppressions first, then from `--reachability`:
 | Suppressed as `not-affected` | `not_affected` (`code_not_reachable`) | `not_affected` (`vulnerable_code_not_in_execute_path`) |
 | Suppressed as `risk-accepted` | `in_triage` (`will_not_fix`), or `not_affected` if also unreachable and not in KEV | `under_investigation`, or `not_affected` |
 | Unreachable, not in CISA KEV | `not_affected` (`code_not_reachable`) | `not_affected` (`vulnerable_code_not_in_execute_path`) |
-| Unreachable, in CISA KEV | `in_triage` | `under_investigation` |
+| Unreachable, in CISA KEV or KEV not checked | `in_triage` | `under_investigation` |
 | Reachable | `exploitable` | `affected`, with the fixed version as the action |
 | Package reachable, unknown, or scanned without `--reachability` | `in_triage` | `under_investigation` |
 

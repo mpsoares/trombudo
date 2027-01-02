@@ -680,7 +680,7 @@ public static class ArgParser
         }
 
         // KEV/EPSS filters, sort and gates are meaningless without their data: enable the enrichment implicitly.
-        if ((o.KevOnly || o.FailOnKev) && !o.Enrichments.Contains("kev", StringComparer.Ordinal))
+        if (o.NeedsKev && !o.Enrichments.Contains("kev", StringComparer.Ordinal))
         {
             o.Enrichments.Add("kev");
         }

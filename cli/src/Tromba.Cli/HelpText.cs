@@ -86,7 +86,8 @@ internal static class HelpText
                                        suppressions-html | sarif | csv | feeds-csv | cyclonedx-json (cyclonedx) |
                                        spdx-json (spdx) | spdx3-json (spdx3) | cdx-vex | openvex.
                                        cdx-vex and openvex state for every finding whether the project is affected
-                                       (use --reachability); display filters do not apply to them.
+                                       (use --reachability, which also loads KEV for them
+                                       unless --enrich is given); display filters do not apply to them.
                                        JSON follows schemas/report.v1.schema.json.
                                        suppressions-html covers all configured rules, independent of display filters.
                                        pr-comment: compact gate + baseline delta + top actions for a PR comment.
